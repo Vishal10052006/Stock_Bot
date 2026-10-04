@@ -478,6 +478,7 @@ def run_nse_review(config: RuntimeConfig) -> int:
             max_candles=config.max_candles,
             operator_snapshot_path=config.operator_snapshot_path,
             instrument_map=instrument_map,
+            nse_candidates=tuple(candidate.as_dict() for candidate in selected),
         )
     )
 

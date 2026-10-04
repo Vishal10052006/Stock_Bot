@@ -51,6 +51,7 @@ class MultiStockSnapshotWriter:
     data_version: str
     feature_version: str
     require_live_account_context: bool = True
+    nse_candidates: tuple[dict[str, Any], ...] = ()
     _records: dict[str, tuple[Any, Any, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -64,6 +65,12 @@ class MultiStockSnapshotWriter:
             raise ValueError("symbols must not be empty")
         if not self.benchmark_symbol.strip():
             raise ValueError("benchmark_symbol must not be empty")
+        normalized_candidates = []
+        for item in self.nse_candidates:
+            if not isinstance(item, dict):
+                raise ValueError("nse_candidates entries must be objects")
+            normalized_candidates.append(dict(item))
+        self.nse_candidates = tuple(normalized_candidates)
 
     def write_initial(self) -> None:
         self._write_payload()
@@ -243,6 +250,12 @@ class MultiStockSnapshotWriter:
                 "feature_version": self.feature_version,
             },
             "views": {
+                "nse_top": {
+                    "status": "READY" if self.nse_candidates else "NO_DATA",
+                    "rows": list(self.nse_candidates),
+                    "authority": "NSE_SCREEN",
+                    "description": "Top NSE universe candidates before STOCK_BOT full analysis.",
+                },
                 "scanner": {
                     "status": "READY" if rows else "NO_DATA",
                     "timestamp": timestamp_value,

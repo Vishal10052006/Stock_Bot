@@ -24,7 +24,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .left{padding:16px 12px}.right{padding:16px}
 .sectionTitle{font-size:11px;color:#91a5b9;text-transform:uppercase;letter-spacing:.08em;margin:4px 6px 12px;font-weight:800}
 .search{width:100%;background:#071321;border:1px solid var(--line);color:#eaf2fb;border-radius:7px;padding:10px 11px;outline:0;margin-bottom:12px}.search:focus{border-color:#39617f}
-.setupList{display:grid;gap:7px}.setup{border:1px solid transparent;border-radius:8px;padding:12px;background:#0b1b2c;display:grid;grid-template-columns:1fr auto;gap:4px 8px}.setup.active{border-color:#2e79ff;background:#112945}.setup .sym{font-weight:800;font-size:13px}.setup .sig{font-size:10px;padding:3px 6px;border-radius:5px;border:1px solid currentColor;align-self:start}.setup .price{font-size:13px;font-weight:700}.setup .conf{font:10px ui-monospace,monospace;color:var(--muted)}.sigBuy{color:var(--green)}.sigSell{color:var(--red)}.sigWait{color:var(--yellow)}
+.setupList{display:grid;gap:7px}.segment{margin-bottom:18px}.segmentHead{display:flex;justify-content:space-between;align-items:center;margin:4px 6px 8px}.segmentHead .name{font-size:10px;color:#dfeaf4;font-weight:900;letter-spacing:.05em}.segmentHead .hint{font-size:8px;color:var(--muted)}.setup{border:1px solid transparent;border-radius:8px;padding:12px;background:#0b1b2c;display:grid;grid-template-columns:1fr auto;gap:4px 8px}.setup.active{border-color:#2e79ff;background:#112945}.setup .sym{font-weight:800;font-size:13px}.setup .sig{font-size:10px;padding:3px 6px;border-radius:5px;border:1px solid currentColor;align-self:start}.setup .price{font-size:13px;font-weight:700}.setup .conf{font:10px ui-monospace,monospace;color:var(--muted)}.sigBuy{color:var(--green)}.sigSell{color:var(--red)}.sigWait{color:var(--yellow)}
 .main{padding:18px;background:linear-gradient(180deg,#0a1828aa,#071321)}
 .marketStrip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;color:#b4c3d1;font-size:11px}.marketStrip span{padding-right:10px;border-right:1px solid var(--line)}.marketStrip span:last-child{border:0}
 .card{background:linear-gradient(180deg,#10243a,#0b1a2a);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
@@ -57,9 +57,18 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
 <div class="layout">
   <aside class="left">
-    <div class="sectionTitle">Ranked Setups</div>
+    <div class="sectionTitle">Trade Selection — Ranked Setups</div>
     <input class="search" id="filter" placeholder="Filter symbol...">
-    <div id="setupList" class="setupList"></div>
+
+    <div class="segment">
+      <div class="segmentHead"><span class="name">① NSE TOP TRADE</span><span class="hint">BUY / SELL</span></div>
+      <div id="nseTopList" class="setupList"></div>
+    </div>
+
+    <div class="segment">
+      <div class="segmentHead"><span class="name">② STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
+      <div id="analysisList" class="setupList"></div>
+    </div>
     <div class="bottom">LOCAL V1 • OBSERVATION + HUMAN REVIEW<br>NO BROKER ORDER AUTHORITY</div>
   </aside>
 
@@ -197,6 +206,10 @@ const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
 const money=v=>v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const text=v=>String(v??"").trim();
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
+function nseRows(){return snapshot?.views?.nse_top?.rows||[]}
+function analysisRows(){return snapshot?.views?.scanner?.rows||[]}
+function nseDisplaySignal(r){return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT"}
+function analysisDisplaySignal(r){return r.display_signal==="SELL"?"SHORT":(r.display_signal||"WAIT")}
 function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• "+esc(x)).join("<br>"):"No recorded factors."}
 function set(id,value){$(id).textContent=value}
 function setReviewControls(enabled, message=""){
@@ -227,7 +240,7 @@ function render(){
     renderSetups();
     return;
   }
-  const s=signal.signal||"WAIT", cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
+  const s=signal.signal||"WAIT", uiSignal=s==="SELL"?"SHORT":s, cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
   setReviewControls(true);
   const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
@@ -236,7 +249,7 @@ function render(){
   set("symbol",signal.symbol||"—");
   set("ltp",money(priceNow));
   set("delta","");
-  $("signal").className="signalBig "+cls; set("signal",s);
+  $("signal").className="signalBig "+cls; set("signal",uiSignal);
   set("confidence",pct(signal.confidence)); set("validUntil",new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
   set("riskStatus",row?.risk_status||snapshot.risk?.status||"—");
   set("rr",signal.risk_reward==null?"—":Number(signal.risk_reward).toFixed(2)+" R");
@@ -247,7 +260,7 @@ function render(){
   set("noEdgeProb",pct(signal.prediction_evidence?.probabilities?.NO_EDGE));
   set("gateValue",snapshot.risk?.status||"—"); set("gateReason",snapshot.risk?.reason||"Canonical risk evidence.");
   set("authority",signal.authority||"MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution",String(signal.broker_execution??false)); set("signalId",signal.signal_id||"—");
-  set("whyAction",s);
+  set("whyAction",uiSignal);
   set("supportList",factors(signal.supporting_factors));set("contraList",factors(signal.contradicting_factors));
   set("marketState","● NSE Cash Market: "+(snapshot.market?.status||"—"));
   set("benchmark",(snapshot.market?.benchmark_symbol||"NIFTY 50")+" —");
@@ -259,15 +272,21 @@ function render(){
 function selectSymbol(symbol){selectedSymbol=String(symbol||"").trim().toUpperCase();render();}
 
 function renderSetups(){
-  const rows=snapshot?.views?.scanner?.rows||[];
-  const source=rows.length?rows:[{symbol:signal?.symbol||"—",price:snapshot?.market?.price,display_signal:signal?.signal,confidence:signal?.confidence,risk_status:snapshot?.risk?.status}];
   const filter=text($("filter").value).toUpperCase();
-  const html=source.filter(r=>String(r.symbol).toUpperCase().includes(filter)).map((r,i)=>{
-    const sig=r.display_signal||"WAIT", c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
-    const active=String(r.symbol).toUpperCase()===selectedSymbol || (!selectedSymbol && i===0);
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
-  }).join("");
-  $("setupList").innerHTML=html||'<div class="note">No setup matches the filter.</div>';
+
+  const nseSource=nseRows().filter(r=>String(r.symbol).toUpperCase().includes(filter));
+  $("nseTopList").innerHTML=nseSource.length?nseSource.map((r,i)=>{
+    const sig=nseDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
+    const active=String(r.symbol).toUpperCase()===selectedSymbol;
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
+  }).join(""):'<div class="note">NSE scanner waiting for ranked candidates.</div>';
+
+  const analysisSource=analysisRows().filter(r=>String(r.symbol).toUpperCase().includes(filter));
+  $("analysisList").innerHTML=analysisSource.length?analysisSource.map((r,i)=>{
+    const sig=analysisDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SHORT"?"sigSell":"sigWait";
+    const active=String(r.symbol).toUpperCase()===selectedSymbol;
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
+  }).join(""):'<div class="note">Full STOCK_BOT analysis waiting for completed 5-minute candles.</div>';
 }
 function renderChart(){
   const svg=$("chartSvg"), w=900,h=275;

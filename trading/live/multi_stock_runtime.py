@@ -54,6 +54,7 @@ class MultiStockManualReviewConfig:
     data_version: str
     feature_version: str
     instrument_map: Mapping[str, str] | None = None
+    nse_candidates: tuple[dict[str, object], ...] = ()
     max_candles: int | None = None
     operator_snapshot_path: Path | None = None
 
@@ -72,6 +73,11 @@ class MultiStockManualReviewConfig:
             raise ValueError("benchmark_symbol must not be empty")
         if not self.model_artifact:
             raise ValueError("model_artifact must be supplied")
+        object.__setattr__(
+            self,
+            "nse_candidates",
+            tuple(dict(item) for item in self.nse_candidates),
+        )
         if len(self.model_sha256) != 64:
             raise ValueError("model_sha256 must be a SHA-256 hex digest")
         if self.max_candles is not None and self.max_candles <= 0:
@@ -177,6 +183,7 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
         data_version=config.data_version,
         feature_version=config.feature_version,
         require_live_account_context=True,
+        nse_candidates=config.nse_candidates,
     )
     snapshot_writer.write_initial()
 
