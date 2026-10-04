@@ -1,0 +1,85 @@
+import pandas as pd
+import pytest
+
+from nse_universe.handoff import NSEFinalHandoff
+from nse_universe.models import Candidate
+from trading.risk.gate import RiskDecisionStatus
+from trading.strategy.models import StrategyDecision, StrategyDirection
+
+
+class _Prediction:
+    timestamp = pd.Timestamp("2026-10-05T10:00:00Z")
+    model_version = "phase9-logistic-v1"
+    probabilities = pd.DataFrame(
+        [{"LONG_SUCCESS": 0.72, "SHORT_SUCCESS": 0.10, "NO_EDGE": 0.18}]
+    )
+
+
+class _Candle:
+    symbol = "AAA"
+    timestamp = pd.Timestamp("2026-10-05T10:00:00Z")
+
+
+class _Decision:
+    prediction = _Prediction()
+    strategy = StrategyDecision(
+        timestamp=_Prediction.timestamp,
+        symbol="AAA",
+        direction=StrategyDirection.LONG,
+        strategy_version="STRAT-v1.0",
+        rationale="test setup",
+        prediction_probability=0.72,
+        prediction_margin=0.54,
+        prediction_model_version="phase9-logistic-v1",
+        feature_version="features-v1",
+    )
+    risk_status = RiskDecisionStatus.APPROVED.value
+    risk_reason = "approved"
+    risk_version = "RISK-v1"
+    risk_context = object()
+
+
+def _candidate(symbol="AAA"):
+    return Candidate(
+        rank=1,
+        symbol=symbol,
+        instrument_key=f"NSE_EQ|{symbol}",
+        sector="NIFTY_IT",
+        price=100.0,
+        change_pct=2.0,
+        turnover=1_000_000.0,
+        liquidity_score=0.9,
+        market_score=0.8,
+        sector_score=0.7,
+        opportunity_score=0.95,
+        direction_hint="LONG",
+        sector_status="AVAILABLE",
+    )
+
+
+def test_u08_selects_only_valid_canonical_setup():
+    result = NSEFinalHandoff([_candidate()], portfolio_approved={"AAA": True}).observe(
+        _Decision(), _Candle()
+    )
+
+    assert result.status == "VALID_SETUP"
+    assert result.selected is not None
+    assert result.selected.candidate.symbol == "AAA"
+    assert result.selected.final_score is not None
+
+
+def test_u08_blocks_without_portfolio_approval():
+    result = NSEFinalHandoff([_candidate()]).observe(_Decision(), _Candle())
+
+    assert result.status == "WAIT"
+    assert result.selected is None
+    assert "PORTFOLIO_REJECTED" in {
+        reason.value for reason in result.evaluations[0].reject_reasons
+    }
+
+
+def test_u08_rejects_unknown_symbol():
+    with pytest.raises(ValueError, match="not an NSE handoff candidate"):
+        NSEFinalHandoff([_candidate()]).observe(
+            _Decision(), type("C", (), {"symbol": "BBB", "timestamp": _Candle.timestamp})()
+        )
