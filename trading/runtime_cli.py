@@ -529,6 +529,14 @@ def run_nse_review(config: RuntimeConfig) -> int:
             operator_snapshot_path=config.operator_snapshot_path,
             instrument_map=instrument_map,
             nse_candidates=tuple(candidate.as_dict() for candidate in selected),
+            portfolio_gate=(
+                gate_result.as_dict()
+                if config.portfolio_snapshot is not None
+                else {
+                    "status": "UNAVAILABLE",
+                    "reason": "No explicit portfolio snapshot was supplied.",
+                }
+            ),
         )
     )
 
