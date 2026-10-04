@@ -27,8 +27,24 @@ def _signal(*, valid_until=None) -> V1SignalContract:
     )
 
 
-def _snapshot(path, signal):
-    path.write_text(json.dumps({"v1_signal": signal.as_dict()}), encoding="utf-8")
+def _snapshot(path, signal, *, final_symbol="TEST.NS"):
+    path.write_text(
+        json.dumps(
+            {
+                "v1_signal": signal.as_dict(),
+                "views": {"v1_signals": {signal.symbol: signal.as_dict()}},
+                "final_trade_setup": {
+                    "status": "VALID_SETUP",
+                    "symbol": final_symbol,
+                    "entry": signal.entry,
+                    "stop_loss": signal.stop_loss,
+                    "target": signal.target,
+                    "risk_reward": signal.risk_reward,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_dashboard_server_accepts_only_loopback_hosts():
@@ -68,6 +84,22 @@ def test_dashboard_review_records_exact_snapshot(tmp_path):
     assert review.signal_id == "V1-TEST-SERVER"
     assert review.action.value == "ACCEPT"
     assert journal.reviews()[0] == review
+
+
+def test_dashboard_blocks_review_for_non_final_candidate(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    _snapshot(snapshot, _signal(), final_symbol="OTHER.NS")
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    with pytest.raises(ValueError, match="not the final selected candidate"):
+        record_review(
+            snapshot_path=snapshot,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+            review_note="Wrong candidate.",
+            symbol="TEST.NS",
+        )
 
 
 def test_dashboard_rejects_accepting_expired_signal(tmp_path):
