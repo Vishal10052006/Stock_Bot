@@ -187,29 +187,26 @@ class MultiStockSnapshotWriter:
             key=lambda row: (-float(row["signal_strength"]), row["symbol"])
         )
 
-        # The dashboard's selected setup must be the deterministic U08
-        # final-candidate result, never merely the most recent observed stock.
+        # Market/dashboard context follows the most recent observed candle,
+        # while the actual selected setup follows U08 only.
         selected_symbol = None
         final_status = str((self.final_candidate_result or {}).get("status", "WAIT"))
         selected_payload = (self.final_candidate_result or {}).get("selected")
         if final_status == "VALID_SETUP" and isinstance(selected_payload, dict):
             selected_symbol = str(selected_payload.get("symbol", "")).strip().upper() or None
 
-        selected_record = (
-            self._records.get(selected_symbol)
-            if selected_symbol is not None
-            else None
-        )
+        selected_record = self._records.get(selected_symbol) if selected_symbol else None
+        latest_observed = latest
 
-        if selected_record is not None:
-            decision, candle, signal = selected_record
+        selected = selected_record[2].as_dict() if selected_record is not None else None
+
+        if latest_observed is not None:
+            decision, candle, signal = latest_observed
             prediction = decision.prediction
             strategy = decision.strategy
-            risk_context = getattr(decision, "risk_context", None)
             probabilities = _probabilities(prediction)
             direction = getattr(strategy.direction, "value", strategy.direction)
             timestamp = pd.Timestamp(prediction.timestamp).isoformat()
-            selected = signal.as_dict()
             market = {
                 "status": "LIVE_MARKET_OBSERVED",
                 "symbol": str(candle.symbol).upper(),
@@ -219,29 +216,15 @@ class MultiStockSnapshotWriter:
             }
             prediction_view = {
                 "status": "OBSERVED",
-                "predicted_class": getattr(
-                    prediction,
-                    "predicted_class",
-                    None,
-                ),
+                "predicted_class": getattr(prediction, "predicted_class", None),
                 "probabilities": probabilities,
-                "model_version": getattr(
-                    prediction,
-                    "model_version",
-                    self.model_version,
-                ),
-                "calibration_version": getattr(
-                    prediction,
-                    "calibration_version",
-                    self.calibration_version,
-                ),
+                "model_version": getattr(prediction, "model_version", self.model_version),
+                "calibration_version": getattr(prediction, "calibration_version", self.calibration_version),
             }
             strategy_view = {
                 "status": direction,
                 "reason": str(getattr(strategy, "rationale", "")),
-                "strategy_version": str(
-                    getattr(strategy, "strategy_version", "")
-                ),
+                "strategy_version": str(getattr(strategy, "strategy_version", "")),
             }
             risk_view = {
                 "status": str(decision.risk_status),
@@ -249,7 +232,6 @@ class MultiStockSnapshotWriter:
             }
             timestamp_value = timestamp
         else:
-            selected = None
             market = {
                 "status": "WAITING_FOR_MARKET",
                 "symbol": self.symbols[0],
