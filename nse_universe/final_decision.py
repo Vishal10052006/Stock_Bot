@@ -117,6 +117,11 @@ class FinalCandidateEvaluation:
     risk_version: str
     portfolio_approved: bool
     provenance: Mapping[str, str]
+    direction: str = "NO_TRADE"
+    strategy_reason: str = ""
+    prediction_probability: float | None = None
+    prediction_edge: float | None = None
+    risk_status: str = ""
     entry: float | None = None
     stop_loss: float | None = None
     target: float | None = None
@@ -137,6 +142,11 @@ class FinalCandidateEvaluation:
             "risk_version": self.risk_version,
             "portfolio_approved": self.portfolio_approved,
             "provenance": dict(self.provenance),
+            "direction": self.direction,
+            "strategy_reason": self.strategy_reason,
+            "prediction_probability": self.prediction_probability,
+            "prediction_edge": self.prediction_edge,
+            "risk_status": self.risk_status,
             "entry": self.entry,
             "stop_loss": self.stop_loss,
             "target": self.target,
@@ -264,6 +274,11 @@ class FinalCandidateEngine:
                 strategy_version=strategy.strategy_version,
                 risk_version=getattr(risk, "risk_version", "UNKNOWN"),
                 portfolio_approved=item.portfolio_approved,
+                direction=getattr(strategy.direction, "value", str(strategy.direction)),
+                strategy_reason=str(getattr(strategy, "rationale", "")),
+                prediction_probability=None if prediction_score is None else float(prediction_score),
+                prediction_edge=None if prediction_edge is None else float(prediction_edge),
+                risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
                 entry=None if entry is None else float(entry),
                 stop_loss=None if stop is None else float(stop),
                 target=None if target is None else float(target),
@@ -317,6 +332,11 @@ class FinalCandidateEngine:
             strategy_version=strategy.strategy_version,
             risk_version=risk.risk_version,
             portfolio_approved=True,
+            direction=getattr(strategy.direction, "value", str(strategy.direction)),
+            strategy_reason=str(getattr(strategy, "rationale", "")),
+            prediction_probability=prediction,
+            prediction_edge=edge,
+            risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
             entry=float(entry),
             stop_loss=float(stop),
             target=float(target),

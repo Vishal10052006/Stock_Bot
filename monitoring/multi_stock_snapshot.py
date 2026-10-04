@@ -200,6 +200,44 @@ class MultiStockSnapshotWriter:
 
         selected = selected_record[2].as_dict() if selected_record is not None else None
 
+        # Publish a single canonical trade-setup object for the dashboard.
+        # It is actionable only when U08 selected a candidate and the matching
+        # canonical V1 signal exists for that candidate.
+        final_trade_setup = dict(selected_payload) if isinstance(selected_payload, dict) else {
+            "status": final_status,
+            "selected": None,
+            "entry": None,
+            "stop_loss": None,
+            "target": None,
+            "risk_reward": None,
+        }
+        if selected_record is not None and isinstance(selected, dict):
+            final_trade_setup.update(
+                {
+                    "status": "VALID_SETUP",
+                    "symbol": selected.get("symbol"),
+                    "direction": (
+                        "BUY"
+                        if selected.get("signal") == "BUY"
+                        else "SELL"
+                        if selected.get("signal") == "SELL"
+                        else selected_payload.get("direction", "WAIT")
+                    ),
+                    "entry": selected.get("entry"),
+                    "stop_loss": selected.get("stop_loss"),
+                    "target": selected.get("target"),
+                    "risk_reward": selected.get("risk_reward"),
+                    "confidence": selected.get("confidence"),
+                    "valid_until": selected.get("valid_until"),
+                    "v1_signal_id": selected.get("signal_id"),
+                    "current_price": (
+                        float(selected_record[1].close)
+                        if getattr(selected_record[1], "close", None) is not None
+                        else None
+                    ),
+                }
+            )
+
         if latest_observed is not None:
             decision, candle, signal = latest_observed
             prediction = decision.prediction
@@ -282,8 +320,10 @@ class MultiStockSnapshotWriter:
                     "eligible": [],
                     "evaluations": [],
                 },
+                "final_trade_setup": final_trade_setup,
             },
             "v1_signal": selected,
+            "final_trade_setup": final_trade_setup,
             "market": market,
             "pipeline": {
                 key: {

@@ -67,6 +67,17 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
+def _final_selected_symbol(snapshot: dict[str, Any]) -> str | None:
+    """Return the only symbol authorized for V1 human review."""
+    setup = snapshot.get("final_trade_setup")
+    if not isinstance(setup, dict):
+        setup = snapshot.get("views", {}).get("final_trade_setup")
+    if not isinstance(setup, dict) or setup.get("status") != "VALID_SETUP":
+        return None
+    symbol = str(setup.get("symbol", "")).strip().upper()
+    return symbol or None
+
+
 def _signal_from_snapshot(
     snapshot: dict[str, Any],
     symbol: str | None = None,
@@ -124,7 +135,19 @@ def record_review(
     review_note: str,
     symbol: str | None = None,
 ):
-    signal = _signal_from_snapshot(_read_json(snapshot_path), symbol=symbol)
+    snapshot = _read_json(snapshot_path)
+    final_symbol = _final_selected_symbol(snapshot)
+    requested_symbol = str(symbol or "").strip().upper() or None
+    if final_symbol is None:
+        raise ValueError("review blocked: no VALID_SETUP final trade candidate is available")
+    if requested_symbol is not None and requested_symbol != final_symbol:
+        raise ValueError(
+            f"review blocked: {requested_symbol} is not the final selected candidate; "
+            f"current final candidate is {final_symbol}"
+        )
+    signal = _signal_from_snapshot(snapshot, symbol=final_symbol)
+    if signal.symbol.strip().upper() != final_symbol:
+        raise ValueError("review blocked: final candidate and V1 signal symbols do not match")
     review_action = ManualReviewAction(action)
     if review_action is ManualReviewAction.ACCEPT and signal.is_expired:
         raise ValueError("expired V1 signals cannot be accepted")

@@ -64,6 +64,7 @@ def test_multi_stock_snapshot_initial_state_is_observation_only(tmp_path):
     assert payload["views"]["scanner"]["rows"] == []
     assert payload["views"]["v1_signal"] is None
     assert payload["views"]["v1_signals"] == {}
+    assert payload["views"]["final_trade_setup"]["status"] == "WAIT"
     assert payload["execution"]["automated_execution"] is False
     assert payload["execution"]["broker_orders"] == 0
     assert payload["session"]["symbols"] == ["RELIANCE", "ITC"]
@@ -158,3 +159,9 @@ def test_snapshot_selected_setup_follows_final_candidate_not_latest_observation(
     assert payload["v1_signal"]["symbol"] == "AAA"
     assert payload["views"]["v1_signal"]["symbol"] == "AAA"
     assert payload["market"]["symbol"] == "BBB"
+    assert payload["final_trade_setup"]["status"] == "VALID_SETUP"
+    assert payload["final_trade_setup"]["symbol"] == "AAA"
+    assert payload["final_trade_setup"]["entry"] == 100.0
+    assert payload["final_trade_setup"]["stop_loss"] == 98.0
+    assert payload["final_trade_setup"]["target"] == 104.0
+    assert payload["final_trade_setup"]["risk_reward"] == 2.0
