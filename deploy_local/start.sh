@@ -48,8 +48,24 @@ review)
     CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
   fi
   ;;
+review-multi)
+  SESSION_ID="${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}"
+  SNAPSHOT="${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/$SESSION_ID/operator_snapshot.json}"
+  CMD=(python main.py --mode live-review-multi
+    --symbols "${STOCK_BOT_WATCHLIST:?Set STOCK_BOT_WATCHLIST}"
+    --benchmark-symbol "${STOCK_BOT_BENCHMARK:?Set STOCK_BOT_BENCHMARK}"
+    --model-artifact "${STOCK_BOT_MODEL_ARTIFACT:?Set STOCK_BOT_MODEL_ARTIFACT}"
+    --model-sha256 "${STOCK_BOT_MODEL_SHA256:?Set STOCK_BOT_MODEL_SHA256}"
+    --model-version "${STOCK_BOT_MODEL_VERSION:-phase9-logistic-v1}"
+    --data-version "${STOCK_BOT_DATA_VERSION:-upstox-live-v1}"
+    --feature-version "${STOCK_BOT_FEATURE_VERSION:-v1.0}"
+    --operator-snapshot "$SNAPSHOT")
+  if [[ -n "${STOCK_BOT_REVIEW_MAX_CANDLES:-}" && "${STOCK_BOT_REVIEW_MAX_CANDLES}" != "0" ]]; then
+    CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
+  fi
+  ;;
 *)
-  echo 'Usage: $0 {shadow|paper|review}' >&2
+  echo 'Usage: $0 {shadow|paper|review|review-multi}' >&2
   exit 2
   ;;
 esac
