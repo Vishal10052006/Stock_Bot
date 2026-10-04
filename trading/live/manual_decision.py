@@ -39,6 +39,7 @@ class CanonicalLiveDecision:
     sector_context: Any | None = None
     fundamental_context: Any | None = None
     risk_context: LiveManualRiskContext | None = None
+    risk_version: str | None = None
 
 
 def _risk_context_block(
@@ -147,6 +148,7 @@ def build_live_money_decision(
             market_context=getattr(analysis, "market_context", None),
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
+            risk_version=risk_engine.config.risk_version,
             risk_context=None,
         )
 
@@ -186,6 +188,7 @@ def build_live_money_decision(
             market_context=getattr(analysis, "market_context", None),
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
+            risk_version=risk_engine.config.risk_version,
             risk_context=None,
         )
 
@@ -246,6 +249,7 @@ def build_live_money_decision(
             market_context=getattr(analysis, "market_context", None),
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
+            risk_version=risk_engine.config.risk_version,
             risk_context=risk_context,
         )
 
@@ -289,6 +293,7 @@ def build_live_money_decision(
             market_context=getattr(analysis, "market_context", None),
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
+            risk_version=risk_engine.config.risk_version,
             risk_context=risk_context,
         )
 
