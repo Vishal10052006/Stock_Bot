@@ -3,6 +3,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
 [[ -f .venv/bin/activate ]] && source .venv/bin/activate
 
 RUNTIME_ROOT="${STOCK_BOT_RUNTIME_ROOT:-.stock_bot_runtime}"
