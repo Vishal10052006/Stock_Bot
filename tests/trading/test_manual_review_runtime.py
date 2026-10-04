@@ -58,3 +58,10 @@ def test_manual_review_config_accepts_explicit_runtime_identity() -> None:
     assert config.symbol == "RELIANCE"
     assert config.benchmark_symbol == "NIFTY50"
     assert config.max_candles == 1
+
+
+def test_manual_review_runtime_uses_dedicated_live_orchestrator() -> None:
+    source = Path("trading/live/manual_review_runtime.py").read_text(encoding="utf-8")
+    assert "trading.paper.canonical_live_orchestrator" not in source
+    assert "CanonicalLivePaperOrchestrator" not in source
+    assert "CanonicalLiveReviewOrchestrator" in source
