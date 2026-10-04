@@ -14,6 +14,10 @@ def test_v1_dashboard_is_local_desk_style_and_canonical():
     assert "Desk Trade Copilot" in html
     assert "Accept setup" in html
     assert "Reject setup" in html
+    assert 'id="acceptBtn" disabled' in html
+    assert 'id="rejectBtn" disabled' in html
+    assert "setReviewControls" in html
+    assert "Review unavailable — waiting for a canonical V1 signal." in html
     assert "Prediction evidence" in html
     assert "Human review evidence" in html
     assert 'fetch("/api/snapshot"' in html

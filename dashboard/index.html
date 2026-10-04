@@ -29,7 +29,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .marketStrip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;color:#b4c3d1;font-size:11px}.marketStrip span{padding-right:10px;border-right:1px solid var(--line)}.marketStrip span:last-child{border:0}
 .card{background:linear-gradient(180deg,#10243a,#0b1a2a);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
 .hero{display:grid;grid-template-columns:1fr auto;gap:16px}.symbol{font-size:27px;font-weight:900}.company{color:var(--muted);font-size:12px}.ltp{margin-top:7px;font-size:13px;color:#aebfd0}.ltp strong{font-size:18px;color:#f2f7fb}.signalBig{font-size:20px;font-weight:900;padding:10px 15px;border-radius:8px;align-self:start}.signalBig.buy{color:var(--green);border:1px solid #206b58;background:#0e302b}.signalBig.sell{color:var(--red);border:1px solid #73313c;background:#32151c}.signalBig.wait{color:var(--yellow);border:1px solid #6e5721;background:#30250d}
-.actionRow{display:flex;gap:8px;margin-top:12px}.btn{border:1px solid var(--line);background:#11283d;color:#dbe8f4;border-radius:7px;padding:9px 13px;font-size:11px;font-weight:800}.btn:hover{filter:brightness(1.15)}.btn.accept{background:#10382f;border-color:#21705d;color:var(--green)}.btn.reject{background:#371820;border-color:#75323e;color:#ff8790}
+.actionRow{display:flex;gap:8px;margin-top:12px}.btn{border:1px solid var(--line);background:#11283d;color:#dbe8f4;border-radius:7px;padding:9px 13px;font-size:11px;font-weight:800}.btn:hover{filter:brightness(1.15)}.btn:disabled{cursor:not-allowed;opacity:.42;filter:none}.btn.accept:disabled,.btn.reject:disabled{background:#11283d;border-color:var(--line);color:#8195aa}.btn.accept{background:#10382f;border-color:#21705d;color:var(--green)}.btn.reject{background:#371820;border-color:#75323e;color:#ff8790}
 .metaRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.chip{background:#0a1828;border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:10px;color:#c5d3df}.chip b{color:#f1f7fb}.chip.accent{border-color:#685225;color:var(--yellow)}
 .levels{margin-top:15px}.levelBar{position:relative;height:30px;background:#10283a;border:1px solid #29445c;border-radius:999px;overflow:visible}.range{position:absolute;left:22%;right:10%;top:8px;height:12px;background:linear-gradient(90deg,#b75c61 0 42%,#2cb18f 42%);border-radius:999px;opacity:.9}.marker{position:absolute;top:3px;width:4px;height:24px;border-radius:4px}.marker.stop{left:4%;background:var(--red)}.marker.entry{left:45%;background:#75a8ff}.marker.target{right:3%;background:var(--green)}.priceLabels{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:8px;font-size:10px;color:var(--muted)}.priceLabels span:nth-child(2){text-align:center}.priceLabels span:last-child{text-align:right}.priceLabels b{display:block;color:#dfeaf4;font-size:11px;margin-top:2px}.priceLabels .stop b{color:#ff7c84}.priceLabels .target b{color:var(--green)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.metricCard{background:#0a1828;border:1px solid var(--line);border-radius:10px;padding:13px}.metricLabel{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.metricValue{font-size:18px;font-weight:850;margin-top:5px}.probRow{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}.prob{background:#0b1b2b;border:1px solid var(--line);border-radius:7px;padding:8px}.prob .v{font-weight:800;font-size:14px}.prob .l{font-size:9px;color:var(--muted);margin-top:2px}
@@ -78,8 +78,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           <div class="company">Canonical V1 signal • Human execution authority</div>
           <div class="ltp">LTP: <strong id="ltp">—</strong> <span id="delta">—</span></div>
           <div class="actionRow">
-            <button class="btn accept" onclick="submitReview('ACCEPT')">✓ Accept setup</button>
-            <button class="btn reject" onclick="submitReview('REJECT')">× Reject setup</button>
+            <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
+            <button class="btn reject" id="rejectBtn" disabled onclick="submitReview('REJECT')">× Reject setup</button>
           </div>
         </div>
         <div id="signal" class="signalBig wait">WAIT</div>
@@ -199,6 +199,13 @@ const text=v=>String(v??"").trim();
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
 function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• "+esc(x)).join("<br>"):"No recorded factors."}
 function set(id,value){$(id).textContent=value}
+function setReviewControls(enabled, message=""){
+  $("acceptBtn").disabled=!enabled;
+  $("rejectBtn").disabled=!enabled;
+  $("acceptBtn").title=enabled?"Accept the current canonical V1 setup":"No canonical V1 setup is currently available";
+  $("rejectBtn").title=enabled?"Reject the current canonical V1 setup":"No canonical V1 setup is currently available";
+  if(message) set("reviewStatus",message);
+}
 function render(){
   if(!snapshot)return;
   const signalMap=snapshot?.views?.v1_signals||{};
@@ -207,9 +214,21 @@ function render(){
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
     set("marketState","● NSE Cash Market: WAITING");
+    set("topPrice","—"); set("ltp","—"); set("confidence","—"); set("validUntil","—");
+    set("riskStatus","—"); set("rr","—"); set("stop","—"); set("entry","—"); set("target","—");
+    set("predictionClass","—"); set("longProb","—"); set("shortProb","—"); set("noEdgeProb","—");
+    set("gateValue","—"); set("gateReason","Waiting for canonical V1 risk evidence.");
+    set("authority","MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution","false"); set("signalId","—");
+    set("supportList","No supporting factors recorded."); set("contraList","No contradicting factors recorded.");
+    set("freshness","Snapshot: —");
+    setReviewControls(false,"Review unavailable — waiting for a canonical V1 signal.");
+    $("reviewPanel").classList.remove("open"); $("chartSvg").innerHTML="";
+    $("copilotText").textContent="No canonical V1 setup is currently available. ACCEPT/REJECT is disabled until the runtime publishes a valid signal for the selected symbol.";
+    renderSetups();
     return;
   }
   const s=signal.signal||"WAIT", cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
+  setReviewControls(true);
   const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
@@ -297,6 +316,10 @@ function answerLevels(){ $("copilotText").innerHTML="<b>Trade levels</b><br>Entr
 function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items"; }
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
 async function submitReview(action){
+  if(!signal){
+    setReviewControls(false,"Review blocked — no canonical V1 signal is available.");
+    return;
+  }
   try{
     const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
