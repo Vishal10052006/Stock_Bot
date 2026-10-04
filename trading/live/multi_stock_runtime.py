@@ -40,6 +40,7 @@ from trading.paper.upstox_history import UpstoxHistoryProvider
 from trading.risk.engine import RiskEngine
 
 from monitoring.multi_stock_snapshot import MultiStockSnapshotWriter
+from nse_universe.handoff import NSEFinalHandoff
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +176,11 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
     )
     risk_context_provider = _load_live_risk_context_provider()
     scanner_store = StockScannerStore()
+    portfolio_approved = {symbol: config.portfolio_gate is not None for symbol in config.symbols}
+    final_handoff = NSEFinalHandoff(
+        config.nse_candidates,
+        portfolio_approved=portfolio_approved,
+    )
     snapshot_writer = MultiStockSnapshotWriter(
         path=config.operator_snapshot_path,
         symbols=config.symbols,
@@ -186,6 +192,7 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
         require_live_account_context=True,
         nse_candidates=config.nse_candidates,
         portfolio_gate=config.portfolio_gate,
+        final_candidate_result=final_handoff.result().as_dict(),
     )
     snapshot_writer.write_initial()
 
@@ -214,9 +221,12 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
             candle,
             _scanner=scanner_store,
             _snapshot=snapshot_writer,
+            _handoff=final_handoff,
         ):
             _scanner.observe(decision, price=float(candle.close))
             _snapshot.observe(decision, candle)
+            final_result = _handoff.observe(decision, candle)
+            _snapshot.set_final_candidate_result(final_result)
 
         orchestrators[symbol] = CanonicalLiveReviewOrchestrator(
             decision_observer=decision_observer,
