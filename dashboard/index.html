@@ -69,6 +69,11 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <div class="segmentHead"><span class="name">② STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
       <div id="analysisList" class="setupList"></div>
     </div>
+
+    <div class="segment">
+      <div class="segmentHead"><span class="name">③ FINAL VALID SETUPS</span><span class="hint">FINAL RANK</span></div>
+      <div id="finalList" class="setupList"></div>
+    </div>
     <div class="bottom">LOCAL V1 • OBSERVATION + HUMAN REVIEW<br>NO BROKER ORDER AUTHORITY</div>
   </aside>
 
@@ -206,6 +211,8 @@ const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
 const money=v=>v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const text=v=>String(v??"").trim();
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
+function finalResult(){return snapshot?.views?.final_candidate||{}}
+function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||"").trim().toUpperCase()}
 function nseRows(){return snapshot?.views?.nse_top?.rows||[]}
 function analysisRows(){return snapshot?.views?.scanner?.rows||[]}
 function nseDisplaySignal(r){return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT"}
@@ -222,8 +229,9 @@ function setReviewControls(enabled, message=""){
 function render(){
   if(!snapshot)return;
   const signalMap=snapshot?.views?.v1_signals||{};
-  signal=(selectedSymbol&&signalMap[selectedSymbol])||snapshot.v1_signal||snapshot.views?.v1_signal;
-  const row=selectedRow();
+  const preferredSymbol=selectedSymbol||finalSelectedSymbol();
+  signal=(preferredSymbol&&signalMap[preferredSymbol])||null;
+  const row=preferredSymbol ? (snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol) : null;
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
     set("marketState","● NSE Cash Market: WAITING");
@@ -287,6 +295,15 @@ function renderSetups(){
     const active=String(r.symbol).toUpperCase()===selectedSymbol;
     return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join(""):'<div class="note">Full STOCK_BOT analysis waiting for completed 5-minute candles.</div>';
+
+  const finalSource=(finalResult().eligible||[]).filter(r=>String(r.symbol).toUpperCase().includes(filter));
+  const finalSelected=finalSelectedSymbol();
+  $("finalList").innerHTML=finalSource.length?finalSource.map((r,i)=>{
+    const active=String(r.symbol).toUpperCase()===finalSelected;
+    const chosen=active?"BUY/SELL":"VALID";
+    const cls=active?"sigBuy":"sigWait";
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
+  }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 function renderChart(){
   const svg=$("chartSvg"), w=900,h=275;
