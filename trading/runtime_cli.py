@@ -19,6 +19,7 @@ authorization.
 from __future__ import annotations
 
 import argparse
+import os
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -44,6 +45,10 @@ from trading.live.manual_review_runtime import (
     LiveManualReviewConfig,
     run_live_manual_review,
 )
+from trading.live.multi_stock_runtime import (
+    MultiStockManualReviewConfig,
+    run_multi_stock_manual_review,
+)
 
 
 class RuntimeMode(str, Enum):
@@ -55,6 +60,7 @@ class RuntimeMode(str, Enum):
     READINESS = "readiness"
     LIVE_PAPER = "live-paper"
     LIVE_MANUAL_REVIEW = "live-review"
+    LIVE_MULTI_STOCK_REVIEW = "live-review-multi"
     LIVE = "live"
 
 
@@ -79,6 +85,7 @@ class RuntimeConfig:
     data_version: str | None = None
     feature_version: str | None = None
     operator_snapshot_path: Path | None = None
+    symbols: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.symbol.strip():
@@ -132,6 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-version", help="Explicit data contract version for V1 manual-review mode.")
     parser.add_argument("--feature-version", help="Explicit feature contract version for V1 manual-review mode.")
     parser.add_argument("--operator-snapshot", help="Optional observation-only dashboard snapshot path for V1 manual-review mode.")
+    parser.add_argument("--symbols", help="Comma-separated V1 watchlist. Defaults to STOCK_BOT_WATCHLIST or the single --symbol.")
     parser.add_argument(
         "--confirm-live",
         action="store_true",
@@ -167,6 +175,15 @@ def _config_from_args(args: argparse.Namespace) -> RuntimeConfig:
         if args.model_version and args.model_version.strip()
         else "phase9-logistic-v1"
     )
+    raw_symbols = args.symbols or os.getenv("STOCK_BOT_WATCHLIST", "")
+    if raw_symbols.strip():
+        symbols = tuple(dict.fromkeys(
+            item.strip().upper()
+            for item in raw_symbols.split(",")
+            if item.strip()
+        ))
+    else:
+        symbols = (symbol,)
 
     return RuntimeConfig(
         mode=mode,
@@ -186,6 +203,7 @@ def _config_from_args(args: argparse.Namespace) -> RuntimeConfig:
         data_version=args.data_version,
         feature_version=args.feature_version,
         operator_snapshot_path=Path(args.operator_snapshot) if args.operator_snapshot else None,
+        symbols=symbols,
     )
 
 
@@ -370,6 +388,32 @@ def run_live_manual_review_mode(config: RuntimeConfig) -> int:
     )
 
 
+def run_live_multi_stock_review_mode(config: RuntimeConfig) -> int:
+    """Run the shared-feed V1 manual-review watchlist without broker execution."""
+    if config.model_artifact is None:
+        raise ValueError("live-review-multi mode requires --model-artifact")
+    if not config.model_sha256:
+        raise ValueError("live-review-multi mode requires --model-sha256")
+    if not config.data_version:
+        raise ValueError("live-review-multi mode requires --data-version")
+    if not config.feature_version:
+        raise ValueError("live-review-multi mode requires --feature-version")
+
+    return run_multi_stock_manual_review(
+        MultiStockManualReviewConfig(
+            symbols=config.symbols,
+            benchmark_symbol=config.benchmark_symbol,
+            model_artifact=config.model_artifact,
+            model_sha256=config.model_sha256,
+            model_version=config.model_version,
+            data_version=config.data_version,
+            feature_version=config.feature_version,
+            max_candles=config.max_candles,
+            operator_snapshot_path=config.operator_snapshot_path,
+        )
+    )
+
+
 def run_readiness() -> int:
     """Print the current fail-closed live-readiness state."""
     gates = LiveReadinessInput(
@@ -436,6 +480,8 @@ def dispatch(config: RuntimeConfig) -> int:
         return run_live_paper(config)
     if config.mode is RuntimeMode.LIVE_MANUAL_REVIEW:
         return run_live_manual_review_mode(config)
+    if config.mode is RuntimeMode.LIVE_MULTI_STOCK_REVIEW:
+        return run_live_multi_stock_review_mode(config)
     if config.mode is RuntimeMode.READINESS:
         return run_readiness()
     if config.mode is RuntimeMode.LIVE:
@@ -458,6 +504,7 @@ __all__ = [
     "run_ceo_demo",
     "run_live_market_paper_session",
     "run_live_manual_review_mode",
+    "run_live_multi_stock_review_mode",
     "run_live_paper",
     "run_live",
     "run_paper",
