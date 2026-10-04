@@ -246,7 +246,7 @@ function renderSetups(){
   const html=source.filter(r=>String(r.symbol).toUpperCase().includes(filter)).map((r,i)=>{
     const sig=r.display_signal||"WAIT", c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
     const active=String(r.symbol).toUpperCase()===selectedSymbol || (!selectedSymbol && i===0);
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\\''+esc(r.symbol)+'\\')"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join("");
   $("setupList").innerHTML=html||'<div class="note">No setup matches the filter.</div>';
 }
