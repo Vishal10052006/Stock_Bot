@@ -190,18 +190,19 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
 <script>
 "use strict";
-let snapshot=null, signal=null, currentReviewId="";
+let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
 const money=v=>v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const text=v=>String(v??"").trim();
-function selectedRow(){return snapshot?.views?.scanner?.rows?.[0]||null}
+function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
 function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• "+esc(x)).join("<br>"):"No recorded factors."}
 function set(id,value){$(id).textContent=value}
 function render(){
   if(!snapshot)return;
-  signal=snapshot.v1_signal||snapshot.views?.v1_signal;
+  const signalMap=snapshot?.views?.v1_signals||{};
+  signal=(selectedSymbol&&signalMap[selectedSymbol])||snapshot.v1_signal||snapshot.views?.v1_signal;
   const row=selectedRow();
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
@@ -209,7 +210,7 @@ function render(){
     return;
   }
   const s=signal.signal||"WAIT", cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
-  const priceNow=snapshot.market?.price??row?.price;
+  const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
   set("topPrice",money(priceNow));
@@ -236,13 +237,16 @@ function render(){
   renderChart();
   copilotDefault();
 }
+function selectSymbol(symbol){selectedSymbol=String(symbol||"").trim().toUpperCase();render();}
+
 function renderSetups(){
   const rows=snapshot?.views?.scanner?.rows||[];
   const source=rows.length?rows:[{symbol:signal?.symbol||"—",price:snapshot?.market?.price,display_signal:signal?.signal,confidence:signal?.confidence,risk_status:snapshot?.risk?.status}];
   const filter=text($("filter").value).toUpperCase();
   const html=source.filter(r=>String(r.symbol).toUpperCase().includes(filter)).map((r,i)=>{
     const sig=r.display_signal||"WAIT", c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
-    return '<div class="setup '+(i===0?"active":"")+'"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
+    const active=String(r.symbol).toUpperCase()===selectedSymbol || (!selectedSymbol && i===0);
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join("");
   $("setupList").innerHTML=html||'<div class="note">No setup matches the filter.</div>';
 }
@@ -294,7 +298,7 @@ function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
 async function submitReview(action){
   try{
-    const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
+    const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
     currentReviewId=d.review_id;$("reviewPanel").classList.add("open");set("reviewStatus",action+" recorded • "+d.review_id);
   }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
