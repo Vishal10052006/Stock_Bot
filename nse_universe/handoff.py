@@ -1,0 +1,118 @@
+"""U08: whole-NSE candidate -> canonical STOCK_BOT final decision handoff.
+
+This module only adapts already-produced canonical decisions into the existing
+FinalCandidateEngine. It never predicts, changes Strategy/Risk policy, sizes
+positions, or authorizes execution.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping
+
+import pandas as pd
+
+from trading.risk.gate import RiskDecisionStatus
+from trading.strategy.models import StrategyDirection
+
+from .final_decision import FinalCandidateEngine, FinalCandidateInput, FinalCandidateResult
+from .models import Candidate
+
+
+@dataclass(frozen=True, slots=True)
+class CanonicalRiskResult:
+    """Minimal adapter around the authoritative canonical risk outcome."""
+
+    status: RiskDecisionStatus
+    risk_version: str
+    reason: str = ""
+
+
+class NSEFinalHandoff:
+    """Collect canonical decisions and rank only candidates that pass all gates."""
+
+    def __init__(
+        self,
+        candidates: tuple[Candidate, ...] | list[Candidate],
+        *,
+        portfolio_approved: Mapping[str, bool] | None = None,
+        engine: FinalCandidateEngine | None = None,
+    ) -> None:
+        self.candidates = {item.symbol.upper(): item for item in candidates}
+        if not self.candidates:
+            raise ValueError("at least one NSE candidate is required")
+        self.portfolio_approved = {
+            symbol.strip().upper(): bool(value)
+            for symbol, value in (portfolio_approved or {}).items()
+        }
+        self.engine = engine or FinalCandidateEngine()
+        self._inputs: dict[str, FinalCandidateInput] = {}
+
+    @property
+    def inputs(self) -> tuple[FinalCandidateInput, ...]:
+        return tuple(self._inputs.values())
+
+    def observe(self, decision: object, candle: object) -> FinalCandidateResult:
+        symbol = str(getattr(candle, "symbol", "")).strip().upper()
+        candidate = self.candidates.get(symbol)
+        if candidate is None:
+            raise ValueError(f"decision symbol is not an NSE handoff candidate: {symbol}")
+
+        prediction = decision.prediction
+        strategy = decision.strategy
+        prediction_timestamp = pd.Timestamp(prediction.timestamp)
+        candle_timestamp = pd.Timestamp(getattr(candle, "timestamp", None))
+        if prediction_timestamp != candle_timestamp:
+            raise ValueError("prediction and candle timestamps must match")
+
+        try:
+            risk_status = RiskDecisionStatus(str(decision.risk_status))
+        except ValueError as exc:
+            raise ValueError(
+                f"unknown canonical risk status: {decision.risk_status!r}"
+            ) from exc
+
+        risk = CanonicalRiskResult(
+            status=risk_status,
+            risk_version=str(getattr(decision, "risk_version", "UNKNOWN")),
+            reason=str(getattr(decision, "risk_reason", "")),
+        )
+        prediction_probabilities = getattr(prediction, "probabilities", None)
+        probability = None
+        edge = None
+        if prediction_probabilities is not None:
+            row = prediction_probabilities.iloc[0]
+            long_p = float(row["LONG_SUCCESS"])
+            short_p = float(row["SHORT_SUCCESS"])
+            no_edge = float(row["NO_EDGE"])
+            if strategy.direction is StrategyDirection.LONG:
+                probability = long_p
+            elif strategy.direction is StrategyDirection.SHORT:
+                probability = short_p
+            edge = max(long_p, short_p) - no_edge
+
+        evidence_complete = (
+            getattr(decision, "risk_context", None) is not None
+            and strategy.timestamp == prediction_timestamp
+            and bool(getattr(decision, "risk_status", None))
+        )
+
+        self._inputs[symbol] = FinalCandidateInput(
+            candidate=candidate,
+            strategy=strategy,
+            risk=risk,
+            portfolio_approved=self.portfolio_approved.get(symbol, False),
+            evidence_complete=evidence_complete,
+            prediction_probability=probability,
+            prediction_edge=edge,
+            prediction_timestamp=prediction_timestamp,
+            market_score=candidate.market_score,
+            sector_score=candidate.sector_score,
+        )
+        return self.engine.rank(self.inputs)
+
+    def result(self) -> FinalCandidateResult:
+        return self.engine.rank(self.inputs)
+
+
+__all__ = ["CanonicalRiskResult", "NSEFinalHandoff"]
