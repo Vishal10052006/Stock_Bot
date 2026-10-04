@@ -19,7 +19,7 @@ import ipaddress
 import json
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from journal.manual_review import (
     ManualOutcomeRecord,
@@ -67,10 +67,20 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _signal_from_snapshot(snapshot: dict[str, Any]) -> V1SignalContract:
-    payload = snapshot.get("v1_signal")
+def _signal_from_snapshot(
+    snapshot: dict[str, Any],
+    symbol: str | None = None,
+) -> V1SignalContract:
+    views = snapshot.get("views", {})
+    payload = None
+    if symbol:
+        signals = views.get("v1_signals", {})
+        if isinstance(signals, dict):
+            payload = signals.get(symbol.strip().upper())
     if payload is None:
-        payload = snapshot.get("views", {}).get("v1_signal")
+        payload = snapshot.get("v1_signal")
+    if payload is None:
+        payload = views.get("v1_signal")
     if not isinstance(payload, dict):
         raise DashboardConfigurationError("snapshot does not contain a canonical v1_signal object")
     return V1SignalContract.from_dict(payload)
@@ -110,8 +120,9 @@ def record_review(
     action: str,
     reviewed_at: datetime,
     review_note: str,
+    symbol: str | None = None,
 ):
-    signal = _signal_from_snapshot(_read_json(snapshot_path))
+    signal = _signal_from_snapshot(_read_json(snapshot_path), symbol=symbol)
     review_action = ManualReviewAction(action)
     if review_action is ManualReviewAction.ACCEPT and signal.is_expired:
         raise ValueError("expired V1 signals cannot be accepted")
@@ -252,6 +263,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     action=action,
                     reviewed_at=datetime.fromisoformat(str(payload["reviewed_at"])),
                     review_note=str(payload.get("review_note", "")),
+                    symbol=str(payload.get("symbol", "")).strip().upper() or None,
                 )
                 self._send_json(201, record.to_dict())
                 return
