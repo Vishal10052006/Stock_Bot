@@ -433,6 +433,7 @@ def run_nse_scan(config: RuntimeConfig) -> int:
     print(f"Tradable universe   : {result.tradable_count:,}")
     print(f"Quoted instruments  : {len(result.quotes):,}")
     print(f"Candidates           : {len(result.candidates):,}")
+    print(f"Sector coverage      : {result.sector_coverage.mapped:,}/{result.sector_coverage.total:,} ({result.sector_coverage.ratio:.1%})")
     print("-" * 80)
     for candidate in result.candidates[: config.scan_top]:
         print(
@@ -441,7 +442,8 @@ def run_nse_scan(config: RuntimeConfig) -> int:
             f"score={candidate.opportunity_score:.3f} "
             f"chg={candidate.change_pct * 100:+.2f}% "
             f"turnover=₹{candidate.turnover:,.0f} "
-            f"sector={candidate.sector or 'UNAVAILABLE'}"
+            f"sector={candidate.sector or 'UNAVAILABLE'} "
+            f"sector_status={candidate.sector_status}"
         )
     print("-" * 80)
     print("Execution authority : HUMAN ONLY")

@@ -90,3 +90,50 @@ Sector membership remains a separate point-in-time research dependency. A missin
 ## Capacity boundary
 
 The whole NSE universe is not subscribed to the 5-minute WebSocket feed. U01-U05 first screen the universe with batched REST quotes, then U06 subscribes only to the selected top-N candidates. This keeps the high-frequency pipeline focused on the small set that actually reaches V1 review.
+
+
+## Sector evidence contract
+
+U04 now exposes explicit point-in-time coverage for the symbols that reached
+the market scanner:
+
+- `AVAILABLE` means the symbol has an explicit dated sector mapping.
+- `UNAVAILABLE` means no valid mapping exists for the requested date.
+- Missing sector membership is never inferred from a ticker or company name.
+- Multiple simultaneous sector-index memberships are reduced by the existing
+  deterministic `sector_context_priority` policy before candidate ranking.
+- Candidate records preserve `sector_status` so downstream V1 evidence can
+  distinguish real sector context from missing context.
+
+The NSE scan reports:
+
+```
+Sector coverage : mapped / resolved candidates
+```
+
+This is a **data-quality metric**, not a permission to trade. A candidate with
+unavailable sector context may still be scanned, but the missing evidence must
+remain visible to downstream decision and human-review layers.
+
+## U06/U07 handoff
+
+U06 receives the ranked candidate symbols and their provider instrument keys
+from U01-U05. `nse-review` injects those keys into the existing shared-feed
+multi-stock V1 runtime; it does not require a manually maintained watchlist.
+
+U07 remains a separate portfolio gate. It may approve/reject candidate intents
+against an authoritative `PortfolioSnapshot`, but it does not size risk,
+authorize broker execution, or bypass the canonical Risk Engine.
+
+The final ordering is therefore:
+
+    U01-U05 candidate discovery
+      -> U06 dynamic V1 market-data routing
+      -> Prediction
+      -> Strategy
+      -> Risk
+      -> U07 portfolio constraints
+      -> V1 human review
+      -> manual execution
+
+Broker execution remains locked.
