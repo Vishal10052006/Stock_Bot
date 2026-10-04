@@ -48,12 +48,12 @@ class MultiStockManualReviewConfig:
 
     symbols: tuple[str, ...]
     benchmark_symbol: str
-    instrument_map: Mapping[str, str] | None = None
     model_artifact: Path
     model_sha256: str
     model_version: str
     data_version: str
     feature_version: str
+    instrument_map: Mapping[str, str] | None = None
     max_candles: int | None = None
     operator_snapshot_path: Path | None = None
 
