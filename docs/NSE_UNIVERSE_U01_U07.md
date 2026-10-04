@@ -137,3 +137,65 @@ The final ordering is therefore:
       -> manual execution
 
 Broker execution remains locked.
+
+
+## U07 Portfolio Gate — implementation contract
+
+U07 is now wired into `nse-review` as an **explicit portfolio compatibility gate**.
+
+### Required input
+
+The gate accepts a decision-time `PortfolioSnapshot` containing:
+
+- timezone-aware `as_of`
+- authoritative portfolio equity
+- current positions
+- position mark prices
+- explicit sector metadata where available
+
+The CLI can load this contract from JSON with `--portfolio-snapshot`.
+
+### Policies
+
+The existing deterministic `PortfolioManager` remains authoritative for:
+
+- maximum position count
+- maximum gross exposure
+- maximum symbol exposure
+- maximum sector exposure
+
+No new portfolio limits are invented when they are omitted.
+
+### Missing state is fail-closed
+
+If `--portfolio-snapshot` is not supplied, `nse-review` reports:
+
+```
+U07 portfolio gate: UNAVAILABLE
+```
+
+It does **not** claim portfolio approval and does not fabricate a zero-position account.
+
+If a sector-exposure limit is active and a candidate has no explicit sector mapping, U07 rejects that candidate with:
+
+```
+SECTOR_CONTEXT_UNAVAILABLE
+```
+
+### Position size boundary
+
+U07 uses a one-unit intent only to test portfolio feasibility. It does not authorize final position size. The canonical Risk Engine remains the authority for risk sizing and risk approval.
+
+### Runtime flow
+
+```
+U01-U05
+  -> U07 portfolio compatibility gate (when explicit snapshot supplied)
+  -> U06 dynamic V1 runtime
+  -> Prediction
+  -> Strategy
+  -> Risk
+  -> V1 manual review
+```
+
+This ordering is a **pre-screen**, not a replacement for downstream Risk. The portfolio gate never calls a broker and never changes the V1 human-execution boundary.
