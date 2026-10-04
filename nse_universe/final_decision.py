@@ -1,0 +1,285 @@
+"""Deterministic final candidate eligibility and ranking for whole-NSE review.
+
+This layer orchestrates existing Strategy, Risk and U07 portfolio authorities.
+It never creates a prediction, changes StrategyConfig, overrides Risk, sizes a
+position, or authorizes broker execution.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Mapping
+
+import pandas as pd
+
+from trading.risk.gate import RiskDecisionStatus
+from trading.strategy.models import StrategyDecision, StrategyDirection
+
+from .models import Candidate
+
+
+class FinalEligibility(str, Enum):
+    ELIGIBLE = "ELIGIBLE"
+    REJECTED = "REJECTED"
+
+
+class FinalRejectReason(str, Enum):
+    STRATEGY_NO_TRADE = "STRATEGY_NO_TRADE"
+    RISK_REJECTED = "RISK_REJECTED"
+    PORTFOLIO_REJECTED = "PORTFOLIO_REJECTED"
+    PREDICTION_EVIDENCE_MISSING = "PREDICTION_EVIDENCE_MISSING"
+    TIMESTAMP_MISMATCH = "TIMESTAMP_MISMATCH"
+    SYMBOL_MISMATCH = "SYMBOL_MISMATCH"
+    EVIDENCE_INCOMPLETE = "EVIDENCE_INCOMPLETE"
+
+
+@dataclass(frozen=True, slots=True)
+class FinalRankingWeights:
+    """Deterministic ranking weights for already-eligible candidates."""
+
+    scanner: float = 0.20
+    prediction: float = 0.25
+    strategy: float = 0.20
+    risk: float = 0.15
+    market_sector: float = 0.10
+    evidence: float = 0.10
+
+    def __post_init__(self) -> None:
+        values = (
+            self.scanner,
+            self.prediction,
+            self.strategy,
+            self.risk,
+            self.market_sector,
+            self.evidence,
+        )
+        if any(value < 0.0 for value in values):
+            raise ValueError("ranking weights must be non-negative")
+        if sum(values) <= 0.0:
+            raise ValueError("ranking weights must have positive total")
+
+
+@dataclass(frozen=True, slots=True)
+class FinalCandidateInput:
+    candidate: Candidate
+    strategy: StrategyDecision
+    risk: object
+    portfolio_approved: bool
+    evidence_complete: bool = True
+    prediction_probability: float | None = None
+    prediction_edge: float | None = None
+    prediction_timestamp: pd.Timestamp | None = None
+    market_score: float | None = None
+    sector_score: float | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.strategy, StrategyDecision):
+            raise TypeError("strategy must be StrategyDecision")
+        if self.prediction_probability is not None and not 0.0 <= self.prediction_probability <= 1.0:
+            raise ValueError("prediction_probability must be in [0, 1]")
+        if self.prediction_edge is not None and not 0.0 <= self.prediction_edge <= 1.0:
+            raise ValueError("prediction_edge must be in [0, 1]")
+        if self.prediction_timestamp is not None:
+            ts = pd.Timestamp(self.prediction_timestamp)
+            if ts.tzinfo is None:
+                raise ValueError("prediction_timestamp must be timezone-aware")
+            object.__setattr__(self, "prediction_timestamp", ts)
+        for name in ("market_score", "sector_score"):
+            value = getattr(self, name)
+            if value is not None and not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1]")
+
+
+@dataclass(frozen=True, slots=True)
+class FinalCandidateEvaluation:
+    candidate: Candidate
+    eligibility: FinalEligibility
+    final_score: float | None
+    reject_reasons: tuple[FinalRejectReason, ...]
+    strategy_version: str
+    risk_version: str
+    portfolio_approved: bool
+    provenance: Mapping[str, str]
+
+    @property
+    def is_eligible(self) -> bool:
+        return self.eligibility is FinalEligibility.ELIGIBLE
+
+    def as_dict(self) -> dict:
+        return {
+            "symbol": self.candidate.symbol,
+            "rank": self.candidate.rank,
+            "eligibility": self.eligibility.value,
+            "final_score": self.final_score,
+            "reject_reasons": [reason.value for reason in self.reject_reasons],
+            "strategy_version": self.strategy_version,
+            "risk_version": self.risk_version,
+            "portfolio_approved": self.portfolio_approved,
+            "provenance": dict(self.provenance),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class FinalCandidateResult:
+    evaluations: tuple[FinalCandidateEvaluation, ...]
+    eligible: tuple[FinalCandidateEvaluation, ...]
+    selected: FinalCandidateEvaluation | None
+
+    @property
+    def status(self) -> str:
+        return "VALID_SETUP" if self.selected is not None else "WAIT"
+
+    def as_dict(self) -> dict:
+        return {
+            "status": self.status,
+            "selected": self.selected.as_dict() if self.selected else None,
+            "eligible": [item.as_dict() for item in self.eligible],
+            "evaluations": [item.as_dict() for item in self.evaluations],
+        }
+
+
+class FinalCandidateEngine:
+    """Apply hard gates, then rank the surviving candidates deterministically."""
+
+    def __init__(self, weights: FinalRankingWeights | None = None):
+        self.weights = weights or FinalRankingWeights()
+
+    @staticmethod
+    def _prediction_score(item: FinalCandidateInput) -> float | None:
+        if item.prediction_probability is not None:
+            return item.prediction_probability
+        if item.strategy.prediction_probability is not None:
+            return item.strategy.prediction_probability
+        return None
+
+    @staticmethod
+    def _prediction_edge(item: FinalCandidateInput) -> float | None:
+        if item.prediction_edge is not None:
+            return item.prediction_edge
+        if item.strategy.prediction_margin is not None:
+            return abs(float(item.strategy.prediction_margin))
+        return None
+
+    def evaluate(self, item: FinalCandidateInput) -> FinalCandidateEvaluation:
+        reasons: list[FinalRejectReason] = []
+        strategy = item.strategy
+        risk = item.risk
+
+        if strategy.symbol != item.candidate.symbol:
+            reasons.append(FinalRejectReason.SYMBOL_MISMATCH)
+
+        if strategy.timestamp.tzinfo is None:
+            reasons.append(FinalRejectReason.TIMESTAMP_MISMATCH)
+
+        prediction_score = self._prediction_score(item)
+        prediction_edge = self._prediction_edge(item)
+        if prediction_score is None or prediction_edge is None:
+            reasons.append(FinalRejectReason.PREDICTION_EVIDENCE_MISSING)
+
+        if item.prediction_timestamp is not None:
+            if item.prediction_timestamp > strategy.timestamp:
+                reasons.append(FinalRejectReason.TIMESTAMP_MISMATCH)
+
+        if strategy.direction is StrategyDirection.NO_TRADE:
+            reasons.append(FinalRejectReason.STRATEGY_NO_TRADE)
+
+        if getattr(risk, "status", None) is not RiskDecisionStatus.APPROVED:
+            reasons.append(FinalRejectReason.RISK_REJECTED)
+
+        if not item.portfolio_approved:
+            reasons.append(FinalRejectReason.PORTFOLIO_REJECTED)
+
+        if not item.evidence_complete:
+            reasons.append(FinalRejectReason.EVIDENCE_INCOMPLETE)
+
+        if reasons:
+            return FinalCandidateEvaluation(
+                candidate=item.candidate,
+                eligibility=FinalEligibility.REJECTED,
+                final_score=None,
+                reject_reasons=tuple(dict.fromkeys(reasons)),
+                strategy_version=strategy.strategy_version,
+                risk_version=getattr(risk, "risk_version", "UNKNOWN"),
+                portfolio_approved=item.portfolio_approved,
+                provenance={
+                    "strategy_version": strategy.strategy_version,
+                    "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
+                },
+            )
+
+        prediction = float(prediction_score)
+        edge = float(prediction_edge)
+        market = (
+            item.market_score
+            if item.market_score is not None
+            else item.candidate.market_score
+        )
+        sector = (
+            item.sector_score
+            if item.sector_score is not None
+            else item.candidate.sector_score
+        )
+
+        risk_score = 1.0 if risk.status is RiskDecisionStatus.APPROVED else 0.0
+        strategy_score = 1.0
+        evidence_score = 1.0 if item.evidence_complete else 0.0
+        total_weight = sum(
+            (
+                self.weights.scanner,
+                self.weights.prediction,
+                self.weights.strategy,
+                self.weights.risk,
+                self.weights.market_sector,
+                self.weights.evidence,
+            )
+        )
+        final_score = (
+            self.weights.scanner * item.candidate.opportunity_score
+            + self.weights.prediction * ((prediction + edge) / 2.0)
+            + self.weights.strategy * strategy_score
+            + self.weights.risk * risk_score
+            + self.weights.market_sector * ((market + sector) / 2.0)
+            + self.weights.evidence * evidence_score
+        ) / total_weight
+
+        return FinalCandidateEvaluation(
+            candidate=item.candidate,
+            eligibility=FinalEligibility.ELIGIBLE,
+            final_score=final_score,
+            reject_reasons=(),
+            strategy_version=strategy.strategy_version,
+            risk_version=risk.risk_version,
+            portfolio_approved=True,
+            provenance={
+                "strategy_version": strategy.strategy_version,
+                "risk_version": risk.risk_version,
+                "prediction_model_version": strategy.prediction_model_version or "UNKNOWN",
+                "feature_version": strategy.feature_version or "UNKNOWN",
+            },
+        )
+
+    def rank(self, items: tuple[FinalCandidateInput, ...] | list[FinalCandidateInput]) -> FinalCandidateResult:
+        evaluations = tuple(self.evaluate(item) for item in items)
+        eligible = tuple(
+            sorted(
+                (item for item in evaluations if item.is_eligible),
+                key=lambda item: (-float(item.final_score), item.candidate.rank, item.candidate.symbol),
+            )
+        )
+        return FinalCandidateResult(
+            evaluations=evaluations,
+            eligible=eligible,
+            selected=eligible[0] if eligible else None,
+        )
+
+
+__all__ = [
+    "FinalCandidateEngine",
+    "FinalCandidateEvaluation",
+    "FinalCandidateInput",
+    "FinalCandidateResult",
+    "FinalEligibility",
+    "FinalRankingWeights",
+    "FinalRejectReason",
+]

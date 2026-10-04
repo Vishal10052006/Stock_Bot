@@ -199,3 +199,24 @@ U01-U05
 ```
 
 This ordering is a **pre-screen**, not a replacement for downstream Risk. The portfolio gate never calls a broker and never changes the V1 human-execution boundary.
+
+
+## Final Candidate Decision Engine
+
+The final candidate layer sits after the existing Strategy, Risk and U07 portfolio authorities. It applies **hard eligibility gates first** and performs ranking only on candidates that survive those gates.
+
+Hard gates:
+
+1. Strategy direction must be actionable; `NO_TRADE` is rejected.
+2. Prediction probability/edge evidence must be present.
+3. Prediction timestamp, when supplied, must not be later than the Strategy decision timestamp.
+4. Candidate and Strategy symbols must match.
+5. Risk must be `APPROVED`.
+6. U07 portfolio approval must be true.
+7. Required evidence must be complete.
+
+Only eligible candidates receive the deterministic final score. The score is configurable through `FinalRankingWeights`; it combines scanner opportunity, prediction, strategy, risk, market/sector and evidence components. Tie-breaking is deterministic: final score, original candidate rank, then symbol.
+
+If no candidate survives the hard gates, the result is `WAIT` rather than a forced trade.
+
+The engine does not create predictions, modify StrategyConfig, override Risk, size positions, authorize execution, or call a broker. It is an orchestration/ranking boundary feeding the existing V1 manual-review path.

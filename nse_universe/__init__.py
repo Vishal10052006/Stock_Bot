@@ -6,9 +6,11 @@ from .quotes import UpstoxQuoteClient
 from .scanner import MarketScanner, MarketScannerConfig
 from .sectors import SectorScanner
 from .ranking import CandidateRanker, CandidateRankingConfig
+from .final_decision import FinalCandidateEngine, FinalCandidateInput, FinalCandidateResult, FinalRankingWeights
 __all__ = [
     "EquityInstrument", "UniverseSnapshot", "QuoteSnapshot", "Candidate",
     "NSEUniverseManager", "TradabilityPolicy", "filter_instruments",
     "UpstoxQuoteClient", "MarketScanner", "MarketScannerConfig",
     "SectorScanner", "CandidateRanker", "CandidateRankingConfig",
+    "FinalCandidateEngine", "FinalCandidateInput", "FinalCandidateResult", "FinalRankingWeights",
 ]
