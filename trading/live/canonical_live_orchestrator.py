@@ -75,11 +75,11 @@ class CanonicalLiveReviewOrchestrator:
     preprocessor: FeaturePreprocessor
     benchmark_history_provider: Callable[[pd.Timestamp], pd.DataFrame]
     benchmark_context_provider: Callable[[pd.Timestamp, pd.DataFrame], MarketContext]
+    config: CanonicalLiveReviewConfig
     calibrator: IsotonicProbabilityCalibrator | None = None
     decision_observer: Callable[[Any, Candle], None] | None = None
     history_provider: Callable[[pd.Timestamp], Iterable[Candle]] | None = None
     history: CausalCandleHistory | None = None
-    config: CanonicalLiveReviewConfig
     research_context_provider: Callable[[pd.Timestamp], ResearchAnalysisContext] | None = None
     research_runtime: LiveResearchRuntime | None = None
     risk_context_provider: Callable[[pd.Timestamp, str], LiveManualRiskContext] | None = None
