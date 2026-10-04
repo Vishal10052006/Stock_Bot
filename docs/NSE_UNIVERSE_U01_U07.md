@@ -229,3 +229,33 @@ U09 makes the final candidate result visible as a first-class V1 dashboard segme
 The dashboard never treats the NSE scanner rank as a trade decision. A candidate is shown as a final valid setup only after the existing Strategy, Risk, U07 Portfolio and Final Candidate gates have produced an eligible result. If no candidate survives, the desk remains in `WAIT`.
 
 U09 does not add broker authority or bypass the existing manual-review controls.
+
+## Final Trade Setup Desk — completion boundary
+
+The local V1 desk now exposes one canonical final_trade_setup object containing:
+
+- selected stock and direction;
+- entry, stop-loss and target;
+- deterministic risk/reward;
+- final ranking score;
+- prediction probability/edge;
+- Strategy and Risk versions/status;
+- matching V1 signal identity when observed.
+
+The dashboard displays this object as the **Final Trade Setup**. It does not allow ACCEPT/REJECT for an arbitrary scanner or intermediate V1 observation. Human review is enabled only when:
+
+1. the final candidate status is VALID_SETUP;
+2. the selected symbol has a matching canonical V1 signal;
+3. the dashboard selection is the final candidate.
+
+The dashboard server independently enforces the same boundary, so UI manipulation cannot turn a non-final candidate into a reviewable setup.
+
+The final setup remains recommendation-only:
+
+    STOCK_BOT final decision
+      -> dashboard trade setup
+      -> Vishal ACCEPT / REJECT
+      -> manual BUY / SELL
+
+No paper-execution requirement is introduced and broker automation remains disabled.
+
