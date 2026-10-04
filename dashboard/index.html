@@ -250,13 +250,33 @@ function renderChart(){
   const svg=$("chartSvg"), w=900,h=275;
   const stop=Number(signal?.stop_loss),entry=Number(signal?.entry),target=Number(signal?.target);
   if(!Number.isFinite(stop)||!Number.isFinite(entry)||!Number.isFinite(target)){svg.innerHTML="";return}
-  const lo=Math.min(stop,entry,target),hi=Math.max(stop,entry,target),span=Math.max(hi-lo,0.01);
+  const candles=snapshot?.views?.chart?.candles;
+  const lo=Math.min(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.low)).filter(Number.isFinite):[]));
+  const hi=Math.max(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.high)).filter(Number.isFinite):[]));
+  const span=Math.max(hi-lo,0.01);
   const y=p=>h-24-((p-lo)/span)*(h-55);
   const line=(p,color,label)=>'<line x1="15" y1="'+y(p).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(p).toFixed(1)+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="7 6"/><text x="'+(w-22)+'" y="'+(y(p)-6).toFixed(1)+'" text-anchor="end" fill="'+color+'" font-size="11">'+label+' ₹'+Number(p).toFixed(2)+'</text>';
-  const current=Number(snapshot?.market?.price);
-  const pts=Number.isFinite(current)?[entry,(entry+current)/2,current]:[entry,entry];
-  const poly=pts.map((p,i)=>((20+i*(w-40)/Math.max(pts.length-1,1)).toFixed(1))+","+(y(p)).toFixed(1)).join(" ");
-  svg.innerHTML=line(stop,"#ff6d79","SL")+line(entry,"#75a8ff","ENTRY")+line(target,"#27d7a0","TARGET")+'<polyline points="'+poly+'" fill="none" stroke="#e9b54b" stroke-width="3"/><circle cx="'+(w-20)+'" cy="'+y(pts[pts.length-1]).toFixed(1)+'" r="5" fill="#e9b54b"/>';
+  let marks=line(stop,"#ff6d79","SL")+line(entry,"#75a8ff","ENTRY")+line(target,"#27d7a0","TARGET");
+  if(Array.isArray(candles)&&candles.length){
+    const step=(w-40)/Math.max(candles.length-1,1);
+    const closePoints=candles.map((c,i)=>((20+i*step).toFixed(1))+","+(y(Number(c.close))).toFixed(1)).join(" ");
+    marks+='<polyline points="'+closePoints+'" fill="none" stroke="#e9b54b" stroke-width="2"/>';
+    candles.forEach((c,i)=>{
+      const x=20+i*step, o=Number(c.open),cl=Number(c.close),loC=Number(c.low),hiC=Number(c.high);
+      if([o,cl,loC,hiC].every(Number.isFinite)){
+        const up=cl>=o, bodyTop=y(Math.max(o,cl)), bodyBottom=y(Math.min(o,cl));
+        marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="'+(up?"#27d7a0":"#ff6d79")+'" stroke-width="1.5"/>';
+        marks+='<rect x="'+(x-4).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="8" height="'+Math.max(3,bodyBottom-bodyTop).toFixed(1)+'" fill="'+(up?"#27d7a0":"#ff6d79")+'" opacity=".85"/>';
+      }
+    });
+  } else {
+    const current=Number(snapshot?.market?.price);
+    if(Number.isFinite(current)){
+      marks+='<line x1="15" y1="'+y(current).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(current).toFixed(1)+'" stroke="#e9b54b" stroke-width="2"/><text x="20" y="'+(y(current)-7).toFixed(1)+'" fill="#e9b54b" font-size="11">CURRENT ₹'+current.toFixed(2)+'</text>';
+    }
+    marks+='<text x="450" y="140" text-anchor="middle" fill="#6f8499" font-size="12">Candle series not supplied by current V1 snapshot</text>';
+  }
+  svg.innerHTML=marks;
 }
 function copilotDefault(){
   const s=signal?.signal||"WAIT", sup=signal?.supporting_factors||[], con=signal?.contradicting_factors||[];
