@@ -5,7 +5,7 @@ from .models import EquityInstrument
 
 @dataclass(frozen=True, slots=True)
 class TradabilityPolicy:
-    allowed_security_types: tuple[str,...]=("NORMAL","SME","BE","BL")
+    allowed_security_types: tuple[str,...]=("NORMAL",)
     exclude_symbols: tuple[str,...]=()
     min_price: float=5.0
     def accepts(self, instrument: EquityInstrument)->bool:
