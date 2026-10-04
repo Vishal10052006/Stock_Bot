@@ -73,7 +73,52 @@ def test_live_paper_decision_becomes_canonical_buy():
     assert contract.prediction_evidence["probabilities"]["NO_EDGE"] == 0.10
     assert contract.authority == "MANUAL_REAL_MONEY_REVIEW"
     assert contract.broker_execution is False
+    assert contract.provenance["strategy_version"] == "STRAT-v1.0"
+    assert contract.provenance["prediction_model_version"] == "phase9-logistic-v1"
+    assert contract.provenance["feature_version"] == "v1.0"
+    assert contract.provenance["data_version"] == "upstox-live-v1"
     assert contract.fingerprint if hasattr(contract, "fingerprint") else contract.as_dict()["fingerprint"]
+
+
+def test_v1_includes_fundamental_and_sector_evidence():
+    decision = _decision()
+    contract = build_v1_signal_from_decision(
+        decision,
+        valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        fundamental_context={
+            "available_at": TIMESTAMP.isoformat(),
+            "stance": "POSITIVE",
+            "profitability": {"net_margin": 0.18},
+        },
+        sector_context={
+            "sector": "IT",
+            "sector_return_1": 0.012,
+            "sector_return_3": 0.031,
+        },
+    )
+
+    assert len(contract.fundamental_evidence) == 1
+    assert contract.fundamental_evidence[0].status == "OBSERVED"
+    assert contract.fundamental_evidence[0].details["available"] is True
+    assert contract.fundamental_evidence[0].details["context"]["stance"] == "POSITIVE"
+
+    assert len(contract.market_sector_evidence) == 2
+    assert contract.market_sector_evidence[0].category == "market_sector"
+    assert contract.market_sector_evidence[1].category == "sector"
+    assert contract.market_sector_evidence[1].status == "OBSERVED"
+
+
+def test_v1_never_fabricates_missing_fundamental_or_sector_context():
+    contract = build_v1_signal_from_decision(
+        _decision(),
+        valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+    )
+
+    assert len(contract.fundamental_evidence) == 1
+    assert contract.fundamental_evidence[0].status == "UNAVAILABLE"
+    assert contract.fundamental_evidence[0].details["available"] is False
+    assert contract.market_sector_evidence[-1].category == "sector"
+    assert contract.market_sector_evidence[-1].status == "UNAVAILABLE"
 
 
 def test_live_paper_no_trade_becomes_wait_without_fabricated_probabilities():

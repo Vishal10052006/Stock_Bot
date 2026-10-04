@@ -218,3 +218,9 @@ def test_v1_live_manual_review_pipeline_handoff_is_end_to_end(monkeypatch, tmp_p
     assert payload["v1_signal"]["authority"] == "MANUAL_REAL_MONEY_REVIEW"
     assert payload["execution"]["automated_execution"] is False
     assert payload["execution"]["broker_orders"] == 0
+    assert len(payload["v1_signal"]["fundamental_evidence"]) == 1
+    assert payload["v1_signal"]["fundamental_evidence"][0]["status"] == "UNAVAILABLE"
+    assert {item["category"] for item in payload["v1_signal"]["market_sector_evidence"]} == {
+        "market_sector",
+        "sector",
+    }

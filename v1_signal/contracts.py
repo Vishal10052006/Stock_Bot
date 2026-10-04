@@ -301,6 +301,8 @@ def build_v1_signal_from_decision(
     valid_until: pd.Timestamp,
     research_context: Any | None = None,
     market_context: Any | None = None,
+    sector_context: Any | None = None,
+    fundamental_context: Any | None = None,
 ) -> V1SignalContract:
     """Adapt the canonical live-paper Strategy/Risk result into V1.
 
@@ -313,6 +315,26 @@ def build_v1_signal_from_decision(
 
     prediction = decision.prediction
     strategy = decision.strategy
+    research_context = (
+        getattr(decision, "research_context", None)
+        if research_context is None
+        else research_context
+    )
+    market_context = (
+        getattr(decision, "market_context", None)
+        if market_context is None
+        else market_context
+    )
+    sector_context = (
+        getattr(decision, "sector_context", None)
+        if sector_context is None
+        else sector_context
+    )
+    fundamental_context = (
+        getattr(decision, "fundamental_context", None)
+        if fundamental_context is None
+        else fundamental_context
+    )
     timestamp = pd.Timestamp(strategy.timestamp)
     if timestamp.tzinfo is None:
         raise ValueError("decision timestamp must be timezone-aware")
@@ -334,6 +356,8 @@ def build_v1_signal_from_decision(
         "model_version": getattr(prediction, "model_version", None),
         "feature_version": getattr(prediction, "feature_version", None),
         "calibration_version": getattr(prediction, "calibration_version", None),
+        "analysis_version": getattr(prediction, "analysis_version", None),
+        "target_version": getattr(prediction, "target_version", None),
     }
 
     technical = (
@@ -386,9 +410,59 @@ def build_v1_signal_from_decision(
                 timestamp=market_ts,
                 status="OBSERVED",
                 reason="Market context used by the canonical analysis path.",
-                details={"context": _safe_mapping(market_context)},
+                details={"market_context": _safe_mapping(market_context)},
             ),
         )
+    else:
+        market = (
+            V1Evidence(
+                category="market_sector",
+                source="market-analysis",
+                timestamp=timestamp,
+                status="UNAVAILABLE",
+                reason="Market context was not supplied to the V1 presentation boundary.",
+                details={"available": False},
+            ),
+        )
+
+    sector_mapping = _safe_mapping(sector_context)
+    if not sector_mapping and market_context is not None:
+        sector_mapping = _safe_mapping(getattr(market_context, "sectors", {}))
+    sector = (
+        V1Evidence(
+            category="sector",
+            source="analysis-bot",
+            timestamp=timestamp,
+            status="OBSERVED" if sector_mapping else "UNAVAILABLE",
+            reason=(
+                "Point-in-time sector context was supplied by Analysis Bot."
+                if sector_mapping
+                else "Point-in-time sector context was unavailable."
+            ),
+            details={"context": sector_mapping, "available": bool(sector_mapping)},
+        ),
+    )
+
+    fundamental_mapping = _safe_mapping(fundamental_context)
+    fundamental = (
+        V1Evidence(
+            category="fundamental",
+            source="analysis-bot",
+            timestamp=timestamp,
+            status="OBSERVED" if fundamental_mapping else "UNAVAILABLE",
+            reason=(
+                "Point-in-time fundamental context was supplied by Analysis Bot."
+                if fundamental_mapping
+                else "Point-in-time fundamental context was unavailable."
+            ),
+            details={
+                "context": fundamental_mapping,
+                "available": bool(fundamental_mapping),
+            },
+        ),
+    )
+
+    market_sector = market + sector
 
     supporting = []
     contradicting = []
@@ -427,15 +501,28 @@ def build_v1_signal_from_decision(
         valid_until=valid_until,
         news_research_evidence=research,
         technical_evidence=technical,
-        market_sector_evidence=market,
+        fundamental_evidence=fundamental,
+        market_sector_evidence=market_sector,
         supporting_factors=tuple(supporting),
         contradicting_factors=tuple(contradicting),
         risk_conditions=tuple(risk_conditions),
         provenance={
             "strategy_version": strategy.strategy_version,
             "prediction_model_version": str(getattr(prediction, "model_version", "")),
+            "prediction_target_version": str(getattr(prediction, "target_version", "")),
+            "prediction_calibration_version": str(
+                getattr(prediction, "calibration_version", "")
+            ),
+            "analysis_version": str(getattr(prediction, "analysis_version", "")),
             "feature_version": str(getattr(prediction, "feature_version", "")),
             "data_version": str(strategy.provenance.get("data_version", "")),
+            "market_version": str(
+                getattr(getattr(market_context, "metadata", None), "market_version", "")
+            ),
+            "research_version": str(
+                getattr(research_context, "research_version", "")
+            ),
+            "risk_version": str(getattr(decision, "risk_version", "")),
         },
         authority="MANUAL_REAL_MONEY_REVIEW",
         broker_execution=False,
