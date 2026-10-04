@@ -201,7 +201,6 @@ function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• 
 function set(id,value){$(id).textContent=value}
 function render(){
   if(!snapshot)return;
-  const signals=snapshot?.views?.v1_signals||snapshot?.views?.v1_signal?null:null;
   const signalMap=snapshot?.views?.v1_signals||{};
   signal=(selectedSymbol&&signalMap[selectedSymbol])||snapshot.v1_signal||snapshot.views?.v1_signal;
   const row=selectedRow();
@@ -211,7 +210,7 @@ function render(){
     return;
   }
   const s=signal.signal||"WAIT", cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
-  const priceNow=snapshot.market?.price??row?.price;
+  const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
   set("topPrice",money(priceNow));
@@ -246,7 +245,8 @@ function renderSetups(){
   const filter=text($("filter").value).toUpperCase();
   const html=source.filter(r=>String(r.symbol).toUpperCase().includes(filter)).map((r,i)=>{
     const sig=r.display_signal||"WAIT", c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
-    return '<div class="setup '+(i===0?"active":"")+'"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
+    const active=String(r.symbol).toUpperCase()===selectedSymbol || (!selectedSymbol && i===0);
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\\''+esc(r.symbol)+'\\')"><span class="sym">'+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join("");
   $("setupList").innerHTML=html||'<div class="note">No setup matches the filter.</div>';
 }
