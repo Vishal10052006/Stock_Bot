@@ -187,8 +187,22 @@ class MultiStockSnapshotWriter:
             key=lambda row: (-float(row["signal_strength"]), row["symbol"])
         )
 
-        if latest is not None:
-            decision, candle, signal = latest
+        # The dashboard's selected setup must be the deterministic U08
+        # final-candidate result, never merely the most recent observed stock.
+        selected_symbol = None
+        final_status = str((self.final_candidate_result or {}).get("status", "WAIT"))
+        selected_payload = (self.final_candidate_result or {}).get("selected")
+        if final_status == "VALID_SETUP" and isinstance(selected_payload, dict):
+            selected_symbol = str(selected_payload.get("symbol", "")).strip().upper() or None
+
+        selected_record = (
+            self._records.get(selected_symbol)
+            if selected_symbol is not None
+            else None
+        )
+
+        if selected_record is not None:
+            decision, candle, signal = selected_record
             prediction = decision.prediction
             strategy = decision.strategy
             risk_context = getattr(decision, "risk_context", None)
