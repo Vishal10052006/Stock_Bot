@@ -301,6 +301,8 @@ def build_v1_signal_from_decision(
     valid_until: pd.Timestamp,
     research_context: Any | None = None,
     market_context: Any | None = None,
+    sector_context: Any | None = None,
+    fundamental_context: Any | None = None,
 ) -> V1SignalContract:
     """Adapt the canonical live-paper Strategy/Risk result into V1.
 
@@ -386,9 +388,57 @@ def build_v1_signal_from_decision(
                 timestamp=market_ts,
                 status="OBSERVED",
                 reason="Market context used by the canonical analysis path.",
-                details={"context": _safe_mapping(market_context)},
+                details={"market_context": _safe_mapping(market_context)},
             ),
         )
+    else:
+        market = (
+            V1Evidence(
+                category="market_sector",
+                source="market-analysis",
+                timestamp=timestamp,
+                status="UNAVAILABLE",
+                reason="Market context was not supplied to the V1 presentation boundary.",
+                details={"available": False},
+            ),
+        )
+
+    sector_mapping = _safe_mapping(sector_context)
+    sector = (
+        V1Evidence(
+            category="sector",
+            source="analysis-bot",
+            timestamp=timestamp,
+            status="OBSERVED" if sector_mapping else "UNAVAILABLE",
+            reason=(
+                "Point-in-time sector context was supplied by Analysis Bot."
+                if sector_mapping
+                else "Point-in-time sector context was unavailable."
+            ),
+            details={"context": sector_mapping, "available": bool(sector_mapping)},
+        ),
+    )
+
+    fundamental_mapping = _safe_mapping(fundamental_context)
+    fundamental = (
+        V1Evidence(
+            category="fundamental",
+            source="analysis-bot",
+            timestamp=timestamp,
+            status="OBSERVED" if fundamental_mapping else "UNAVAILABLE",
+            reason=(
+                "Point-in-time fundamental context was supplied by Analysis Bot."
+                if fundamental_mapping
+                else "Point-in-time fundamental context was unavailable."
+            ),
+            details={
+                "context": fundamental_mapping,
+                "available": bool(fundamental_mapping),
+            },
+        ),
+    )
+
+    market_sector = market + sector
 
     supporting = []
     contradicting = []
@@ -427,7 +477,7 @@ def build_v1_signal_from_decision(
         valid_until=valid_until,
         news_research_evidence=research,
         technical_evidence=technical,
-        market_sector_evidence=market,
+        market_sector_evidence=market_sector,
         supporting_factors=tuple(supporting),
         contradicting_factors=tuple(contradicting),
         risk_conditions=tuple(risk_conditions),
