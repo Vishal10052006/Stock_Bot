@@ -48,6 +48,26 @@ review)
     CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
   fi
   ;;
+nse-scan)
+  CMD=(python main.py --mode nse-scan
+    --scan-top "${STOCK_BOT_SCAN_TOP:-20}")
+  ;;
+nse-review)
+  SESSION_ID="${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}"
+  SNAPSHOT="${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/$SESSION_ID/operator_snapshot.json}"
+  CMD=(python main.py --mode nse-review
+    --benchmark-symbol "${STOCK_BOT_BENCHMARK:?Set STOCK_BOT_BENCHMARK}"
+    --model-artifact "${STOCK_BOT_MODEL_ARTIFACT:?Set STOCK_BOT_MODEL_ARTIFACT}"
+    --model-sha256 "${STOCK_BOT_MODEL_SHA256:?Set STOCK_BOT_MODEL_SHA256}"
+    --model-version "${STOCK_BOT_MODEL_VERSION:-phase9-logistic-v1}"
+    --data-version "${STOCK_BOT_DATA_VERSION:-upstox-live-v1}"
+    --feature-version "${STOCK_BOT_FEATURE_VERSION:-v1.0}"
+    --scan-top "${STOCK_BOT_SCAN_TOP:-20}"
+    --operator-snapshot "$SNAPSHOT")
+  if [[ -n "${STOCK_BOT_REVIEW_MAX_CANDLES:-}" && "${STOCK_BOT_REVIEW_MAX_CANDLES}" != "0" ]]; then
+    CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
+  fi
+  ;;
 review-multi)
   SESSION_ID="${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}"
   SNAPSHOT="${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/$SESSION_ID/operator_snapshot.json}"
@@ -65,7 +85,7 @@ review-multi)
   fi
   ;;
 *)
-  echo 'Usage: $0 {shadow|paper|review|review-multi}' >&2
+  echo 'Usage: $0 {shadow|paper|review|review-multi|nse-scan|nse-review}' >&2
   exit 2
   ;;
 esac
@@ -87,7 +107,7 @@ if ! kill -0 "$PID" 2>/dev/null; then
 fi
 
 echo "Started $MODE PID=$PID log=$LOG_FILE"
-if [[ "$MODE" == "review" || "$MODE" == "review-multi" ]]; then
+if [[ "$MODE" == "review" || "$MODE" == "review-multi" || "$MODE" == "nse-review" ]]; then
   echo "Snapshot: ${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}/operator_snapshot.json}"
   echo "Start dashboard with: bash deploy_local/start_dashboard.sh"
 fi

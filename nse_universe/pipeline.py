@@ -1,0 +1,28 @@
+"""U01-U05 orchestration and U07 portfolio-aware final selection."""
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from .filters import TradabilityPolicy, filter_instruments
+from .manager import NSEUniverseManager
+from .quotes import UpstoxQuoteClient
+from .scanner import MarketScanner, MarketScannerConfig
+from .sectors import SectorScanner
+from .ranking import CandidateRanker, CandidateRankingConfig
+
+@dataclass(frozen=True, slots=True)
+class UniverseScanResult:
+    universe: object
+    tradable_count:int
+    quotes: tuple
+    candidates: tuple
+
+class NSECandidatePipeline:
+    def __init__(self,*,universe_manager=None,tradability_policy=None,scanner=None,sector_scanner=None,ranker=None,quote_client=None):
+        self.universe_manager=universe_manager or NSEUniverseManager(); self.policy=tradability_policy or TradabilityPolicy(); self.scanner=scanner or MarketScanner(MarketScannerConfig()); self.sector_scanner=sector_scanner or SectorScanner(); self.ranker=ranker or CandidateRanker(CandidateRankingConfig()); self.quote_client=quote_client or UpstoxQuoteClient()
+    def run(self,*,refresh_universe=True):
+        universe=self.universe_manager.refresh(refresh=refresh_universe); tradable=filter_instruments(universe.instruments,self.policy); quotes=self.quote_client.fetch(tradable); rows=self.scanner.scan(tradable,quotes)
+        membership=self.sector_scanner.membership([r["instrument"].symbol for r in rows],datetime.now(timezone.utc).date())
+        for r in rows:r["sector"]=membership.get(r["instrument"].symbol)
+        strengths=self.sector_scanner.strength(quotes,membership)
+        candidates=self.ranker.rank(rows,strengths)
+        return UniverseScanResult(universe=universe,tradable_count=len(tradable),quotes=quotes,candidates=candidates)

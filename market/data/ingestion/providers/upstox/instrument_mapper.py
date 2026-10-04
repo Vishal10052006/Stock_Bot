@@ -104,6 +104,10 @@ class UpstoxInstrumentMapper:
         except KeyError as exc:
             raise KeyError(f"No Upstox instrument key for symbol: {symbol}") from exc
 
+    def as_dict(self) -> dict[str, str]:
+        """Return a defensive copy of the configured symbol mapping."""
+        return dict(self._mapping)
+
     def symbols(self) -> tuple[str, ...]:
         """Return configured internal symbols in deterministic order."""
         return tuple(sorted(self._mapping))

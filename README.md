@@ -68,3 +68,8 @@ Point-in-time sector membership remains an external evidence dependency tracked 
 ## Development
 
 Use the repository's Python environment and run focused tests plus the full regression suite before merging changes. For live-review changes, verify that the manual-review boundary remains broker-free and that no synthetic account or market context is introduced.
+## Whole-NSE candidate discovery
+
+The V1 operator flow now supports whole-NSE discovery through U01-U07: official NSE equity universe -> tradability -> batched Upstox quote scan -> point-in-time sector context -> deterministic candidate ranking -> dynamic multi-stock V1 review -> portfolio-level gating. See `docs/NSE_UNIVERSE_U01_U07.md`.
+
+Use `python main.py --mode nse-scan --scan-top 20` for observation-only discovery. Use `nse-review` to route the selected candidates into the existing human-review pipeline. The scanner never submits broker orders.

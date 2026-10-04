@@ -9,6 +9,7 @@ Broker execution remains disabled.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
 from datetime import timedelta
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from market.candles.aggregator import CandleAggregator
 from market.data.ingestion.providers.upstox.config import UpstoxFeedConfig
 from market.data.ingestion.providers.upstox.feed import UpstoxMarketFeed
 from market.data.ingestion.providers.upstox.generated import MarketDataFeedV3_pb2
+from market.data.ingestion.providers.upstox.instrument_mapper import UpstoxInstrumentMapper
 from market.data.metrics import DataQualityMetrics
 from market.data.realtime_pipeline import RealtimeMarketDataPipeline
 from market.data.validation import MarketEventValidator
@@ -51,6 +53,7 @@ class MultiStockManualReviewConfig:
     model_version: str
     data_version: str
     feature_version: str
+    instrument_map: Mapping[str, str] | None = None
     max_candles: int | None = None
     operator_snapshot_path: Path | None = None
 
@@ -107,7 +110,11 @@ def _benchmark_history_provider(
 
 def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
     """Build one shared feed and one canonical orchestrator per stock."""
-    mapper = _load_runtime_instrument_mapper()
+    mapper = (
+        UpstoxInstrumentMapper(dict(config.instrument_map))
+        if config.instrument_map is not None
+        else _load_runtime_instrument_mapper()
+    )
     for symbol in config.symbols:
         mapper.instrument_key(symbol)
     mapper.instrument_key(config.benchmark_symbol)
