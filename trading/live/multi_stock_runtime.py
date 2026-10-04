@@ -55,6 +55,7 @@ class MultiStockManualReviewConfig:
     feature_version: str
     instrument_map: Mapping[str, str] | None = None
     nse_candidates: tuple[dict[str, object], ...] = ()
+    portfolio_gate: dict[str, object] | None = None
     max_candles: int | None = None
     operator_snapshot_path: Path | None = None
 
@@ -184,6 +185,7 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
         feature_version=config.feature_version,
         require_live_account_context=True,
         nse_candidates=config.nse_candidates,
+        portfolio_gate=config.portfolio_gate,
     )
     snapshot_writer.write_initial()
 
