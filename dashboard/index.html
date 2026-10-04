@@ -27,6 +27,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .setupList{display:grid;gap:7px}.segment{margin-bottom:18px}.segmentHead{display:flex;justify-content:space-between;align-items:center;margin:4px 6px 8px}.segmentHead .name{font-size:10px;color:#dfeaf4;font-weight:900;letter-spacing:.05em}.segmentHead .hint{font-size:8px;color:var(--muted)}.setup{border:1px solid transparent;border-radius:8px;padding:12px;background:#0b1b2c;display:grid;grid-template-columns:1fr auto;gap:4px 8px}.setup.active{border-color:#2e79ff;background:#112945}.setup .sym{font-weight:800;font-size:13px}.setup .sig{font-size:10px;padding:3px 6px;border-radius:5px;border:1px solid currentColor;align-self:start}.setup .price{font-size:13px;font-weight:700}.setup .conf{font:10px ui-monospace,monospace;color:var(--muted)}.sigBuy{color:var(--green)}.sigSell{color:var(--red)}.sigWait{color:var(--yellow)}
 .main{padding:18px;background:linear-gradient(180deg,#0a1828aa,#071321)}
 .marketStrip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;color:#b4c3d1;font-size:11px}.marketStrip span{padding-right:10px;border-right:1px solid var(--line)}.marketStrip span:last-child{border:0}
+.finalTradeCard{background:#0b1d2d;border:1px solid #2a4f6c;border-radius:10px;padding:13px;margin-bottom:14px}.finalTradeHead{display:flex;justify-content:space-between;align-items:center;gap:12px}.finalTradeTitle{font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}.finalTradeStatus{font:9px ui-monospace,monospace;padding:5px 8px;border-radius:999px;border:1px solid #35536c;color:#9fb4c6}.finalTradeStatus.valid{color:#6ee7b7;border-color:#286c55}.finalTradeStatus.wait{color:#f0c56a}.finalTradeGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}.finalMetric{background:#081624;border:1px solid var(--line);border-radius:7px;padding:8px}.finalMetric .label{font-size:8px;color:var(--muted);text-transform:uppercase}.finalMetric .value{font-size:12px;font-weight:850;margin-top:4px}.finalMetric .value.buy{color:#55d6a3}.finalMetric .value.sell{color:#ff7c84}@media(max-width:760px){.finalTradeGrid{grid-template-columns:repeat(2,1fr)}}
 .card{background:linear-gradient(180deg,#10243a,#0b1a2a);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
 .hero{display:grid;grid-template-columns:1fr auto;gap:16px}.symbol{font-size:27px;font-weight:900}.company{color:var(--muted);font-size:12px}.ltp{margin-top:7px;font-size:13px;color:#aebfd0}.ltp strong{font-size:18px;color:#f2f7fb}.signalBig{font-size:20px;font-weight:900;padding:10px 15px;border-radius:8px;align-self:start}.signalBig.buy{color:var(--green);border:1px solid #206b58;background:#0e302b}.signalBig.sell{color:var(--red);border:1px solid #73313c;background:#32151c}.signalBig.wait{color:var(--yellow);border:1px solid #6e5721;background:#30250d}
 .actionRow{display:flex;gap:8px;margin-top:12px}.btn{border:1px solid var(--line);background:#11283d;color:#dbe8f4;border-radius:7px;padding:9px 13px;font-size:11px;font-weight:800}.btn:hover{filter:brightness(1.15)}.btn:disabled{cursor:not-allowed;opacity:.42;filter:none}.btn.accept:disabled,.btn.reject:disabled{background:#11283d;border-color:var(--line);color:#8195aa}.btn.accept{background:#10382f;border-color:#21705d;color:var(--green)}.btn.reject{background:#371820;border-color:#75323e;color:#ff8790}
@@ -84,6 +85,22 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <span id="freshness">Data freshness: —</span>
       <span>Tick: local snapshot</span>
     </div>
+
+    <section class="finalTradeCard" id="finalTradeCard">
+      <div class="finalTradeHead">
+        <div class="finalTradeTitle">★ Final Trade Setup — STOCK_BOT Decision</div>
+        <span class="finalTradeStatus wait" id="finalTradeStatus">WAIT</span>
+      </div>
+      <div class="finalTradeGrid">
+        <div class="finalMetric"><div class="label">Stock</div><div class="value" id="finalStock">—</div></div>
+        <div class="finalMetric"><div class="label">Direction</div><div class="value" id="finalDirection">—</div></div>
+        <div class="finalMetric"><div class="label">Entry</div><div class="value" id="finalEntry">—</div></div>
+        <div class="finalMetric"><div class="label">Stop Loss</div><div class="value" id="finalStop">—</div></div>
+        <div class="finalMetric"><div class="label">Target</div><div class="value" id="finalTarget">—</div></div>
+        <div class="finalMetric"><div class="label">R:R / Score</div><div class="value" id="finalRRScore">—</div></div>
+      </div>
+      <div class="note" id="finalReason">No candidate has passed the complete Strategy → Risk → Portfolio → Evidence gate.</div>
+    </section>
 
     <section class="card">
       <div class="hero">
@@ -212,7 +229,39 @@ const money=v=>v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFrac
 const text=v=>String(v??"").trim();
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
 function finalResult(){return snapshot?.views?.final_candidate||{}}
-function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||"").trim().toUpperCase()}
+function finalSetup(){return snapshot?.views?.final_trade_setup||snapshot?.final_trade_setup||{}}
+function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||finalSetup()?.symbol||"").trim().toUpperCase()}
+function finalReviewReady(){
+  const setup=finalSetup();
+  const symbol=finalSelectedSymbol();
+  const signals=snapshot?.views?.v1_signals||{};
+  return setup?.status==="VALID_SETUP" && Boolean(symbol) && Boolean(signals[symbol]);
+}
+function renderFinalTradeSetup(){
+  const setup=finalSetup();
+  const status=String(setup?.status||"WAIT");
+  const statusEl=$("finalTradeStatus");
+  statusEl.textContent=status;
+  statusEl.className="finalTradeStatus "+(status==="VALID_SETUP"?"valid":"wait");
+  set("finalStock",setup?.symbol||"—");
+  const direction=setup?.direction||"WAIT";
+  set("finalDirection",direction==="LONG"?"BUY":direction==="SHORT"?"SELL":direction);
+  $("finalDirection").className="value "+(direction==="LONG"?"buy":direction==="SHORT"?"sell":"");
+  set("finalEntry",money(setup?.entry));
+  set("finalStop",money(setup?.stop_loss));
+  set("finalTarget",money(setup?.target));
+  const score=setup?.final_score==null?"—":Number(setup.final_score).toFixed(3);
+  const rr=setup?.risk_reward==null?"—":Number(setup.risk_reward).toFixed(2)+"R";
+  set("finalRRScore",rr+" / "+score);
+  const reasons=Array.isArray(setup?.reject_reasons)?setup.reject_reasons:[];
+  if(status==="VALID_SETUP"){
+    set("finalReason","All final hard gates passed. This is the only setup eligible for human ACCEPT/REJECT review.");
+  }else if(reasons.length){
+    set("finalReason","No valid trade setup. Final gate reasons: "+reasons.join(", "));
+  }else{
+    set("finalReason","No candidate has passed the complete Strategy → Risk → Portfolio → Evidence gate.");
+  }
+}
 function nseRows(){return snapshot?.views?.nse_top?.rows||[]}
 function analysisRows(){return snapshot?.views?.scanner?.rows||[]}
 function nseDisplaySignal(r){return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT"}
@@ -229,8 +278,10 @@ function setReviewControls(enabled, message=""){
 function render(){
   if(!snapshot)return;
   const signalMap=snapshot?.views?.v1_signals||{};
-  const preferredSymbol=selectedSymbol||finalSelectedSymbol();
+  const finalSymbol=finalSelectedSymbol();
+  const preferredSymbol=selectedSymbol||finalSymbol;
   signal=(preferredSymbol&&signalMap[preferredSymbol])||null;
+  renderFinalTradeSetup();
   const row=preferredSymbol ? (snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol) : null;
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
@@ -242,14 +293,22 @@ function render(){
     set("authority","MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution","false"); set("signalId","—");
     set("supportList","No supporting factors recorded."); set("contraList","No contradicting factors recorded.");
     set("freshness","Snapshot: —");
-    setReviewControls(false,"Review unavailable — waiting for a canonical V1 signal.");
+    setReviewControls(false,finalReviewReady()
+      ?"Review unavailable — the final candidate signal is not selected."
+      :"Review unavailable — waiting for a canonical VALID_SETUP final candidate.");
     $("reviewPanel").classList.remove("open"); $("chartSvg").innerHTML="";
     $("copilotText").textContent="No canonical V1 setup is currently available. ACCEPT/REJECT is disabled until the runtime publishes a valid signal for the selected symbol.";
     renderSetups();
     return;
   }
   const s=signal.signal||"WAIT", uiSignal=s==="SELL"?"SHORT":s, cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
-  setReviewControls(true);
+  const reviewReady=finalReviewReady() && preferredSymbol===finalSymbol;
+  setReviewControls(
+    reviewReady,
+    reviewReady
+      ?"Final setup ready for human ACCEPT/REJECT."
+      :"Review blocked — only the canonical final candidate can be accepted or rejected."
+  );
   const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
@@ -352,8 +411,8 @@ function answerLevels(){ $("copilotText").innerHTML="<b>Trade levels</b><br>Entr
 function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items"; }
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
 async function submitReview(action){
-  if(!signal){
-    setReviewControls(false,"Review blocked — no canonical V1 signal is available.");
+  if(!signal || !finalReviewReady() || (selectedSymbol && selectedSymbol!==finalSelectedSymbol())){
+    setReviewControls(false,"Review blocked — only the canonical final trade setup can be reviewed.");
     return;
   }
   try{
