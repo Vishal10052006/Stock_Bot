@@ -88,10 +88,12 @@ class Candidate:
     opportunity_score: float
     direction_hint: str
     reasons: tuple[str,...]=()
+    sector_status: str = "UNAVAILABLE"
     def __post_init__(self):
         if self.rank<1: raise ValueError("rank must be positive")
         if self.direction_hint not in {"LONG","SHORT","NEUTRAL"}: raise ValueError("invalid direction_hint")
+        if self.sector_status not in {"AVAILABLE", "UNAVAILABLE"}: raise ValueError("invalid sector_status")
         for f in ("liquidity_score","market_score","sector_score","opportunity_score"):
             v=getattr(self,f)
             if not 0<=v<=1: raise ValueError(f"{f} must be in [0,1]")
-    def as_dict(self): return {"rank":self.rank,"symbol":self.symbol,"instrument_key":self.instrument_key,"sector":self.sector,"price":self.price,"change_pct":self.change_pct,"turnover":self.turnover,"liquidity_score":self.liquidity_score,"market_score":self.market_score,"sector_score":self.sector_score,"opportunity_score":self.opportunity_score,"direction_hint":self.direction_hint,"reasons":list(self.reasons)}
+    def as_dict(self): return {"rank":self.rank,"symbol":self.symbol,"instrument_key":self.instrument_key,"sector":self.sector,"sector_status":self.sector_status,"price":self.price,"change_pct":self.change_pct,"turnover":self.turnover,"liquidity_score":self.liquidity_score,"market_score":self.market_score,"sector_score":self.sector_score,"opportunity_score":self.opportunity_score,"direction_hint":self.direction_hint,"reasons":list(self.reasons)}
