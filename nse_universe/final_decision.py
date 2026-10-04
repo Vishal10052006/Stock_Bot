@@ -76,8 +76,6 @@ class FinalCandidateInput:
     def __post_init__(self) -> None:
         if not isinstance(self.strategy, StrategyDecision):
             raise TypeError("strategy must be StrategyDecision")
-        if self.candidate.symbol != self.strategy.symbol:
-            raise ValueError("candidate and strategy symbols must match")
         if self.prediction_probability is not None and not 0.0 <= self.prediction_probability <= 1.0:
             raise ValueError("prediction_probability must be in [0, 1]")
         if self.prediction_edge is not None and not 0.0 <= self.prediction_edge <= 1.0:
