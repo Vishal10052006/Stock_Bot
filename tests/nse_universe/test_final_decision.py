@@ -33,7 +33,7 @@ def candidate(symbol="AAA", score=0.9):
     )
 
 
-def strategy(symbol="AAA", direction=StrategyDirection.LONG, probability=0.8, margin=0.2):
+def strategy(symbol="AAA", direction=StrategyDirection.LONG, probability=0.8, margin=0.2, entry=100.0, stop=98.0, target=104.0):
     return StrategyDecision(
         timestamp=TS,
         symbol=symbol,
@@ -44,6 +44,9 @@ def strategy(symbol="AAA", direction=StrategyDirection.LONG, probability=0.8, ma
         prediction_margin=margin,
         prediction_model_version="model-v1",
         feature_version="features-v1",
+        entry_reference=entry,
+        stop_reference=stop,
+        target_reference=target,
     )
 
 
@@ -147,3 +150,49 @@ def test_evidence_incomplete_is_hard_gate():
     result = FinalCandidateEngine().rank([item(evidence_complete=False)])
     assert result.selected is None
     assert FinalRejectReason.EVIDENCE_INCOMPLETE in result.evaluations[0].reject_reasons
+
+
+def test_missing_entry_is_hard_gate():
+    result = FinalCandidateEngine().rank(
+        [item(strategy=strategy(entry=None))]
+    )
+    assert result.selected is None
+    assert FinalRejectReason.ENTRY_INVALID in result.evaluations[0].reject_reasons
+
+
+def test_invalid_long_level_geometry_is_hard_gate():
+    result = FinalCandidateEngine().rank(
+        [item(strategy=strategy(stop=101.0, target=104.0))]
+    )
+    assert result.selected is None
+    assert FinalRejectReason.RISK_REWARD_INVALID in result.evaluations[0].reject_reasons
+
+
+def test_invalid_short_level_geometry_is_hard_gate():
+    result = FinalCandidateEngine().rank(
+        [item(
+            candidate=candidate(),
+            strategy=strategy(direction=StrategyDirection.SHORT, entry=100.0, stop=98.0, target=95.0),
+            risk=risk(),
+        )]
+    )
+    assert result.selected is None
+    assert FinalRejectReason.RISK_REWARD_INVALID in result.evaluations[0].reject_reasons
+
+
+def test_valid_trade_levels_produce_deterministic_risk_reward():
+    result = FinalCandidateEngine().rank([item()])
+    selected = result.selected
+    assert selected is not None
+    assert selected.entry == pytest.approx(100.0)
+    assert selected.stop_loss == pytest.approx(98.0)
+    assert selected.target == pytest.approx(104.0)
+    assert selected.risk_reward == pytest.approx(2.0)
+
+
+def test_missing_target_is_hard_gate():
+    result = FinalCandidateEngine().rank(
+        [item(strategy=strategy(target=None))]
+    )
+    assert result.selected is None
+    assert FinalRejectReason.TARGET_INVALID in result.evaluations[0].reject_reasons
