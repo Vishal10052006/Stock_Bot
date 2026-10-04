@@ -52,6 +52,7 @@ class MultiStockSnapshotWriter:
     feature_version: str
     require_live_account_context: bool = True
     nse_candidates: tuple[dict[str, Any], ...] = ()
+    portfolio_gate: dict[str, Any] | None = None
     _records: dict[str, tuple[Any, Any, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -71,6 +72,8 @@ class MultiStockSnapshotWriter:
                 raise ValueError("nse_candidates entries must be objects")
             normalized_candidates.append(dict(item))
         self.nse_candidates = tuple(normalized_candidates)
+        if self.portfolio_gate is not None:
+            self.portfolio_gate = dict(self.portfolio_gate)
 
     def write_initial(self) -> None:
         self._write_payload()
@@ -264,6 +267,10 @@ class MultiStockSnapshotWriter:
                 },
                 "v1_signal": selected,
                 "v1_signals": signals,
+                "portfolio_gate": self.portfolio_gate or {
+                    "status": "UNAVAILABLE",
+                    "reason": "No explicit portfolio snapshot was supplied.",
+                },
             },
             "v1_signal": selected,
             "market": market,
