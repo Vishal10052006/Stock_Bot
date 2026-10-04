@@ -66,6 +66,6 @@ fi
 
 echo "Started $MODE PID=$PID log=$LOG_FILE"
 if [[ "$MODE" == "review" ]]; then
-  echo "Snapshot: $RUNTIME_ROOT/sessions/${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}/operator_snapshot.json"
+  echo "Snapshot: ${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}/operator_snapshot.json}"
   echo "Start dashboard with: bash deploy_local/start_dashboard.sh"
 fi
