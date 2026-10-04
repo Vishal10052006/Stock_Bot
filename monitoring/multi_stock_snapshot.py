@@ -53,6 +53,7 @@ class MultiStockSnapshotWriter:
     require_live_account_context: bool = True
     nse_candidates: tuple[dict[str, Any], ...] = ()
     portfolio_gate: dict[str, Any] | None = None
+    final_candidate_result: dict[str, Any] | None = None
     _records: dict[str, tuple[Any, Any, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -74,6 +75,14 @@ class MultiStockSnapshotWriter:
         self.nse_candidates = tuple(normalized_candidates)
         if self.portfolio_gate is not None:
             self.portfolio_gate = dict(self.portfolio_gate)
+        if self.final_candidate_result is not None:
+            self.final_candidate_result = dict(self.final_candidate_result)
+
+    def set_final_candidate_result(self, result: Any) -> None:
+        """Publish the deterministic U08 final-candidate result."""
+        payload = result.as_dict() if hasattr(result, "as_dict") else dict(result)
+        self.final_candidate_result = payload
+        self._write_payload()
 
     def write_initial(self) -> None:
         self._write_payload()
@@ -270,6 +279,12 @@ class MultiStockSnapshotWriter:
                 "portfolio_gate": self.portfolio_gate or {
                     "status": "UNAVAILABLE",
                     "reason": "No explicit portfolio snapshot was supplied.",
+                },
+                "final_candidate": self.final_candidate_result or {
+                    "status": "WAIT",
+                    "selected": None,
+                    "eligible": [],
+                    "evaluations": [],
                 },
             },
             "v1_signal": selected,
