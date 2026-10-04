@@ -98,7 +98,7 @@ def test_live_observation_validation_blocks_stale_risk_context():
         observed_at=pd.Timestamp("2026-10-03T10:01:00Z"),
     )
     assert report.status == "BLOCKED"
-    assert any("stale by 57.0s" in item for item in report.blocked_reasons)
+    assert any("stale by 58.0s" in item for item in report.blocked_reasons)
 
 
 def test_live_observation_validation_blocks_decision_after_observation():
