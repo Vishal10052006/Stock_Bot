@@ -76,7 +76,7 @@ class NSEUniverseManager:
                 exchange="NSE",
                 segment="NSE_EQ",
                 instrument_type="EQ",
-                security_type=str(provider.get("security_type") or "NORMAL"),
+                security_type=(series if series in {"BE","BZ","BL","SM","ST","SZ"} else str(provider.get("security_type") or "NORMAL")),
                 lot_size=float(provider.get("lot_size") or 1),
                 tick_size=float(provider.get("tick_size") or 0.05),
             ))
