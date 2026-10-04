@@ -17,6 +17,7 @@ import pandas as pd
 
 from market.bot.orchestrator import MarketBot, MarketBotConfig
 from market.candles.aggregator import CandleAggregator
+from market.candles.models import Candle
 from market.data.ingestion.providers.upstox.config import UpstoxFeedConfig
 from market.data.ingestion.providers.upstox.feed import UpstoxMarketFeed
 from market.data.ingestion.providers.upstox.generated import MarketDataFeedV3_pb2
@@ -259,7 +260,67 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
         orchestrators,
         scanner_store,
         snapshot_writer,
+        history,
     )
+
+
+def _latest_historical_candles(
+    history: UpstoxHistoryProvider,
+    symbols: tuple[str, ...],
+) -> tuple[tuple[Candle, ...], pd.Timestamp]:
+    """Build a common latest completed 5-minute market snapshot.
+
+    This is a market-data fallback only. It never creates paper orders or
+    simulates execution. All selected candles must share the same decision
+    timestamp so U08 does not rank candidates from different market times.
+    """
+    now = pd.Timestamp.now(tz="UTC")
+    latest_frames: dict[str, pd.DataFrame] = {}
+    latest_timestamps: list[pd.Timestamp] = []
+
+    for symbol in symbols:
+        frame = history.frame(symbol, now, include_cutoff=True)
+        if frame.empty:
+            continue
+        frame = frame.sort_values("timestamp", kind="stable")
+        latest = pd.Timestamp(frame["timestamp"].iloc[-1])
+        latest_frames[symbol] = frame
+        latest_timestamps.append(latest)
+
+    if not latest_timestamps:
+        raise RuntimeError("no historical 5-minute market candles are available")
+
+    common_cutoff = min(latest_timestamps)
+    candles: list[Candle] = []
+
+    for symbol, frame in latest_frames.items():
+        eligible = frame.loc[frame["timestamp"] <= common_cutoff]
+        if eligible.empty:
+            continue
+        row = eligible.iloc[-1]
+        timestamp = pd.Timestamp(row["timestamp"])
+        if timestamp != common_cutoff:
+            continue
+        candles.append(
+            Candle(
+                symbol=symbol,
+                exchange="NSE",
+                timeframe_minutes=5,
+                timestamp=timestamp.to_pydatetime(),
+                open=float(row["open"]),
+                high=float(row["high"]),
+                low=float(row["low"]),
+                close=float(row["close"]),
+                volume=float(row["volume"]),
+            )
+        )
+
+    if not candles:
+        raise RuntimeError(
+            "historical market data has no common completed 5-minute timestamp"
+        )
+
+    return tuple(candles), common_cutoff
 
 
 def run_multi_stock_manual_review(
@@ -272,6 +333,7 @@ def run_multi_stock_manual_review(
         orchestrators,
         scanner_store,
         _snapshot_writer,
+        history,
     ) = build_multi_stock_runtime(config)
 
     print("=" * 72)
@@ -287,25 +349,53 @@ def run_multi_stock_manual_review(
     print("=" * 72)
 
     produced = 0
+    fallback_used = False
     research_runtime.start()
     pipeline.start(config.symbols)
     try:
-        for candle in pipeline.run():
-            orchestrator = orchestrators.get(candle.symbol.strip().upper())
-            if orchestrator is None:
-                continue
-            orchestrator.process_candle(candle)
-            produced += 1
-            if (
-                config.max_candles is not None
-                and produced >= config.max_candles
-            ):
-                break
+        try:
+            for candle in pipeline.run():
+                orchestrator = orchestrators.get(candle.symbol.strip().upper())
+                if orchestrator is None:
+                    continue
+                orchestrator.process_candle(candle)
+                produced += 1
+                if (
+                    config.max_candles is not None
+                    and produced >= config.max_candles
+                ):
+                    break
+        except RuntimeError as exc:
+            if "Upstox market feed reconnect attempts exhausted" not in str(exc):
+                raise
+            fallback_used = True
+            print(
+                "[NSE-REVIEW] Realtime feed unavailable; "
+                "using latest completed historical market snapshot."
+            )
+            candles, _cutoff = _latest_historical_candles(
+                history,
+                config.symbols,
+            )
+            for candle in candles:
+                orchestrator = orchestrators.get(candle.symbol.strip().upper())
+                if orchestrator is None:
+                    continue
+                orchestrator.process_candle(candle)
+                produced += 1
     finally:
         pipeline.stop()
         research_runtime.stop()
 
     print("-" * 72)
+    print(
+        "Market source       : "
+        + (
+            "LATEST_COMPLETED_5M_HISTORY"
+            if fallback_used
+            else "UPSTOX_REALTIME"
+        )
+    )
     print(f"Completed candles   : {produced}")
     print(f"Stocks observed     : {len(scanner_store.rows)}")
     print("Broker orders       : 0")
