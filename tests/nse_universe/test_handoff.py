@@ -32,6 +32,9 @@ class _Decision:
         prediction_margin=0.54,
         prediction_model_version="phase9-logistic-v1",
         feature_version="features-v1",
+        entry_reference=100.0,
+        stop_reference=98.0,
+        target_reference=104.0,
     )
     risk_status = RiskDecisionStatus.APPROVED.value
     risk_reason = "approved"
