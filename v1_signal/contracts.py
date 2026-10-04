@@ -501,6 +501,7 @@ def build_v1_signal_from_decision(
         valid_until=valid_until,
         news_research_evidence=research,
         technical_evidence=technical,
+        fundamental_evidence=fundamental,
         market_sector_evidence=market_sector,
         supporting_factors=tuple(supporting),
         contradicting_factors=tuple(contradicting),
