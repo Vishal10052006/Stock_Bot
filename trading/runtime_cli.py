@@ -43,6 +43,7 @@ from trading.paper.live_market_runtime import (
 )
 from trading.live.manual_review_runtime import (
     LiveManualReviewConfig,
+    _load_runtime_instrument_mapper,
     run_live_manual_review,
 )
 from nse_universe.pipeline import NSECandidatePipeline
@@ -462,7 +463,8 @@ def run_nse_review(config: RuntimeConfig) -> int:
         print("[NSE-REVIEW] BLOCKED: no candidates passed U01-U05 filters.")
         return 2
     symbols = tuple(candidate.symbol for candidate in selected)
-    instrument_map = {candidate.symbol: candidate.instrument_key for candidate in selected}
+    instrument_map = _load_runtime_instrument_mapper().as_dict()
+    instrument_map.update({candidate.symbol: candidate.instrument_key for candidate in selected})
     print("[NSE-REVIEW] U01-U05 selected:", ", ".join(symbols))
     return run_multi_stock_manual_review(
         MultiStockManualReviewConfig(
