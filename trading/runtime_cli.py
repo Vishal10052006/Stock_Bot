@@ -47,6 +47,8 @@ from trading.live.manual_review_runtime import (
     run_live_manual_review,
 )
 from nse_universe.pipeline import NSECandidatePipeline
+from nse_universe.portfolio import PortfolioCandidateGate, load_portfolio_snapshot
+from portfolio.contracts import PortfolioLimits
 from trading.live.multi_stock_runtime import (
     MultiStockManualReviewConfig,
     run_multi_stock_manual_review,
@@ -91,6 +93,11 @@ class RuntimeConfig:
     operator_snapshot_path: Path | None = None
     symbols: tuple[str, ...] = ()
     scan_top: int = 20
+    portfolio_snapshot: Path | None = None
+    portfolio_max_positions: int | None = None
+    portfolio_max_gross_exposure: float | None = None
+    portfolio_max_symbol_exposure: float | None = None
+    portfolio_max_sector_exposure: float | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol.strip():
@@ -146,6 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--operator-snapshot", help="Optional observation-only dashboard snapshot path for V1 manual-review mode.")
     parser.add_argument("--symbols", help="Comma-separated V1 watchlist. Defaults to STOCK_BOT_WATCHLIST or the single --symbol.")
     parser.add_argument("--scan-top", type=int, default=20, help="Number of whole-NSE candidates to retain before full V1 review.")
+    parser.add_argument("--portfolio-snapshot", help="Explicit decision-time portfolio JSON for U07; no synthetic portfolio state is created.")
+    parser.add_argument("--portfolio-max-positions", type=int)
+    parser.add_argument("--portfolio-max-gross-exposure", type=float)
+    parser.add_argument("--portfolio-max-symbol-exposure", type=float)
+    parser.add_argument("--portfolio-max-sector-exposure", type=float)
     parser.add_argument(
         "--confirm-live",
         action="store_true",
@@ -211,6 +223,11 @@ def _config_from_args(args: argparse.Namespace) -> RuntimeConfig:
         operator_snapshot_path=Path(args.operator_snapshot) if args.operator_snapshot else None,
         symbols=symbols,
         scan_top=args.scan_top,
+        portfolio_snapshot=Path(args.portfolio_snapshot) if args.portfolio_snapshot else None,
+        portfolio_max_positions=args.portfolio_max_positions,
+        portfolio_max_gross_exposure=args.portfolio_max_gross_exposure,
+        portfolio_max_symbol_exposure=args.portfolio_max_symbol_exposure,
+        portfolio_max_sector_exposure=args.portfolio_max_sector_exposure,
     )
 
 
@@ -464,6 +481,37 @@ def run_nse_review(config: RuntimeConfig) -> int:
     if not selected:
         print("[NSE-REVIEW] BLOCKED: no candidates passed U01-U05 filters.")
         return 2
+
+    if config.portfolio_snapshot is not None:
+        snapshot = load_portfolio_snapshot(config.portfolio_snapshot)
+        limits = PortfolioLimits(
+            max_positions=config.portfolio_max_positions,
+            max_gross_exposure_fraction=config.portfolio_max_gross_exposure,
+            max_symbol_exposure_fraction=config.portfolio_max_symbol_exposure,
+            max_sector_exposure_fraction=config.portfolio_max_sector_exposure,
+        )
+        gate = PortfolioCandidateGate(limits)
+        gate_result = gate.evaluate(snapshot, selected)
+        selected = gate_result.approved_candidates
+        print(
+            "[NSE-REVIEW] U07 portfolio gate: "
+            f"{len(gate_result.approved)} approved / "
+            f"{len(gate_result.rejected)} rejected"
+        )
+        for candidate, decision in gate_result.rejected:
+            print(
+                f"[U07 REJECT] {candidate.symbol:<16} "
+                f"{decision.reason_code}: {decision.reason}"
+            )
+        if not selected:
+            print("[NSE-REVIEW] BLOCKED: no candidates passed U07 portfolio gate.")
+            return 2
+    else:
+        print(
+            "[NSE-REVIEW] U07 portfolio gate: UNAVAILABLE "
+            "(explicit --portfolio-snapshot not supplied); no portfolio approval claimed."
+        )
+
     symbols = tuple(candidate.symbol for candidate in selected)
     instrument_map = _load_runtime_instrument_mapper().as_dict()
     instrument_map.update({candidate.symbol: candidate.instrument_key for candidate in selected})
