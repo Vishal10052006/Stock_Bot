@@ -16,9 +16,9 @@ def test_v1_dashboard_is_local_desk_style_and_canonical():
     assert "Reject setup" in html
     assert "Prediction evidence" in html
     assert "Human review evidence" in html
-    assert "fetch("/api/snapshot"" in html
-    assert "fetch("/api/review"" in html
-    assert "fetch("/api/outcome"" in html
+    assert 'fetch("/api/snapshot"' in html
+    assert 'fetch("/api/review"' in html
+    assert 'fetch("/api/outcome"' in html
     assert "NO BROKER ORDER AUTHORITY" in html
     assert "MANUAL_REAL_MONEY_REVIEW" in html
 
