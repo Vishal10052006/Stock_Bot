@@ -87,7 +87,7 @@ if ! kill -0 "$PID" 2>/dev/null; then
 fi
 
 echo "Started $MODE PID=$PID log=$LOG_FILE"
-if [[ "$MODE" == "review" ]]; then
+if [[ "$MODE" == "review" || "$MODE" == "review-multi" ]]; then
   echo "Snapshot: ${STOCK_BOT_OPERATOR_SNAPSHOT:-$RUNTIME_ROOT/sessions/${STOCK_BOT_SESSION_ID:-LOCAL-REVIEW}/operator_snapshot.json}"
   echo "Start dashboard with: bash deploy_local/start_dashboard.sh"
 fi
