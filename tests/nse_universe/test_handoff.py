@@ -86,3 +86,15 @@ def test_u08_rejects_unknown_symbol():
         NSEFinalHandoff([_candidate()]).observe(
             _Decision(), type("C", (), {"symbol": "BBB", "timestamp": _Candle.timestamp})()
         )
+
+
+def test_u08_normalizes_serialized_candidate_mapping():
+    candidate = _candidate().as_dict()
+    result = NSEFinalHandoff(
+        [candidate],
+        portfolio_approved={"AAA": True},
+    ).observe(_Decision(), _Candle())
+
+    assert result.status == "VALID_SETUP"
+    assert result.selected is not None
+    assert result.selected.candidate.symbol == "AAA"
