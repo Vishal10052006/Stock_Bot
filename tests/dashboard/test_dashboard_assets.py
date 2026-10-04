@@ -26,7 +26,7 @@ def test_v1_dashboard_is_local_desk_style_and_canonical():
     assert "NO BROKER ORDER AUTHORITY" in html
     assert "MANUAL_REAL_MONEY_REVIEW" in html
     assert "Final Trade Setup — STOCK_BOT Decision" in html
-    assert "finalTradeSetup" not in html or "final_trade_setup" in html
+    assert "final_trade_setup" in html
     assert "finalReviewReady" in html
     assert "only the canonical final candidate" in html
 
