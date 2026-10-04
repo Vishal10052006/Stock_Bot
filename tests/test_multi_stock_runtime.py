@@ -1,6 +1,7 @@
 """Tests for the V1 multi-stock watchlist boundary."""
 
 import json
+from pathlib import Path
 
 from monitoring.multi_stock_snapshot import MultiStockSnapshotWriter
 from trading.runtime_cli import RuntimeMode, _config_from_args, build_parser
@@ -29,7 +30,7 @@ def test_multi_stock_config_normalizes_and_deduplicates():
     config = MultiStockManualReviewConfig(
         symbols=(" reliance ", "ITC", "itc"),
         benchmark_symbol="NIFTY50",
-        model_artifact=__import__("pathlib").Path("model.pkl"),
+        model_artifact=Path("model.pkl"),
         model_sha256="0" * 64,
         model_version="phase9-logistic-v1",
         data_version="upstox-live-v1",
