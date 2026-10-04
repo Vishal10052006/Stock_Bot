@@ -278,7 +278,7 @@ class FinalCandidateEngine:
                 strategy_reason=str(getattr(strategy, "rationale", "")),
                 prediction_probability=None if prediction_score is None else float(prediction_score),
                 prediction_edge=None if prediction_edge is None else float(prediction_edge),
-                risk_status=str(getattr(risk, "status", "UNKNOWN")),
+                risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
                 entry=None if entry is None else float(entry),
                 stop_loss=None if stop is None else float(stop),
                 target=None if target is None else float(target),
