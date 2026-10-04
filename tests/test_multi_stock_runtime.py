@@ -119,6 +119,7 @@ def test_snapshot_selected_setup_follows_final_candidate_not_latest_observation(
                 "SHORT_SUCCESS": 0.1,
                 "NO_EDGE": 0.1,
             }]),
+            timestamp=pd.Timestamp(timestamp),
             predicted_class="LONG_SUCCESS",
             model_version="phase9-logistic-v1",
             calibration_version="cal-v1",
