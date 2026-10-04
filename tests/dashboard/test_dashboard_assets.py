@@ -2,22 +2,25 @@ import json
 from pathlib import Path
 
 
-def test_v1_dashboard_is_static_read_only_and_canonical():
-    """The dashboard must present the V1 contract without order authority."""
+def test_v1_dashboard_is_local_desk_style_and_canonical():
+    """The dashboard must present the V1 contract in the local desk UI."""
     root = Path(__file__).resolve().parents[2]
     html = (root / "dashboard" / "index.html").read_text(encoding="utf-8")
 
     assert "STOCK_BOT" in html
-    assert "VERSION 1 / REAL-MONEY MANUAL REVIEW" in html
-    assert "BROKER AUTOMATION: OFF" in html
-    assert "CANONICAL SIGNAL" in html
+    assert "V1 MANUAL REVIEW DESK" in html
+    assert "BROKER: LOCKED" in html
+    assert "Ranked Setups" in html
+    assert "Desk Trade Copilot" in html
+    assert "Accept setup" in html
+    assert "Reject setup" in html
     assert "Prediction evidence" in html
-    assert "News / Research" in html
-    assert "Technical" in html
-    assert "Fundamental" in html
-    assert "Market / Sector" in html
-    assert 'fetch("/api/snapshot"' in html
-    assert "order" not in html.lower() or "no order" in html.lower()
+    assert "Human review evidence" in html
+    assert "fetch("/api/snapshot"" in html
+    assert "fetch("/api/review"" in html
+    assert "fetch("/api/outcome"" in html
+    assert "NO BROKER ORDER AUTHORITY" in html
+    assert "MANUAL_REAL_MONEY_REVIEW" in html
 
 
 def test_demo_snapshot_remains_observation_only():
