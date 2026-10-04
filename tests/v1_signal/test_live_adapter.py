@@ -73,6 +73,10 @@ def test_live_paper_decision_becomes_canonical_buy():
     assert contract.prediction_evidence["probabilities"]["NO_EDGE"] == 0.10
     assert contract.authority == "MANUAL_REAL_MONEY_REVIEW"
     assert contract.broker_execution is False
+    assert contract.provenance["strategy_version"] == "STRAT-v1.0"
+    assert contract.provenance["prediction_model_version"] == "phase9-logistic-v1"
+    assert contract.provenance["feature_version"] == "v1.0"
+    assert contract.provenance["data_version"] == "upstox-live-v1"
     assert contract.fingerprint if hasattr(contract, "fingerprint") else contract.as_dict()["fingerprint"]
 
 
