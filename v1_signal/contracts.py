@@ -336,6 +336,8 @@ def build_v1_signal_from_decision(
         "model_version": getattr(prediction, "model_version", None),
         "feature_version": getattr(prediction, "feature_version", None),
         "calibration_version": getattr(prediction, "calibration_version", None),
+        "analysis_version": getattr(prediction, "analysis_version", None),
+        "target_version": getattr(prediction, "target_version", None),
     }
 
     technical = (
@@ -404,6 +406,8 @@ def build_v1_signal_from_decision(
         )
 
     sector_mapping = _safe_mapping(sector_context)
+    if not sector_mapping and market_context is not None:
+        sector_mapping = _safe_mapping(getattr(market_context, "sectors", {}))
     sector = (
         V1Evidence(
             category="sector",
@@ -484,8 +488,20 @@ def build_v1_signal_from_decision(
         provenance={
             "strategy_version": strategy.strategy_version,
             "prediction_model_version": str(getattr(prediction, "model_version", "")),
+            "prediction_target_version": str(getattr(prediction, "target_version", "")),
+            "prediction_calibration_version": str(
+                getattr(prediction, "calibration_version", "")
+            ),
+            "analysis_version": str(getattr(prediction, "analysis_version", "")),
             "feature_version": str(getattr(prediction, "feature_version", "")),
             "data_version": str(strategy.provenance.get("data_version", "")),
+            "market_version": str(
+                getattr(getattr(market_context, "metadata", None), "market_version", "")
+            ),
+            "research_version": str(
+                getattr(research_context, "research_version", "")
+            ),
+            "risk_version": str(getattr(decision, "risk_version", "")),
         },
         authority="MANUAL_REAL_MONEY_REVIEW",
         broker_execution=False,
