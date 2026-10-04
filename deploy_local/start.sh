@@ -37,19 +37,16 @@ review)
     --model-version "${STOCK_BOT_MODEL_VERSION:-phase9-logistic-v1}"
     --data-version "${STOCK_BOT_DATA_VERSION:-upstox-live-v1}"
     --feature-version "${STOCK_BOT_FEATURE_VERSION:-v1.0}"
-    --max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES:-0}"
     --operator-snapshot "$SNAPSHOT")
+  if [[ -n "${STOCK_BOT_REVIEW_MAX_CANDLES:-}" ]]; then
+    CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
+  fi
   ;;
 *)
   echo 'Usage: $0 {shadow|paper|review}' >&2
   exit 2
   ;;
 esac
-
-if [[ "$MODE" == "review" && "${STOCK_BOT_REVIEW_MAX_CANDLES:-0}" == "0" ]]; then
-  CMD=(${CMD[@]/--max-candles/})
-  unset 'CMD[16]' 2>/dev/null || true
-fi
 
 if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "already running: $(cat "$PID_FILE")"
