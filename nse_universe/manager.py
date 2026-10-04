@@ -25,7 +25,7 @@ class NSEUniverseManager:
         self.timeout=timeout
 
     def _download(self,url:str)->bytes:
-        req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 STOCK_BOT/1.0","Accept":"*/*"})
+        req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 STOCK_BOT/1.0","Accept":"*/*","Accept-Language":"en-US,en;q=0.9","Referer":"https://www.nseindia.com/"})
         with urllib.request.urlopen(req,timeout=self.timeout) as response:
             return response.read()
 
