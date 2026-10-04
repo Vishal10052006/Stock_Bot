@@ -16,7 +16,8 @@ def test_manual_review_runtime_has_no_virtual_account_configuration() -> None:
     assert "VirtualIntradaySession" not in source
     assert "LivePaperEngine" not in source
     assert "MANUAL BUY/SELL ONLY" in source
-    assert "paper_engine=None" in source
+    assert "paper_engine" not in source
+    assert "trading.paper" not in source
 
 
 def test_manual_review_config_requires_explicit_versions_and_model_identity() -> None:
