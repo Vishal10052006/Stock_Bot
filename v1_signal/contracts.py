@@ -315,6 +315,26 @@ def build_v1_signal_from_decision(
 
     prediction = decision.prediction
     strategy = decision.strategy
+    research_context = (
+        getattr(decision, "research_context", None)
+        if research_context is None
+        else research_context
+    )
+    market_context = (
+        getattr(decision, "market_context", None)
+        if market_context is None
+        else market_context
+    )
+    sector_context = (
+        getattr(decision, "sector_context", None)
+        if sector_context is None
+        else sector_context
+    )
+    fundamental_context = (
+        getattr(decision, "fundamental_context", None)
+        if fundamental_context is None
+        else fundamental_context
+    )
     timestamp = pd.Timestamp(strategy.timestamp)
     if timestamp.tzinfo is None:
         raise ValueError("decision timestamp must be timezone-aware")
