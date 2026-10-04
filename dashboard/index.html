@@ -231,6 +231,7 @@ function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows
 function finalResult(){return snapshot?.views?.final_candidate||{}}
 function finalSetup(){return snapshot?.views?.final_trade_setup||snapshot?.final_trade_setup||{}}
 function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||finalSetup()?.symbol||"").trim().toUpperCase()}
+const WAITING_V1_MESSAGE="Review unavailable — waiting for a canonical V1 signal.";
 function finalReviewReady(){
   const setup=finalSetup();
   const symbol=finalSelectedSymbol();
@@ -293,9 +294,12 @@ function render(){
     set("authority","MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution","false"); set("signalId","—");
     set("supportList","No supporting factors recorded."); set("contraList","No contradicting factors recorded.");
     set("freshness","Snapshot: —");
-    setReviewControls(false,finalReviewReady()
-      ?"Review unavailable — the final candidate signal is not selected."
-      :"Review unavailable — waiting for a canonical VALID_SETUP final candidate.");
+    setReviewControls(
+      false,
+      finalReviewReady()
+        ?"Review unavailable — the final candidate signal is not selected."
+        :WAITING_V1_MESSAGE+" Waiting for a canonical VALID_SETUP final candidate."
+    );
     $("reviewPanel").classList.remove("open"); $("chartSvg").innerHTML="";
     $("copilotText").textContent="No canonical V1 setup is currently available. ACCEPT/REJECT is disabled until the runtime publishes a valid signal for the selected symbol.";
     renderSetups();
