@@ -3,6 +3,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+if [[ -f .env ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+fi
 [[ -f .venv/bin/activate ]] && source .venv/bin/activate
 
 RUNTIME_ROOT="${STOCK_BOT_RUNTIME_ROOT:-.stock_bot_runtime}"
@@ -38,7 +44,7 @@ review)
     --data-version "${STOCK_BOT_DATA_VERSION:-upstox-live-v1}"
     --feature-version "${STOCK_BOT_FEATURE_VERSION:-v1.0}"
     --operator-snapshot "$SNAPSHOT")
-  if [[ -n "${STOCK_BOT_REVIEW_MAX_CANDLES:-}" ]]; then
+  if [[ -n "${STOCK_BOT_REVIEW_MAX_CANDLES:-}" && "${STOCK_BOT_REVIEW_MAX_CANDLES}" != "0" ]]; then
     CMD+=(--max-candles "${STOCK_BOT_REVIEW_MAX_CANDLES}")
   fi
   ;;
