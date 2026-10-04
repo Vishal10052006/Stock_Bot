@@ -30,9 +30,9 @@ from ml.prediction.artifacts import load_phase9_logistic_bundle
 from multi_stock.scanner import StockScannerStore
 from research.live.runtime import LiveResearchCache, LiveResearchRuntime
 from research.providers import RssResearchProvider, pib_provider, rbi_provider
-from trading.paper.canonical_live_orchestrator import (
-    CanonicalLivePaperConfig,
-    CanonicalLivePaperOrchestrator,
+from trading.live.canonical_live_orchestrator import (
+    CanonicalLiveReviewConfig,
+    CanonicalLiveReviewOrchestrator,
 )
 from trading.paper.upstox_history import UpstoxHistoryProvider
 from monitoring.operator_snapshot import OperatorSnapshotWriter
@@ -166,7 +166,7 @@ class LiveManualReviewConfig:
 
 def build_live_manual_review_runtime(
     config: LiveManualReviewConfig,
-) -> CanonicalLivePaperOrchestrator:
+) -> CanonicalLiveReviewOrchestrator:
     """Build the V1 real-market review runtime without a paper account."""
     mapper = _load_runtime_instrument_mapper()
     mapper.instrument_key(config.symbol)
@@ -289,19 +289,18 @@ def build_live_manual_review_runtime(
         if operator_writer is not None:
             operator_writer.observe(decision, candle)
 
-    return CanonicalLivePaperOrchestrator(
+    return CanonicalLiveReviewOrchestrator(
         decision_observer=observe_decision,
         market_data=pipeline,
         market_bot=market_bot,
         model=model,
         preprocessor=preprocessor,
         calibrator=calibrator,
-        paper_engine=None,
         risk_engine=risk_engine,
         benchmark_history_provider=benchmark_history_provider,
         benchmark_context_provider=benchmark_context_provider,
         history_provider=stock_history_provider,
-        config=CanonicalLivePaperConfig(
+        config=CanonicalLiveReviewConfig(
             symbol=config.symbol.strip().upper(),
             model_version=config.model_version,
             data_version=config.data_version,
