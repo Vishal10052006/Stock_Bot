@@ -336,7 +336,7 @@ class FinalCandidateEngine:
             strategy_reason=str(getattr(strategy, "rationale", "")),
             prediction_probability=prediction,
             prediction_edge=edge,
-            risk_status=str(getattr(risk, "status", "UNKNOWN")),
+            risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
             entry=float(entry),
             stop_loss=float(stop),
             target=float(target),
