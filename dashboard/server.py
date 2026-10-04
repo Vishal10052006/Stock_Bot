@@ -19,7 +19,7 @@ import ipaddress
 import json
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from journal.manual_review import (
     ManualOutcomeRecord,
@@ -77,6 +77,8 @@ def _signal_from_snapshot(
         signals = views.get("v1_signals", {})
         if isinstance(signals, dict):
             payload = signals.get(symbol.strip().upper())
+            if payload is None and signals:
+                raise ValueError(f"no current V1 signal for symbol: {symbol.strip().upper()}")
     if payload is None:
         payload = snapshot.get("v1_signal")
     if payload is None:
