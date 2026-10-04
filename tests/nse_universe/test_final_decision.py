@@ -190,6 +190,25 @@ def test_valid_trade_levels_produce_deterministic_risk_reward():
     assert selected.risk_reward == pytest.approx(2.0)
 
 
+def test_selected_setup_exports_complete_trade_contract():
+    result = FinalCandidateEngine().rank([item()])
+    selected = result.selected
+    assert selected is not None
+
+    payload = selected.as_dict()
+
+    assert payload["symbol"] == "AAA"
+    assert payload["direction"] == "LONG"
+    assert payload["entry"] == pytest.approx(100.0)
+    assert payload["stop_loss"] == pytest.approx(98.0)
+    assert payload["target"] == pytest.approx(104.0)
+    assert payload["risk_reward"] == pytest.approx(2.0)
+    assert payload["strategy_reason"] == "validated trend opportunity"
+    assert payload["prediction_probability"] == pytest.approx(0.8)
+    assert payload["prediction_edge"] == pytest.approx(0.2)
+    assert payload["risk_status"] == RiskDecisionStatus.APPROVED.value
+
+
 def test_missing_target_is_hard_gate():
     result = FinalCandidateEngine().rank(
         [item(strategy=strategy(target=None))]
