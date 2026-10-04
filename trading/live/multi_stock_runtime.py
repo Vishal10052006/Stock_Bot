@@ -37,7 +37,7 @@ from trading.live.manual_review_runtime import (
 from trading.paper.upstox_history import UpstoxHistoryProvider
 from trading.risk.engine import RiskEngine
 
-from .multi_stock_snapshot import MultiStockSnapshotWriter
+from monitoring.multi_stock_snapshot import MultiStockSnapshotWriter
 
 
 @dataclass(frozen=True, slots=True)
