@@ -45,6 +45,7 @@ from trading.live.manual_review_runtime import (
     LiveManualReviewConfig,
     run_live_manual_review,
 )
+from nse_universe.pipeline import NSECandidatePipeline
 from trading.live.multi_stock_runtime import (
     MultiStockManualReviewConfig,
     run_multi_stock_manual_review,
@@ -61,6 +62,8 @@ class RuntimeMode(str, Enum):
     LIVE_PAPER = "live-paper"
     LIVE_MANUAL_REVIEW = "live-review"
     LIVE_MULTI_STOCK_REVIEW = "live-review-multi"
+    NSE_SCAN = "nse-scan"
+    NSE_REVIEW = "nse-review"
     LIVE = "live"
 
 
@@ -86,6 +89,7 @@ class RuntimeConfig:
     feature_version: str | None = None
     operator_snapshot_path: Path | None = None
     symbols: tuple[str, ...] = ()
+    scan_top: int = 20
 
     def __post_init__(self) -> None:
         if not self.symbol.strip():
@@ -140,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--feature-version", help="Explicit feature contract version for V1 manual-review mode.")
     parser.add_argument("--operator-snapshot", help="Optional observation-only dashboard snapshot path for V1 manual-review mode.")
     parser.add_argument("--symbols", help="Comma-separated V1 watchlist. Defaults to STOCK_BOT_WATCHLIST or the single --symbol.")
+    parser.add_argument("--scan-top", type=int, default=20, help="Number of whole-NSE candidates to retain before full V1 review.")
     parser.add_argument(
         "--confirm-live",
         action="store_true",
@@ -204,6 +209,7 @@ def _config_from_args(args: argparse.Namespace) -> RuntimeConfig:
         feature_version=args.feature_version,
         operator_snapshot_path=Path(args.operator_snapshot) if args.operator_snapshot else None,
         symbols=symbols,
+        scan_top=args.scan_top,
     )
 
 
@@ -414,6 +420,66 @@ def run_live_multi_stock_review_mode(config: RuntimeConfig) -> int:
     )
 
 
+def run_nse_scan(config: RuntimeConfig) -> int:
+    """Scan the complete NSE equity universe and print ranked candidates."""
+    if config.scan_top <= 0:
+        raise ValueError("--scan-top must be positive")
+    result = NSECandidatePipeline().run(refresh_universe=True)
+    print("=" * 80)
+    print("STOCK_BOT — WHOLE NSE EQUITY SCANNER")
+    print("=" * 80)
+    print(f"Universe            : {len(result.universe.instruments):,}")
+    print(f"Tradable universe   : {result.tradable_count:,}")
+    print(f"Quoted instruments  : {len(result.quotes):,}")
+    print(f"Candidates           : {len(result.candidates):,}")
+    print("-" * 80)
+    for candidate in result.candidates[: config.scan_top]:
+        print(
+            f"#{candidate.rank:02d} {candidate.symbol:<16} "
+            f"{candidate.direction_hint:<7} "
+            f"score={candidate.opportunity_score:.3f} "
+            f"chg={candidate.change_pct * 100:+.2f}% "
+            f"turnover=₹{candidate.turnover:,.0f} "
+            f"sector={candidate.sector or 'UNAVAILABLE'}"
+        )
+    print("-" * 80)
+    print("Execution authority : HUMAN ONLY")
+    print("Broker orders       : 0")
+    return 0
+
+
+def run_nse_review(config: RuntimeConfig) -> int:
+    """Scan NSE, select top candidates, then enter the existing V1 runtime."""
+    if config.scan_top <= 0:
+        raise ValueError("--scan-top must be positive")
+    if config.model_artifact is None or not config.model_sha256:
+        raise ValueError("nse-review requires --model-artifact and --model-sha256")
+    if not config.data_version or not config.feature_version:
+        raise ValueError("nse-review requires --data-version and --feature-version")
+    result = NSECandidatePipeline().run(refresh_universe=True)
+    selected = result.candidates[: config.scan_top]
+    if not selected:
+        print("[NSE-REVIEW] BLOCKED: no candidates passed U01-U05 filters.")
+        return 2
+    symbols = tuple(candidate.symbol for candidate in selected)
+    instrument_map = {candidate.symbol: candidate.instrument_key for candidate in selected}
+    print("[NSE-REVIEW] U01-U05 selected:", ", ".join(symbols))
+    return run_multi_stock_manual_review(
+        MultiStockManualReviewConfig(
+            symbols=symbols,
+            benchmark_symbol=config.benchmark_symbol,
+            model_artifact=config.model_artifact,
+            model_sha256=config.model_sha256,
+            model_version=config.model_version,
+            data_version=config.data_version,
+            feature_version=config.feature_version,
+            max_candles=config.max_candles,
+            operator_snapshot_path=config.operator_snapshot_path,
+            instrument_map=instrument_map,
+        )
+    )
+
+
 def run_readiness() -> int:
     """Print the current fail-closed live-readiness state."""
     gates = LiveReadinessInput(
@@ -482,6 +548,10 @@ def dispatch(config: RuntimeConfig) -> int:
         return run_live_manual_review_mode(config)
     if config.mode is RuntimeMode.LIVE_MULTI_STOCK_REVIEW:
         return run_live_multi_stock_review_mode(config)
+    if config.mode is RuntimeMode.NSE_SCAN:
+        return run_nse_scan(config)
+    if config.mode is RuntimeMode.NSE_REVIEW:
+        return run_nse_review(config)
     if config.mode is RuntimeMode.READINESS:
         return run_readiness()
     if config.mode is RuntimeMode.LIVE:
@@ -503,6 +573,8 @@ __all__ = [
     "main",
     "run_ceo_demo",
     "run_live_market_paper_session",
+    "run_nse_scan",
+    "run_nse_review",
     "run_live_manual_review_mode",
     "run_live_multi_stock_review_mode",
     "run_live_paper",
