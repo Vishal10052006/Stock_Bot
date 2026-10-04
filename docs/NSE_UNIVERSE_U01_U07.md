@@ -220,3 +220,12 @@ Only eligible candidates receive the deterministic final score. The score is con
 If no candidate survives the hard gates, the result is `WAIT` rather than a forced trade.
 
 The engine does not create predictions, modify StrategyConfig, override Risk, size positions, authorize execution, or call a broker. It is an orchestration/ranking boundary feeding the existing V1 manual-review path.
+
+
+## U09 — Whole-NSE final setup handoff to V1 Desk
+
+U09 makes the final candidate result visible as a first-class V1 dashboard segment. The dashboard reads `views.final_candidate` produced by the observation-only runtime snapshot and uses its selected symbol as the preferred setup when a canonical V1 signal for that symbol is available.
+
+The dashboard never treats the NSE scanner rank as a trade decision. A candidate is shown as a final valid setup only after the existing Strategy, Risk, U07 Portfolio and Final Candidate gates have produced an eligible result. If no candidate survives, the desk remains in `WAIT`.
+
+U09 does not add broker authority or bypass the existing manual-review controls.
