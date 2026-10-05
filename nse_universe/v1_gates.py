@@ -90,10 +90,9 @@ def build_v1_hard_gate_report(
     states["data_fresh"] = (
         candle_timestamp is not None
         and pd.notna(strategy_timestamp)
-        and (
-            pd.isna(prediction_timestamp)
-            or prediction_timestamp == strategy_timestamp
-        )
+        and prediction is not None
+        and prediction_timestamp == strategy_timestamp
+        and risk_context is not None
     )
     if risk_context is not None:
         max_age = float(getattr(risk_context, "max_age_seconds", 0.0) or 0.0)
