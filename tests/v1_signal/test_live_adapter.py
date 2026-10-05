@@ -206,7 +206,7 @@ def test_live_adapter_exposes_level_reasons_when_all_gates_pass():
     contract = build_v1_signal_from_decision(
         _decision(),
         valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
-        gates={"approved": True},
+        gates=APPROVED_GATES,
     )
     assert set(contract.level_reasons) == {"entry", "stop_loss", "target"}
     assert all(contract.level_reasons.values())
