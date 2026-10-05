@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 import hashlib
 import json
 
@@ -87,7 +87,13 @@ class MultiStockSnapshotWriter:
     def write_initial(self) -> None:
         self._write_payload()
 
-    def observe(self, decision: Any, candle: Any) -> None:
+    def observe(
+        self,
+        decision: Any,
+        candle: Any,
+        *,
+        gates: Mapping[str, Any] | None = None,
+    ) -> None:
         prediction = decision.prediction
         symbol = str(candle.symbol).strip().upper()
         if symbol not in self.symbols:
@@ -100,10 +106,11 @@ class MultiStockSnapshotWriter:
             )
 
         valid_until = pd.Timestamp(prediction.timestamp) + pd.Timedelta(minutes=5)
+        gate_data = dict(gates or {})
         signal = build_v1_signal_from_decision(
             decision,
             valid_until=valid_until,
-            gates=getattr(getattr(decision, "v1_gate_report", None), "as_dict", lambda: {})(),
+            gates=gate_data,
             research_context=getattr(decision, "research_context", None),
             market_context=getattr(decision, "market_context", None),
             sector_context=getattr(decision, "sector_context", None),
@@ -164,6 +171,7 @@ class MultiStockSnapshotWriter:
             "v1_signal_id": signal.signal_id,
             "v1_fingerprint": signal.as_dict()["fingerprint"],
             "v1_authority": signal.authority,
+            "gates": signal.gates,
             "broker_execution": False,
             "manual_execution": True,
             "authority": "OBSERVATION_ONLY",
@@ -290,21 +298,7 @@ class MultiStockSnapshotWriter:
             },
             "v1_signal": selected,
             "market": market,
-            "pipeline": {
-                key: {
-                    "status": "OBSERVED" if rows else "WAITING",
-                    "authority": "GATE" if key == "risk" else "OBSERVATION",
-                }
-                for key in (
-                    "research",
-                    "analysis",
-                    "market",
-                    "prediction",
-                    "strategy",
-                    "risk",
-                    "execution",
-                )
-            },
+            "pipeline": self._pipeline_view(selected),
             "prediction": prediction_view,
             "strategy": strategy_view,
             "risk": risk_view,
@@ -369,6 +363,46 @@ class MultiStockSnapshotWriter:
             },
         }
         self._write(payload)
+
+    @staticmethod
+    def _pipeline_view(signal: dict[str, Any] | None) -> dict[str, dict[str, str]]:
+        gates = (signal or {}).get("gates", {})
+        states = gates.get("states", {}) if isinstance(gates, Mapping) else {}
+        terminal = "WAITING"
+        return {
+            "research": {
+                "status": "VALID" if states.get("research_valid") else terminal,
+                "authority": "OBSERVATION",
+            },
+            "analysis": {
+                "status": "VALID" if states.get("analysis_valid") else terminal,
+                "authority": "OBSERVATION",
+            },
+            "market": {
+                "status": "FRESH" if states.get("data_fresh") else terminal,
+                "authority": "OBSERVATION",
+            },
+            "prediction": {
+                "status": "VALID" if states.get("prediction_valid") else terminal,
+                "authority": "OBSERVATION",
+            },
+            "strategy": {
+                "status": "APPROVED" if states.get("strategy_approved") else terminal,
+                "authority": "DECISION",
+            },
+            "risk": {
+                "status": "APPROVED" if states.get("risk_approved") else terminal,
+                "authority": "GATE",
+            },
+            "portfolio": {
+                "status": "APPROVED" if states.get("portfolio_approved") else terminal,
+                "authority": "GATE",
+            },
+            "execution": {
+                "status": "LOCKED",
+                "authority": "HUMAN_REVIEW",
+            },
+        }
 
     def _write(self, payload: dict[str, Any]) -> None:
         if self.path is None:
