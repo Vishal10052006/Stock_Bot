@@ -29,6 +29,7 @@ import pandas as pd
 
 from live_signal.models import LiveSignal, LiveSignalStatus
 from trading.strategy.models import StrategyDirection
+from nse_universe.v1_gates import V1_HARD_GATE_NAMES
 
 
 class V1Signal(str, Enum):
@@ -425,7 +426,13 @@ def build_v1_signal_from_decision(
 
     direction = strategy.direction
     gate_payload = dict(gates or {})
+    gate_states = gate_payload.get("states", {})
     gate_approved = bool(gate_payload.get("approved", False))
+    if gate_approved:
+        gate_approved = (
+            isinstance(gate_states, Mapping)
+            and all(gate_states.get(name) is True for name in V1_HARD_GATE_NAMES)
+        )
     # V1 hard gates are authoritative: without an explicit approved gate
     # report the presentation boundary must fail closed to WAIT.
     if gate_approved:
@@ -439,6 +446,9 @@ def build_v1_signal_from_decision(
         entry, stop_loss, target = _risk_levels_from_decision(decision)
     else:
         signal = V1Signal.WAIT
+        entry = stop_loss = target = None
+
+    if signal is V1Signal.WAIT:
         entry = stop_loss = target = None
 
     prediction_evidence = {
