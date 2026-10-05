@@ -13,6 +13,7 @@ def _candidate():
         symbol="AAA",
         instrument_key="NSE_EQ|AAA",
         sector_status="AVAILABLE",
+        price=100.0,
     )
 
 
