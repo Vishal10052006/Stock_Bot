@@ -147,6 +147,15 @@ def main() -> int:
             if not ok:
                 failures.append(f"runtime support missing: {name}")
 
+    final_engine = ROOT / "nse_universe/final_decision.py"
+    print()
+    print("[FAIL-CLOSED FINAL RANKING]")
+    if final_engine.exists():
+        ok = "if item.gate_report is None:" in final_engine.read_text(encoding="utf-8")
+        print(f"{'PASS' if ok else 'FAIL':5} Final ranking rejects candidates without explicit V1 hard-gate report")
+        if not ok:
+            failures.append("final ranking is not fail-closed without V1 hard-gate report")
+
     multi = ROOT / "trading/live/multi_stock_runtime.py"
     if multi.exists():
         print()
