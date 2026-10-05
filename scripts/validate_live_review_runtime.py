@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic
@@ -259,12 +259,18 @@ def run_live_review_validation(symbol: str) -> LiveReviewValidationReport:
     observed_at = pd.Timestamp.now(tz="UTC")
     try:
         risk_context = provider(pd.Timestamp(event.exchange_timestamp), symbol)
-    except LiveRiskContextUnavailable:
-        return validate_observations(
+    except LiveRiskContextUnavailable as exc:
+        report = validate_observations(
             symbol=symbol,
             event=event,
             risk_context=None,
             observed_at=observed_at,
+        )
+        # Preserve the fail-closed report while exposing the safe provider
+        # failure detail (endpoint/status/path only) for live diagnostics.
+        return replace(
+            report,
+            blocked_reasons=(*report.blocked_reasons, str(exc)),
         )
 
     observed_at = pd.Timestamp.now(tz="UTC")
