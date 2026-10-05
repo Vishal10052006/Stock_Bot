@@ -128,9 +128,21 @@ def build_v1_hard_gate_report(
 
     # The final decision object reaches this gate only after Analysis has
     # successfully constructed canonical PredictionContext/StrategyDecision.
-    states["analysis_valid"] = decision is not None and prediction is not None
+    analysis_valid = decision is not None and prediction is not None
+    if analysis_valid:
+        analysis_obj = getattr(prediction, "analysis_context", None)
+        # PredictionContext intentionally carries analysis version metadata; the
+        # canonical decision itself retains the full analysis contexts.
+        analysis_valid = bool(
+            getattr(prediction, "analysis_version", None)
+            and getattr(prediction, "feature_version", None)
+        )
+        analysis_obj = getattr(decision, "market_context", None)
+        if analysis_obj is None:
+            analysis_valid = False
+    states["analysis_valid"] = analysis_valid
     if not states["analysis_valid"]:
-        reasons["analysis_valid"] = "Canonical Analysis output was not observed."
+        reasons["analysis_valid"] = "Canonical Analysis context/version evidence was not observed."
 
     probability_table = getattr(prediction, "probabilities", None) if prediction is not None else None
     prediction_valid = (
