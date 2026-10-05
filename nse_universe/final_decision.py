@@ -80,6 +80,7 @@ class FinalCandidateInput:
     market_score: float | None = None
     sector_score: float | None = None
     gate_report: V1HardGateReport | None = None
+    provenance: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def entry_reference(self) -> float | None:
@@ -105,6 +106,11 @@ class FinalCandidateInput:
             if ts.tzinfo is None:
                 raise ValueError("prediction_timestamp must be timezone-aware")
             object.__setattr__(self, "prediction_timestamp", ts)
+        object.__setattr__(
+            self,
+            "provenance",
+            {str(key): str(value) for key, value in self.provenance.items()},
+        )
         for name in ("market_score", "sector_score"):
             value = getattr(self, name)
             if value is not None and not 0.0 <= value <= 1.0:
@@ -215,7 +221,8 @@ class FinalCandidateEngine:
                 strategy_version=strategy.strategy_version,
                 risk_version=getattr(risk, "risk_version", "UNKNOWN"),
                 portfolio_approved=item.portfolio_approved,
-                provenance={
+                provenance=dict(item.provenance)
+                | {
                     "strategy_version": strategy.strategy_version,
                     "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
                 },
@@ -328,7 +335,8 @@ class FinalCandidateEngine:
                 strategy_version=strategy.strategy_version,
                 risk_version=getattr(risk, "risk_version", "UNKNOWN"),
                 portfolio_approved=item.portfolio_approved,
-                provenance={
+                provenance=dict(item.provenance)
+                | {
                     "strategy_version": strategy.strategy_version,
                     "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
                 },
