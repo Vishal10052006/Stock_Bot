@@ -44,6 +44,9 @@ def strategy(symbol="AAA", direction=StrategyDirection.LONG, probability=0.8, ma
         prediction_margin=margin,
         prediction_model_version="model-v1",
         feature_version="features-v1",
+        entry_reference=100.0,
+        stop_reference=95.0,
+        target_reference=107.5,
     )
 
 
@@ -147,3 +150,59 @@ def test_evidence_incomplete_is_hard_gate():
     result = FinalCandidateEngine().rank([item(evidence_complete=False)])
     assert result.selected is None
     assert FinalRejectReason.EVIDENCE_INCOMPLETE in result.evaluations[0].reject_reasons
+
+
+def test_invalid_levels_are_hard_gates():
+    bad = strategy()
+    bad = StrategyDecision(
+        timestamp=bad.timestamp,
+        symbol=bad.symbol,
+        direction=bad.direction,
+        strategy_version=bad.strategy_version,
+        rationale=bad.rationale,
+        prediction_probability=bad.prediction_probability,
+        prediction_margin=bad.prediction_margin,
+        prediction_model_version=bad.prediction_model_version,
+        feature_version=bad.feature_version,
+        entry_reference=100.0,
+        stop_reference=101.0,
+        target_reference=107.5,
+    )
+    result = FinalCandidateEngine().rank([item(strategy=bad)])
+    assert result.selected is None
+    assert FinalRejectReason.RISK_REWARD_INVALID in result.evaluations[0].reject_reasons
+
+
+def test_rr_is_part_of_final_score():
+    first = item()
+    higher_rr = StrategyDecision(
+        timestamp=TS,
+        symbol="AAA",
+        direction=StrategyDirection.LONG,
+        strategy_version="STRAT-v1.0",
+        rationale="validated trend opportunity",
+        prediction_probability=0.8,
+        prediction_margin=0.2,
+        prediction_model_version="model-v1",
+        feature_version="features-v1",
+        entry_reference=100.0,
+        stop_reference=95.0,
+        target_reference=115.0,
+    )
+    second = item(candidate=candidate("BBB", 0.9), strategy=StrategyDecision(
+        timestamp=TS,
+        symbol="BBB",
+        direction=StrategyDirection.LONG,
+        strategy_version="STRAT-v1.0",
+        rationale="validated trend opportunity",
+        prediction_probability=0.8,
+        prediction_margin=0.2,
+        prediction_model_version="model-v1",
+        feature_version="features-v1",
+        entry_reference=100.0,
+        stop_reference=95.0,
+        target_reference=115.0,
+    ), risk=risk("BBB"))
+    result = FinalCandidateEngine().rank([first, second])
+    assert result.selected is not None
+    assert result.selected.candidate.symbol == "BBB"
