@@ -2,3 +2,6 @@
 # Pinned to the current official Upstox Python SDK release validated against
 # the sandbox integration documentation.
 upstox-python-sdk==2.23.0
+
+# libcurl-backed transport required for Cloudflare-protected Upstox REST reads.
+curl-cffi==0.16.3
