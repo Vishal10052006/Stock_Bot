@@ -102,7 +102,12 @@ def build_v1_hard_gate_report(
     if risk_context is not None:
         max_age = float(getattr(risk_context, "max_age_seconds", 0.0) or 0.0)
         as_of = pd.Timestamp(getattr(risk_context, "as_of", pd.NaT))
-        states["data_fresh"] = states["data_fresh"] and pd.notna(as_of) and max_age > 0
+        states["data_fresh"] = (
+            states["data_fresh"]
+            and pd.notna(as_of)
+            and max_age > 0
+            and as_of <= pd.Timestamp.now(tz="UTC")
+        )
     if not states["data_fresh"]:
         reasons["data_fresh"] = "Decision-time market/account freshness evidence is unavailable."
 
