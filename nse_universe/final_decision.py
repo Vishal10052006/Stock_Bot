@@ -17,6 +17,7 @@ from trading.risk.gate import RiskDecisionStatus
 from trading.strategy.models import StrategyDecision, StrategyDirection
 
 from .models import Candidate
+from .v1_gates import V1HardGateReport
 
 
 class FinalEligibility(str, Enum):
@@ -54,6 +55,8 @@ class FinalRankingWeights:
         values = (
             self.scanner,
             self.prediction,
+            self.evidence,
+            self.market_sector,
             self.evidence,
             self.liquidity,
             self.risk_reward,
@@ -127,6 +130,7 @@ class FinalCandidateEvaluation:
     stop_loss: float | None = None
     target: float | None = None
     risk_reward: float | None = None
+    gates: Mapping[str, object] = None
 
     @property
     def is_eligible(self) -> bool:
@@ -152,6 +156,7 @@ class FinalCandidateEvaluation:
             "stop_loss": self.stop_loss,
             "target": self.target,
             "risk_reward": self.risk_reward,
+            "gates": dict(getattr(self, "gates", {}) or {}),
         }
 
 
@@ -228,6 +233,27 @@ class FinalCandidateEngine:
         if not item.evidence_complete:
             reasons.append(FinalRejectReason.EVIDENCE_INCOMPLETE)
 
+        if item.gate_report is not None and not item.gate_report.approved:
+            failed = set(item.gate_report.failed)
+            if "tradable" in failed:
+                reasons.append(FinalRejectReason.EVIDENCE_INCOMPLETE)
+            if "data_fresh" in failed or "causal" in failed:
+                reasons.append(FinalRejectReason.TIMESTAMP_MISMATCH)
+            if "research_valid" in failed or "analysis_valid" in failed:
+                reasons.append(FinalRejectReason.EVIDENCE_INCOMPLETE)
+            if "prediction_valid" in failed:
+                reasons.append(FinalRejectReason.PREDICTION_EVIDENCE_MISSING)
+            if "strategy_approved" in failed:
+                reasons.append(FinalRejectReason.STRATEGY_NO_TRADE)
+            if "risk_approved" in failed:
+                reasons.append(FinalRejectReason.RISK_REJECTED)
+            if "portfolio_approved" in failed:
+                reasons.append(FinalRejectReason.PORTFOLIO_REJECTED)
+            if "entry_sl_target_valid" in failed:
+                reasons.append(FinalRejectReason.ENTRY_INVALID)
+            if "rr_valid" in failed:
+                reasons.append(FinalRejectReason.RISK_REWARD_INVALID)
+
         entry = item.entry_reference
         stop = item.stop_reference
         target = item.target_reference
@@ -287,6 +313,7 @@ class FinalCandidateEngine:
                 stop_loss=None if stop is None else float(stop),
                 target=None if target is None else float(target),
                 risk_reward=risk_reward,
+                gates=item.gate_report.as_dict() if item.gate_report is not None else {},
             )
 
         prediction = float(prediction_score)
@@ -304,7 +331,14 @@ class FinalCandidateEngine:
 
         # Hard Risk approval is already enforced above. Risk quality is a
         # normalized post-gate quality signal: an approved risk result scores 1.
-        risk_score = 1.0 if risk.status is RiskDecisionStatus.APPROVED else 0.0
+        if risk.status is not RiskDecisionStatus.APPROVED:
+            risk_score = 0.0
+        elif bool(getattr(risk, "resized", False)):
+            approved = float(getattr(risk, "approved_quantity", 0.0) or 0.0)
+            requested = float(getattr(risk, "requested_position_size", approved) or approved)
+            risk_score = max(0.0, min(1.0, approved / requested)) if requested > 0 else 0.0
+        else:
+            risk_score = 1.0
         evidence_score = 1.0 if item.evidence_complete else 0.0
         liquidity_score = float(item.candidate.liquidity_score)
         rr_score = min(float(risk_reward) / 3.0, 1.0) if risk_reward is not None else 0.0
@@ -352,6 +386,7 @@ class FinalCandidateEngine:
             stop_loss=float(stop),
             target=float(target),
             risk_reward=float(risk_reward),
+            gates=item.gate_report.as_dict() if item.gate_report is not None else {},
         )
 
     def rank(self, items: tuple[FinalCandidateInput, ...] | list[FinalCandidateInput]) -> FinalCandidateResult:
