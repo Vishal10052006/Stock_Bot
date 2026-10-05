@@ -7,7 +7,7 @@ position, or authorizes broker execution.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Mapping
 
@@ -130,7 +130,7 @@ class FinalCandidateEvaluation:
     stop_loss: float | None = None
     target: float | None = None
     risk_reward: float | None = None
-    gates: Mapping[str, object] = None
+    gates: Mapping[str, object] = field(default_factory=dict)
 
     @property
     def is_eligible(self) -> bool:
