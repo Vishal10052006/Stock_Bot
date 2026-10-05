@@ -102,6 +102,22 @@ class NSEFinalHandoff:
         )
         evidence_complete = gate_report.approved
 
+        provenance = {
+            "prediction_model_version": str(getattr(prediction, "model_version", "UNKNOWN")),
+            "prediction_feature_version": str(getattr(prediction, "feature_version", "UNKNOWN")),
+            "prediction_analysis_version": str(getattr(prediction, "analysis_version", "UNKNOWN")),
+            "prediction_target_version": str(getattr(prediction, "target_version", "UNKNOWN")),
+            "prediction_calibration_version": str(getattr(prediction, "calibration_version", "UNKNOWN")),
+            "prediction_timestamp": prediction_timestamp.isoformat(),
+            "strategy_version": str(getattr(strategy, "strategy_version", "UNKNOWN")),
+            "strategy_timestamp": pd.Timestamp(strategy.timestamp).isoformat(),
+            "risk_version": str(getattr(decision, "risk_version", "UNKNOWN")),
+            "risk_observation_timestamp": pd.Timestamp(
+                getattr(getattr(decision, "risk_context", None), "as_of", pd.NaT)
+            ).isoformat(),
+            "candle_timestamp": candle_timestamp.isoformat(),
+        }
+
         self._inputs[symbol] = FinalCandidateInput(
             candidate=candidate,
             strategy=strategy,
@@ -114,6 +130,7 @@ class NSEFinalHandoff:
             market_score=candidate.market_score,
             sector_score=candidate.sector_score,
             gate_report=gate_report,
+            provenance=provenance,
         )
         return self.engine.rank(self.inputs)
 
