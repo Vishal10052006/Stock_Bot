@@ -6,9 +6,11 @@ cancel, exit, or other state-changing broker operation.
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
+import socket
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,7 +18,7 @@ from pathlib import Path
 from typing import Any, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -103,6 +105,57 @@ class LiveDayRiskStateStore:
             ) from exc
 
 
+class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that resolves and connects only over IPv4."""
+
+    @staticmethod
+    def _create_connection(
+        address: tuple[str, int],
+        timeout: float | None = None,
+        source_address: tuple[str, int] | None = None,
+    ) -> socket.socket:
+        host, port = address
+        last_error: OSError | None = None
+
+        try:
+            addresses = socket.getaddrinfo(
+                host,
+                port,
+                family=socket.AF_INET,
+                type=socket.SOCK_STREAM,
+            )
+        except OSError:
+            raise
+
+        for family, socktype, proto, _canonname, sockaddr in addresses:
+            sock = socket.socket(family, socktype, proto)
+            try:
+                if timeout is not None:
+                    sock.settimeout(timeout)
+                if source_address is not None:
+                    sock.bind(source_address)
+                sock.connect(sockaddr)
+                return sock
+            except OSError as exc:
+                last_error = exc
+                sock.close()
+
+        if last_error is not None:
+            raise last_error
+        raise OSError(f"no IPv4 address available for {host!r}")
+
+
+class _IPv4HTTPSHandler(HTTPSHandler):
+    """urllib handler that routes HTTPS through the IPv4-only connection."""
+
+    def https_open(self, req):
+        return self.do_open(
+            _IPv4HTTPSConnection,
+            req,
+            context=self._context,
+        )
+
+
 class UpstoxReadOnlyAccountClient:
     """GET-only transport for the Upstox account/portfolio APIs used by Risk."""
 
@@ -122,6 +175,7 @@ class UpstoxReadOnlyAccountClient:
         self._access_token = access_token
         self._api_base_url = api_base_url.rstrip("/")
         self._timeout_seconds = float(timeout_seconds)
+        self._opener = build_opener(_IPv4HTTPSHandler())
 
     def get(self, path: str, *, headers: Mapping[str, str] | None = None) -> Mapping[str, Any]:
         if not path.startswith("/"):
@@ -139,15 +193,18 @@ class UpstoxReadOnlyAccountClient:
             headers=request_headers,
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with self._opener.open(
+                request,
+                timeout=self._timeout_seconds,
+            ) as response:
                 raw = response.read().decode("utf-8")
         except HTTPError as exc:
             raise LiveRiskContextUnavailable(
-                f"Upstox read-only API HTTP {exc.code}"
+                f"Upstox read-only API HTTP {exc.code} for {path}"
             ) from exc
         except URLError as exc:
             raise LiveRiskContextUnavailable(
-                "Upstox read-only API transport failure"
+                f"Upstox read-only API transport failure for {path}"
             ) from exc
 
         try:
