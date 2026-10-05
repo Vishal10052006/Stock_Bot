@@ -108,7 +108,47 @@ def test_read_only_client_is_get_only() -> None:
     assert client._api_base_url == "https://api.upstox.com"
 
 
-def test_read_only_client_uses_ipv4_libcurl_transport() -> None:    client = UpstoxReadOnlyAccountClient(        "runtime-token",        api_base_url="https://api.upstox.com",        timeout_seconds=5.0,    )    assert client._session.impersonate == 'chrome'    assert client._session.trust_env is False    assert client._session.curl_options[upstox_risk_context_module.CurlOpt.IPRESOLVE] == upstox_risk_context_module.CurlIpResolve.V4def test_read_only_client_rejects_cloudflare_response(monkeypatch: pytest.MonkeyPatch) -> None:    client = UpstoxReadOnlyAccountClient(        "runtime-token",        api_base_url="https://api.upstox.com",        timeout_seconds=5.0,    )    class Response:        status_code = 403        text = '{"errors":[{"error_code":"1010","error_name":"browser_signature_banned"}]}'    monkeypatch.setattr(client._session, 'get', lambda *args, **kwargs: Response())    with pytest.raises(        LiveRiskContextUnavailable,        match='HTTP 403.*browser_signature_banned',    ):        client.get("/v3/user/get-funds-and-margin")def test_provider_builds_context_from_observed_account_state(tmp_path: Path) -> None:
+def test_read_only_client_uses_ipv4_libcurl_transport() -> None:
+    client = UpstoxReadOnlyAccountClient(
+        "runtime-token",
+        api_base_url="https://api.upstox.com",
+        timeout_seconds=5.0,
+    )
+    assert client._session.impersonate == "chrome"
+    assert client._session.trust_env is False
+    assert (
+        client._session.curl_options[upstox_risk_context_module.CurlOpt.IPRESOLVE]
+        == upstox_risk_context_module.CurlIpResolve.V4
+    )
+
+
+def test_read_only_client_rejects_cloudflare_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = UpstoxReadOnlyAccountClient(
+        "runtime-token",
+        api_base_url="https://api.upstox.com",
+        timeout_seconds=5.0,
+    )
+
+    class Response:
+        status_code = 403
+        text = (
+            '{"errors":[{"error_code":"1010",'
+            '"error_name":"browser_signature_banned"}]}'
+        )
+
+    monkeypatch.setattr(
+        client._session,
+        "get",
+        lambda *args, **kwargs: Response(),
+    )
+
+    with pytest.raises(
+        LiveRiskContextUnavailable,
+        match="HTTP 403.*browser_signature_banned",
+    ):
+        client.get("/v3/user/get-funds-and-margin")def test_provider_builds_context_from_observed_account_state(tmp_path: Path) -> None:
     provider = _provider(tmp_path)
     context = provider(
         pd.Timestamp("2026-10-03T10:00:00+05:30"),
