@@ -17,6 +17,7 @@ from trading.strategy.models import StrategyDirection
 
 from .final_decision import FinalCandidateEngine, FinalCandidateInput, FinalCandidateResult
 from .models import Candidate
+from .v1_gates import build_v1_hard_gate_report
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,11 +92,16 @@ class NSEFinalHandoff:
                 probability = short_p
             edge = max(long_p, short_p) - no_edge
 
-        evidence_complete = (
-            getattr(decision, "risk_context", None) is not None
-            and strategy.timestamp == prediction_timestamp
-            and bool(getattr(decision, "risk_status", None))
+        gate_report = build_v1_hard_gate_report(
+            candidate=candidate,
+            strategy=strategy,
+            risk=risk,
+            portfolio_approved=self.portfolio_approved.get(symbol, False),
+            decision=decision,
+            candle_timestamp=candle_timestamp,
         )
+        evidence_complete = gate_report.approved
+
 
         self._inputs[symbol] = FinalCandidateInput(
             candidate=candidate,
@@ -108,6 +114,7 @@ class NSEFinalHandoff:
             prediction_timestamp=prediction_timestamp,
             market_score=candidate.market_score,
             sector_score=candidate.sector_score,
+            gate_report=gate_report,
         )
         return self.engine.rank(self.inputs)
 
