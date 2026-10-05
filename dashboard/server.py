@@ -115,6 +115,28 @@ def build_journal(
     return ManualReviewJournal(ManualReviewStore(journal_path))
 
 
+def _reviewable_symbol(snapshot: dict[str, Any]) -> str:
+    """Return the only symbol eligible for V1 human review at this boundary."""
+    final_candidate = snapshot.get("views", {}).get("final_candidate", {})
+    if isinstance(final_candidate, dict) and final_candidate:
+        selected = final_candidate.get("selected")
+        if not isinstance(selected, dict):
+            raise ValueError("no final V1 candidate is currently selected")
+        if final_candidate.get("status") != "VALID_SETUP":
+            raise ValueError("final V1 candidate status is not a valid setup")
+        symbol = str(selected.get("symbol", "")).strip().upper()
+        if not symbol:
+            raise ValueError("final V1 candidate has no symbol")
+        return symbol
+
+    # Single-symbol runtime fallback: there is no multi-candidate final result,
+    # so the session symbol is the only reviewable symbol.
+    session_symbol = str(snapshot.get("session", {}).get("symbol", "")).split(",")[0].strip().upper()
+    if not session_symbol:
+        raise ValueError("snapshot has no reviewable session symbol")
+    return session_symbol
+
+
 def record_review(
     *,
     snapshot_path: Path,
@@ -124,10 +146,18 @@ def record_review(
     review_note: str,
     symbol: str | None = None,
 ):
-    signal = _signal_from_snapshot(_read_json(snapshot_path), symbol=symbol)
+    snapshot = _read_json(snapshot_path)
+    signal = _signal_from_snapshot(snapshot, symbol=symbol)
     review_action = ManualReviewAction(action)
+    reviewable_symbol = _reviewable_symbol(snapshot)
+    if signal.symbol.strip().upper() != reviewable_symbol:
+        raise ValueError(
+            f"only the current final V1 candidate may be reviewed: {reviewable_symbol}"
+        )
     if review_action is ManualReviewAction.ACCEPT and signal.is_expired:
         raise ValueError("expired V1 signals cannot be accepted")
+    if review_action is ManualReviewAction.ACCEPT and signal.signal.value == "WAIT":
+        raise ValueError("WAIT signals cannot be accepted as trade setups")
     return journal.record_review(
         signal,
         action=review_action,
