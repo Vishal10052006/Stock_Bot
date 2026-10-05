@@ -127,6 +127,7 @@ class UpstoxReadOnlyAccountClient:
             trust_env=False,
             timeout=self._timeout_seconds,
             curl_options={CurlOpt.IPRESOLVE: CurlIpResolve.V4},
+            http_version="v1",
         )
 
     def get(
