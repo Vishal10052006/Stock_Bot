@@ -24,8 +24,16 @@ class UpstoxQuoteClient:
             for item in data.values():
                 key=str(item.get("instrument_token") or "").strip(); inst=by_key.get(key)
                 if inst is None: continue
+                last_price = float(item.get("last_price") or 0)
+                volume = float(item.get("volume") or 0)
+                # Upstox can return zero-valued quote fields during pre-open,
+                # market closure, or for instruments without a usable quote.
+                # Do not manufacture a QuoteSnapshot from invalid market data;
+                # the scanner should simply exclude that instrument.
+                if last_price <= 0 or volume < 0:
+                    continue
                 ts=item.get("timestamp") or datetime.now(timezone.utc).isoformat()
-                result.append(QuoteSnapshot(symbol=inst.symbol,instrument_key=key,timestamp=pd_timestamp(ts),last_price=float(item.get("last_price") or 0),prev_close=_none_float(item.get("prev_close_price")),volume=float(item.get("volume") or 0),average_price=_none_float(item.get("average_price")),net_change=_none_float(item.get("net_change")),total_buy_quantity=_none_float(item.get("total_buy_quantity")),total_sell_quantity=_none_float(item.get("total_sell_quantity"))))
+                result.append(QuoteSnapshot(symbol=inst.symbol,instrument_key=key,timestamp=pd_timestamp(ts),last_price=last_price,prev_close=_none_float(item.get("prev_close_price")),volume=volume,average_price=_none_float(item.get("average_price")),net_change=_none_float(item.get("net_change")),total_buy_quantity=_none_float(item.get("total_buy_quantity")),total_sell_quantity=_none_float(item.get("total_sell_quantity"))))
         return tuple(result)
 
 def pd_timestamp(value):
