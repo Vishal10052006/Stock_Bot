@@ -155,7 +155,13 @@ def build_v1_hard_gate_report(
         reasons["strategy_approved"] = "Strategy does not approve an actionable direction."
 
     risk_status = str(getattr(getattr(risk, "status", None), "value", getattr(risk, "status", "")))
-    states["risk_approved"] = risk_status == "APPROVED"
+    states["risk_approved"] = (
+        risk_status == "APPROVED"
+        and risk_context is not None
+        and bool(getattr(risk_context, "market_data_valid", False))
+        and bool(getattr(risk_context, "system_ready", False))
+        and not bool(getattr(risk_context, "kill_switch_active", False))
+    )
     if not states["risk_approved"]:
         reasons["risk_approved"] = f"Risk status is {risk_status or 'UNKNOWN'}."
 
