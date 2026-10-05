@@ -203,3 +203,34 @@ def test_day_state_store_contains_no_credentials(tmp_path: Path) -> None:
 
     raw = json.loads((tmp_path / "risk-day.json").read_text(encoding="utf-8"))
     assert set(raw) == {"trading_date", "day_start_equity", "peak_equity"}
+
+
+def test_read_only_client_falls_back_to_system_curl_for_static_ip_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = UpstoxReadOnlyAccountClient(
+        "runtime-token",
+        api_base_url="https://api.upstox.com",
+        timeout_seconds=5.0,
+    )
+
+    class Response:
+        status_code = 401
+        text = '{"errors":[{"errorCode":"UDAPI1221","message":"static IP configured"}]}'
+
+    monkeypatch.setattr(client._session, "get", lambda *args, **kwargs: Response())
+
+    class CurlResult:
+        returncode = 0
+        stdout = '{"status":"success","data":{"ok":true}}\n200\n'
+        stderr = ""
+
+    def fake_run(*args, **kwargs):
+        assert args[0] == ["curl", "--config", "-"]
+        assert "Authorization: Bearer runtime-token" in kwargs["input"]
+        assert "ipv4" in kwargs["input"]
+        return CurlResult()
+
+    monkeypatch.setattr(upstox_risk_context_module.subprocess, "run", fake_run)
+    response = client.get("/v2/user/profile")
+    assert response["data"]["ok"] is True
