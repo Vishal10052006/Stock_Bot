@@ -14,6 +14,11 @@ def test_manager_uses_upstox_fallback_when_nse_archive_unavailable(tmp_path, mon
         "tick_size": 0.05,
     }]
     monkeypatch.setattr(manager, "_read_upstox", lambda refresh: provider)
+    monkeypatch.setattr(
+        manager,
+        "_read_non_stock_symbols",
+        lambda refresh: (set(), "test-classification"),
+    )
     def fail_nse(refresh):
         raise RuntimeError("NSE archive timeout")
     monkeypatch.setattr(manager, "_read_nse", fail_nse)
