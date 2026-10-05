@@ -167,3 +167,39 @@ def test_scanner_consumes_canonical_v1_contract():
     assert row.stop_reference == contract.stop_loss
     assert row.target_reference == contract.target
     assert row.authority == "OBSERVATION_ONLY"
+
+
+def test_actionable_signal_rejects_invalid_directional_levels():
+    from v1_signal.contracts import V1SignalContract
+    with pytest.raises(ValueError, match="BUY V1 levels"):
+        V1SignalContract(
+            signal_id="V1-BAD",
+            timestamp=TIMESTAMP,
+            symbol="ITC",
+            signal=V1Signal.BUY,
+            entry=100.0,
+            stop_loss=101.0,
+            target=110.0,
+            risk_reward=10.0,
+            confidence=0.8,
+            prediction_evidence={"probabilities": {"LONG_SUCCESS": 0.8, "SHORT_SUCCESS": 0.1, "NO_EDGE": 0.1}},
+            valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        )
+
+
+def test_actionable_signal_rejects_mismatched_rr():
+    from v1_signal.contracts import V1SignalContract
+    with pytest.raises(ValueError, match="risk_reward does not match"):
+        V1SignalContract(
+            signal_id="V1-BAD-RR",
+            timestamp=TIMESTAMP,
+            symbol="ITC",
+            signal=V1Signal.BUY,
+            entry=100.0,
+            stop_loss=95.0,
+            target=110.0,
+            risk_reward=1.5,
+            confidence=0.8,
+            prediction_evidence={"probabilities": {"LONG_SUCCESS": 0.8, "SHORT_SUCCESS": 0.1, "NO_EDGE": 0.1}},
+            valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        )
