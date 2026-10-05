@@ -188,3 +188,12 @@ def test_dashboard_review_rejects_accepting_wait(tmp_path):
             reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
             review_note="Cannot accept WAIT.",
         )
+
+
+def test_dashboard_signal_exposes_grouped_evidence_view(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(snapshot, signal)
+    restored = V1SignalContract.from_dict(json.loads(snapshot.read_text())["v1_signal"])
+    evidence = restored.as_dict()["evidence_view"]
+    assert set(evidence) == {"research", "technical", "fundamental", "market_sector"}
