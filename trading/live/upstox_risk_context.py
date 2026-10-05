@@ -18,7 +18,8 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from curl_cffi import CurlIpResolve, CurlOpt, requests as curl_requests
+from curl_cffi import CurlOpt, requests as curl_requests
+from curl_cffi.const import CurlIpResolve
 
 from trading.live.risk_context import LiveManualRiskContext
 from trading.risk.kill_switch import KillSwitchState
