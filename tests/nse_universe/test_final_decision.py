@@ -8,6 +8,7 @@ from nse_universe.final_decision import (
     FinalRejectReason,
 )
 from nse_universe.models import Candidate
+from nse_universe.v1_gates import V1HardGateReport
 from trading.risk.gate import RiskDecision, RiskDecisionStatus
 from trading.strategy.models import StrategyDecision, StrategyDirection
 
@@ -72,6 +73,25 @@ def item(**kwargs):
         risk=r,
         portfolio_approved=kwargs.pop("portfolio_approved", True),
         evidence_complete=kwargs.pop("evidence_complete", True),
+        gate_report=kwargs.pop(
+            "gate_report",
+            V1HardGateReport(
+                states={
+                    "tradable": True,
+                    "data_fresh": True,
+                    "causal": True,
+                    "research_valid": True,
+                    "analysis_valid": True,
+                    "prediction_valid": True,
+                    "strategy_approved": True,
+                    "risk_approved": True,
+                    "portfolio_approved": True,
+                    "entry_sl_target_valid": True,
+                    "rr_valid": True,
+                },
+                reasons={},
+            ),
+        ),
         **kwargs,
     )
 
