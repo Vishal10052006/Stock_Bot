@@ -164,12 +164,9 @@ def main() -> int:
 
     print()
     print("[KNOWN ALIGNMENT RISKS]")
-    print("WARN  FinalCandidateInput currently does not carry explicit named hard-gate state.")
-    print("WARN  NSEFinalHandoff derives evidence_complete from risk-context/timestamp/status, not full evidence semantics.")
-    print("WARN  FinalCandidateEvaluation provenance is narrower than the V1 full lineage requirement.")
-    print("WARN  MultiStockSnapshotWriter currently labels all pipeline components OBSERVED rather than exposing independent gate states.")
-    print("WARN  nse_universe.pipeline sector membership is date-based, not decision-timestamp based.")
-    print("WARN  Legacy trading/decision_chain.py and trading/paper/live_loop.py still call the legacy evaluate_strategy_risk() gate; these are not the V1 real-money authority but must remain clearly non-V1.")
+    print("WARN  FinalCandidateEvaluation provenance still needs full data/model/feature/strategy/risk lineage before V1.11 freeze.")
+    print("WARN  Multi-stock V1 acceptance evidence has not yet been observed end-to-end on the current branch.")
+    print("WARN  Legacy trading/decision_chain.py and trading/paper/live_loop.py remain validation infrastructure and must not be used as V1 real-money authority.")
     
     print()
     print("[RESULT]")
