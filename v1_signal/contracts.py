@@ -90,6 +90,7 @@ class V1SignalContract:
     supporting_factors: tuple[str, ...] = ()
     contradicting_factors: tuple[str, ...] = ()
     risk_conditions: tuple[str, ...] = ()
+    level_reasons: Mapping[str, str] = field(default_factory=dict)
     provenance: Mapping[str, str] = field(default_factory=dict)
     gates: Mapping[str, Any] = field(default_factory=dict)
     authority: str = "MANUAL_REAL_MONEY_REVIEW"
@@ -140,6 +141,12 @@ class V1SignalContract:
                 raise ValueError("BUY/SELL V1 signal requires a positive finite R:R")
             if self.risk_reward is None or not math.isfinite(float(self.risk_reward)):
                 raise ValueError("BUY/SELL V1 signal requires a finite risk_reward")
+            level_reasons = {str(k): str(v).strip() for k, v in dict(self.level_reasons).items()}
+            required_level_reasons = {"entry", "stop_loss", "target"}
+            if required_level_reasons - set(level_reasons):
+                raise ValueError("BUY/SELL V1 signal requires reasons for Entry, Stop Loss and Target")
+            if any(not level_reasons[key] for key in required_level_reasons):
+                raise ValueError("BUY/SELL V1 level reasons must not be empty")
             if not math.isclose(float(self.risk_reward), computed_rr, rel_tol=1e-9, abs_tol=1e-9):
                 raise ValueError("risk_reward does not match Entry/Stop/Target geometry")
         if self.authority != "MANUAL_REAL_MONEY_REVIEW":
@@ -174,6 +181,11 @@ class V1SignalContract:
         object.__setattr__(self, "supporting_factors", tuple(self.supporting_factors))
         object.__setattr__(self, "contradicting_factors", tuple(self.contradicting_factors))
         object.__setattr__(self, "risk_conditions", tuple(self.risk_conditions))
+        object.__setattr__(
+            self,
+            "level_reasons",
+            {str(k): str(v) for k, v in dict(self.level_reasons).items()},
+        )
 
     @property
     def is_expired(self) -> bool:
@@ -202,6 +214,7 @@ class V1SignalContract:
             ]
 
         payload["gates"] = dict(self.gates)
+        payload["level_reasons"] = dict(self.level_reasons)
         payload["risk_reward"] = self.risk_reward
         payload["is_expired"] = self.is_expired
         payload["broker_execution"] = False
@@ -257,6 +270,7 @@ class V1SignalContract:
             supporting_factors=tuple(data.get("supporting_factors", ())),
             contradicting_factors=tuple(data.get("contradicting_factors", ())),
             risk_conditions=tuple(data.get("risk_conditions", ())),
+            level_reasons={str(k): str(v) for k, v in dict(data.get("level_reasons", {})).items()},
             provenance={str(k): str(v) for k, v in dict(data.get("provenance", {})).items()},
             gates=dict(data.get("gates", {})),
             authority=str(data.get("authority", "MANUAL_REAL_MONEY_REVIEW")),
@@ -386,14 +400,22 @@ def build_v1_signal_from_decision(
         raise ValueError("decision timestamp must be timezone-aware")
 
     direction = strategy.direction
-    signal = (
-        V1Signal.BUY
-        if direction is StrategyDirection.LONG
-        else V1Signal.SELL
-        if direction is StrategyDirection.SHORT
-        else V1Signal.WAIT
-    )
-    entry, stop_loss, target = _risk_levels_from_decision(decision)
+    gate_payload = dict(gates or {})
+    gate_approved = bool(gate_payload.get("approved", False))
+    # V1 hard gates are authoritative: without an explicit approved gate
+    # report the presentation boundary must fail closed to WAIT.
+    if gate_approved:
+        signal = (
+            V1Signal.BUY
+            if direction is StrategyDirection.LONG
+            else V1Signal.SELL
+            if direction is StrategyDirection.SHORT
+            else V1Signal.WAIT
+        )
+        entry, stop_loss, target = _risk_levels_from_decision(decision)
+    else:
+        signal = V1Signal.WAIT
+        entry = stop_loss = target = None
 
     prediction_evidence = {
         "class": getattr(prediction, "predicted_class", None),
@@ -553,7 +575,16 @@ def build_v1_signal_from_decision(
         supporting_factors=tuple(supporting),
         contradicting_factors=tuple(contradicting),
         risk_conditions=tuple(risk_conditions),
-        gates=dict(gates or {}),
+        level_reasons=(
+            {
+                "entry": f"Strategy entry reference; rationale: {strategy.rationale}",
+                "stop_loss": f"Risk/strategy invalidation reference at {stop_loss}.",
+                "target": f"Risk/strategy target reference at {target}.",
+            }
+            if signal is not V1Signal.WAIT
+            else {}
+        ),
+        gates=gate_payload,
         provenance={
             "strategy_version": strategy.strategy_version,
             "prediction_model_version": str(getattr(prediction, "model_version", "")),
