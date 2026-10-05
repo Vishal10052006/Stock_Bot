@@ -54,9 +54,6 @@ class FinalRankingWeights:
         values = (
             self.scanner,
             self.prediction,
-            self.strategy,
-            self.risk,
-            self.market_sector,
             self.evidence,
             self.liquidity,
             self.risk_reward,
