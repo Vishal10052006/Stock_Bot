@@ -27,3 +27,14 @@ def test_manager_uses_upstox_fallback_when_nse_archive_unavailable(tmp_path, mon
 
     assert snapshot.source.startswith("UPSTOX_FALLBACK:")
     assert [item.symbol for item in snapshot.instruments] == ["AAA"]
+
+
+def test_nsearchives_url_has_archives_host_fallback(tmp_path):
+    manager = NSEUniverseManager(cache_dir=tmp_path)
+    urls = manager._download_urls(
+        "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv"
+    )
+    assert urls == (
+        "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
+        "https://archives.nseindia.com/content/equities/eq_etfseclist.csv",
+    )

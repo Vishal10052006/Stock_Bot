@@ -53,27 +53,45 @@ class NSEUniverseManager:
         self.timeout = timeout
         self.retries = max(1, retries)
 
+    @staticmethod
+    def _download_urls(url: str) -> tuple[str, ...]:
+        """Return the requested URL plus the legacy NSE archive host fallback.
+
+        NSE exposes the same archive files through both nsearchives.nseindia.com
+        and archives.nseindia.com. The nsearchives host can intermittently time
+        out from some networks, so a scanner must not fail solely because that
+        host is unavailable.
+        """
+        urls = [url]
+        prefix = "https://nsearchives.nseindia.com/"
+        if url.startswith(prefix):
+            urls.append("https://archives.nseindia.com/" + url[len(prefix):])
+        return tuple(dict.fromkeys(urls))
+
     def _download(self, url: str) -> bytes:
         last_error: Exception | None = None
-        for attempt in range(self.retries):
-            try:
-                req = urllib.request.Request(
-                    url,
-                    headers={
-                        "User-Agent": "Mozilla/5.0 STOCK_BOT/1.0",
-                        "Accept": "*/*",
-                        "Accept-Language": "en-US,en;q=0.9",
-                        "Referer": "https://www.nseindia.com/",
-                        "Connection": "close",
-                    },
-                )
-                with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                    return response.read()
-            except (TimeoutError, urllib.error.URLError, OSError) as exc:
-                last_error = exc
-                if attempt + 1 < self.retries:
-                    time.sleep(0.5 * (attempt + 1))
-        raise RuntimeError(f"download failed for {url}: {last_error}") from last_error
+        for candidate in self._download_urls(url):
+            for attempt in range(self.retries):
+                try:
+                    req = urllib.request.Request(
+                        candidate,
+                        headers={
+                            "User-Agent": "Mozilla/5.0 STOCK_BOT/1.0",
+                            "Accept": "*/*",
+                            "Accept-Language": "en-US,en;q=0.9",
+                            "Referer": "https://www.nseindia.com/",
+                            "Connection": "close",
+                        },
+                    )
+                    with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                        return response.read()
+                except (TimeoutError, urllib.error.URLError, OSError) as exc:
+                    last_error = exc
+                    if attempt + 1 < self.retries:
+                        time.sleep(0.5 * (attempt + 1))
+        raise RuntimeError(
+            f"download failed for {url} and archive fallbacks: {last_error}"
+        ) from last_error
 
     def _cached_or_download(self, url: str, path: Path, *, refresh: bool) -> bytes:
         if not refresh and path.exists():
