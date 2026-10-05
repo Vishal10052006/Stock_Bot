@@ -70,13 +70,18 @@ def build_v1_hard_gate_report(
     states: dict[str, bool] = {}
     reasons: dict[str, str] = {}
 
+    candidate_symbol = str(getattr(candidate, "symbol", "")).strip().upper()
+    candidate_key = str(getattr(candidate, "instrument_key", "")).strip()
+    candidate_price = getattr(candidate, "price", None)
     states["tradable"] = bool(
-        getattr(candidate, "sector_status", "UNAVAILABLE") is not None
-        and bool(getattr(candidate, "symbol", "").strip())
-        and bool(getattr(candidate, "instrument_key", "").strip())
+        candidate_symbol
+        and candidate_key.startswith("NSE_EQ|")
+        and candidate_price is not None
+        and pd.notna(candidate_price)
+        and float(candidate_price) > 0
     )
     if not states["tradable"]:
-        reasons["tradable"] = "Candidate lacks canonical tradable identity."
+        reasons["tradable"] = "Candidate does not satisfy the NSE cash-equity tradability contract."
 
     strategy_timestamp = pd.Timestamp(getattr(strategy, "timestamp", pd.NaT))
     prediction = getattr(decision, "prediction", None) if decision is not None else None
