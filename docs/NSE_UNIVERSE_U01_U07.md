@@ -15,7 +15,9 @@ STOCK_BOT no longer needs a hand-maintained RELIANCE/ITC watchlist to discover t
 2. **U02 Tradability Filter**
    - keeps NSE cash-equity EQ instruments;
    - defaults to NORMAL securities;
-   - applies symbol exclusions before market scanning.
+   - excludes NSE-listed ETFs, REITs and INVITs using the exchange's
+     dedicated classification lists;
+   - applies configured symbol exclusions before market scanning.
 
 3. **U03 Market Scanner**
    - requests Full Market Quotes V3 in batches of up to 500 instruments;
@@ -80,6 +82,17 @@ U01-U07 is candidate discovery and routing, not broker execution.
       -> manual BUY/SELL
 
 ACCEPT still does not submit a broker order. Live broker execution remains locked.
+
+## Stock-only universe boundary
+
+The scanner's trading universe is **ordinary NSE equity shares**, not every
+security that happens to appear under the NSE_EQ/EQ segment. NSE separately
+publishes ETF, REIT and INVIT security lists because those products can coexist
+with equity instruments in the broader equity segment. U01 loads those lists,
+caches them with the other universe inputs, and U02 removes their symbols before
+quote scanning. If those classification lists cannot be established, the
+scanner fails closed rather than silently treating an unclassified universe as
+stocks.
 
 ## Data-source boundary
 
