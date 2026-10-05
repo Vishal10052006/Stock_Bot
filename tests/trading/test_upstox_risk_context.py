@@ -116,6 +116,7 @@ def test_read_only_client_uses_ipv4_libcurl_transport() -> None:
     )
     assert client._session.impersonate == "chrome"
     assert client._session.trust_env is False
+    assert client._session.http_version == "v1"
     assert (
         client._session.curl_options[upstox_risk_context_module.CurlOpt.IPRESOLVE]
         == upstox_risk_context_module.CurlIpResolve.V4
