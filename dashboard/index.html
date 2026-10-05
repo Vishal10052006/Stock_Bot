@@ -186,7 +186,9 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     </section>
 
     <section class="card">
-      <div class="metricLabel">Evidence summary</div>
+      <div class="metricLabel">Decision evidence</div>
+      <div id="evidenceView" class="copilotText">No decision evidence recorded.</div>
+      <div class="metricLabel" style="margin-top:14px">Evidence summary</div>
       <div id="supportList" class="copilotText">No supporting factors recorded.</div>
       <div class="metricLabel" style="margin-top:14px">Contradictions</div>
       <div id="contraList" class="copilotText">No contradicting factors recorded.</div>
@@ -280,6 +282,16 @@ function render(){
   set("authority",signal.authority||"MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution",String(signal.broker_execution??false)); set("signalId",signal.signal_id||"—");
   set("whyAction",uiSignal);
   set("supportList",factors(signal.supporting_factors));set("contraList",factors(signal.contradicting_factors));
+  const evidence=signal.evidence_view||{};
+  const labels={research:"Research / News",technical:"Technical / Strategy",fundamental:"Fundamental",market_sector:"Market / Sector"};
+  const blocks=Object.entries(labels).map(([key,label])=>{
+    const items=Array.isArray(evidence[key])?evidence[key]:[];
+    const body=items.length
+      ? items.map(item=>'<div style="margin:7px 0"><b>'+esc(item.status)+' · '+esc(item.source)+'</b><br>'+esc(item.reason)+'<br><span style="color:#6f8499">'+esc(item.timestamp)+'</span></div>').join("")
+      : '<div style="color:#6f8499">UNAVAILABLE</div>';
+    return '<div style="margin:8px 0"><b>'+esc(label)+'</b>'+body+'</div>';
+  }).join("");
+  set("evidenceView",blocks||"No decision evidence recorded.");
   set("marketState","● NSE Cash Market: "+(snapshot.market?.status||"—"));
   set("benchmark",(snapshot.market?.benchmark_symbol||"NIFTY 50")+" —");
   set("freshness","Decision: "+(snapshot.timestamp?new Date(snapshot.timestamp).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—")+" • Valid until: "+(signal.valid_until?new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—"));
