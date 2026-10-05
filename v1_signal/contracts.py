@@ -115,10 +115,32 @@ class V1SignalContract:
         if self.confidence is not None and not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must be in [0, 1]")
         if self.signal is V1Signal.WAIT:
-            # WAIT is allowed to carry contextual levels, but never a broker
-            # execution authority or a fabricated risk/reward ratio.
+            # WAIT may omit levels; it must never authorize broker execution.
             if self.broker_execution:
                 raise ValueError("WAIT signal cannot enable broker execution")
+        else:
+            # BUY/SELL are actionable only when the complete trade geometry is
+            # present and directionally coherent.
+            if self.entry is None or self.stop_loss is None or self.target is None:
+                raise ValueError("BUY/SELL V1 signal requires entry, stop_loss, and target")
+            if self.signal is V1Signal.BUY:
+                if not self.stop_loss < self.entry < self.target:
+                    raise ValueError("BUY V1 levels must satisfy stop_loss < entry < target")
+            elif self.signal is V1Signal.SELL:
+                if not self.target < self.entry < self.stop_loss:
+                    raise ValueError("SELL V1 levels must satisfy target < entry < stop_loss")
+            computed_rr = _rr(
+                StrategyDirection.LONG if self.signal is V1Signal.BUY else StrategyDirection.SHORT,
+                self.entry,
+                self.stop_loss,
+                self.target,
+            )
+            if computed_rr is None or not math.isfinite(computed_rr) or computed_rr <= 0:
+                raise ValueError("BUY/SELL V1 signal requires a positive finite R:R")
+            if self.risk_reward is None or not math.isfinite(float(self.risk_reward)):
+                raise ValueError("BUY/SELL V1 signal requires a finite risk_reward")
+            if not math.isclose(float(self.risk_reward), computed_rr, rel_tol=1e-9, abs_tol=1e-9):
+                raise ValueError("risk_reward does not match Entry/Stop/Target geometry")
         if self.authority != "MANUAL_REAL_MONEY_REVIEW":
             raise ValueError("V1 signal authority must remain MANUAL_REAL_MONEY_REVIEW")
         if self.broker_execution:
@@ -295,6 +317,23 @@ def _deterministic_signal_id(
     return "V1-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
 
 
+def _risk_levels_from_decision(decision: Any) -> tuple[float | None, float | None, float | None]:
+    """Prefer authoritative RiskAssessment levels over Strategy placeholders."""
+    assessment = getattr(decision, "risk_assessment", None)
+    if assessment is not None:
+        return (
+            getattr(assessment, "entry_price", None),
+            getattr(assessment, "stop_price", None),
+            getattr(assessment, "target_price", None),
+        )
+    strategy = getattr(decision, "strategy", None)
+    return (
+        getattr(strategy, "entry_reference", None),
+        getattr(strategy, "stop_reference", None),
+        getattr(strategy, "target_reference", None),
+    )
+
+
 def build_v1_signal_from_decision(
     decision: Any,
     *,
@@ -347,6 +386,7 @@ def build_v1_signal_from_decision(
         if direction is StrategyDirection.SHORT
         else V1Signal.WAIT
     )
+    entry, stop_loss, target = _risk_levels_from_decision(decision)
 
     prediction_evidence = {
         "class": getattr(prediction, "predicted_class", None),
@@ -492,10 +532,10 @@ def build_v1_signal_from_decision(
         timestamp=timestamp,
         symbol=strategy.symbol,
         signal=signal,
-        entry=strategy.entry_reference,
-        stop_loss=strategy.stop_reference,
-        target=strategy.target_reference,
-        risk_reward=_rr(direction, strategy.entry_reference, strategy.stop_reference, strategy.target_reference),
+        entry=entry,
+        stop_loss=stop_loss,
+        target=target,
+        risk_reward=_rr(direction, entry, stop_loss, target),
         confidence=strategy.prediction_probability,
         prediction_evidence=prediction_evidence,
         valid_until=valid_until,
