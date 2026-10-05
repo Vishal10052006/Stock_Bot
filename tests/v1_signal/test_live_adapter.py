@@ -62,6 +62,7 @@ def test_live_paper_decision_becomes_canonical_buy():
     contract = build_v1_signal_from_decision(
         _decision(),
         valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        gates={"approved": True},
     )
 
     assert contract.signal is V1Signal.BUY
