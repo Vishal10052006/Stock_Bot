@@ -101,9 +101,7 @@ def build_v1_hard_gate_report(
         reasons["causal"] = "Causal timestamp continuity failed."
 
     research = getattr(decision, "research_context", None) if decision is not None else None
-    analysis = None
-    if decision is not None:
-        analysis = getattr(prediction, "analysis_context", None)
+    analysis = getattr(prediction, "analysis_context", None) if prediction is not None else None
     research_valid = research is not None
     if research_valid and candle_timestamp is not None:
         try:
