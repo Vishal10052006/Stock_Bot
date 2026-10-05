@@ -27,8 +27,20 @@ def _signal(*, valid_until=None) -> V1SignalContract:
     )
 
 
-def _snapshot(path, signal):
-    path.write_text(json.dumps({"v1_signal": signal.as_dict()}), encoding="utf-8")
+def _snapshot(path, signal, *, final_status=None, selected_symbol=None):
+    payload = {"v1_signal": signal.as_dict(), "session": {"symbol": signal.symbol}}
+    if final_status is not None:
+        payload["views"] = {
+            "final_candidate": {
+                "status": final_status,
+                "selected": (
+                    {"symbol": selected_symbol or signal.symbol}
+                    if selected_symbol is not None
+                    else None
+                ),
+            }
+        }
+    path.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def test_dashboard_server_accepts_only_loopback_hosts():
@@ -129,4 +141,49 @@ def test_dashboard_outcome_is_operator_supplied_and_single_per_review(tmp_path):
                 "observed_at": "2026-10-03T12:01:00+00:00",
                 "status": "NOT_EXECUTED",
             },
+        )
+
+
+def test_dashboard_review_rejects_non_final_candidate(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(snapshot, signal, final_status="VALID_SETUP", selected_symbol="OTHER")
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    with pytest.raises(ValueError, match="only the current final V1 candidate"):
+        record_review(
+            snapshot_path=snapshot,
+            journal=journal,
+            action="REJECT",
+            reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+            review_note="Wrong row.",
+            symbol=signal.symbol,
+        )
+
+
+def test_dashboard_review_rejects_accepting_wait(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = V1SignalContract(
+        signal_id="V1-WAIT",
+        timestamp=datetime(2026, 10, 3, 9, 0, tzinfo=timezone.utc),
+        symbol="TEST.NS",
+        signal=V1Signal.WAIT,
+        entry=None,
+        stop_loss=None,
+        target=None,
+        risk_reward=None,
+        confidence=None,
+        prediction_evidence={},
+        valid_until=datetime(2099, 1, 1, tzinfo=timezone.utc),
+    )
+    _snapshot(snapshot, signal)
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    with pytest.raises(ValueError, match="WAIT signals cannot be accepted"):
+        record_review(
+            snapshot_path=snapshot,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+            review_note="Cannot accept WAIT.",
         )
