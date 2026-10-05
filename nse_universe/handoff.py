@@ -103,6 +103,14 @@ class NSEFinalHandoff:
         evidence_complete = gate_report.approved
 
         provenance = {
+            "data_version": str(getattr(getattr(decision, "market_context", None), "data_version", "UNKNOWN")),
+            "research_version": str(getattr(getattr(decision, "research_context", None), "version", "UNKNOWN")),
+            "research_source": str(getattr(getattr(decision, "research_context", None), "source", "UNKNOWN")),
+            "analysis_version": str(getattr(prediction, "analysis_version", "UNKNOWN")),
+            "feature_version": str(getattr(prediction, "feature_version", "UNKNOWN")),
+            "market_context_version": str(getattr(getattr(decision, "market_context", None), "version", "UNKNOWN")),
+            "sector_context_version": str(getattr(getattr(decision, "sector_context", None), "version", "UNKNOWN")),
+            "fundamental_context_version": str(getattr(getattr(decision, "fundamental_context", None), "version", "UNKNOWN")),
             "prediction_model_version": str(getattr(prediction, "model_version", "UNKNOWN")),
             "prediction_feature_version": str(getattr(prediction, "feature_version", "UNKNOWN")),
             "prediction_analysis_version": str(getattr(prediction, "analysis_version", "UNKNOWN")),
