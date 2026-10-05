@@ -1,0 +1,183 @@
+"""Explicit V1 hard-gate contract for final candidate eligibility."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+import pandas as pd
+
+
+V1_HARD_GATE_NAMES = (
+    "tradable",
+    "data_fresh",
+    "causal",
+    "research_valid",
+    "analysis_valid",
+    "prediction_valid",
+    "strategy_approved",
+    "risk_approved",
+    "portfolio_approved",
+    "entry_sl_target_valid",
+    "rr_valid",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class V1HardGateReport:
+    """Immutable, auditable V1 hard-gate state."""
+
+    states: Mapping[str, bool]
+    reasons: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        states = {str(k): bool(v) for k, v in self.states.items()}
+        reasons = {str(k): str(v) for k, v in self.reasons.items()}
+        missing = [name for name in V1_HARD_GATE_NAMES if name not in states]
+        if missing:
+            raise ValueError(f"missing V1 hard gates: {missing}")
+        object.__setattr__(self, "states", states)
+        object.__setattr__(self, "reasons", reasons)
+
+    @property
+    def approved(self) -> bool:
+        return all(self.states[name] for name in V1_HARD_GATE_NAMES)
+
+    @property
+    def failed(self) -> tuple[str, ...]:
+        return tuple(name for name in V1_HARD_GATE_NAMES if not self.states[name])
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "approved": self.approved,
+            "states": dict(self.states),
+            "failed": list(self.failed),
+            "reasons": dict(self.reasons),
+        }
+
+
+def build_v1_hard_gate_report(
+    *,
+    candidate: Any,
+    strategy: Any,
+    risk: Any,
+    portfolio_approved: bool,
+    decision: Any | None = None,
+    candle_timestamp: pd.Timestamp | None = None,
+) -> V1HardGateReport:
+    """Derive the complete V1 hard-gate state without inventing evidence."""
+
+    states: dict[str, bool] = {}
+    reasons: dict[str, str] = {}
+
+    states["tradable"] = bool(
+        getattr(candidate, "sector_status", "UNAVAILABLE") is not None
+        and bool(getattr(candidate, "symbol", "").strip())
+        and bool(getattr(candidate, "instrument_key", "").strip())
+    )
+    if not states["tradable"]:
+        reasons["tradable"] = "Candidate lacks canonical tradable identity."
+
+    strategy_timestamp = pd.Timestamp(getattr(strategy, "timestamp", pd.NaT))
+    prediction = getattr(decision, "prediction", None) if decision is not None else None
+    prediction_timestamp = (
+        pd.Timestamp(getattr(prediction, "timestamp", pd.NaT))
+        if prediction is not None
+        else pd.NaT
+    )
+    risk_context = getattr(decision, "risk_context", None) if decision is not None else None
+
+    states["data_fresh"] = candle_timestamp is not None and pd.notna(strategy_timestamp)
+    if not states["data_fresh"]:
+        reasons["data_fresh"] = "Decision-time market timestamp is unavailable."
+
+    states["causal"] = (
+        candle_timestamp is not None
+        and pd.notna(strategy_timestamp)
+        and strategy_timestamp == pd.Timestamp(candle_timestamp)
+        and (prediction is None or prediction_timestamp == strategy_timestamp)
+    )
+    if not states["causal"]:
+        reasons["causal"] = "Causal timestamp continuity failed."
+
+    research = getattr(decision, "research_context", None) if decision is not None else None
+    analysis = None
+    if decision is not None:
+        analysis = getattr(prediction, "analysis_context", None)
+    research_valid = research is not None
+    if research_valid and candle_timestamp is not None:
+        try:
+            research_valid = pd.Timestamp(getattr(research, "as_of")) <= pd.Timestamp(candle_timestamp)
+        except (TypeError, ValueError):
+            research_valid = False
+    states["research_valid"] = research_valid
+    if not research_valid:
+        reasons["research_valid"] = "Valid decision-time Research context is unavailable."
+
+    # The final decision object reaches this gate only after Analysis has
+    # successfully constructed canonical PredictionContext/StrategyDecision.
+    states["analysis_valid"] = decision is not None and prediction is not None
+    if not states["analysis_valid"]:
+        reasons["analysis_valid"] = "Canonical Analysis output was not observed."
+
+    probability_table = getattr(prediction, "probabilities", None) if prediction is not None else None
+    prediction_valid = (
+        prediction is not None
+        and pd.notna(prediction_timestamp)
+        and probability_table is not None
+        and len(probability_table) == 1
+    )
+    states["prediction_valid"] = prediction_valid
+    if not prediction_valid:
+        reasons["prediction_valid"] = "Canonical PredictionContext/probabilities are incomplete."
+
+    direction = str(getattr(getattr(strategy, "direction", None), "value", getattr(strategy, "direction", "")))
+    states["strategy_approved"] = direction in {"LONG", "SHORT"}
+    if not states["strategy_approved"]:
+        reasons["strategy_approved"] = "Strategy does not approve an actionable direction."
+
+    risk_status = str(getattr(getattr(risk, "status", None), "value", getattr(risk, "status", "")))
+    states["risk_approved"] = risk_status == "APPROVED"
+    if not states["risk_approved"]:
+        reasons["risk_approved"] = f"Risk status is {risk_status or 'UNKNOWN'}."
+
+    states["portfolio_approved"] = bool(portfolio_approved)
+    if not states["portfolio_approved"]:
+        reasons["portfolio_approved"] = "Portfolio gate did not approve the candidate."
+
+    entry = getattr(getattr(decision, "risk_assessment", None), "entry_price", None)
+    stop = getattr(getattr(decision, "risk_assessment", None), "stop_price", None)
+    target = getattr(getattr(decision, "risk_assessment", None), "target_price", None)
+    if entry is None:
+        entry = getattr(strategy, "entry_reference", None)
+    if stop is None:
+        stop = getattr(strategy, "stop_reference", None)
+    if target is None:
+        target = getattr(strategy, "target_reference", None)
+
+    levels_valid = all(
+        value is not None and pd.notna(value) and float(value) > 0
+        for value in (entry, stop, target)
+    )
+    if levels_valid:
+        if direction == "LONG":
+            levels_valid = float(stop) < float(entry) < float(target)
+        elif direction == "SHORT":
+            levels_valid = float(target) < float(entry) < float(stop)
+        else:
+            levels_valid = False
+    states["entry_sl_target_valid"] = levels_valid
+    if not levels_valid:
+        reasons["entry_sl_target_valid"] = "Entry/Stop/Target are missing or directionally invalid."
+
+    rr = None
+    if levels_valid:
+        rr = abs(float(target) - float(entry)) / abs(float(entry) - float(stop))
+    states["rr_valid"] = rr is not None and pd.notna(rr) and float(rr) > 0
+    if not states["rr_valid"]:
+        reasons["rr_valid"] = "Deterministic R:R is invalid."
+
+    return V1HardGateReport(states=states, reasons=reasons)
+
+
+__all__ = ["V1_HARD_GATE_NAMES", "V1HardGateReport", "build_v1_hard_gate_report"]
