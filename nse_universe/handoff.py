@@ -102,7 +102,6 @@ class NSEFinalHandoff:
         )
         evidence_complete = gate_report.approved
 
-
         self._inputs[symbol] = FinalCandidateInput(
             candidate=candidate,
             strategy=strategy,
