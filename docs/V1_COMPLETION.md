@@ -52,6 +52,8 @@ The manual IPv4 Funds V3 check is now verified HTTP 200. The remaining blocker i
 - Anchored sector scanning to an explicit decision-time date parameter.
 - Added a static V1 alignment diagnostic at `scripts/audit_v1_alignment.py`.
 - Marked legacy `trading/decision_chain.py` / paper paths as non-V1 authorities; V1 real-money flow uses the canonical live Risk path.
+- Dashboard now exposes explicit hard-gate status and decision/valid-until timestamps.
+- Static alignment diagnostic now recognizes the explicit V1 hard-gate contract and the fail-closed final ranking boundary.
 
 ## Next required engineering validation
 
