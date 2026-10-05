@@ -113,15 +113,31 @@ def main() -> int:
             if not ok:
                 failures.append(f"final candidate gate absent: {name}")
 
-        for name in ("Tradable", "Data Fresh", "Causal", "Research Valid", "Analysis Valid", "Prediction Valid"):
-            # The current engine does not yet expose these as named final gates.
-            warnings.append(f"explicit final hard gate not yet represented: {name}")
+        gate_contract = ROOT / "nse_universe/v1_gates.py"
+        explicit = gate_contract.exists() and all(
+            f'"{name}"' in gate_contract.read_text(encoding="utf-8")
+            for name in (
+                "tradable",
+                "data_fresh",
+                "causal",
+                "research_valid",
+                "analysis_valid",
+                "prediction_valid",
+                "strategy_approved",
+                "risk_approved",
+                "portfolio_approved",
+                "entry_sl_target_valid",
+                "rr_valid",
+            )
+        )
+        print(f"{'PASS' if explicit else 'FAIL':5} explicit V1 gate contract")
+        if not explicit:
+            failures.append("explicit V1 hard-gate contract is incomplete")
 
         print()
         print("[REQUIRED V1 HARD-GATE CHAIN]")
         for name in GATE_NAMES:
-            state = "PRESENT" if name in gate_tokens else "MISSING / INFERRED"
-            print(f"{name:<28} {state}")
+            print(f"{name:<28} {'PRESENT' if explicit else 'MISSING'}")
 
     decision_chain = ROOT / "trading/decision_chain.py"
     paper_loop = ROOT / "trading/paper/live_loop.py"
