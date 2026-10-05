@@ -40,6 +40,7 @@ class CanonicalLiveDecision:
     fundamental_context: Any | None = None
     risk_context: LiveManualRiskContext | None = None
     risk_version: str | None = None
+    risk_assessment: Any | None = None
 
 
 def _risk_context_block(
@@ -58,7 +59,11 @@ def _risk_context_block(
         trade_id=None,
         research_context=getattr(analysis, "research_context", None),
         market_context=getattr(analysis, "market_context", None),
+        sector_context=getattr(analysis, "sector_context", None),
+        fundamental_context=getattr(analysis, "fundamental_context", None),
+        risk_version=None,
         risk_context=None,
+        risk_assessment=None,
     )
 
 
@@ -295,6 +300,7 @@ def build_live_money_decision(
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
             risk_context=risk_context,
+            risk_assessment=assessment,
         )
 
     return CanonicalLiveDecision(
@@ -306,7 +312,11 @@ def build_live_money_decision(
         trade_id=None,
         research_context=getattr(analysis, "research_context", None),
         market_context=getattr(analysis, "market_context", None),
+        sector_context=getattr(analysis, "sector_context", None),
+        fundamental_context=getattr(analysis, "fundamental_context", None),
         risk_context=risk_context,
+        risk_version=risk_engine.config.risk_version,
+        risk_assessment=assessment,
     )
 
 
