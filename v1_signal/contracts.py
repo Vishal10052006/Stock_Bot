@@ -347,6 +347,7 @@ def build_v1_signal_from_decision(
     market_context: Any | None = None,
     sector_context: Any | None = None,
     fundamental_context: Any | None = None,
+    gates: Mapping[str, Any] | None = None,
 ) -> V1SignalContract:
     """Adapt the canonical live-paper Strategy/Risk result into V1.
 
@@ -551,6 +552,7 @@ def build_v1_signal_from_decision(
         supporting_factors=tuple(supporting),
         contradicting_factors=tuple(contradicting),
         risk_conditions=tuple(risk_conditions),
+        gates=dict(gates or {}),
         provenance={
             "strategy_version": strategy.strategy_version,
             "prediction_model_version": str(getattr(prediction, "model_version", "")),
