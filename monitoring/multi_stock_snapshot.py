@@ -103,6 +103,7 @@ class MultiStockSnapshotWriter:
         signal = build_v1_signal_from_decision(
             decision,
             valid_until=valid_until,
+            gates=getattr(getattr(decision, "v1_gate_report", None), "as_dict", lambda: {})(),
             research_context=getattr(decision, "research_context", None),
             market_context=getattr(decision, "market_context", None),
             sector_context=getattr(decision, "sector_context", None),
