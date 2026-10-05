@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -159,6 +160,10 @@ class UpstoxReadOnlyAccountClient:
 
         if response.status_code >= 400:
             detail = response.text[:500].replace("\n", " ").strip()
+            if "UDAPI1221" in detail:
+                fallback = self._system_curl_get(path, request_headers)
+                if fallback is not None:
+                    return fallback
             suffix = f": {detail}" if detail else ""
             raise LiveRiskContextUnavailable(
                 f"Upstox read-only API HTTP {response.status_code} for {path}{suffix}"
@@ -172,6 +177,54 @@ class UpstoxReadOnlyAccountClient:
             raise LiveRiskContextUnavailable("Upstox read-only API response must be an object")
         if decoded.get("status") not in {"success", None}:
             raise LiveRiskContextUnavailable(f"Upstox read-only API returned status {decoded.get('status')!r}")
+        return decoded
+
+    def _system_curl_get(
+        self,
+        path: str,
+        headers: Mapping[str, str],
+    ) -> Mapping[str, Any] | None:
+        """Retry a static-IP-rejected GET with the system curl transport."""
+        config_lines = [
+            "silent",
+            "show-error",
+            "request = GET",
+            "location = false",
+            "ipv4",
+            f'url = "{self._api_base_url + path}"',
+        ]
+        for key, value in headers.items():
+            safe = str(value).replace("\\", "\\\\").replace('"', '\\"')
+            config_lines.append(f'header = "{key}: {safe}"')
+        config_lines.append("write-out = \\n%{http_code}")
+        try:
+            result = subprocess.run(
+                ["curl", "--config", "-"],
+                input="\n".join(config_lines) + "\n",
+                text=True,
+                capture_output=True,
+                timeout=self._timeout_seconds,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode != 0:
+            return None
+        body, _, status_line = result.stdout.rpartition("\n")
+        try:
+            status_code = int(status_line.strip())
+        except ValueError:
+            return None
+        if status_code >= 400:
+            return None
+        try:
+            decoded = json.loads(body)
+        except ValueError:
+            return None
+        if not isinstance(decoded, Mapping):
+            return None
+        if decoded.get("status") not in {"success", None}:
+            return None
         return decoded
 
     @staticmethod
