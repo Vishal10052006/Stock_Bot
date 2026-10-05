@@ -229,6 +229,7 @@ class OperatorSnapshotWriter:
                 "v1_signal": v1_signal.as_dict(),
             },
             "v1_signal": v1_signal.as_dict(),
+            "gates": gate_data,
             "market": {
                 "status": "LIVE_MARKET_OBSERVED",
                 "symbol": str(candle.symbol).upper(),
