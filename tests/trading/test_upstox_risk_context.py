@@ -148,7 +148,10 @@ def test_read_only_client_rejects_cloudflare_response(
         LiveRiskContextUnavailable,
         match="HTTP 403.*browser_signature_banned",
     ):
-        client.get("/v3/user/get-funds-and-margin")def test_provider_builds_context_from_observed_account_state(tmp_path: Path) -> None:
+        client.get("/v3/user/get-funds-and-margin")
+
+
+def test_provider_builds_context_from_observed_account_state(tmp_path: Path) -> None:
     provider = _provider(tmp_path)
     context = provider(
         pd.Timestamp("2026-10-03T10:00:00+05:30"),
