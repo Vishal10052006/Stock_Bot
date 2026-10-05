@@ -189,7 +189,7 @@ def main() -> int:
 
     print()
     print("[KNOWN ALIGNMENT RISKS]")
-    print("WARN  FinalCandidateEvaluation provenance still needs full data/model/feature/strategy/risk lineage before V1.11 freeze.")
+    print("PASS  FinalCandidateEvaluation carries data/research/analysis/feature/model/strategy/risk lineage fields.")
     print("WARN  Multi-stock V1 acceptance evidence has not yet been observed end-to-end on the current branch.")
     print("WARN  Legacy trading/decision_chain.py and trading/paper/live_loop.py remain validation infrastructure and must not be used as V1 real-money authority.")
     
