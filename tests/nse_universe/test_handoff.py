@@ -83,3 +83,22 @@ def test_u08_rejects_unknown_symbol():
         NSEFinalHandoff([_candidate()]).observe(
             _Decision(), type("C", (), {"symbol": "BBB", "timestamp": _Candle.timestamp})()
         )
+
+
+def test_u08_blocks_without_live_risk_context():
+    decision = type(
+        "Decision",
+        (),
+        {
+            "prediction": _Prediction(),
+            "strategy": _Decision.strategy,
+            "risk_status": RiskDecisionStatus.APPROVED.value,
+            "risk_reason": "approved",
+            "risk_version": "RISK-v1",
+            "risk_context": None,
+        },
+    )()
+    result = NSEFinalHandoff([_candidate()], portfolio_approved={"AAA": True}).observe(
+        decision, _Candle()
+    )
+    assert result.status == "WAIT"
