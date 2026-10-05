@@ -8,16 +8,16 @@ The uploaded **STOCK_BOT V1 Final Trading Decision & Dashboard Roadmap** is the 
 
 | V1 phase | Current implementation | Status |
 |---|---|---|
-| V1.1 Canonical Signal | `v1_signal/contracts.py` provides immutable BUY/SELL/WAIT, levels, R:R, confidence, valid-until, evidence and provenance | ALIGNED |
+| V1.1 Canonical Signal | `v1_signal/contracts.py` provides immutable BUY/SELL/WAIT, levels, R:R, confidence, valid-until, evidence, provenance and serialized hard-gate state | ALIGNED |
 | V1.2 Evidence Aggregation | Canonical adapter publishes research, technical, fundamental, market/sector and prediction evidence with explicit UNAVAILABLE states | ALIGNED |
 | V1.3 Entry / SL / Target | RiskAssessment levels are propagated to the V1 contract; actionable signals enforce directional geometry and deterministic R:R | ALIGNED |
-| V1.4 Final Ranking | Final candidate layer hard-gates Strategy/Risk/Portfolio/Evidence and ranks using scanner, prediction, market/sector, evidence, liquidity, R:R and risk quality | ALIGNED |
+| V1.4 Final Ranking | Final candidate layer applies the explicit V1 hard-gate chain before ranking and ranks using scanner, prediction, market/sector, evidence, liquidity, R:R and normalized risk quality | ALIGNED |
 | V1.5 Context Integration | Live decision retains Research, Fundamental, Market and Sector context; missing fundamental/sector data remains explicit | ALIGNED |
 | V1.6 Full Chain | Whole-NSE candidates feed canonical Market → Analysis → Prediction → Strategy → Risk → Final Candidate | ALIGNED |
 | V1.7 Dashboard | Dashboard exposes ranked setups, final candidate, canonical V1 signal and human review controls | ALIGNED |
 | V1.8 5-minute Refresh | Live runtimes aggregate completed 5-minute candles and publish decision timestamp/valid-until | ALIGNED |
-| V1.9 Validation | Unit/integration/regression coverage exists; this branch still requires the full local regression suite before freeze | PENDING FULL LOCAL REGRESSION |
-| V1.10 Real-Market Acceptance | Upstox live market data and account endpoints are reachable, but current end-to-end validator remains BLOCKED until the local risk-context runtime consumes the same verified funds response and completes the full chain | PENDING |
+| V1.9 Validation | Explicit hard-gate, ranking, context-causality and dashboard-gate diagnostics are now wired; full local regression is still required | PENDING FULL LOCAL REGRESSION |
+| V1.10 Real-Market Acceptance | Direct IPv4 Upstox Funds V3 endpoint is verified HTTP 200; end-to-end validator still needs a fresh local rerun and complete whole-NSE acceptance evidence | PENDING |
 | V1.11 Production Freeze | Must follow successful V1.9 + V1.10 acceptance | NOT STARTED |
 
 ## Critical conflicts corrected in this branch
@@ -40,11 +40,18 @@ The uploaded **STOCK_BOT V1 Final Trading Decision & Dashboard Roadmap** is the 
 
 ## Current acceptance blocker
 
-The latest local runtime still reports:
+The manual IPv4 Funds V3 check is now verified HTTP 200. The remaining blocker is therefore **end-to-end runtime acceptance evidence**, not the funds endpoint itself. The local live-review validator and then the whole-NSE V1.10 path must be rerun against the current code before V1.10 can be marked PASS.
 
-`Upstox read-only API HTTP 403 for /v3/user/get-funds-and-margin`
+## Alignment corrections added by this audit
 
-while the user's direct IPv4 curl to the same documented V3 endpoint returns HTTP 200. This is a runtime integration mismatch, not evidence that the account lacks funds. The validator must be rerun after synchronizing the local runtime environment/client behavior with the now-verified endpoint response.
+- Added an explicit immutable V1 hard-gate report covering Tradable, Data Fresh, Causal, Research Valid, Analysis Valid, Prediction Valid, Strategy Approved, Risk Approved, Portfolio Approved, Entry/SL/Target Valid and R:R Valid.
+- Routed the NSE final handoff through that gate report; any failed critical gate remains WAIT.
+- Persisted the gate report in the canonical V1 signal and final-candidate dashboard payload.
+- Validated all final-ranking weights, including Market/Sector, and made ranking context fail-closed rather than silently scoring unavailable inputs.
+- Replaced constant Risk quality scoring with a deterministic approved/resized quality signal.
+- Anchored sector scanning to an explicit decision-time date parameter.
+- Added a static V1 alignment diagnostic at `scripts/audit_v1_alignment.py`.
+- Marked legacy `trading/decision_chain.py` / paper paths as non-V1 authorities; V1 real-money flow uses the canonical live Risk path.
 
 ## Next required engineering validation
 
