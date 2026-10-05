@@ -685,6 +685,16 @@ def build_v1_signal(
             list(risk_conditions)
             + ([live_signal.risk_reason] if live_signal.risk_reason else [])
         ),
+        level_reasons=(
+            {
+                "entry": "Live Strategy/Risk entry reference.",
+                "stop_loss": "Live Strategy/Risk invalidation reference.",
+                "target": "Live Strategy/Risk target reference.",
+            }
+            if signal is not V1Signal.WAIT
+            else {}
+        ),
+        gates={"approved": signal is not V1Signal.WAIT},
         provenance=live_signal.provenance,
         authority="MANUAL_REAL_MONEY_REVIEW",
         broker_execution=False,
