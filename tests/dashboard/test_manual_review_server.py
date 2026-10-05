@@ -24,6 +24,7 @@ def _signal(*, valid_until=None) -> V1SignalContract:
         valid_until=valid_until or datetime(2099, 1, 1, 0, 0, tzinfo=timezone.utc),
         technical_evidence=(),
         level_reasons={"entry": "strategy entry", "stop_loss": "risk invalidation", "target": "strategy target"},
+        gates={"approved": True},
         provenance={"strategy_version": "test"},
     )
 
