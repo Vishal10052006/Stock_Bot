@@ -32,18 +32,23 @@ class FinalRejectReason(str, Enum):
     TIMESTAMP_MISMATCH = "TIMESTAMP_MISMATCH"
     SYMBOL_MISMATCH = "SYMBOL_MISMATCH"
     EVIDENCE_INCOMPLETE = "EVIDENCE_INCOMPLETE"
+    ENTRY_INVALID = "ENTRY_INVALID"
+    STOP_INVALID = "STOP_INVALID"
+    TARGET_INVALID = "TARGET_INVALID"
+    RISK_REWARD_INVALID = "RISK_REWARD_INVALID"
 
 
 @dataclass(frozen=True, slots=True)
 class FinalRankingWeights:
     """Deterministic ranking weights for already-eligible candidates."""
 
-    scanner: float = 0.20
-    prediction: float = 0.25
-    strategy: float = 0.20
-    risk: float = 0.15
+    scanner: float = 0.15
+    prediction: float = 0.20
     market_sector: float = 0.10
     evidence: float = 0.10
+    liquidity: float = 0.15
+    risk_reward: float = 0.20
+    risk_quality: float = 0.10
 
     def __post_init__(self) -> None:
         values = (
@@ -53,6 +58,9 @@ class FinalRankingWeights:
             self.risk,
             self.market_sector,
             self.evidence,
+            self.liquidity,
+            self.risk_reward,
+            self.risk_quality,
         )
         if any(value < 0.0 for value in values):
             raise ValueError("ranking weights must be non-negative")
@@ -72,6 +80,18 @@ class FinalCandidateInput:
     prediction_timestamp: pd.Timestamp | None = None
     market_score: float | None = None
     sector_score: float | None = None
+
+    @property
+    def entry_reference(self) -> float | None:
+        return getattr(self.strategy, "entry_reference", None)
+
+    @property
+    def stop_reference(self) -> float | None:
+        return getattr(self.strategy, "stop_reference", None)
+
+    @property
+    def target_reference(self) -> float | None:
+        return getattr(self.strategy, "target_reference", None)
 
     def __post_init__(self) -> None:
         if not isinstance(self.strategy, StrategyDecision):
@@ -101,6 +121,15 @@ class FinalCandidateEvaluation:
     risk_version: str
     portfolio_approved: bool
     provenance: Mapping[str, str]
+    direction: str = "NO_TRADE"
+    strategy_reason: str = ""
+    prediction_probability: float | None = None
+    prediction_edge: float | None = None
+    risk_status: str = ""
+    entry: float | None = None
+    stop_loss: float | None = None
+    target: float | None = None
+    risk_reward: float | None = None
 
     @property
     def is_eligible(self) -> bool:
@@ -117,6 +146,15 @@ class FinalCandidateEvaluation:
             "risk_version": self.risk_version,
             "portfolio_approved": self.portfolio_approved,
             "provenance": dict(self.provenance),
+            "direction": self.direction,
+            "strategy_reason": self.strategy_reason,
+            "prediction_probability": self.prediction_probability,
+            "prediction_edge": self.prediction_edge,
+            "risk_status": self.risk_status,
+            "entry": self.entry,
+            "stop_loss": self.stop_loss,
+            "target": self.target,
+            "risk_reward": self.risk_reward,
         }
 
 
@@ -193,6 +231,43 @@ class FinalCandidateEngine:
         if not item.evidence_complete:
             reasons.append(FinalRejectReason.EVIDENCE_INCOMPLETE)
 
+        entry = item.entry_reference
+        stop = item.stop_reference
+        target = item.target_reference
+        if entry is None or not pd.notna(entry) or float(entry) <= 0:
+            reasons.append(FinalRejectReason.ENTRY_INVALID)
+        if stop is None or not pd.notna(stop) or float(stop) <= 0:
+            reasons.append(FinalRejectReason.STOP_INVALID)
+        if target is None or not pd.notna(target) or float(target) <= 0:
+            reasons.append(FinalRejectReason.TARGET_INVALID)
+
+        risk_reward = None
+        if not any(reason in reasons for reason in (
+            FinalRejectReason.ENTRY_INVALID,
+            FinalRejectReason.STOP_INVALID,
+            FinalRejectReason.TARGET_INVALID,
+        )):
+            entry_value = float(entry)
+            stop_value = float(stop)
+            target_value = float(target)
+            if strategy.direction is StrategyDirection.LONG:
+                geometry_valid = stop_value < entry_value < target_value
+            elif strategy.direction is StrategyDirection.SHORT:
+                geometry_valid = target_value < entry_value < stop_value
+            else:
+                geometry_valid = False
+            if not geometry_valid:
+                reasons.append(FinalRejectReason.RISK_REWARD_INVALID)
+            else:
+                risk_distance = abs(entry_value - stop_value)
+                reward_distance = abs(target_value - entry_value)
+                if risk_distance <= 0.0 or reward_distance <= 0.0:
+                    reasons.append(FinalRejectReason.RISK_REWARD_INVALID)
+                else:
+                    risk_reward = reward_distance / risk_distance
+                    if not pd.notna(risk_reward) or risk_reward <= 0.0:
+                        reasons.append(FinalRejectReason.RISK_REWARD_INVALID)
+
         if reasons:
             return FinalCandidateEvaluation(
                 candidate=item.candidate,
@@ -206,6 +281,15 @@ class FinalCandidateEngine:
                     "strategy_version": strategy.strategy_version,
                     "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
                 },
+                direction=getattr(strategy.direction, "value", str(strategy.direction)),
+                strategy_reason=str(getattr(strategy, "rationale", "")),
+                prediction_probability=prediction_score,
+                prediction_edge=prediction_edge,
+                risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
+                entry=None if entry is None else float(entry),
+                stop_loss=None if stop is None else float(stop),
+                target=None if target is None else float(target),
+                risk_reward=risk_reward,
             )
 
         prediction = float(prediction_score)
@@ -221,26 +305,31 @@ class FinalCandidateEngine:
             else item.candidate.sector_score
         )
 
+        # Hard Risk approval is already enforced above. Risk quality is a
+        # normalized post-gate quality signal: an approved risk result scores 1.
         risk_score = 1.0 if risk.status is RiskDecisionStatus.APPROVED else 0.0
-        strategy_score = 1.0
         evidence_score = 1.0 if item.evidence_complete else 0.0
+        liquidity_score = float(item.candidate.liquidity_score)
+        rr_score = min(float(risk_reward) / 3.0, 1.0) if risk_reward is not None else 0.0
         total_weight = sum(
             (
                 self.weights.scanner,
                 self.weights.prediction,
-                self.weights.strategy,
-                self.weights.risk,
                 self.weights.market_sector,
                 self.weights.evidence,
+                self.weights.liquidity,
+                self.weights.risk_reward,
+                self.weights.risk_quality,
             )
         )
         final_score = (
             self.weights.scanner * item.candidate.opportunity_score
             + self.weights.prediction * ((prediction + edge) / 2.0)
-            + self.weights.strategy * strategy_score
-            + self.weights.risk * risk_score
             + self.weights.market_sector * ((market + sector) / 2.0)
             + self.weights.evidence * evidence_score
+            + self.weights.liquidity * liquidity_score
+            + self.weights.risk_reward * rr_score
+            + self.weights.risk_quality * risk_score
         ) / total_weight
 
         return FinalCandidateEvaluation(
@@ -257,6 +346,15 @@ class FinalCandidateEngine:
                 "prediction_model_version": strategy.prediction_model_version or "UNKNOWN",
                 "feature_version": strategy.feature_version or "UNKNOWN",
             },
+            direction=getattr(strategy.direction, "value", str(strategy.direction)),
+            strategy_reason=str(getattr(strategy, "rationale", "")),
+            prediction_probability=prediction,
+            prediction_edge=edge,
+            risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
+            entry=float(entry),
+            stop_loss=float(stop),
+            target=float(target),
+            risk_reward=float(risk_reward),
         )
 
     def rank(self, items: tuple[FinalCandidateInput, ...] | list[FinalCandidateInput]) -> FinalCandidateResult:
