@@ -230,8 +230,18 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
             _handoff=final_handoff,
         ):
             _scanner.observe(decision, price=float(candle.close))
-            _snapshot.observe(decision, candle)
             final_result = _handoff.observe(decision, candle)
+            evaluation = next(
+                (
+                    item
+                    for item in final_result.evaluations
+                    if item.candidate.symbol.strip().upper()
+                    == str(candle.symbol).strip().upper()
+                ),
+                None,
+            )
+            gates = getattr(evaluation, "gates", {}) if evaluation is not None else {}
+            _snapshot.observe(decision, candle, gates=gates)
             _snapshot.set_final_candidate_result(final_result)
 
         orchestrators[symbol] = CanonicalLiveReviewOrchestrator(
