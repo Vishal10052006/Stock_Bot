@@ -328,6 +328,30 @@ class FinalCandidateEngine:
             if item.sector_score is not None
             else item.candidate.sector_score
         )
+        if market is None or sector is None:
+            return FinalCandidateEvaluation(
+                candidate=item.candidate,
+                eligibility=FinalEligibility.REJECTED,
+                final_score=None,
+                reject_reasons=(FinalRejectReason.EVIDENCE_INCOMPLETE,),
+                strategy_version=strategy.strategy_version,
+                risk_version=getattr(risk, "risk_version", "UNKNOWN"),
+                portfolio_approved=item.portfolio_approved,
+                provenance={
+                    "strategy_version": strategy.strategy_version,
+                    "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
+                },
+                direction=getattr(strategy.direction, "value", str(strategy.direction)),
+                strategy_reason=str(getattr(strategy, "rationale", "")),
+                prediction_probability=prediction,
+                prediction_edge=edge,
+                risk_status=getattr(getattr(risk, "status", None), "value", str(getattr(risk, "status", "UNKNOWN"))),
+                entry=float(entry),
+                stop_loss=float(stop),
+                target=float(target),
+                risk_reward=float(risk_reward),
+                gates=item.gate_report.as_dict() if item.gate_report is not None else {},
+            )
 
         # Hard Risk approval is already enforced above. Risk quality is a
         # normalized post-gate quality signal: an approved risk result scores 1.
