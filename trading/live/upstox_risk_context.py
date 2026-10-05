@@ -189,14 +189,13 @@ class UpstoxReadOnlyAccountClient:
             "silent",
             "show-error",
             "request = GET",
-            "location = false",
             "ipv4",
             f'url = "{self._api_base_url + path}"',
         ]
         for key, value in headers.items():
             safe = str(value).replace("\\", "\\\\").replace('"', '\\"')
             config_lines.append(f'header = "{key}: {safe}"')
-        config_lines.append("write-out = \\n%{http_code}")
+        config_lines.append("write-out = __STOCKBOT_STATUS__%{http_code}")
         try:
             result = subprocess.run(
                 ["curl", "--config", "-"],
@@ -210,7 +209,9 @@ class UpstoxReadOnlyAccountClient:
             return None
         if result.returncode != 0:
             return None
-        body, _, status_line = result.stdout.rpartition("\n")
+        body, marker, status_line = result.stdout.rpartition("__STOCKBOT_STATUS__")
+        if not marker:
+            return None
         try:
             status_code = int(status_line.strip())
         except ValueError:
