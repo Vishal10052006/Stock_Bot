@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from trading.live import upstox_risk_context as upstox_risk_context_module
 from trading.live.upstox_risk_context import (
     LiveDayRiskStateStore,
     LiveRiskContextUnavailable,
@@ -105,6 +106,80 @@ def test_read_only_client_is_get_only() -> None:
     )
     assert client._timeout_seconds == 5.0
     assert client._api_base_url == "https://api.upstox.com"
+
+
+def test_read_only_client_uses_ipv4_https_transport() -> None:
+    client = UpstoxReadOnlyAccountClient(
+        "runtime-token",
+        api_base_url="https://api.upstox.com",
+        timeout_seconds=5.0,
+    )
+
+    assert any(
+        isinstance(handler, upstox_risk_context_module._IPv4HTTPSHandler)
+        for handler in client._opener.handlers
+    )
+
+
+def test_ipv4_connection_resolves_only_ipv4(monkeypatch: pytest.MonkeyPatch) -> None:
+    resolved = []
+
+    def fake_getaddrinfo(host, port, *, family, type):
+        resolved.append((host, port, family, type))
+        return [
+            (
+                __import__("socket").AF_INET,
+                __import__("socket").SOCK_STREAM,
+                6,
+                "",
+                ("203.0.113.10", port),
+            )
+        ]
+
+    class FakeSocket:
+        def __init__(self, family, socktype, proto):
+            self.family = family
+            self.socktype = socktype
+            self.proto = proto
+            self.connected_to = None
+
+        def settimeout(self, timeout):
+            self.timeout = timeout
+
+        def bind(self, address):
+            self.bound_to = address
+
+        def connect(self, address):
+            self.connected_to = address
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(
+        upstox_risk_context_module.socket,
+        "getaddrinfo",
+        fake_getaddrinfo,
+    )
+    monkeypatch.setattr(
+        upstox_risk_context_module.socket,
+        "socket",
+        FakeSocket,
+    )
+
+    connection = upstox_risk_context_module._IPv4HTTPSConnection._create_connection(
+        ("api.upstox.com", 443),
+        5.0,
+    )
+
+    assert connection.connected_to == ("203.0.113.10", 443)
+    assert resolved == [
+        (
+            "api.upstox.com",
+            443,
+            upstox_risk_context_module.socket.AF_INET,
+            upstox_risk_context_module.socket.SOCK_STREAM,
+        )
+    ]
 
 
 def test_provider_builds_context_from_observed_account_state(tmp_path: Path) -> None:
