@@ -206,6 +206,34 @@ class FinalCandidateEngine:
         strategy = item.strategy
         risk = item.risk
 
+        if item.gate_report is None:
+            return FinalCandidateEvaluation(
+                candidate=item.candidate,
+                eligibility=FinalEligibility.REJECTED,
+                final_score=None,
+                reject_reasons=(FinalRejectReason.EVIDENCE_INCOMPLETE,),
+                strategy_version=strategy.strategy_version,
+                risk_version=getattr(risk, "risk_version", "UNKNOWN"),
+                portfolio_approved=item.portfolio_approved,
+                provenance={
+                    "strategy_version": strategy.strategy_version,
+                    "risk_version": getattr(risk, "risk_version", "UNKNOWN"),
+                },
+                direction=getattr(strategy.direction, "value", str(strategy.direction)),
+                strategy_reason=str(getattr(strategy, "rationale", "")),
+                prediction_probability=self._prediction_score(item),
+                prediction_edge=self._prediction_edge(item),
+                risk_status=getattr(
+                    getattr(risk, "status", None),
+                    "value",
+                    str(getattr(risk, "status", "UNKNOWN")),
+                ),
+                entry=item.entry_reference,
+                stop_loss=item.stop_reference,
+                target=item.target_reference,
+                gates={},
+            )
+
         if strategy.symbol != item.candidate.symbol:
             reasons.append(FinalRejectReason.SYMBOL_MISMATCH)
 
