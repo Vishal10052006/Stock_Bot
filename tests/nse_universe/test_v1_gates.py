@@ -5,7 +5,7 @@ import pandas as pd
 from nse_universe.v1_gates import V1_HARD_GATE_NAMES, build_v1_hard_gate_report
 
 
-TS = pd.Timestamp("2026-10-05T10:00:00Z")
+TS = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=1)
 
 
 def _candidate():
