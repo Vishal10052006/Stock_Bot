@@ -170,3 +170,27 @@ def test_future_research_context_is_rejected():
             valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
             research_context=context,
         )
+
+
+def test_live_adapter_fails_closed_to_wait_without_approved_gate_report():
+    contract = build_v1_signal_from_decision(
+        _decision(),
+        valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        gates={"approved": False, "failed": ["risk_approved"]},
+    )
+    assert contract.signal is V1Signal.WAIT
+    assert contract.entry is None
+    assert contract.stop_loss is None
+    assert contract.target is None
+    assert contract.gates["approved"] is False
+
+
+def test_live_adapter_exposes_level_reasons_when_all_gates_pass():
+    contract = build_v1_signal_from_decision(
+        _decision(),
+        valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        gates={"approved": True},
+    )
+    assert set(contract.level_reasons) == {"entry", "stop_loss", "target"}
+    assert all(contract.level_reasons.values())
+    assert contract.as_dict()["evidence_view"]["technical"][0]["source"] == "strategy-engine"
