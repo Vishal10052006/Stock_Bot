@@ -20,7 +20,7 @@ class _Prediction:
 
 class _Candle:
     symbol = "AAA"
-    timestamp = pd.Timestamp("2026-10-05T10:00:00Z")
+    timestamp = _Prediction.timestamp
 
 
 class _Decision:
