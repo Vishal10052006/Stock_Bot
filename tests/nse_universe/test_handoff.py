@@ -36,7 +36,11 @@ class _Decision:
     risk_status = RiskDecisionStatus.APPROVED.value
     risk_reason = "approved"
     risk_version = "RISK-v1"
-    risk_context = object()
+    research_context = type("Research", (), {"as_of": _Prediction.timestamp - pd.Timedelta(minutes=1)})()
+    market_context = type("Market", (), {"timestamp": _Prediction.timestamp})()
+    sector_context = {"sector": "NIFTY_IT"}
+    fundamental_context = {"available": False}
+    risk_context = type("RiskContext", (), {"as_of": _Prediction.timestamp - pd.Timedelta(seconds=1), "max_age_seconds": 30.0})()
 
 
 def _candidate(symbol="AAA"):
@@ -55,6 +59,12 @@ def _candidate(symbol="AAA"):
         direction_hint="LONG",
         sector_status="AVAILABLE",
     )
+
+
+_Decision.research_context = _Decision.research_context
+_Decision.market_context = _Decision.market_context
+_Decision.sector_context = _Decision.sector_context
+_Decision.fundamental_context = _Decision.fundamental_context
 
 
 def test_u08_selects_only_valid_canonical_setup():
