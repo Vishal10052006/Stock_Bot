@@ -176,7 +176,13 @@ def build_multi_stock_runtime(config: MultiStockManualReviewConfig):
     )
     risk_context_provider = _load_live_risk_context_provider()
     scanner_store = StockScannerStore()
-    portfolio_approved = {symbol: config.portfolio_gate is not None for symbol in config.symbols}
+    portfolio_approved: dict[str, bool] = {symbol: False for symbol in config.symbols}
+    if config.portfolio_gate is not None:
+        for item in config.portfolio_gate.get("approved", ()):
+            candidate = item.get("candidate", {}) if isinstance(item, dict) else {}
+            symbol = str(candidate.get("symbol", "")).strip().upper()
+            if symbol in portfolio_approved:
+                portfolio_approved[symbol] = True
     final_handoff = NSEFinalHandoff(
         config.nse_candidates,
         portfolio_approved=portfolio_approved,
