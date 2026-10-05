@@ -35,6 +35,7 @@ def _decision():
             as_of=TS - pd.Timedelta(seconds=2),
             max_age_seconds=30.0,
             market_data_valid=True,
+            validation_error=lambda *, observed_at, decision_timestamp: None,
             system_ready=True,
             kill_switch_active=False,
         ),
