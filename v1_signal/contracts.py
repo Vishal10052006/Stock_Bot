@@ -150,6 +150,8 @@ class V1SignalContract:
                 raise ValueError("BUY/SELL V1 level reasons must not be empty")
             if not math.isclose(float(self.risk_reward), computed_rr, rel_tol=1e-9, abs_tol=1e-9):
                 raise ValueError("risk_reward does not match Entry/Stop/Target geometry")
+            if not isinstance(self.gates, Mapping) or self.gates.get("approved") is not True:
+                raise ValueError("BUY/SELL V1 signal requires an approved hard-gate report")
         if self.authority != "MANUAL_REAL_MONEY_REVIEW":
             raise ValueError("V1 signal authority must remain MANUAL_REAL_MONEY_REVIEW")
         if self.broker_execution:
