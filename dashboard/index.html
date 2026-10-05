@@ -227,6 +227,7 @@ function gateSummary(gates){
   return Object.entries(labels).map(([k,label])=>label+": "+(states[k]===true?"PASS":"WAIT")).join(" • ");
 }
 function set(id,value){$(id).textContent=value}
+function setHtml(id,value){$(id).innerHTML=value}
 function setReviewControls(enabled, message=""){
   $("acceptBtn").disabled=!enabled;
   $("rejectBtn").disabled=!enabled;
@@ -291,7 +292,7 @@ function render(){
       : '<div style="color:#6f8499">UNAVAILABLE</div>';
     return '<div style="margin:8px 0"><b>'+esc(label)+'</b>'+body+'</div>';
   }).join("");
-  set("evidenceView",blocks||"No decision evidence recorded.");
+  setHtml("evidenceView",blocks||"No decision evidence recorded.");
   set("marketState","● NSE Cash Market: "+(snapshot.market?.status||"—"));
   set("benchmark",(snapshot.market?.benchmark_symbol||"NIFTY 50")+" —");
   set("freshness","Decision: "+(snapshot.timestamp?new Date(snapshot.timestamp).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—")+" • Valid until: "+(signal.valid_until?new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—"));
