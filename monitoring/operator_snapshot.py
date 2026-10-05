@@ -17,6 +17,7 @@ import os
 import pandas as pd
 
 from v1_signal import build_v1_signal_from_decision
+from nse_universe.v1_gates import V1_HARD_GATE_NAMES
 
 
 def _probabilities(prediction: Any) -> dict[str, float]:
@@ -139,6 +140,7 @@ class OperatorSnapshotWriter:
             self.signal_count += 1
         self.prediction_count += 1
 
+        gate_data = getattr(getattr(decision, "v1_gate_report", None), "as_dict", lambda: {})()
         v1_signal = build_v1_signal_from_decision(
             decision,
             valid_until=timestamp + pd.Timedelta(minutes=5),
@@ -146,6 +148,7 @@ class OperatorSnapshotWriter:
             market_context=getattr(decision, "market_context", None),
             sector_context=getattr(decision, "sector_context", None),
             fundamental_context=getattr(decision, "fundamental_context", None),
+            gates=gate_data,
         )
 
         # Market context is carried by the strategy/analysis boundary when
@@ -233,7 +236,7 @@ class OperatorSnapshotWriter:
                 "price": float(candle.close),
                 "decision_time": timestamp.isoformat(),
             },
-            "pipeline": self._pipeline("OBSERVED"),
+            "pipeline": self._pipeline("UNAVAILABLE", gate_data),
             "prediction": {
                 "status": "OBSERVED",
                 "predicted_class": getattr(prediction, "predicted_class", None),
