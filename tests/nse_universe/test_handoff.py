@@ -8,8 +8,11 @@ from trading.strategy.models import StrategyDecision, StrategyDirection
 
 
 class _Prediction:
-    timestamp = pd.Timestamp("2026-10-05T10:00:00Z")
+    timestamp = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=1)
     model_version = "phase9-logistic-v1"
+    feature_version = "features-v1"
+    analysis_version = "analysis-v1"
+    predicted_class = "LONG_SUCCESS"
     probabilities = pd.DataFrame(
         [{"LONG_SUCCESS": 0.72, "SHORT_SUCCESS": 0.10, "NO_EDGE": 0.18}]
     )
@@ -40,7 +43,18 @@ class _Decision:
     market_context = type("Market", (), {"timestamp": _Prediction.timestamp})()
     sector_context = {"sector": "NIFTY_IT"}
     fundamental_context = {"available": False}
-    risk_context = type("RiskContext", (), {"as_of": _Prediction.timestamp - pd.Timedelta(seconds=1), "max_age_seconds": 30.0})()
+    risk_context = type(
+        "RiskContext",
+        (),
+        {
+            "as_of": _Prediction.timestamp - pd.Timedelta(seconds=1),
+            "max_age_seconds": 30.0,
+            "market_data_valid": True,
+            "system_ready": True,
+            "kill_switch_active": False,
+            "validation_error": lambda self, *, observed_at, decision_timestamp: None,
+        },
+    )()
 
 
 def _candidate(symbol="AAA"):
