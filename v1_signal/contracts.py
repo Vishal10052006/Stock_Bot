@@ -192,6 +192,29 @@ class V1SignalContract:
         """Return whether the contract has passed its explicit validity boundary."""
         return pd.Timestamp.now(tz="UTC") > self.valid_until
 
+    def evidence_view(self) -> dict[str, list[dict[str, Any]]]:
+        """Return one normalized evidence view for the V1 dashboard."""
+        groups = {
+            "research": self.news_research_evidence,
+            "technical": self.technical_evidence,
+            "fundamental": self.fundamental_evidence,
+            "market_sector": self.market_sector_evidence,
+        }
+        return {
+            name: [
+                {
+                    "category": item.category,
+                    "source": item.source,
+                    "timestamp": item.timestamp.isoformat(),
+                    "status": item.status,
+                    "reason": item.reason,
+                    "details": dict(item.details),
+                }
+                for item in items
+            ]
+            for name, items in groups.items()
+        }
+
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dashboard/API representation."""
         payload = asdict(self)
@@ -215,6 +238,7 @@ class V1SignalContract:
 
         payload["gates"] = dict(self.gates)
         payload["level_reasons"] = dict(self.level_reasons)
+        payload["evidence_view"] = self.evidence_view()
         payload["risk_reward"] = self.risk_reward
         payload["is_expired"] = self.is_expired
         payload["broker_execution"] = False
