@@ -28,6 +28,7 @@ from trading.paper.causal_history import CausalCandleHistory
 from trading.risk.engine import RiskEngine
 from research.integration.analysis_contract import ResearchAnalysisContext
 from research.live.runtime import LiveResearchRuntime
+from nse_universe.v1_gates import build_v1_hard_gate_report
 
 
 class CanonicalLiveReviewError(RuntimeError):
@@ -339,6 +340,10 @@ class CanonicalLiveReviewOrchestrator:
                 risk_engine,
                 risk_context=risk_context,
             )
+            candidate = None
+            # The whole-NSE handoff owns the candidate identity/ranking layer.
+            # Single-symbol diagnostic runtimes intentionally do not invent a
+            # candidate; they remain component validation only.
 
         if self.decision_observer is not None and decision is not None:
             self.decision_observer(decision, candle)
