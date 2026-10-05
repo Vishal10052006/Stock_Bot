@@ -327,15 +327,42 @@ class OperatorSnapshotWriter:
             }],
         }
 
-    def _pipeline(self, terminal_state: str) -> dict[str, dict[str, str]]:
+    def _pipeline(
+        self,
+        terminal_state: str,
+        gates: dict[str, Any] | None = None,
+    ) -> dict[str, dict[str, str]]:
+        states = (gates or {}).get("states", {}) if gates else {}
         return {
-            "research": {"status": terminal_state, "authority": "OBSERVATION"},
-            "analysis": {"status": terminal_state, "authority": "OBSERVATION"},
-            "market": {"status": terminal_state, "authority": "OBSERVATION"},
-            "prediction": {"status": terminal_state, "authority": "OBSERVATION"},
-            "strategy": {"status": terminal_state, "authority": "OBSERVATION"},
-            "risk": {"status": terminal_state, "authority": "GATE"},
-            "execution": {"status": "MANUAL_REAL_MONEY", "authority": "HUMAN_REVIEW"},
+            "research": {
+                "status": "VALID" if states.get("research_valid") else terminal_state,
+                "authority": "OBSERVATION",
+            },
+            "analysis": {
+                "status": "VALID" if states.get("analysis_valid") else terminal_state,
+                "authority": "OBSERVATION",
+            },
+            "market": {
+                "status": "FRESH" if states.get("data_fresh") else terminal_state,
+                "authority": "OBSERVATION",
+            },
+            "prediction": {
+                "status": "VALID" if states.get("prediction_valid") else terminal_state,
+                "authority": "OBSERVATION",
+            },
+            "strategy": {
+                "status": "APPROVED" if states.get("strategy_approved") else terminal_state,
+                "authority": "DECISION",
+            },
+            "risk": {
+                "status": "APPROVED" if states.get("risk_approved") else terminal_state,
+                "authority": "GATE",
+            },
+            "portfolio": {
+                "status": "APPROVED" if states.get("portfolio_approved") else terminal_state,
+                "authority": "GATE",
+            },
+            "execution": {"status": "LOCKED", "authority": "HUMAN_REVIEW"},
         }
 
     def _health(self, status: str) -> list[dict[str, str]]:
