@@ -79,6 +79,7 @@ class FinalCandidateInput:
     prediction_timestamp: pd.Timestamp | None = None
     market_score: float | None = None
     sector_score: float | None = None
+    gate_report: V1HardGateReport | None = None
 
     @property
     def entry_reference(self) -> float | None:
