@@ -148,6 +148,7 @@ def test_contract_cannot_enable_broker_execution():
             confidence=0.8,
             prediction_evidence={},
             valid_until=pd.Timestamp("2026-09-27T09:35:00Z"),
+            level_reasons={"entry": "test", "stop_loss": "test", "target": "test"},
             broker_execution=True,
         )
 
@@ -184,6 +185,7 @@ def test_actionable_signal_rejects_invalid_directional_levels():
             confidence=0.8,
             prediction_evidence={"probabilities": {"LONG_SUCCESS": 0.8, "SHORT_SUCCESS": 0.1, "NO_EDGE": 0.1}},
             valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+            level_reasons={"entry": "test", "stop_loss": "test", "target": "test"},
         )
 
 
