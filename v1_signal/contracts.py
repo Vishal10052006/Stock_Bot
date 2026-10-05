@@ -91,6 +91,7 @@ class V1SignalContract:
     contradicting_factors: tuple[str, ...] = ()
     risk_conditions: tuple[str, ...] = ()
     provenance: Mapping[str, str] = field(default_factory=dict)
+    gates: Mapping[str, Any] = field(default_factory=dict)
     authority: str = "MANUAL_REAL_MONEY_REVIEW"
     broker_execution: bool = False
 
@@ -161,6 +162,9 @@ class V1SignalContract:
 
         if self.risk_reward is not None and self.risk_reward < 0:
             raise ValueError("risk_reward must be non-negative")
+        if not isinstance(self.gates, Mapping):
+            raise TypeError("gates must be a mapping")
+        object.__setattr__(self, "gates", dict(self.gates))
 
         object.__setattr__(self, "timestamp", ts)
         object.__setattr__(self, "valid_until", valid_until)
@@ -253,6 +257,7 @@ class V1SignalContract:
             contradicting_factors=tuple(data.get("contradicting_factors", ())),
             risk_conditions=tuple(data.get("risk_conditions", ())),
             provenance={str(k): str(v) for k, v in dict(data.get("provenance", {})).items()},
+            gates=dict(data.get("gates", {})),
             authority=str(data.get("authority", "MANUAL_REAL_MONEY_REVIEW")),
             broker_execution=bool(data.get("broker_execution", False)),
         )
