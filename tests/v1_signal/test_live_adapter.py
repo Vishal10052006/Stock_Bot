@@ -13,6 +13,23 @@ from v1_signal import V1Signal, build_v1_signal_from_decision
 
 TIMESTAMP = pd.Timestamp("2026-09-27T09:30:00Z")
 
+APPROVED_GATES = {
+    "approved": True,
+    "states": {
+        "tradable": True,
+        "data_fresh": True,
+        "causal": True,
+        "research_valid": True,
+        "analysis_valid": True,
+        "prediction_valid": True,
+        "strategy_approved": True,
+        "risk_approved": True,
+        "portfolio_approved": True,
+        "entry_sl_target_valid": True,
+        "rr_valid": True,
+    },
+}
+
 
 def _decision(direction=StrategyDirection.LONG):
     probabilities = pd.DataFrame(
@@ -62,7 +79,7 @@ def test_live_paper_decision_becomes_canonical_buy():
     contract = build_v1_signal_from_decision(
         _decision(),
         valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
-        gates={"approved": True},
+        gates=APPROVED_GATES,
     )
 
     assert contract.signal is V1Signal.BUY
