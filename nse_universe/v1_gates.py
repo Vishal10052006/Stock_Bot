@@ -87,9 +87,17 @@ def build_v1_hard_gate_report(
     )
     risk_context = getattr(decision, "risk_context", None) if decision is not None else None
 
-    states["data_fresh"] = candle_timestamp is not None and pd.notna(strategy_timestamp)
+    states["data_fresh"] = (
+        candle_timestamp is not None
+        and pd.notna(strategy_timestamp)
+        and (prediction_timestamp is pd.NaT or prediction_timestamp == strategy_timestamp)
+    )
+    if risk_context is not None:
+        max_age = float(getattr(risk_context, "max_age_seconds", 0.0) or 0.0)
+        as_of = pd.Timestamp(getattr(risk_context, "as_of", pd.NaT))
+        states["data_fresh"] = states["data_fresh"] and pd.notna(as_of) and max_age > 0
     if not states["data_fresh"]:
-        reasons["data_fresh"] = "Decision-time market timestamp is unavailable."
+        reasons["data_fresh"] = "Decision-time market/account freshness evidence is unavailable."
 
     states["causal"] = (
         candle_timestamp is not None
@@ -108,6 +116,9 @@ def build_v1_hard_gate_report(
             research_valid = pd.Timestamp(getattr(research, "as_of")) <= pd.Timestamp(candle_timestamp)
         except (TypeError, ValueError):
             research_valid = False
+    # Research may legitimately have an explicit unavailable state only after
+    # the Research runtime has produced a causal context. A missing context is
+    # not accepted as a valid final-decision research gate.
     states["research_valid"] = research_valid
     if not research_valid:
         reasons["research_valid"] = "Valid decision-time Research context is unavailable."
