@@ -6,22 +6,19 @@ cancel, exit, or other state-changing broker operation.
 
 from __future__ import annotations
 
-import http.client
 import json
 import math
 import os
-import socket
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import HTTPSHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from curl_cffi import CurlIpResolve, CurlOpt, requests as curl_requests
 
 from trading.live.risk_context import LiveManualRiskContext
 from trading.risk.kill_switch import KillSwitchState
@@ -105,59 +102,8 @@ class LiveDayRiskStateStore:
             ) from exc
 
 
-class _IPv4HTTPSConnection(http.client.HTTPSConnection):
-    """HTTPS connection that resolves and connects only over IPv4."""
-
-    @staticmethod
-    def _create_connection(
-        address: tuple[str, int],
-        timeout: float | None = None,
-        source_address: tuple[str, int] | None = None,
-    ) -> socket.socket:
-        host, port = address
-        last_error: OSError | None = None
-
-        try:
-            addresses = socket.getaddrinfo(
-                host,
-                port,
-                family=socket.AF_INET,
-                type=socket.SOCK_STREAM,
-            )
-        except OSError:
-            raise
-
-        for family, socktype, proto, _canonname, sockaddr in addresses:
-            sock = socket.socket(family, socktype, proto)
-            try:
-                if timeout is not None:
-                    sock.settimeout(timeout)
-                if source_address is not None:
-                    sock.bind(source_address)
-                sock.connect(sockaddr)
-                return sock
-            except OSError as exc:
-                last_error = exc
-                sock.close()
-
-        if last_error is not None:
-            raise last_error
-        raise OSError(f"no IPv4 address available for {host!r}")
-
-
-class _IPv4HTTPSHandler(HTTPSHandler):
-    """urllib handler that routes HTTPS through the IPv4-only connection."""
-
-    def https_open(self, req):
-        return self.do_open(
-            _IPv4HTTPSConnection,
-            req,
-            context=self._context,
-        )
-
-
 class UpstoxReadOnlyAccountClient:
-    """GET-only transport for the Upstox account/portfolio APIs used by Risk."""
+    """GET-only libcurl transport for the Upstox account/portfolio APIs used by Risk."""
 
     def __init__(
         self,
@@ -173,12 +119,22 @@ class UpstoxReadOnlyAccountClient:
         if not math.isfinite(float(timeout_seconds)) or timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive and finite")
         self._access_token = access_token
-        self._api_base_url = api_base_url.rstrip("/")
+        self._api_base_url = api_base_url.rstrip('/')
         self._timeout_seconds = float(timeout_seconds)
-        self._opener = build_opener(_IPv4HTTPSHandler())
+        self._session = curl_requests.Session(
+            impersonate="chrome",
+            trust_env=False,
+            timeout=self._timeout_seconds,
+            curl_options={CurlOpt.IPRESOLVE: CurlIpResolve.V4},
+        )
 
-    def get(self, path: str, *, headers: Mapping[str, str] | None = None) -> Mapping[str, Any]:
-        if not path.startswith("/"):
+    def get(
+        self,
+        path: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> Mapping[str, Any]:
+        if not path.startswith('/'):
             raise ValueError("API path must start with '/'")
         request_headers = {
             "Accept": "application/json",
@@ -187,49 +143,41 @@ class UpstoxReadOnlyAccountClient:
         if headers:
             request_headers.update(headers)
 
-        request = Request(
-            self._api_base_url + path,
-            method="GET",
-            headers=request_headers,
-        )
         try:
-            with self._opener.open(
-                request,
+            response = self._session.get(
+                self._api_base_url + path,
+                headers=request_headers,
                 timeout=self._timeout_seconds,
-            ) as response:
-                raw = response.read().decode("utf-8")
-        except HTTPError as exc:
-            raise LiveRiskContextUnavailable(
-                f"Upstox read-only API HTTP {exc.code} for {path}"
-            ) from exc
-        except URLError as exc:
+                allow_redirects=False,
+            )
+        except Exception as exc:
             raise LiveRiskContextUnavailable(
                 f"Upstox read-only API transport failure for {path}"
             ) from exc
 
+        if response.status_code >= 400:
+            detail = response.text[:500].replace("\n", " ").strip()
+            suffix = f": {detail}" if detail else ""
+            raise LiveRiskContextUnavailable(
+                f"Upstox read-only API HTTP {response.status_code} for {path}{suffix}"
+            )
+
         try:
-            decoded = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise LiveRiskContextUnavailable(
-                "Upstox read-only API returned non-JSON data"
-            ) from exc
+            decoded = response.json()
+        except ValueError as exc:
+            raise LiveRiskContextUnavailable("Upstox read-only API returned non-JSON data") from exc
         if not isinstance(decoded, Mapping):
-            raise LiveRiskContextUnavailable(
-                "Upstox read-only API response must be an object"
-            )
+            raise LiveRiskContextUnavailable("Upstox read-only API response must be an object")
         if decoded.get("status") not in {"success", None}:
-            raise LiveRiskContextUnavailable(
-                f"Upstox read-only API returned status {decoded.get('status')!r}"
-            )
+            raise LiveRiskContextUnavailable(f"Upstox read-only API returned status {decoded.get('status')!r}")
         return decoded
 
     @staticmethod
     def data(response: Mapping[str, Any]) -> Any:
-        data = response.get("data")
+        data = response.get('data')
         if data is None:
             raise LiveRiskContextUnavailable("Upstox response is missing data")
         return data
-
 
 @dataclass(frozen=True, slots=True)
 class UpstoxManualRiskContextProvider:
