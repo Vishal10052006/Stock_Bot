@@ -123,6 +123,16 @@ def main() -> int:
             state = "PRESENT" if name in gate_tokens else "MISSING / INFERRED"
             print(f"{name:<28} {state}")
 
+    decision_chain = ROOT / "trading/decision_chain.py"
+    paper_loop = ROOT / "trading/paper/live_loop.py"
+    print()
+    print("[LEGACY / NON-V1 PATHS]")
+    for rel, path in (("trading/decision_chain.py", decision_chain), ("trading/paper/live_loop.py", paper_loop)):
+        legacy = path.exists() and "evaluate_strategy_risk(" in path.read_text(encoding="utf-8")
+        print(f"{'INFO' if legacy else 'PASS':5} {rel:<32} legacy risk gate={'YES' if legacy else 'NO'}")
+        if legacy:
+            warnings.append(f"{rel} contains the legacy RiskDecision gate and must not be used as V1 real-money authority.")
+
     runtime = ROOT / "trading/live/runtime_cli.py"
     if runtime.exists():
         print()
