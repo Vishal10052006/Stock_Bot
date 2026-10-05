@@ -23,6 +23,7 @@ def _signal(*, valid_until=None) -> V1SignalContract:
         prediction_evidence={"probabilities": {"LONG_SUCCESS": 0.8, "SHORT_SUCCESS": 0.1, "NO_EDGE": 0.1}},
         valid_until=valid_until or datetime(2099, 1, 1, 0, 0, tzinfo=timezone.utc),
         technical_evidence=(),
+        level_reasons={"entry": "strategy entry", "stop_loss": "risk invalidation", "target": "strategy target"},
         provenance={"strategy_version": "test"},
     )
 
