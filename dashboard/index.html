@@ -255,7 +255,6 @@ function render(){
     return;
   }
   const s=signal.signal||"WAIT", uiSignal=s==="SELL"?"SHORT":s, cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
-  setReviewControls(gatesApproved);
   const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
@@ -274,6 +273,7 @@ function render(){
   set("noEdgeProb",pct(signal.prediction_evidence?.probabilities?.NO_EDGE));
   const gates=signal.gates||snapshot.gates||snapshot?.views?.final_candidate?.selected?.gates||{};
   const gatesApproved=gates.approved===true;
+  setReviewControls(gatesApproved);
   set("gateValue",gatesApproved?"ALL GATES PASS":"WAIT");
   set("gateReason",gatesApproved?"All V1 hard gates passed.":"Failed: "+((gates.failed||[]).join(", ")||"no final setup"));
   set("gateList",gateSummary(gates));
