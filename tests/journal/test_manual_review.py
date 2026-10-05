@@ -39,6 +39,7 @@ def _signal() -> V1SignalContract:
         supporting_factors=("trend aligned",),
         contradicting_factors=("news uncertainty",),
         risk_conditions=("risk approved",),
+        level_reasons={"entry": "strategy entry", "stop_loss": "risk invalidation", "target": "strategy target"},
         provenance={"strategy_version": "test-strategy"},
     )
 
