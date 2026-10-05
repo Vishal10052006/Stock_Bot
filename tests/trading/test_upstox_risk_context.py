@@ -222,7 +222,7 @@ def test_read_only_client_falls_back_to_system_curl_for_static_ip_rejection(
 
     class CurlResult:
         returncode = 0
-        stdout = '{"status":"success","data":{"ok":true}}\n200\n'
+        stdout = '{"status":"success","data":{"ok":true}}__STOCKBOT_STATUS__200'
         stderr = ""
 
     def fake_run(*args, **kwargs):
