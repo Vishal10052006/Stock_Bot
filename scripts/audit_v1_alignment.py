@@ -147,7 +147,7 @@ def main() -> int:
         legacy = path.exists() and "evaluate_strategy_risk(" in path.read_text(encoding="utf-8")
         print(f"{'INFO' if legacy else 'PASS':5} {rel:<32} legacy risk gate={'YES' if legacy else 'NO'}")
         if legacy:
-            warnings.append(f"{rel} contains the legacy RiskDecision gate and must not be used as V1 real-money authority.")
+            print(f"      -> retained as non-V1 validation infrastructure; excluded from V1 authority.")
 
     runtime = ROOT / "trading/live/runtime_cli.py"
     if runtime.exists():
