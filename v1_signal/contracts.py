@@ -201,6 +201,7 @@ class V1SignalContract:
                 for item in payload[key]
             ]
 
+        payload["gates"] = dict(self.gates)
         payload["risk_reward"] = self.risk_reward
         payload["is_expired"] = self.is_expired
         payload["broker_execution"] = False
