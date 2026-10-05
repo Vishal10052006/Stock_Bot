@@ -40,16 +40,21 @@ class NSECandidatePipeline:
         self.ranker = ranker or CandidateRanker(CandidateRankingConfig())
         self.quote_client = quote_client or UpstoxQuoteClient()
 
-    def run(self, *, refresh_universe=True):
+    def run(self, *, refresh_universe=True, as_of=None):
         universe = self.universe_manager.refresh(refresh=refresh_universe)
         tradable = filter_instruments(universe.instruments, self.policy)
         quotes = self.quote_client.fetch(tradable)
         rows = self.scanner.scan(tradable, quotes)
 
         symbols = [row["instrument"].symbol for row in rows]
-        as_of = datetime.now(timezone.utc).date()
-        membership = self.sector_scanner.membership(symbols, as_of)
-        sector_coverage = self.sector_scanner.coverage(symbols, as_of)
+        decision_time = as_of or datetime.now(timezone.utc)
+        if not isinstance(decision_time, datetime):
+            decision_time = datetime.fromisoformat(str(decision_time))
+        if decision_time.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware")
+        membership_date = decision_time.astimezone(timezone.utc).date()
+        membership = self.sector_scanner.membership(symbols, membership_date)
+        sector_coverage = self.sector_scanner.coverage(symbols, membership_date)
 
         for row in rows:
             symbol = row["instrument"].symbol
