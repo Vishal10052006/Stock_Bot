@@ -206,4 +206,6 @@ def test_actionable_signal_rejects_mismatched_rr():
             confidence=0.8,
             prediction_evidence={"probabilities": {"LONG_SUCCESS": 0.8, "SHORT_SUCCESS": 0.1, "NO_EDGE": 0.1}},
             valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+            level_reasons={"entry": "test", "stop_loss": "test", "target": "test"},
+            gates={"approved": True},
         )
