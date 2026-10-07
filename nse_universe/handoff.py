@@ -29,17 +29,71 @@ class CanonicalRiskResult:
     reason: str = ""
 
 
+def _coerce_candidate(item: Candidate | Mapping[str, object]) -> Candidate:
+    """Rehydrate serialized Candidate.as_dict() payloads at the runtime boundary."""
+    if isinstance(item, Candidate):
+        return item
+    if not isinstance(item, Mapping):
+        raise TypeError(
+            "NSE handoff candidates must be Candidate objects or mappings"
+        )
+
+    required = {
+        "rank",
+        "symbol",
+        "instrument_key",
+        "sector",
+        "price",
+        "change_pct",
+        "turnover",
+        "liquidity_score",
+        "market_score",
+        "sector_score",
+        "opportunity_score",
+        "direction_hint",
+    }
+    missing = sorted(required - set(item))
+    if missing:
+        raise ValueError(
+            f"serialized NSE candidate is missing required fields: {missing}"
+        )
+
+    reasons = item.get("reasons", ())
+    if isinstance(reasons, str):
+        reasons = (reasons,)
+    else:
+        reasons = tuple(str(reason) for reason in (reasons or ()))
+
+    return Candidate(
+        rank=int(item["rank"]),
+        symbol=str(item["symbol"]),
+        instrument_key=str(item["instrument_key"]),
+        sector=None if item.get("sector") is None else str(item["sector"]),
+        price=float(item["price"]),
+        change_pct=float(item["change_pct"]),
+        turnover=float(item["turnover"]),
+        liquidity_score=float(item["liquidity_score"]),
+        market_score=float(item["market_score"]),
+        sector_score=float(item["sector_score"]),
+        opportunity_score=float(item["opportunity_score"]),
+        direction_hint=str(item["direction_hint"]),
+        reasons=reasons,
+        sector_status=str(item.get("sector_status", "UNAVAILABLE")),
+    )
+
+
 class NSEFinalHandoff:
     """Collect canonical decisions and rank only candidates that pass all gates."""
 
     def __init__(
         self,
-        candidates: tuple[Candidate, ...] | list[Candidate],
+        candidates: tuple[Candidate | Mapping[str, object], ...] | list[Candidate | Mapping[str, object]],
         *,
         portfolio_approved: Mapping[str, bool] | None = None,
         engine: FinalCandidateEngine | None = None,
     ) -> None:
-        self.candidates = {item.symbol.upper(): item for item in candidates}
+        normalized = tuple(_coerce_candidate(item) for item in candidates)
+        self.candidates = {item.symbol.upper(): item for item in normalized}
         if not self.candidates:
             raise ValueError("at least one NSE candidate is required")
         self.portfolio_approved = {
