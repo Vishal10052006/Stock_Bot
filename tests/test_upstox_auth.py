@@ -108,3 +108,29 @@ def test_authorization_rejects_http_error(monkeypatch):
         match="HTTP 403",
     ):
         get_authorized_websocket_uri("access-token")
+
+
+def test_authorization_falls_back_to_system_curl_after_requests_timeout(monkeypatch):
+    """A requests transport timeout may be recovered by system curl."""
+    fake_requests = FakeRequests(FakeResponse({"status": "unused"}))
+
+    class TimeoutRequests(FakeRequests):
+        def get(self, url, *, headers, timeout):
+            raise RuntimeError("simulated timeout")
+
+    timeout_requests = TimeoutRequests(fake_requests.response)
+    monkeypatch.setattr(
+        "market.data.ingestion.providers.upstox.auth.requests",
+        timeout_requests,
+    )
+
+    monkeypatch.setattr(
+        "market.data.ingestion.providers.upstox.auth._system_curl_authorize",
+        lambda token, *, timeout_seconds, authorize_url: {
+            "status": "success",
+            "data": {"authorized_redirect_uri": "wss://example.test/fallback"},
+        },
+    )
+
+    uri = get_authorized_websocket_uri("access-token")
+    assert uri == "wss://example.test/fallback"
