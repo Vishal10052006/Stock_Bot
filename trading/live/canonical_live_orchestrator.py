@@ -307,38 +307,27 @@ class CanonicalLiveReviewOrchestrator:
         """Run one completed candle through the canonical prediction boundary."""
         prediction, result = self.build_prediction(candle)
 
-        # The callback is the only downstream handoff. No direct broker access
-        # or alternate Strategy/Risk implementation exists in this module.
-        handler = self.downstream_handler
-        if handler is not None:
-            callback_result = handler(
-                prediction,
-                result,
-                candle,
+        # The canonical manual-review runtime always uses the authoritative
+        # Strategy/Risk decision builder. No broker access or alternate policy
+        # exists in this orchestration layer.
+        risk_context = None
+        if self.risk_context_provider is not None:
+            risk_context = self.risk_context_provider(
+                pd.Timestamp(prediction.timestamp),
+                prediction.symbol,
             )
-            # Legacy callbacks return None; only an explicit decision-like value
-            # is forwarded to observers. This preserves the existing seam.
-            decision = callback_result if callback_result is not None else None
-        else:
-            risk_context = None
-            if self.risk_context_provider is not None:
-                risk_context = self.risk_context_provider(
-                    pd.Timestamp(prediction.timestamp),
-                    prediction.symbol,
+            if not isinstance(risk_context, LiveManualRiskContext):
+                raise CanonicalLiveReviewError(
+                    "risk context provider must return LiveManualRiskContext"
                 )
-                if not isinstance(risk_context, LiveManualRiskContext):
-                    raise CanonicalLiveReviewError(
-                        "risk context provider must return LiveManualRiskContext"
-                    )
 
-            risk_engine = self.risk_engine
-            decision = build_live_money_decision(
-                prediction,
-                result,
-                candle,
-                risk_engine,
-                risk_context=risk_context,
-            )
+        decision = build_live_money_decision(
+            prediction,
+            result,
+            candle,
+            self.risk_engine,
+            risk_context=risk_context,
+        )
 
         if self.decision_observer is not None and decision is not None:
             self.decision_observer(decision, candle)
