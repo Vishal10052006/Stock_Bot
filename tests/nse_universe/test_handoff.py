@@ -129,3 +129,14 @@ def test_u08_blocks_without_live_risk_context():
         decision, _Candle()
     )
     assert result.status == "WAIT"
+
+
+def test_u08_rehydrates_serialized_candidate_mapping():
+    result = NSEFinalHandoff(
+        [_candidate().as_dict()],
+        portfolio_approved={"AAA": True},
+    ).observe(_Decision(), _Candle())
+
+    assert result.status == "VALID_SETUP"
+    assert result.selected is not None
+    assert result.selected.candidate.symbol == "AAA"
