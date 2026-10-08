@@ -206,7 +206,7 @@ def test_operator_snapshot_contains_only_observed_manual_review_state(tmp_path):
     decision = _decision()
     decision.v1_gate_report = SimpleNamespace(
         as_dict=lambda: {
-            "approved": False,
+            "approved": True,
             "states": {
                 "tradable": True,
                 "data_fresh": True,
@@ -231,7 +231,7 @@ def test_operator_snapshot_contains_only_observed_manual_review_state(tmp_path):
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["market"]["status"] == "LIVE_MARKET_OBSERVED"
     assert payload["market"]["price"] == 2505.0
-    assert payload["gates"]["approved"] is False
+    assert payload["gates"]["approved"] is True
     assert payload["gates"]["states"]["risk_approved"] is True
     assert payload["prediction"]["predicted_class"] == "LONG_SUCCESS"
     assert payload["prediction"]["probabilities"]["LONG_SUCCESS"] == 0.62
