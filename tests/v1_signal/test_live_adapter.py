@@ -98,6 +98,29 @@ def test_live_paper_decision_becomes_canonical_buy():
     assert contract.fingerprint if hasattr(contract, "fingerprint") else contract.as_dict()["fingerprint"]
 
 
+def test_live_adapter_accepts_mapping_research_context():
+    contract = build_v1_signal_from_decision(
+        _decision(),
+        valid_until=TIMESTAMP + pd.Timedelta(minutes=5),
+        research_context={
+            "as_of": TIMESTAMP,
+            "research_stance": "POSITIVE",
+            "research_score": 0.8,
+            "research_confidence": 0.9,
+            "evidence_count": 2,
+            "source_count": 2,
+            "conflict_score": 0.0,
+            "research_version": "research-v1",
+        },
+    )
+
+    assert len(contract.news_research_evidence) == 1
+    evidence = contract.news_research_evidence[0]
+    assert evidence.status == "SUPPORTING"
+    assert evidence.details["research_score"] == 0.8
+    assert evidence.details["research_version"] == "research-v1"
+
+
 def test_v1_includes_fundamental_and_sector_evidence():
     decision = _decision()
     contract = build_v1_signal_from_decision(
