@@ -24,6 +24,7 @@ from market.data.ingestion.providers.upstox.instrument_mapper import UpstoxInstr
 from market.data.metrics import DataQualityMetrics
 from market.data.realtime_pipeline import RealtimeMarketDataPipeline
 from market.data.validation import MarketEventValidator
+from market.data.context.sector_registry import DEFAULT_UPSTOX_INDEX_INSTRUMENT_KEYS
 from ml.prediction.artifacts import load_phase9_logistic_bundle
 from multi_stock.scanner import StockScannerStore
 from nse_universe.manager import NSEUniverseManager
@@ -42,18 +43,19 @@ from research.providers import pib_provider, rbi_provider, RssResearchProvider
 def _load_runtime_instrument_mapper() -> UpstoxInstrumentMapper:
     """Merge trading and benchmark Upstox instrument maps from environment."""
     raw_mapping = os.getenv("UPSTOX_INSTRUMENT_MAP", "").strip()
+    # The live-paper path is intentionally independent of a hand-maintained
+    # watchlist map. The canonical NSE universe resolves equity symbols below,
+    # while canonical index identifiers provide benchmark/context instruments.
     if not raw_mapping:
-        raise ValueError(
-            "UPSTOX_INSTRUMENT_MAP is required for the live market feed"
-        )
+        mapping: dict[str, str] = {}
+    else:
+        try:
+            mapping = json.loads(raw_mapping)
+        except json.JSONDecodeError as exc:
+            raise ValueError("UPSTOX_INSTRUMENT_MAP must contain valid JSON") from exc
 
-    try:
-        mapping = json.loads(raw_mapping)
-    except json.JSONDecodeError as exc:
-        raise ValueError("UPSTOX_INSTRUMENT_MAP must contain valid JSON") from exc
-
-    if not isinstance(mapping, dict):
-        raise ValueError("UPSTOX_INSTRUMENT_MAP must decode to a JSON object")
+        if not isinstance(mapping, dict):
+            raise ValueError("UPSTOX_INSTRUMENT_MAP must decode to a JSON object")
 
     raw_context = os.getenv("UPSTOX_CONTEXT_INSTRUMENT_MAP", "").strip()
     if raw_context:
@@ -68,6 +70,13 @@ def _load_runtime_instrument_mapper() -> UpstoxInstrumentMapper:
                 "UPSTOX_CONTEXT_INSTRUMENT_MAP must decode to a JSON object"
             )
         mapping.update(context_mapping)
+
+    # NIFTY50 is an index, not an NSE equity, so it cannot come from the
+    # equity universe. Keep its verified provider identity as a canonical
+    # runtime default; operator context maps may still override it.
+    mapping.setdefault("NIFTY50", "NSE_INDEX|Nifty 50")
+    for symbol, instrument_key in DEFAULT_UPSTOX_INDEX_INSTRUMENT_KEYS.items():
+        mapping.setdefault(symbol, instrument_key)
 
     return UpstoxInstrumentMapper(mapping)
 
