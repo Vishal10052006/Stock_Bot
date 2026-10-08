@@ -421,38 +421,49 @@ class UpstoxManualRiskContextProvider:
             # the V1 account-context shape. This remains GET-only.
             if "UDAPI1221" not in str(exc):
                 raise
-            legacy = self.client.data(
-                self.client.get(
-                    "/v2/user/get-funds-and-margin",
-                    headers={"Api-Version": "2.0"},
-                )
+            # The documented V2 endpoint does not require an Api-Version
+            # header in its raw HTTP contract. Try the equity-only variant
+            # first as an additional compatibility path for gateways that
+            # incorrectly apply static-IP policy to the V3 route.
+            v2_errors: list[str] = []
+            for path in (
+                "/v2/user/get-funds-and-margin?segment=SEC",
+                "/v2/user/get-funds-and-margin",
+            ):
+                try:
+                    legacy = self.client.data(self.client.get(path))
+                    if not isinstance(legacy, Mapping):
+                        raise LiveRiskContextUnavailable(
+                            "Upstox V2 funds fallback returned non-object data"
+                        )
+                    equity = legacy.get("equity")
+                    if not isinstance(equity, Mapping):
+                        raise LiveRiskContextUnavailable(
+                            "Upstox V2 funds fallback is missing equity data"
+                        )
+                    available = self._number(
+                        equity.get("available_margin"),
+                        "equity.available_margin",
+                    )
+                    if available <= 0:
+                        raise LiveRiskContextUnavailable(
+                            "equity.available_margin must be positive"
+                        )
+                    return {
+                        "available_to_trade": {
+                            "total": available,
+                            "cash_available_to_trade": {
+                                "total": available,
+                            },
+                        },
+                        "_source_api": "v2",
+                    }
+                except LiveRiskContextUnavailable as exc:
+                    v2_errors.append(f"{path}: {exc}")
+            raise LiveRiskContextUnavailable(
+                "authoritative Upstox funds unavailable after V3 and V2 "
+                "compatibility paths; " + " | ".join(v2_errors)
             )
-            if not isinstance(legacy, Mapping):
-                raise LiveRiskContextUnavailable(
-                    "Upstox V2 funds fallback returned non-object data"
-                )
-            equity = legacy.get("equity")
-            if not isinstance(equity, Mapping):
-                raise LiveRiskContextUnavailable(
-                    "Upstox V2 funds fallback is missing equity data"
-                )
-            available = self._number(
-                equity.get("available_margin"),
-                "equity.available_margin",
-            )
-            if available <= 0:
-                raise LiveRiskContextUnavailable(
-                    "equity.available_margin must be positive"
-                )
-            return {
-                "available_to_trade": {
-                    "total": available,
-                    "cash_available_to_trade": {
-                        "total": available,
-                    },
-                },
-                "_source_api": "v2",
-            }
 
     def _positions(self) -> Any:
         return self.client.data(
