@@ -482,23 +482,45 @@ def build_v1_signal_from_decision(
 
     research = ()
     if research_context is not None:
-        research_ts = pd.Timestamp(research_context.as_of)
+        research_as_of = _context_value(research_context, "as_of")
+        if research_as_of is None:
+            raise ValueError("research context must provide as_of")
+        research_ts = pd.Timestamp(research_as_of)
         if research_ts.tzinfo is None:
             raise ValueError("research context timestamp must be timezone-aware")
+        research_stance = str(
+            _context_value(research_context, "research_stance", "UNKNOWN")
+        )
         research = (
             V1Evidence(
                 category="news_research",
                 source="research-runtime",
                 timestamp=research_ts,
-                status="SUPPORTING" if getattr(research_context, "research_stance", "") not in {"NEGATIVE", "BEARISH"} else "CONTRADICTING",
-                reason=f"Research stance={getattr(research_context, 'research_stance', 'UNKNOWN')}",
+                status=(
+                    "SUPPORTING"
+                    if research_stance not in {"NEGATIVE", "BEARISH"}
+                    else "CONTRADICTING"
+                ),
+                reason=f"Research stance={research_stance}",
                 details={
-                    "research_score": getattr(research_context, "research_score", None),
-                    "research_confidence": getattr(research_context, "research_confidence", None),
-                    "evidence_count": getattr(research_context, "evidence_count", None),
-                    "source_count": getattr(research_context, "source_count", None),
-                    "conflict_score": getattr(research_context, "conflict_score", None),
-                    "research_version": getattr(research_context, "research_version", None),
+                    "research_score": _context_value(
+                        research_context, "research_score"
+                    ),
+                    "research_confidence": _context_value(
+                        research_context, "research_confidence"
+                    ),
+                    "evidence_count": _context_value(
+                        research_context, "evidence_count"
+                    ),
+                    "source_count": _context_value(
+                        research_context, "source_count"
+                    ),
+                    "conflict_score": _context_value(
+                        research_context, "conflict_score"
+                    ),
+                    "research_version": _context_value(
+                        research_context, "research_version"
+                    ),
                 },
             ),
         )
@@ -657,6 +679,13 @@ def _prediction_probabilities(prediction: Any) -> dict[str, float]:
     if abs(sum(values.values()) - 1.0) > 1e-6:
         raise ValueError("prediction probabilities must sum to 1")
     return values
+
+
+def _context_value(value: Any, key: str, default: Any = None) -> Any:
+    """Read a context field from either a typed object or a mapping."""
+    if isinstance(value, Mapping):
+        return value.get(key, default)
+    return getattr(value, key, default)
 
 
 def _safe_mapping(value: Any) -> dict[str, Any]:
