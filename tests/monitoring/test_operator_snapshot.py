@@ -203,13 +203,36 @@ def test_operator_snapshot_contains_only_observed_manual_review_state(tmp_path):
         symbol="RELIANCE",
         close=2505.0,
     )
-    writer.observe(_decision(), candle, _paper_engine())
+    decision = _decision()
+    decision.v1_gate_report = SimpleNamespace(
+        as_dict=lambda: {
+            "approved": True,
+            "states": {
+                "tradable": True,
+                "data_fresh": True,
+                "causal": True,
+                "research_valid": True,
+                "analysis_valid": True,
+                "prediction_valid": True,
+                "strategy_approved": True,
+                "risk_approved": True,
+                "portfolio_approved": True,
+                "entry_sl_target_valid": True,
+                "rr_valid": True,
+            },
+            "failed": [],
+            "reasons": {},
+        }
+    )
+    writer.observe(decision, candle, _paper_engine())
 
     import json
 
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["market"]["status"] == "LIVE_MARKET_OBSERVED"
     assert payload["market"]["price"] == 2505.0
+    assert payload["gates"]["approved"] is True
+    assert payload["gates"]["states"]["risk_approved"] is True
     assert payload["prediction"]["predicted_class"] == "LONG_SUCCESS"
     assert payload["prediction"]["probabilities"]["LONG_SUCCESS"] == 0.62
     assert payload["strategy"]["status"] == "LONG"

@@ -7,7 +7,7 @@ this layer coordinates existing authorities without duplicating them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable
 
 import pandas as pd
@@ -28,6 +28,8 @@ from trading.paper.live_loop import LivePaperEngine, LivePaperSessionResult
 from trading.risk.engine import RiskEngine
 from research.integration.analysis_contract import ResearchAnalysisContext
 from research.live.runtime import LiveResearchRuntime
+from nse_universe.v1_gates import build_v1_hard_gate_report
+from types import SimpleNamespace
 
 
 class CanonicalLivePaperError(RuntimeError):
@@ -44,6 +46,7 @@ class CanonicalLivePaperConfig:
     feature_version: str = "v1.0"
     target_version: str = "phase7-decision-label-v1"
     calibration_version: str | None = None
+    instrument_key: str = ""
     target_trades: int = 10
 
     def __post_init__(self) -> None:
@@ -359,6 +362,24 @@ class CanonicalLivePaperOrchestrator:
                 risk_engine,
                 risk_context=risk_context,
             )
+
+        if decision is not None:
+            risk_context = getattr(decision, "risk_context", None)
+            candidate = SimpleNamespace(
+                symbol=prediction.symbol,
+                instrument_key=self.config.instrument_key,
+                price=float(candle.close),
+            )
+            risk = SimpleNamespace(status=decision.risk_status)
+            gate_report = build_v1_hard_gate_report(
+                candidate=candidate,
+                strategy=decision.strategy,
+                risk=risk,
+                portfolio_approved=self.paper_engine is not None and risk_context is not None,
+                decision=decision,
+                candle_timestamp=pd.Timestamp(candle.timestamp),
+            )
+            decision = replace(decision, v1_gate_report=gate_report)
 
         if self.decision_observer is not None and decision is not None:
             self.decision_observer(decision, candle)
