@@ -27,7 +27,6 @@ from market.data.validation import MarketEventValidator
 from ml.prediction.artifacts import load_phase9_logistic_bundle
 from multi_stock.scanner import StockScannerStore
 from monitoring.operator_snapshot import OperatorSnapshotWriter
-from trading.live.upstox_risk_context import UpstoxManualRiskContextProvider
 from trading.paper.canonical_live_orchestrator import (
     CanonicalLivePaperConfig,
     CanonicalLivePaperOrchestrator,
@@ -80,27 +79,60 @@ def _required_env(name: str) -> str:
     return value
 
 
-def _load_live_risk_context_provider() -> UpstoxManualRiskContextProvider:
-    """Build the read-only live account observer entirely from runtime config."""
-    try:
-        max_age_seconds = float(_required_env("STOCK_BOT_RISK_CONTEXT_MAX_AGE_SECONDS"))
-        timeout_seconds = float(_required_env("STOCK_BOT_RISK_CONTEXT_TIMEOUT_SECONDS"))
-    except ValueError as exc:
-        raise ValueError(
-            "STOCK_BOT_RISK_CONTEXT_MAX_AGE_SECONDS and "
-            "STOCK_BOT_RISK_CONTEXT_TIMEOUT_SECONDS must be numeric"
-        ) from exc
+def _virtual_paper_risk_context(
+    paper_engine: LivePaperEngine,
+    *,
+    symbol: str,
+    peak_equity: list[float],
+):
+    """Build risk state from the isolated virtual paper account only."""
+    from trading.live.risk_context import LiveManualRiskContext
+    from trading.risk.kill_switch import KillSwitchState
 
-    return UpstoxManualRiskContextProvider.from_env(
-        day_state_path=Path(_required_env("STOCK_BOT_RISK_DAY_STATE_PATH")),
-        api_base_url=_required_env("STOCK_BOT_RISK_API_BASE_URL"),
-        exchange=_required_env("STOCK_BOT_RISK_EXCHANGE"),
-        segment=_required_env("STOCK_BOT_RISK_SEGMENT"),
-        timezone_name=_required_env("STOCK_BOT_RISK_TIMEZONE"),
-        max_age_seconds=max_age_seconds,
-        source=_required_env("STOCK_BOT_RISK_CONTEXT_SOURCE"),
-        timeout_seconds=timeout_seconds,
-        access_token_env=_required_env("STOCK_BOT_RISK_ACCESS_TOKEN_ENV"),
+    positions = paper_engine.runtime.positions
+    realized_pnl = paper_engine.runtime.realized_pnl
+    gross_exposure = sum(
+        float(position.average_price * position.quantity)
+        for position in positions
+    )
+    equity = float(paper_engine.config.initial_equity + realized_pnl)
+    peak_equity[0] = max(peak_equity[0], equity)
+    available_cash = max(0.0, equity - gross_exposure)
+
+    return LiveManualRiskContext(
+        as_of=pd.Timestamp.now(tz="UTC"),
+        source="paper-virtual-account",
+        available_equity=equity,
+        day_start_equity=paper_engine.config.initial_equity,
+        available_cash=available_cash,
+        peak_equity=peak_equity[0],
+        realized_pnl=realized_pnl,
+        unrealized_pnl=0.0,
+        open_positions=len(positions),
+        trades_today=len(paper_engine.runtime.journal),
+        gross_exposure=gross_exposure,
+        symbol_already_open=any(
+            position.symbol.strip().upper() == symbol.strip().upper()
+            for position in positions
+        ),
+        position_context=None,
+        liquidity_available=available_cash > 0,
+        kill_switch_active=False,
+        sector=None,
+        symbol_exposure={
+            position.symbol.strip().upper(): float(
+                position.average_price * position.quantity
+            )
+            for position in positions
+        },
+        sector_exposure={},
+        pairwise_correlation={},
+        atr=None,
+        high_volatility=False,
+        market_data_valid=True,
+        system_ready=True,
+        kill_switch_state=KillSwitchState(),
+        max_age_seconds=30.0,
     )
 
 
@@ -271,8 +303,6 @@ def build_live_market_paper_session(
             provenance={"provider": "upstox-historical-v3+intraday-v3"},
         )
 
-    live_risk_context_provider = _load_live_risk_context_provider()
-
     paper_engine = LivePaperEngine(
         LivePaperSessionConfig(
             experiment_id=config.session_id,
@@ -308,6 +338,15 @@ def build_live_market_paper_session(
         scanner_store.observe(decision, price=float(candle.close))
         operator_writer.observe(decision, candle, paper_engine)
 
+    peak_equity = [float(config.initial_equity)]
+
+    def paper_risk_context_provider(decision_timestamp, symbol):
+        return _virtual_paper_risk_context(
+            paper_engine,
+            symbol=symbol,
+            peak_equity=peak_equity,
+        )
+
     orchestrator = CanonicalLivePaperOrchestrator(
         decision_observer=observe_decision,
         market_data=pipeline,
@@ -333,7 +372,7 @@ def build_live_market_paper_session(
             as_of=cutoff.to_pydatetime(),
         ),
         research_runtime=research_runtime,
-        risk_context_provider=live_risk_context_provider,
+        risk_context_provider=paper_risk_context_provider,
     )
 
     return VirtualIntradaySession(
