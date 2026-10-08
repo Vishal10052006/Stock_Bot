@@ -41,6 +41,7 @@ class CanonicalLiveDecision:
     risk_context: LiveManualRiskContext | None = None
     risk_version: str | None = None
     risk_assessment: Any | None = None
+    v1_gate_report: Any | None = None
 
 
 def _risk_context_block(
@@ -154,7 +155,7 @@ def build_live_money_decision(
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
-            risk_context=None,
+            risk_context=risk_context,
         )
 
     strategy_input = StrategyInput(
@@ -194,7 +195,7 @@ def build_live_money_decision(
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
-            risk_context=None,
+            risk_context=risk_context,
         )
 
     if risk_context is None:
