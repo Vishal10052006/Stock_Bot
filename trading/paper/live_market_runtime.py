@@ -26,6 +26,7 @@ from market.data.realtime_pipeline import RealtimeMarketDataPipeline
 from market.data.validation import MarketEventValidator
 from ml.prediction.artifacts import load_phase9_logistic_bundle
 from multi_stock.scanner import StockScannerStore
+from nse_universe.manager import NSEUniverseManager
 from monitoring.operator_snapshot import OperatorSnapshotWriter
 from trading.paper.canonical_live_orchestrator import (
     CanonicalLivePaperConfig,
@@ -203,6 +204,36 @@ def build_live_market_paper_session(
 ) -> VirtualIntradaySession:
     """Build the complete real-market paper stack without starting it."""
     mapper = _load_runtime_instrument_mapper()
+    mapping = mapper.as_dict()
+
+    # Live-paper should work for any valid NSE equity selected by the scanner,
+    # even when UPSTOX_INSTRUMENT_MAP is only a small operator watchlist.
+    # Resolve missing NSE equities from the canonical NSE universe instead of
+    # requiring manual environment edits for every paper-trading symbol.
+    missing_symbols = [
+        symbol
+        for symbol in (config.symbol, config.benchmark_symbol)
+        if symbol.strip().upper() not in mapping
+    ]
+    if missing_symbols:
+        universe = NSEUniverseManager().refresh(refresh=True)
+        by_symbol = {
+            instrument.symbol.strip().upper(): instrument.instrument_key
+            for instrument in universe.instruments
+        }
+        unresolved = [
+            symbol for symbol in missing_symbols
+            if symbol.strip().upper() not in by_symbol
+        ]
+        if unresolved:
+            raise KeyError(
+                "No NSE universe instrument key for symbol(s): "
+                + ", ".join(sorted(set(unresolved)))
+            )
+        for symbol in missing_symbols:
+            mapping[symbol.strip().upper()] = by_symbol[symbol.strip().upper()]
+        mapper = UpstoxInstrumentMapper(mapping)
+
     mapper.instrument_key(config.symbol)
     mapper.instrument_key(config.benchmark_symbol)
 
