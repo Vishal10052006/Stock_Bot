@@ -31,6 +31,7 @@ from trading.live.canonical_live_orchestrator import (
     CanonicalLiveReviewConfig,
     CanonicalLiveReviewOrchestrator,
 )
+from trading.live.upstox_risk_context import LiveRiskContextUnavailable
 from trading.live.manual_review_runtime import (
     _load_live_research_providers,
     _load_live_risk_context_provider,
@@ -310,7 +311,18 @@ def run_multi_stock_manual_review(
             orchestrator = orchestrators.get(candle.symbol.strip().upper())
             if orchestrator is None:
                 continue
-            orchestrator.process_candle(candle)
+            try:
+                orchestrator.process_candle(candle)
+            except LiveRiskContextUnavailable as exc:
+                # Risk/account truth is a hard gate. Never turn an unavailable
+                # broker observation into a recommendation and never crash the
+                # whole review with an unhandled traceback.
+                print(
+                    "[NSE-REVIEW] BLOCKED — authoritative live account/risk "
+                    f"context unavailable: {exc}"
+                )
+                print("[NSE-REVIEW] No canonical BUY/SELL emitted; execution remains locked.")
+                return 2
             produced += 1
             if (
                 config.max_candles is not None
