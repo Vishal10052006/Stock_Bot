@@ -406,12 +406,53 @@ class UpstoxManualRiskContextProvider:
         )
 
     def _funds(self) -> Mapping[str, Any]:
-        return self.client.data(
-            self.client.get(
-                "/v3/user/get-funds-and-margin",
-                headers={"Api-Version": "3.0"},
+        """Read authoritative funds, with a documented V2 compatibility fallback."""
+        try:
+            return self.client.data(
+                self.client.get(
+                    "/v3/user/get-funds-and-margin",
+                    headers={"Api-Version": "3.0"},
+                )
             )
-        )
+        except LiveRiskContextUnavailable as exc:
+            # Upstox's current V3 funds endpoint is preferred. If its gateway
+            # rejects the request with UDAPI1221, retry the documented V2
+            # funds endpoint and normalize its equity.available_margin into
+            # the V1 account-context shape. This remains GET-only.
+            if "UDAPI1221" not in str(exc):
+                raise
+            legacy = self.client.data(
+                self.client.get(
+                    "/v2/user/get-funds-and-margin",
+                    headers={"Api-Version": "2.0"},
+                )
+            )
+            if not isinstance(legacy, Mapping):
+                raise LiveRiskContextUnavailable(
+                    "Upstox V2 funds fallback returned non-object data"
+                )
+            equity = legacy.get("equity")
+            if not isinstance(equity, Mapping):
+                raise LiveRiskContextUnavailable(
+                    "Upstox V2 funds fallback is missing equity data"
+                )
+            available = self._number(
+                equity.get("available_margin"),
+                "equity.available_margin",
+            )
+            if available <= 0:
+                raise LiveRiskContextUnavailable(
+                    "equity.available_margin must be positive"
+                )
+            return {
+                "available_to_trade": {
+                    "total": available,
+                    "cash_available_to_trade": {
+                        "total": available,
+                    },
+                },
+                "_source_api": "v2",
+            }
 
     def _positions(self) -> Any:
         return self.client.data(
