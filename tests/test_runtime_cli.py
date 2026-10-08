@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from trading.runtime_cli import RuntimeMode, _config_from_args, build_parser, run_live, run_readiness
+from trading.paper.live_loop import LivePaperEngine, LivePaperSessionConfig
+from trading.paper.live_market_runtime import _virtual_paper_risk_context
 
 
 def test_parser_exposes_distinct_runtime_modes() -> None:
@@ -85,3 +87,27 @@ def test_live_paper_config_carries_virtual_session_settings() -> None:
     assert config.model_sha256 == "a" * 64
     assert config.session_id == "TEST-SESSION"
     assert config.max_candles == 2
+
+def test_live_paper_uses_isolated_virtual_risk_context() -> None:
+    engine = LivePaperEngine(
+        LivePaperSessionConfig(
+            experiment_id="TEST-VIRTUAL",
+            symbol="RELIANCE",
+            initial_equity=100_000.0,
+            target_trades=1,
+        )
+    )
+    context = _virtual_paper_risk_context(
+        engine,
+        symbol="RELIANCE",
+        peak_equity=[100_000.0],
+    )
+
+    assert context.source == "paper-virtual-account"
+    assert context.available_equity == 100_000.0
+    assert context.available_cash == 100_000.0
+    assert context.open_positions == 0
+    assert context.trades_today == 0
+    assert context.system_ready is True
+    assert context.market_data_valid is True
+    assert context.kill_switch_active is False
