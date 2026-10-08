@@ -249,7 +249,7 @@ def test_provider_falls_back_to_v2_funds_on_static_ip_v3_rejection(
                 raise LiveRiskContextUnavailable(
                     'Upstox read-only API HTTP 401 for /v3/user/get-funds-and-margin: UDAPI1221'
                 )
-            if path == "/v2/user/get-funds-and-margin":
+            if path == "/v2/user/get-funds-and-margin?segment=SEC":
                 return {
                     "status": "success",
                     "data": {
@@ -272,3 +272,5 @@ def test_provider_falls_back_to_v2_funds_on_static_ip_v3_rejection(
     funds = provider._funds()
     assert funds["available_to_trade"]["total"] == 123456.0
     assert funds["available_to_trade"]["cash_available_to_trade"]["total"] == 123456.0
+    assert funds["_source_api"] == "v2"
+
