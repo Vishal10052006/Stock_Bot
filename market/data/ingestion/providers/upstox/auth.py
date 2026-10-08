@@ -89,11 +89,6 @@ def get_authorized_websocket_uri(
             headers=headers,
             timeout=timeout_seconds,
         )
-        if not response.ok:
-            raise UpstoxAuthorizationError(
-                f"Upstox market-data authorization failed with HTTP {response.status_code}"
-            )
-        payload = response.json()
     except requests.RequestException as exc:
         payload = _system_curl_authorize(
             token,
@@ -104,10 +99,17 @@ def get_authorized_websocket_uri(
             raise UpstoxAuthorizationError(
                 "Failed to authorize the Upstox market-data WebSocket"
             ) from exc
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise UpstoxAuthorizationError(
-            "Upstox authorization response was not valid JSON"
-        ) from exc
+    else:
+        if not response.ok:
+            raise UpstoxAuthorizationError(
+                f"Upstox market-data authorization failed with HTTP {response.status_code}"
+            )
+        try:
+            payload = response.json()
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise UpstoxAuthorizationError(
+                "Upstox authorization response was not valid JSON"
+            ) from exc
 
     try:
         data = payload["data"]
