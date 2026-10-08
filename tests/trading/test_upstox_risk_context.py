@@ -234,3 +234,41 @@ def test_read_only_client_falls_back_to_system_curl_for_static_ip_rejection(
     monkeypatch.setattr(upstox_risk_context_module.subprocess, "run", fake_run)
     response = client.get("/v2/user/profile")
     assert response["data"]["ok"] is True
+
+
+def test_provider_falls_back_to_v2_funds_on_static_ip_v3_rejection(
+    tmp_path: Path,
+) -> None:
+    class FallbackClient:
+        @staticmethod
+        def data(response):
+            return response["data"]
+
+        def get(self, path, *, headers=None):
+            if path == "/v3/user/get-funds-and-margin":
+                raise LiveRiskContextUnavailable(
+                    'Upstox read-only API HTTP 401 for /v3/user/get-funds-and-margin: UDAPI1221'
+                )
+            if path == "/v2/user/get-funds-and-margin":
+                return {
+                    "status": "success",
+                    "data": {
+                        "equity": {
+                            "available_margin": 123456.0,
+                        }
+                    },
+                }
+            raise AssertionError(path)
+
+    provider = UpstoxManualRiskContextProvider(
+        client=FallbackClient(),
+        day_state=LiveDayRiskStateStore(tmp_path / "risk-day.json"),
+        exchange="NSE",
+        segment="NSE_EQ",
+        timezone_name="Asia/Kolkata",
+        max_age_seconds=30.0,
+        source="upstox-read-only",
+    )
+    funds = provider._funds()
+    assert funds["available_to_trade"]["total"] == 123456.0
+    assert funds["available_to_trade"]["cash_available_to_trade"]["total"] == 123456.0
