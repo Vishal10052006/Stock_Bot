@@ -461,4 +461,6 @@ def test_market_bot_emits_monitoring_telemetry() -> None:
     dashboard = runtime.dashboard()
     assert context.benchmark == "NIFTY"
     assert "market.quality" in dashboard["metrics"]
-    assert any(item["component"] == "market_bot" for item in dashboard["health"])
+    market_health = next(item for item in dashboard["health"] if item["component"] == "market_bot")
+    assert "component_availability" in market_health["metadata"]
+    assert "benchmark_rows" in market_health["metadata"]["input_counts"]
