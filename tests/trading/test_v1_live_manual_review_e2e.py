@@ -196,6 +196,10 @@ def test_v1_live_manual_review_pipeline_handoff_is_end_to_end(monkeypatch, tmp_p
         history=history,
         decision_observer=observer,
         risk_context_provider=lambda _timestamp, _symbol: risk_context,
+        config=orchestrator_module.CanonicalLivePaperConfig(
+            symbol="RELIANCE",
+            instrument_key="NSE_EQ|INE002A01018",
+        ),
     )
 
     prediction = orchestrator.process_candle(bars[-1])
@@ -218,6 +222,10 @@ def test_v1_live_manual_review_pipeline_handoff_is_end_to_end(monkeypatch, tmp_p
     assert payload["v1_signal"]["authority"] == "MANUAL_REAL_MONEY_REVIEW"
     assert payload["execution"]["automated_execution"] is False
     assert payload["execution"]["broker_orders"] == 0
+    assert payload["gates"]["approved"] is False
+    assert payload["gates"]["states"]["tradable"] is True
+    assert len(payload["gates"]["states"]) == 11
+    assert "research_valid" in payload["gates"]["failed"]
     assert len(payload["v1_signal"]["fundamental_evidence"]) == 1
     assert payload["v1_signal"]["fundamental_evidence"][0]["status"] == "UNAVAILABLE"
     assert {item["category"] for item in payload["v1_signal"]["market_sector_evidence"]} == {
