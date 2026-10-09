@@ -11,6 +11,7 @@ import pandas as pd
 from market.regime.detector import detect_market_regime
 
 from .failure import InsufficientMarketDataError
+from .fingerprints import FINGERPRINT_SCHEMA, dataframe_fingerprint, run_fingerprint
 from .monitoring import measure_context
 from .validation_pipeline import validate_market_inputs, validate_sector_membership
 
@@ -153,6 +154,30 @@ class MarketBot:
         )
 
         mtf = self._multi_timeframe(timeframe_data or {}, timestamp)
+        source_fingerprints = {
+            "benchmark": dataframe_fingerprint(benchmark),
+            "constituents": dataframe_fingerprint(
+                None if constituent_data is None else self._causal_constituents(constituent_data, timestamp)
+            ),
+            "sector_membership": dataframe_fingerprint(
+                None if sector_membership is None else self._causal_membership(sector_membership, timestamp)
+            ),
+        }
+        fingerprint_versions = {
+            "market": self.config.market_version,
+            "data": self.config.data_version,
+            "features": self.config.feature_version,
+        }
+        fingerprint_config = {
+            "benchmark": self.config.benchmark.strip().upper(),
+            "correlation_window": self.config.correlation_window,
+            "correlation_min_periods": self.config.correlation_min_periods,
+        }
+        fingerprint = run_fingerprint(
+            versions=fingerprint_versions,
+            config=fingerprint_config,
+            source_fingerprints=source_fingerprints,
+        )
         context = MarketContext(
             timestamp=timestamp.to_pydatetime(),
             benchmark=self.config.benchmark,
@@ -169,9 +194,12 @@ class MarketBot:
                 data_version=self.config.data_version,
                 feature_version=self.config.feature_version,
                 provenance={
+                    **(provenance or {}),
                     "causal_boundary": "information_available_at_context_timestamp",
                     "benchmark": self.config.benchmark,
-                    **(provenance or {}),
+                    "fingerprint_schema": FINGERPRINT_SCHEMA,
+                    "source_fingerprints": source_fingerprints,
+                    "run_fingerprint": fingerprint,
                 },
             ),
         )
