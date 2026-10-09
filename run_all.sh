@@ -114,9 +114,10 @@ else
   record_blocked "Neither UPSTOX_ACCESS_TOKEN nor UPSTOX_API_KEY is exported in this shell; authenticated quote scan was not attempted." "nse-observation-scan"
 fi
 
-MODEL_ARTIFACT="${STOCK_BOT_MODEL_ARTIFACT:-}"
-DATA_VERSION="${STOCK_BOT_DATA_VERSION:-}"
-FEATURE_VERSION="${STOCK_BOT_FEATURE_VERSION:-}"
+DEFAULT_MODEL_ARTIFACT="$ROOT/data/models/phase9/phase9_logistic_v1.pkl"
+MODEL_ARTIFACT="${STOCK_BOT_MODEL_ARTIFACT:-$DEFAULT_MODEL_ARTIFACT}"
+DATA_VERSION="${STOCK_BOT_DATA_VERSION:-upstox-live-v1}"
+FEATURE_VERSION="${STOCK_BOT_FEATURE_VERSION:-v1.0}"
 MODEL_VERSION="${STOCK_BOT_MODEL_VERSION:-phase9-logistic-v1}"
 if [[ $HAS_UPSTOX -eq 1 ]]; then
   if [[ -n "$MODEL_ARTIFACT" && -f "$MODEL_ARTIFACT" && -n "$DATA_VERSION" && -n "$FEATURE_VERSION" ]]; then
