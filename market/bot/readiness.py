@@ -1,4 +1,4 @@
-"""MB-23 operational evidence assessment, never a trade-authorization gate."""
+""""MB-23 operational evidence assessment, never a trade-authorization gate."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -59,6 +59,7 @@ def assess_readiness(
     availability = context.state.availability in {
         "AVAILABLE", "PARTIAL", "UNAVAILABLE"
     }
+    usable_availability = context.state.availability in {"AVAILABLE", "PARTIAL"}
     no_authority = True
 
     evidence_complete = False
@@ -106,10 +107,12 @@ def assess_readiness(
         reasons.append("missing provenance")
     if not availability:
         reasons.append("invalid availability state")
+    elif not usable_availability:
+        reasons.append("market context is unavailable")
 
     ready = all((
         contract_valid, causal, versioned, provenance, availability,
-        no_authority, evidence_complete,
+        usable_availability, no_authority, evidence_complete,
     ))
     if not ready:
         reasons.append("production evidence review remains incomplete")
