@@ -27,8 +27,12 @@ cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 exec > >(tee -a "$LOG") 2>&1
 
-# Export the required values in the shell before running this script. We do not
-# source dotenv files or execute arbitrary local shell code from an env file.
+# Load project-local dotenv configuration if present. Only use trusted local env files.
+set -a
+for ENV_FILE in "$ROOT/.env" "$ROOT/deploy_local/.env"; do
+  if [[ -f "$ENV_FILE" ]]; then source "$ENV_FILE"; fi
+done
+set +a
 export STOCK_BOT_RUN_STATUS="$STATUS" STOCK_BOT_RUN_TIMESTAMP="$STAMP" STOCK_BOT_RUN_MODE="$MODE"
 "$PYTHON" - <<'PY'
 import json, os
