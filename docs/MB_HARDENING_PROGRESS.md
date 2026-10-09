@@ -10,11 +10,17 @@ This work follows the MB-01–MB-23 source audit and implements the five recomme
 
 | Task | Work completed in source | Verification status |
 |---|---|---|
-| MB-H01 — Evaluation and causal validation | Added explicit per-feature availability timestamp audit; clarified that timestamp ordering alone is not a leakage proof; added adversarial tests | Dedicated Market Bot workflow passed on commit `d16f49df1ffdf9f77348b267a007d87ac99981ca`; full regression included |
-| MB-H02 — Readiness evidence | Added explicit operational evidence for freshness, coverage, monitoring, maximum age, and validation artifact identity; readiness fails closed when evidence is absent | Dedicated Market Bot workflow passed; evidence flags remain declarations requiring independent support |
-| MB-H03 — Observability | Added component availability and source input counts to Market Bot telemetry; propagated these to central health metadata; partial/unavailable context maps to degraded/unhealthy health | Dedicated Market Bot workflow passed |
-| MB-H04 — Point-in-time membership | Added schema, timestamp, symbol/sector, and duplicate-key checks before the causal cutoff | Dedicated Market Bot workflow passed; upstream historical membership authenticity remains external |
-| MB-H05 — Reproducibility | Added versioned SHA-256 source and run fingerprints; attached them to MarketContext provenance | Dedicated Market Bot workflow passed; fingerprints do not prove source correctness |
+| MB-H01 — Evaluation and causal validation | Added explicit per-feature availability timestamp audit; clarified that timestamp ordering alone is not a leakage proof; added adversarial tests | CI passed on `d16f49df1ffdf9f77348b267a007d87ac99981ca`; re-running after subsequent readiness-gate fix |
+| MB-H02 — Readiness evidence | Added operational evidence for freshness, coverage, monitoring, maximum age, and validation artifact identity; readiness fails closed when evidence is absent or the context is UNAVAILABLE | Added regression test for UNAVAILABLE context; latest commit requires CI verification |
+| MB-H03 — Observability | Added component availability and source input counts to Market Bot telemetry; propagated these to central health metadata; partial/unavailable context maps to degraded/unhealthy health | CI passed on the prior hardening commit |
+| MB-H04 — Point-in-time membership | Added schema, timestamp, symbol/sector, and duplicate-key checks before the causal cutoff | CI passed on the prior hardening commit; upstream historical membership authenticity remains external |
+| MB-H05 — Reproducibility | Added versioned SHA-256 source and run fingerprints; attached them to MarketContext provenance | CI passed on the prior hardening commit; fingerprints do not prove source correctness |
+
+## Additional review finding: readiness must reject UNAVAILABLE state
+
+A source review found that the readiness report accepted any recognized availability label, including `UNAVAILABLE`, as sufficiently explicit. That could produce `ready_for_review=True` when all declared evidence flags were supplied even though the MarketContext itself was unavailable.
+
+The readiness gate now distinguishes a valid availability vocabulary from usable context: `AVAILABLE` and `PARTIAL` may proceed to evidence review; `UNAVAILABLE` is rejected with an explicit reason. A regression test covers this case. This is review readiness only, never a release approval or trade authorization.
 
 ## CI evidence
 
@@ -24,9 +30,9 @@ For commit `d16f49df1ffdf9f77348b267a007d87ac99981ca`, GitHub Actions run `37877
 - Phase 9 contract validation: passed
 - Full repository regression: passed
 
-The malformed-timestamp fixture was made compatible with Pandas 3 by assigning the intentionally malformed value through an object-typed Series. The successful workflow verifies that the change resolved the previous regression failure.
+The malformed-timestamp fixture was made compatible with Pandas 3 by assigning the intentionally malformed value through an object-typed Series. The successful workflow verified that the previous regression failure was resolved. The additional readiness-gate change and test are committed after that run and must pass a fresh CI run before this PR can be considered verified.
 
-Other repository workflow results must be interpreted separately. GitHub Actions run `37877832306` (`STOCK_BOT V1 Validation`) failed before running its focused or full tests because `scripts/audit_v1_completion.py` is absent from the checked-out `main`/PR tree. This is a separate workflow/repository mismatch, not a failure in the Market Bot workflow. It should be addressed as a separate maintenance task rather than expanding this PR's scope.
+Other repository workflow results must be interpreted separately. GitHub Actions run `37878103788` (`STOCK_BOT V1 Validation`) failed before running its focused or full tests because `scripts/audit_v1_completion.py` is absent from the checked-out tree. The log reports a file-not-found error; the focused and full tests were skipped. This is a separate workflow/repository mismatch, not a failure in the Market Bot workflow. It should be addressed as a separate maintenance task rather than expanding this PR's scope.
 
 ## New/updated test coverage
 
@@ -46,8 +52,9 @@ Other repository workflow results must be interpreted separately. GitHub Actions
 
 ## Required verification before declaring hardening complete
 
-- Review PR #184's complete 14-file diff and confirm the intended narrow scope.
+- Confirm the readiness-unavailable regression test passes in the fresh Market Bot workflow and full repository regression.
+- Review PR #184's complete 14-file code scope (the progress document is tracked separately as documentation) and confirm intended changes.
 - Resolve or explicitly waive the unrelated V1 workflow mismatch before treating repository-wide CI as entirely green.
-- Keep the PR unmerged until the review and repository-required checks are complete.
+- Keep the PR unmerged until review and repository-required checks are complete.
 
 The PR remains a draft and unmerged. No live broker execution or autonomous trade authorization is introduced.
