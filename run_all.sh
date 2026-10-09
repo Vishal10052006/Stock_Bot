@@ -82,11 +82,18 @@ record_stage "python-environment" "PASS" "$PY_VERSION"
 if [[ "$MODE" != "--skip-tests" ]]; then
   run_required "unit-regression" "$PYTHON" -m pytest -m "not integration"
   echo; echo ">>> integration-tests"
-  "$PYTHON" -m pytest -m integration
-  TEST_RC=$?
-  if [[ $TEST_RC -eq 0 ]]; then record_stage "integration-tests" "PASS" "Integration tests completed"
-  elif [[ $TEST_RC -eq 5 ]]; then record_stage "integration-tests" "WARN" "No integration tests were collected"; WARNINGS=$((WARNINGS + 1))
-  else record_stage "integration-tests" "WARN" "Integration tests unavailable or failed (exit $TEST_RC)"; WARNINGS=$((WARNINGS + 1)); fi
+  INTEGRATION_LOG="$RUN_DIR/integration_${STAMP}.log"
+  "$PYTHON" -m pytest -m integration 2>&1 | tee "$INTEGRATION_LOG"
+  TEST_RC=${PIPESTATUS[0]}
+  if [[ $TEST_RC -eq 0 ]] && grep -Eq '[1-9][0-9]* passed' "$INTEGRATION_LOG"; then
+    record_stage "integration-tests" "PASS" "At least one integration test passed"
+  elif [[ $TEST_RC -eq 5 ]] || { [[ $TEST_RC -eq 0 ]] && ! grep -Eq '[1-9][0-9]* passed' "$INTEGRATION_LOG"; }; then
+    record_stage "integration-tests" "WARN" "No integration test passed; inspect $INTEGRATION_LOG"
+    WARNINGS=$((WARNINGS + 1))
+  else
+    record_stage "integration-tests" "WARN" "Integration tests unavailable or failed (exit $TEST_RC); inspect $INTEGRATION_LOG"
+    WARNINGS=$((WARNINGS + 1))
+  fi
 else
   record_stage "unit-regression" "SKIPPED" "Explicit --skip-tests requested"
   record_stage "integration-tests" "SKIPPED" "Explicit --skip-tests requested"
