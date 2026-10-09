@@ -40,4 +40,6 @@ python -m pytest tests/market_bot/test_evaluation_causality.py tests/market_bot/
 python -m pytest -q
 ```
 
-The existing `.github/workflows/market-bot.yml` workflow runs the Market Bot suite, Phase 9 contract validation, and full regression on qualifying pull requests to `main`. It does not currently trigger on pushes to this feature branch.
+The `.github/workflows/market-bot.yml` workflow now includes `feat/u09-whole-nse-v1-dashboard` in its push branch filter, so the dedicated Market Bot suite, Phase 9 contract validation, and full regression should run for subsequent pushes on this branch. At the time of this update, GitHub status/workflow-run APIs returned no check results for the latest commit; treat CI as pending/unverified, not passed.
+
+A draft PR was briefly opened to trigger review checks, then closed without merging after compare inspection showed the feature branch is 164 commits ahead and 46 behind `main`, with unrelated changes in the aggregate diff. Do not merge that broad PR. Create an isolated branch based on an appropriate current base before proposing a reviewable PR.
