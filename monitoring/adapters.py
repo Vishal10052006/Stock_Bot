@@ -32,6 +32,8 @@ def market_health(metrics: Any) -> ComponentHealth:
             "quality": metrics.quality,
             "regime": metrics.regime,
             "market_version": str(metrics.market_version),
+            "component_availability": dict(getattr(metrics, "component_availability", {})),
+            "input_counts": dict(getattr(metrics, "input_counts", {})),
         },
     )
 
