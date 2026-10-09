@@ -41,6 +41,7 @@ class CanonicalLiveDecision:
     risk_context: LiveManualRiskContext | None = None
     risk_version: str | None = None
     risk_assessment: Any | None = None
+    v1_gate_report: Any | None = None
 
 
 def _risk_context_block(
