@@ -75,6 +75,8 @@ class MarketBot:
         benchmark = self._canonical_benchmark(benchmark_data)
         timestamp = benchmark["timestamp"].iloc[-1]
         validate_market_inputs(benchmark, constituent_data)
+        if sector_membership is not None:
+            validate_sector_membership(sector_membership)
         trend = self.trend_engine.calculate(benchmark)
         structure = self.structure_engine.calculate(benchmark)
         volatility = self.volatility_engine.calculate(benchmark)
@@ -93,7 +95,6 @@ class MarketBot:
             if "volume" in constituents.columns:
                 liquidity = self.liquidity_engine.calculate(constituents)
             if sector_membership is not None:
-                validate_sector_membership(sector_membership)
                 membership = self._causal_membership(sector_membership, timestamp)
                 sectors = self.sector_engine.calculate(constituents, membership)
                 if not sectors.empty:
