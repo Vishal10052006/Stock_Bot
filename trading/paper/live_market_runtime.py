@@ -406,6 +406,7 @@ def build_live_market_paper_session(
             target_version=manifest.provenance.target_version,
             calibration_version=manifest.provenance.calibration_version,
             target_trades=1_000_000,
+            instrument_key=mapper.instrument_key(config.symbol.strip().upper()),
         ),
         research_context_provider=lambda cutoff: research_cache.build_analysis_context(
             symbol=config.symbol.strip().upper(),
