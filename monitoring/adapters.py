@@ -16,9 +16,11 @@ from .system import SystemMonitoringSnapshot
 def market_health(metrics: Any) -> ComponentHealth:
     """Convert Market Bot observability metrics to central health."""
     status = (
-        HealthStatus.HEALTHY
-        if bool(metrics.success)
-        else HealthStatus.UNHEALTHY
+        HealthStatus.UNHEALTHY
+        if not bool(metrics.success) or str(metrics.availability) == "UNAVAILABLE"
+        else HealthStatus.DEGRADED
+        if str(metrics.availability) == "PARTIAL"
+        else HealthStatus.HEALTHY
     )
     return ComponentHealth(
         component="market_bot",
@@ -32,6 +34,8 @@ def market_health(metrics: Any) -> ComponentHealth:
             "quality": metrics.quality,
             "regime": metrics.regime,
             "market_version": str(metrics.market_version),
+            "component_availability": dict(getattr(metrics, "component_availability", {})),
+            "input_counts": dict(getattr(metrics, "input_counts", {})),
         },
     )
 
