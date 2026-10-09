@@ -13,31 +13,43 @@ Optional fast iteration when the full regression suite has already been run for 
 ./run_all.sh --skip-tests
 ```
 
-The normal command runs the non-integration regression suite, attempts integration tests, checks the fail-closed readiness gate, and then runs the NSE scanner/review only when their prerequisites are present. It does not run a timed loop.
+The normal command runs the non-integration regression suite, attempts integration tests, checks the fail-closed readiness gate, and runs the NSE scanner/review only when prerequisites are present. There is no timed loop.
 
 ## Machine-readable results
 
-Each run writes a timestamped log and JSON status under `artifacts/auto_run/`. The JSON contains an overall status plus a `stages` list with `PASS`, `FAIL`, `WARN`, `BLOCKED`, or `SKIPPED`. JSON is parsed again after writing so malformed status output cannot be reported as success.
+Each run writes a timestamped log and JSON status under `artifacts/auto_run/`. The JSON contains an overall status plus a `stages` list with `PASS`, `FAIL`, `WARN`, `BLOCKED`, or `SKIPPED`. JSON is parsed again after writing.
 
-- A mandatory regression failure produces non-zero exit status and overall `FAIL`.
-- Missing provider/model prerequisites are explicitly `BLOCKED`; the runner does not repeatedly call a stage that cannot start.
-- A fail-closed readiness result is expected until all independent release evidence exists; it is recorded as `BLOCKED`, not misrepresented as passing.
+- Mandatory regression failure produces non-zero exit status and overall `FAIL`.
+- Missing provider/model prerequisites are `BLOCKED`; the runner does not repeatedly call a stage that cannot start.
+- A fail-closed readiness result is recorded as `BLOCKED`, not misrepresented as passing.
 - Integration tests that fail or are unavailable are warnings, not a false claim of success.
+
+## Local environment
+
+The runner intentionally does not source arbitrary shell code from dotenv files. If you trust your local `deploy_local/.env`, load it in the terminal before running the script:
+
+```bash
+set -a
+source deploy_local/.env
+set +a
+./run_all.sh
+```
+
+Alternatively, export only the variables you need. Never commit access tokens or other secrets.
 
 ## NSE provider prerequisites
 
-Set one of the supported environment variables in your local shell (do not commit secrets):
+The scanner accepts `UPSTOX_ACCESS_TOKEN` or `UPSTOX_API_KEY`:
 
 ```bash
 export UPSTOX_ACCESS_TOKEN='your-current-token'
-# UPSTOX_API_KEY is also accepted by the existing quote client if that is how your local setup is configured.
 ```
 
 The runner checks presence without printing credentials. A present token is not proof of validity; the scanner's authenticated request is the actual check.
 
 ## Manual-review prerequisites
 
-Manual review is only started if an existing model artifact and explicit data/feature contract versions are provided:
+Manual review starts only when an existing model artifact and explicit data/feature contract versions are provided:
 
 ```bash
 export STOCK_BOT_MODEL_ARTIFACT='/absolute/path/to/validated-model-artifact'
@@ -50,7 +62,20 @@ export STOCK_BOT_OPERATOR_SNAPSHOT='/absolute/path/to/operator-snapshot.json'
 export STOCK_BOT_PORTFOLIO_SNAPSHOT='/absolute/path/to/portfolio-snapshot.json'
 ```
 
-If `STOCK_BOT_MODEL_SHA256` is omitted, the runner calculates the artifact's SHA-256 for the runtime invocation. Use a known, independently recorded checksum when available. It will not search for an arbitrary pickle/joblib file, train a model, or manufacture validation evidence.
+If `STOCK_BOT_MODEL_SHA256` is omitted, the runner calculates the artifact's SHA-256 for this invocation. Use an independently recorded checksum when available. It will not select an arbitrary pickle/joblib file or fabricate a model.
+
+If no verified artifact exists, the repository provides `scripts/export_phase9_logistic_artifact.py` to train/export from an explicit frozen dataset. Only run it with the actual approved dataset and provenance values:
+
+```bash
+python scripts/export_phase9_logistic_artifact.py \
+  --dataset /absolute/path/to/frozen_training_dataset.parquet \
+  --output data/models/phase9/phase9_logistic_v1.pkl \
+  --dataset-version YOUR_FROZEN_DATASET_VERSION \
+  --feature-version v1.0 \
+  --code-version YOUR_GIT_COMMIT_SHA
+```
+
+Review the script's train/calibration/validation/test row counts and save its printed SHA-256. Exporting an artifact does not prove OOS, walk-forward, paper, or production readiness; those gates remain independent.
 
 ## Safety boundary
 
