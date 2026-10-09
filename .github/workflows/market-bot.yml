@@ -6,6 +6,7 @@ on:
       - main
       - feat/market-bot-production-v2
       - feat/prediction-complete-model
+      - feat/u09-whole-nse-v1-dashboard
   pull_request:
     branches:
       - main
