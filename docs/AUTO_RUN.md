@@ -26,16 +26,7 @@ Each run writes a timestamped log and JSON status under `artifacts/auto_run/`. T
 
 ## Local environment
 
-The runner intentionally does not source arbitrary shell code from dotenv files. If you trust your local `deploy_local/.env`, load it in the terminal before running the script:
-
-```bash
-set -a
-source deploy_local/.env
-set +a
-./run_all.sh
-```
-
-Alternatively, export only the variables you need. Never commit access tokens or other secrets.
+The runner automatically loads project-local `.env` and `deploy_local/.env` files if present. Those files are sourced as shell assignments, so only use trusted local files. Existing environment variables may be overridden by these files because the runner loads them before checking prerequisites. Never commit access tokens or other secrets. If you prefer not to use dotenv files, export the required variables in the terminal.
 
 ## NSE provider prerequisites
 
