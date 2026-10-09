@@ -62,7 +62,7 @@ jobs:
             changed_files="$(git ls-files)"
           fi
           printf '%s\n' "$changed_files"
-          if printf '%s\n' "$changed_files" | grep -Eq '^(v1_signal/|nse_universe/|trading/live/|monitoring/|dashboard/|journal/|tests/v1_signal/|tests/nse_universe/|tests/trading/|tests/dashboard/|tests/journal/|scripts/audit_v1_completion\.py$|scripts/accept_v1_real_market\.py$|docs/V1[^/]*)'; then
+          if printf '%s\n' "$changed_files" | grep -Eq '^(v1_signal/|nse_universe/|trading/live/|monitoring/multi_stock_snapshot\.py$|monitoring/v1/|dashboard/|journal/|tests/v1_signal/|tests/nse_universe/|tests/trading/|tests/dashboard/|tests/journal/|scripts/audit_v1_completion\.py$|scripts/accept_v1_real_market\.py$|docs/V1[^/]*)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
