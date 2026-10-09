@@ -270,7 +270,8 @@ def test_market_bot_readiness_is_not_trade_authorization():
     )
     report = assess_readiness(context)
     assert report.no_trade_authority is True
-    assert report.ready_for_review is True
+    assert report.operational_evidence_complete is False
+    assert report.ready_for_review is False
 
 
 def test_regime_research_normalizes_naive_timestamps():
