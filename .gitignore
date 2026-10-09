@@ -15,3 +15,7 @@ datasets/financial_phrasebank/
 *.pth
 *.onnx
 *.safetensors
+
+# Automation run logs/status are local operational artifacts
+artifacts/auto_run/
+.stock_bot_run.lock/
