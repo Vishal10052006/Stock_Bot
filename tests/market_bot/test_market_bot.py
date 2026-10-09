@@ -270,7 +270,8 @@ def test_market_bot_readiness_is_not_trade_authorization():
     )
     report = assess_readiness(context)
     assert report.no_trade_authority is True
-    assert report.ready_for_review is True
+    assert report.operational_evidence_complete is False
+    assert report.ready_for_review is False
 
 
 def test_regime_research_normalizes_naive_timestamps():
@@ -460,4 +461,6 @@ def test_market_bot_emits_monitoring_telemetry() -> None:
     dashboard = runtime.dashboard()
     assert context.benchmark == "NIFTY"
     assert "market.quality" in dashboard["metrics"]
-    assert any(item["component"] == "market_bot" for item in dashboard["health"])
+    market_health = next(item for item in dashboard["health"] if item["component"] == "market_bot")
+    assert "component_availability" in market_health["metadata"]
+    assert "benchmark_rows" in market_health["metadata"]["input_counts"]
