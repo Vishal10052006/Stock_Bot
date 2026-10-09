@@ -12,7 +12,7 @@ from market.regime.detector import detect_market_regime
 
 from .failure import InsufficientMarketDataError
 from .monitoring import measure_context
-from .validation_pipeline import validate_market_inputs
+from .validation_pipeline import validate_market_inputs, validate_sector_membership
 
 from .breadth import BreadthEngine
 from .contracts import MarketContext, MarketContextMetadata, MarketState
@@ -92,6 +92,7 @@ class MarketBot:
             if "volume" in constituents.columns:
                 liquidity = self.liquidity_engine.calculate(constituents)
             if sector_membership is not None:
+                validate_sector_membership(sector_membership)
                 membership = self._causal_membership(sector_membership, timestamp)
                 sectors = self.sector_engine.calculate(constituents, membership)
                 if not sectors.empty:
