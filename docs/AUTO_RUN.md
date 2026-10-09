@@ -49,12 +49,12 @@ The runner checks presence without printing credentials. A present token is not 
 
 ## Manual-review prerequisites
 
-Manual review starts only when an existing model artifact and explicit data/feature contract versions are provided:
+Manual review starts only when an existing model artifact is present. The runner first checks the canonical repository path `data/models/phase9/phase9_logistic_v1.pkl`; an explicit `STOCK_BOT_MODEL_ARTIFACT` overrides it. The default contract versions are `upstox-live-v1` and `v1.0`, and can be overridden with environment variables:
 
 ```bash
 export STOCK_BOT_MODEL_ARTIFACT='/absolute/path/to/validated-model-artifact'
-export STOCK_BOT_DATA_VERSION='your-frozen-data-version'
-export STOCK_BOT_FEATURE_VERSION='your-frozen-feature-version'
+export STOCK_BOT_DATA_VERSION='your-frozen-data-version'  # optional override
+export STOCK_BOT_FEATURE_VERSION='your-frozen-feature-version'  # optional override
 # Optional:
 export STOCK_BOT_MODEL_VERSION='phase9-logistic-v1'
 export STOCK_BOT_MODEL_SHA256='expected-sha256'
@@ -64,7 +64,7 @@ export STOCK_BOT_PORTFOLIO_SNAPSHOT='/absolute/path/to/portfolio-snapshot.json'
 
 If `STOCK_BOT_MODEL_SHA256` is omitted, the runner calculates the artifact's SHA-256 for this invocation. Use an independently recorded checksum when available. It will not select an arbitrary pickle/joblib file or fabricate a model.
 
-If no verified artifact exists, the repository provides `scripts/export_phase9_logistic_artifact.py` to train/export from an explicit frozen dataset. Only run it with the actual approved dataset and provenance values:
+If the canonical artifact is absent, the review stage is explicitly blocked. The repository provides `scripts/export_phase9_logistic_artifact.py` to train/export from an explicit frozen dataset. Only run it with the actual approved dataset and provenance values:
 
 ```bash
 python scripts/export_phase9_logistic_artifact.py \
