@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable
+from types import SimpleNamespace
 
 import pandas as pd
 
@@ -23,6 +24,7 @@ from ml.preprocessing.pipeline import FeaturePreprocessor
 from trading.ab30_pipeline import MarketAnalysisResult
 from trading.market_bot_pipeline import build_market_analysis_from_market_bot
 from trading.live.manual_decision import LiveManualRiskContext, build_live_money_decision
+from nse_universe.v1_gates import build_v1_hard_gate_report
 from trading.paper.causal_history import CausalCandleHistory
 from trading.paper.live_loop import LivePaperEngine, LivePaperSessionResult
 from trading.risk.engine import RiskEngine
@@ -48,6 +50,7 @@ class CanonicalLivePaperConfig:
     calibration_version: str | None = None
     instrument_key: str = ""
     target_trades: int = 10
+    instrument_key: str = ""
 
     def __post_init__(self) -> None:
         """Validate the runtime configuration."""
@@ -366,21 +369,23 @@ class CanonicalLivePaperOrchestrator:
         if decision is not None:
             risk_context = getattr(decision, "risk_context", None)
             candidate = SimpleNamespace(
-                symbol=prediction.symbol,
+                symbol=str(candle.symbol).strip().upper(),
                 instrument_key=self.config.instrument_key,
                 price=float(candle.close),
             )
-            risk = SimpleNamespace(status=decision.risk_status)
+            risk = SimpleNamespace(status=getattr(decision, "risk_status", "UNKNOWN"))
             gate_report = build_v1_hard_gate_report(
                 candidate=candidate,
-                strategy=decision.strategy,
+                strategy=getattr(decision, "strategy", None),
                 risk=risk,
-                portfolio_approved=self.paper_engine is not None and risk_context is not None,
+                portfolio_approved=(
+                    self.paper_engine is not None
+                    and getattr(decision, "risk_context", None) is not None
+                ),
                 decision=decision,
                 candle_timestamp=pd.Timestamp(candle.timestamp),
             )
             decision = replace(decision, v1_gate_report=gate_report)
-
         if self.decision_observer is not None and decision is not None:
             self.decision_observer(decision, candle)
 
