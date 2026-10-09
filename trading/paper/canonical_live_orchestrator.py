@@ -368,6 +368,7 @@ class CanonicalLivePaperOrchestrator:
 
         if decision is not None:
             risk_context = getattr(decision, "risk_context", None)
+            strategy = getattr(decision, "strategy", None)
             candidate = SimpleNamespace(
                 symbol=str(candle.symbol).strip().upper(),
                 instrument_key=self.config.instrument_key,
@@ -376,16 +377,21 @@ class CanonicalLivePaperOrchestrator:
             risk = SimpleNamespace(status=getattr(decision, "risk_status", "UNKNOWN"))
             gate_report = build_v1_hard_gate_report(
                 candidate=candidate,
-                strategy=getattr(decision, "strategy", None),
+                strategy=strategy,
                 risk=risk,
                 portfolio_approved=(
-                    self.paper_engine is not None
-                    and getattr(decision, "risk_context", None) is not None
+                    self.paper_engine is not None and risk_context is not None
                 ),
                 decision=decision,
                 candle_timestamp=pd.Timestamp(candle.timestamp),
             )
-            decision = replace(decision, v1_gate_report=gate_report)
+            # Attach audit evidence to the canonical decision consumed by the
+            # observer; this remains descriptive and cannot authorize execution.
+            if hasattr(decision, "__dataclass_fields__"):
+                decision = replace(decision, v1_gate_report=gate_report)
+            else:
+                setattr(decision, "v1_gate_report", gate_report)
+
         if self.decision_observer is not None and decision is not None:
             self.decision_observer(decision, candle)
 

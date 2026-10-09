@@ -11,8 +11,9 @@ import pandas as pd
 from market.regime.detector import detect_market_regime
 
 from .failure import InsufficientMarketDataError
+from .fingerprints import FINGERPRINT_SCHEMA, dataframe_fingerprint, run_fingerprint
 from .monitoring import measure_context
-from .validation_pipeline import validate_market_inputs
+from .validation_pipeline import validate_market_inputs, validate_sector_membership
 
 from .breadth import BreadthEngine
 from .contracts import MarketContext, MarketContextMetadata, MarketState
@@ -74,6 +75,8 @@ class MarketBot:
         benchmark = self._canonical_benchmark(benchmark_data)
         timestamp = benchmark["timestamp"].iloc[-1]
         validate_market_inputs(benchmark, constituent_data)
+        if sector_membership is not None:
+            validate_sector_membership(sector_membership)
         trend = self.trend_engine.calculate(benchmark)
         structure = self.structure_engine.calculate(benchmark)
         volatility = self.volatility_engine.calculate(benchmark)
@@ -152,6 +155,30 @@ class MarketBot:
         )
 
         mtf = self._multi_timeframe(timeframe_data or {}, timestamp)
+        source_fingerprints = {
+            "benchmark": dataframe_fingerprint(benchmark),
+            "constituents": dataframe_fingerprint(
+                None if constituent_data is None else self._causal_constituents(constituent_data, timestamp)
+            ),
+            "sector_membership": dataframe_fingerprint(
+                None if sector_membership is None else self._causal_membership(sector_membership, timestamp)
+            ),
+        }
+        fingerprint_versions = {
+            "market": self.config.market_version,
+            "data": self.config.data_version,
+            "features": self.config.feature_version,
+        }
+        fingerprint_config = {
+            "benchmark": self.config.benchmark.strip().upper(),
+            "correlation_window": self.config.correlation_window,
+            "correlation_min_periods": self.config.correlation_min_periods,
+        }
+        fingerprint = run_fingerprint(
+            versions=fingerprint_versions,
+            config=fingerprint_config,
+            source_fingerprints=source_fingerprints,
+        )
         context = MarketContext(
             timestamp=timestamp.to_pydatetime(),
             benchmark=self.config.benchmark,
@@ -168,14 +195,25 @@ class MarketBot:
                 data_version=self.config.data_version,
                 feature_version=self.config.feature_version,
                 provenance={
+                    **(provenance or {}),
                     "causal_boundary": "information_available_at_context_timestamp",
                     "benchmark": self.config.benchmark,
-                    **(provenance or {}),
+                    "fingerprint_schema": FINGERPRINT_SCHEMA,
+                    "source_fingerprints": source_fingerprints,
+                    "run_fingerprint": fingerprint,
                 },
             ),
         )
         if monitoring is not None:
-            monitoring.observe_market(measure_context(context, started_at))
+            input_counts = {
+                "benchmark_rows": len(benchmark),
+                "constituent_rows": 0 if constituent_data is None else len(constituent_data),
+                "membership_rows": 0 if sector_membership is None else len(sector_membership),
+                "timeframes": len(timeframe_data or {}),
+            }
+            monitoring.observe_market(
+                measure_context(context, started_at, input_counts=input_counts)
+            )
         return context
 
     def _canonical_benchmark(self, data: pd.DataFrame) -> pd.DataFrame:

@@ -66,3 +66,39 @@ def validate_market_inputs(
     cclose = pd.to_numeric(constituents["close"], errors="coerce")
     if not np.isfinite(cclose).all() or (cclose <= 0).any():
         raise ValueError("constituent close must be finite and positive")
+
+
+def validate_sector_membership(membership: pd.DataFrame) -> None:
+    """Validate PIT membership structure before the orchestrator applies its cutoff.
+
+    The timestamp is interpreted as the effective/observation time by this
+    interface. The function cannot prove that upstream history is point-in-time
+    correct; that still requires trusted source provenance and effective-date
+    semantics from the adapter.
+    """
+    if not isinstance(membership, pd.DataFrame):
+        raise TypeError("sector membership must be a pandas DataFrame")
+    required = {"timestamp", "symbol", "sector"}
+    missing = required.difference(membership.columns)
+    if missing:
+        raise ValueError(f"sector membership missing: {sorted(missing)}")
+    if membership.empty:
+        raise ValueError("sector membership must not be empty")
+
+    timestamps = pd.to_datetime(membership["timestamp"], utc=True, errors="coerce")
+    if timestamps.isna().any():
+        raise ValueError("sector membership contains invalid timestamps")
+
+    symbols = membership["symbol"].astype("string").str.strip().str.upper()
+    sectors = membership["sector"].astype("string").str.strip().str.upper()
+    if symbols.isna().any() or symbols.eq("").any():
+        raise ValueError("sector membership contains empty symbols")
+    if sectors.isna().any() or sectors.eq("").any():
+        raise ValueError("sector membership contains empty sectors")
+
+    keys = pd.DataFrame({
+        "timestamp": timestamps,
+        "symbol": symbols,
+    })
+    if keys.duplicated(["timestamp", "symbol"]).any():
+        raise ValueError("duplicate timestamp/symbol sector membership")
