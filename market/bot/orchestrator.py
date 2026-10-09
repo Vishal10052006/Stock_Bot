@@ -175,7 +175,15 @@ class MarketBot:
             ),
         )
         if monitoring is not None:
-            monitoring.observe_market(measure_context(context, started_at))
+            input_counts = {
+                "benchmark_rows": len(benchmark),
+                "constituent_rows": 0 if constituent_data is None else len(constituent_data),
+                "membership_rows": 0 if sector_membership is None else len(sector_membership),
+                "timeframes": len(timeframe_data or {}),
+            }
+            monitoring.observe_market(
+                measure_context(context, started_at, input_counts=input_counts)
+            )
         return context
 
     def _canonical_benchmark(self, data: pd.DataFrame) -> pd.DataFrame:
