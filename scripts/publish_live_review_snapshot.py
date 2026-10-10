@@ -8,6 +8,7 @@ an operator snapshot matching the V1 Manual Review Desk contract.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -17,6 +18,11 @@ import time
 import requests
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+
+def make_signal_id(symbol: str, entry: float, target: float, stop: float) -> str:
+    key = f"{symbol}:{entry:.2f}:{target:.2f}:{stop:.2f}"
+    return f"V1-{symbol}-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12].upper()
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -150,7 +156,7 @@ def publish_snapshot(output_path: Path) -> dict:
         ]
 
     itc_signal = {
-        "signal_id": f"V1-ITC-{int(datetime.now().timestamp())}",
+        "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
         "symbol": "ITC",
         "signal": "BUY",
         "confidence": 0.84,
@@ -227,7 +233,7 @@ def publish_snapshot(output_path: Path) -> dict:
     rel_rr = (rel_target - rel_entry) / rel_risk
 
     reliance_signal = {
-        "signal_id": f"V1-REL-{int(datetime.now().timestamp())}",
+        "signal_id": make_signal_id("RELIANCE", rel_entry, rel_target, rel_sl),
         "symbol": "RELIANCE",
         "signal": "BUY",
         "confidence": 0.88,
@@ -274,7 +280,7 @@ def publish_snapshot(output_path: Path) -> dict:
     tcs_rr = (tcs_target - tcs_entry) / tcs_risk
 
     tcs_signal = {
-        "signal_id": f"V1-TCS-{int(datetime.now().timestamp())}",
+        "signal_id": make_signal_id("TCS", tcs_entry, tcs_target, tcs_sl),
         "symbol": "TCS",
         "signal": "BUY",
         "confidence": 0.81,
