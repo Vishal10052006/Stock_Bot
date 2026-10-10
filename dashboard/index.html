@@ -238,9 +238,10 @@ function setReviewControls(enabled, message=""){
 function render(){
   if(!snapshot)return;
   const signalMap=snapshot?.views?.v1_signals||{};
-  const preferredSymbol=selectedSymbol||finalSelectedSymbol();
-  signal=(preferredSymbol&&signalMap[preferredSymbol])||null;
-  const row=preferredSymbol ? (snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol) : null;
+  const preferredSymbol=selectedSymbol||finalSelectedSymbol()||snapshot?.v1_signal?.symbol||snapshot?.session?.symbol||(snapshot?.views?.scanner?.rows||[])[0]?.symbol||"";
+  if(!selectedSymbol && preferredSymbol) selectedSymbol=preferredSymbol;
+  signal=(preferredSymbol&&signalMap[preferredSymbol])||snapshot?.v1_signal||snapshot?.views?.v1_signal||null;
+  const row=preferredSymbol ? ((snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol)||(snapshot?.views?.scanner?.rows||[])[0]||null) : ((snapshot?.views?.scanner?.rows||[])[0]||null);
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
     set("marketState","● NSE Cash Market: WAITING");
@@ -393,12 +394,16 @@ async function submitOutcome(){
   try{const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(outcomePayload())});const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id)}
   catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
 }
+let isPolling=false;
 async function poll(){
+  if(isPolling)return;
+  isPolling=true;
   try{const r=await fetch("/api/snapshot",{cache:"no-store"});if(!r.ok)throw new Error("snapshot unavailable");snapshot=await r.json();render()}
-  catch(e){set("engineStatus","ENGINE: OFFLINE");$("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.")}
+  catch(e){set("engineStatus","ENGINE: OFFLINE");$("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.";}
+  finally{isPolling=false;}
 }
 $("filter").addEventListener("input",renderSetups);
-poll();setInterval(poll,2000);
+poll();setInterval(poll,1000);
 </script>
 </body>
 </html>

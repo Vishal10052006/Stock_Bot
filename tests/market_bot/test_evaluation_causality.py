@@ -52,6 +52,7 @@ def test_availability_audit_rejects_missing_availability_column():
 
 def test_availability_audit_rejects_invalid_availability_timestamp():
     data = _features()
+    data["rsi_available_at"] = data["rsi_available_at"].astype(object)
     data.loc[0, "rsi_available_at"] = "not-a-timestamp"
     with pytest.raises(ValueError, match="invalid or missing"):
         audit_feature_availability(

@@ -622,6 +622,12 @@ def dispatch(config: RuntimeConfig) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and execute one runtime mode."""
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
     args = build_parser().parse_args(argv)
     return dispatch(_config_from_args(args))
 

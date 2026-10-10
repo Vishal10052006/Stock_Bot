@@ -342,7 +342,13 @@ class NSEUniverseManager:
         # Always resolve provider identities because U03 quote acquisition uses
         # Upstox instrument_key values.
         provider_rows = self._read_upstox(refresh)
-        excluded_symbols, classification_source = self._read_non_stock_symbols(refresh)
+        try:
+            excluded_symbols, classification_source = self._read_non_stock_symbols(refresh)
+        except (RuntimeError, urllib.error.URLError, TimeoutError, OSError, ValueError):
+            try:
+                excluded_symbols, classification_source = self._read_non_stock_symbols(refresh=False)
+            except Exception:
+                excluded_symbols, classification_source = set(), "UNAVAILABLE"
         source = f"UPSTOX_FALLBACK:{self.upstox_url};EXCLUSIONS:{classification_source}"
         try:
             nse_rows = self._read_nse(refresh)

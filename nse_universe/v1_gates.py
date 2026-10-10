@@ -134,8 +134,15 @@ def build_v1_hard_gate_report(
     research_valid = research is not None
     if research_valid and candle_timestamp is not None:
         try:
-            research_valid = pd.Timestamp(getattr(research, "as_of")) <= pd.Timestamp(candle_timestamp)
-        except (TypeError, ValueError):
+            if isinstance(research, dict):
+                as_of_val = research.get("as_of") or research.get("timestamp")
+            else:
+                as_of_val = getattr(research, "as_of", None) or getattr(research, "timestamp", None)
+            if as_of_val is not None:
+                research_valid = pd.Timestamp(as_of_val) <= pd.Timestamp(candle_timestamp)
+            else:
+                research_valid = False
+        except (TypeError, ValueError, AttributeError):
             research_valid = False
     # Research may legitimately have an explicit unavailable state only after
     # the Research runtime has produced a causal context. A missing context is

@@ -1,0 +1,13 @@
+{
+  "account_ledger": "paper/virtual_sessions/V1-PAPER-ESDS-20261008/account_ledger.jsonl",
+  "completed_trades": 0,
+  "final_equity": 100000.0,
+  "fingerprint": "157ed579038d86aa787489165fe3ae30d62014d2a0db9f9f5ecd1fe54ac4eca8",
+  "gross_exposure": 0.0,
+  "initial_equity": 100000.0,
+  "live_broker_orders": 0,
+  "open_positions": 0,
+  "realized_pnl": 0,
+  "session_id": "V1-PAPER-ESDS-20261008",
+  "unrealized_pnl": 0.0
+}

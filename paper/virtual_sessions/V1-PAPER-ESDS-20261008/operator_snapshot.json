@@ -1,0 +1,647 @@
+{
+  "alert_summary": {
+    "by_code": {},
+    "by_severity": {},
+    "total": 0
+  },
+  "alerts": [],
+  "authority": "OBSERVATION_ONLY",
+  "events": [
+    {
+      "component": "CANONICAL_PIPELINE",
+      "message": "Prediction=SHORT_SUCCESS Strategy=NO_TRADE Risk=NOT_ENTERED ManualExecution=NO_MANUAL_ACTION",
+      "timestamp": "2026-10-08T09:35:00+00:00"
+    }
+  ],
+  "execution": {
+    "automated_execution": false,
+    "broker_orders": 0,
+    "manual_execution_status": "PENDING_MANUAL_BUY_SELL",
+    "mode": "REAL_MONEY_MANUAL_REVIEW",
+    "trade_id": null
+  },
+  "fingerprint": "ea46a13272eda184d6a17d5c3a5d44c71bd39c615107459cc09c317e0e4beb0f",
+  "gates": {},
+  "health": [
+    {
+      "component": "DATA",
+      "message": "Observed from canonical real-market candle.",
+      "status": "OBSERVED"
+    },
+    {
+      "component": "FEATURES",
+      "message": "Decision-time feature path observed.",
+      "status": "OBSERVED"
+    },
+    {
+      "component": "CAUSALITY",
+      "message": "Canonical causal boundary enforced.",
+      "status": "ENFORCED"
+    },
+    {
+      "component": "RISK",
+      "message": "Risk result observed; no dashboard authority.",
+      "status": "OBSERVED"
+    },
+    {
+      "component": "EXECUTION",
+      "message": "Manual BUY/SELL only; broker automation remains disabled.",
+      "status": "LOCKED"
+    },
+    {
+      "component": "MODEL",
+      "message": "Prediction output observed.",
+      "status": "OBSERVED"
+    }
+  ],
+  "market": {
+    "benchmark_symbol": "NIFTY50",
+    "decision_time": "2026-10-08T09:35:00+00:00",
+    "price": 1426.9,
+    "status": "LIVE_MARKET_OBSERVED",
+    "symbol": "ESDS"
+  },
+  "metrics": {
+    "execution.manual_actions": 0,
+    "model.prediction_count": 1,
+    "strategy.signal_count": 0
+  },
+  "mode": "live_market_manual_review",
+  "performance": {
+    "equity": 100000.0,
+    "gross_exposure": 0.0,
+    "initial_equity": 100000.0,
+    "realized_pnl": 0.0,
+    "status": "PAPER_ACCOUNT_CONFIGURED",
+    "total_return": 0.0,
+    "unrealized_pnl": 0.0
+  },
+  "pipeline": {
+    "analysis": {
+      "authority": "OBSERVATION",
+      "status": "UNAVAILABLE"
+    },
+    "execution": {
+      "authority": "HUMAN_REVIEW",
+      "status": "LOCKED"
+    },
+    "market": {
+      "authority": "OBSERVATION",
+      "status": "UNAVAILABLE"
+    },
+    "portfolio": {
+      "authority": "GATE",
+      "status": "UNAVAILABLE"
+    },
+    "prediction": {
+      "authority": "OBSERVATION",
+      "status": "UNAVAILABLE"
+    },
+    "research": {
+      "authority": "OBSERVATION",
+      "status": "UNAVAILABLE"
+    },
+    "risk": {
+      "authority": "GATE",
+      "status": "UNAVAILABLE"
+    },
+    "strategy": {
+      "authority": "DECISION",
+      "status": "UNAVAILABLE"
+    }
+  },
+  "prediction": {
+    "calibration_version": "isotonic-v1",
+    "model_version": "phase9-logistic-v1",
+    "predicted_class": "SHORT_SUCCESS",
+    "probabilities": {
+      "LONG_SUCCESS": 0.0,
+      "NO_EDGE": 0.0,
+      "SHORT_SUCCESS": 1.0
+    },
+    "status": "OBSERVED"
+  },
+  "risk": {
+    "gross_exposure": 0.0,
+    "reason": "Baseline conditions are not simultaneously satisfied.",
+    "status": "NOT_ENTERED"
+  },
+  "session": {
+    "benchmark_symbol": "NIFTY50",
+    "calibration_version": "isotonic-v1",
+    "data_version": "upstox-live-v1",
+    "feature_version": "v1.0",
+    "model_version": "phase9-logistic-v1",
+    "symbol": "ESDS"
+  },
+  "strategy": {
+    "reason": "Baseline conditions are not simultaneously satisfied.",
+    "status": "NO_TRADE",
+    "strategy_version": "STRAT-v1.0"
+  },
+  "timestamp": "2026-10-08T09:35:00+00:00",
+  "v1_signal": {
+    "authority": "MANUAL_REAL_MONEY_REVIEW",
+    "broker_execution": false,
+    "confidence": 1.0,
+    "contradicting_factors": [
+      "REGIME_NOT_ELIGIBLE"
+    ],
+    "entry": null,
+    "evidence_view": {
+      "fundamental": [
+        {
+          "category": "fundamental",
+          "details": {
+            "available": true,
+            "context": {
+              "available": false,
+              "available_at": null,
+              "coverage": 0.0,
+              "derived": {},
+              "metrics": {},
+              "source": null,
+              "state": "UNAVAILABLE"
+            }
+          },
+          "reason": "Point-in-time fundamental context was supplied by Analysis Bot.",
+          "source": "analysis-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "market_sector": [
+        {
+          "category": "market_sector",
+          "details": {
+            "market_context": {
+              "available": true,
+              "market_return_1": -0.0003176569980286592,
+              "market_return_12": -0.001345840497645856,
+              "market_return_3": -0.0017030716032494508,
+              "market_volatility_20": 0.0007862826332437772
+            }
+          },
+          "reason": "Market context used by the canonical analysis path.",
+          "source": "market-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        },
+        {
+          "category": "sector",
+          "details": {
+            "available": true,
+            "context": {
+              "available": false,
+              "sector_return_1": null,
+              "sector_return_12": null,
+              "sector_return_3": null,
+              "sector_volatility_20": null
+            }
+          },
+          "reason": "Point-in-time sector context was supplied by Analysis Bot.",
+          "source": "analysis-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "research": [
+        {
+          "category": "news_research",
+          "details": {
+            "conflict_score": null,
+            "evidence_count": null,
+            "research_confidence": null,
+            "research_score": null,
+            "research_version": "RB-14.0",
+            "source_count": null
+          },
+          "reason": "Research stance=UNKNOWN",
+          "source": "research-runtime",
+          "status": "SUPPORTING",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "technical": [
+        {
+          "category": "technical",
+          "details": {
+            "features": {},
+            "regime": "RANGE",
+            "regime_probability": 0.7496653050082718
+          },
+          "reason": "Baseline conditions are not simultaneously satisfied.",
+          "source": "strategy-engine",
+          "status": "NEUTRAL",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ]
+    },
+    "fingerprint": "e11390d406177f5e7f524adeb09e651d8788bb98a05cc22e7eb4cfd9073c0a73",
+    "fundamental_evidence": [
+      {
+        "category": "fundamental",
+        "details": {
+          "available": true,
+          "context": {
+            "available": false,
+            "available_at": null,
+            "coverage": 0.0,
+            "derived": {},
+            "metrics": {},
+            "source": null,
+            "state": "UNAVAILABLE"
+          }
+        },
+        "reason": "Point-in-time fundamental context was supplied by Analysis Bot.",
+        "source": "analysis-bot",
+        "status": "OBSERVED",
+        "timestamp": "2026-10-08T09:35:00+00:00"
+      }
+    ],
+    "gates": {},
+    "is_expired": true,
+    "level_reasons": {},
+    "market_sector_evidence": [
+      {
+        "category": "market_sector",
+        "details": {
+          "market_context": {
+            "available": true,
+            "market_return_1": -0.0003176569980286592,
+            "market_return_12": -0.001345840497645856,
+            "market_return_3": -0.0017030716032494508,
+            "market_volatility_20": 0.0007862826332437772
+          }
+        },
+        "reason": "Market context used by the canonical analysis path.",
+        "source": "market-bot",
+        "status": "OBSERVED",
+        "timestamp": "2026-10-08T09:35:00+00:00"
+      },
+      {
+        "category": "sector",
+        "details": {
+          "available": true,
+          "context": {
+            "available": false,
+            "sector_return_1": null,
+            "sector_return_12": null,
+            "sector_return_3": null,
+            "sector_volatility_20": null
+          }
+        },
+        "reason": "Point-in-time sector context was supplied by Analysis Bot.",
+        "source": "analysis-bot",
+        "status": "OBSERVED",
+        "timestamp": "2026-10-08T09:35:00+00:00"
+      }
+    ],
+    "news_research_evidence": [
+      {
+        "category": "news_research",
+        "details": {
+          "conflict_score": null,
+          "evidence_count": null,
+          "research_confidence": null,
+          "research_score": null,
+          "research_version": "RB-14.0",
+          "source_count": null
+        },
+        "reason": "Research stance=UNKNOWN",
+        "source": "research-runtime",
+        "status": "SUPPORTING",
+        "timestamp": "2026-10-08T09:35:00+00:00"
+      }
+    ],
+    "prediction_evidence": {
+      "analysis_version": "v1.0",
+      "calibration_version": "isotonic-v1",
+      "class": "SHORT_SUCCESS",
+      "feature_version": "v1.0",
+      "margin": 1.0,
+      "model_version": "phase9-logistic-v1",
+      "probabilities": {
+        "LONG_SUCCESS": 0.0,
+        "NO_EDGE": 0.0,
+        "SHORT_SUCCESS": 1.0
+      },
+      "probability": 1.0,
+      "target_version": "phase9-target-v1"
+    },
+    "provenance": {
+      "analysis_version": "v1.0",
+      "data_version": "",
+      "feature_version": "v1.0",
+      "market_version": "",
+      "prediction_calibration_version": "isotonic-v1",
+      "prediction_model_version": "phase9-logistic-v1",
+      "prediction_target_version": "phase9-target-v1",
+      "research_version": "",
+      "risk_version": "RISK-v1.0",
+      "strategy_version": "STRAT-v1.0"
+    },
+    "risk_conditions": [
+      "Risk status=NOT_ENTERED.",
+      "Baseline conditions are not simultaneously satisfied."
+    ],
+    "risk_reward": null,
+    "signal": "WAIT",
+    "signal_id": "V1-adc76a126f6546a64f151c1d",
+    "stop_loss": null,
+    "supporting_factors": [
+      "Regime=RANGE with probability=0.7496653050082718."
+    ],
+    "symbol": "ESDS",
+    "target": null,
+    "technical_evidence": [
+      {
+        "category": "technical",
+        "details": {
+          "features": {},
+          "regime": "RANGE",
+          "regime_probability": 0.7496653050082718
+        },
+        "reason": "Baseline conditions are not simultaneously satisfied.",
+        "source": "strategy-engine",
+        "status": "NEUTRAL",
+        "timestamp": "2026-10-08T09:35:00+00:00"
+      }
+    ],
+    "timestamp": "2026-10-08T09:35:00+00:00",
+    "valid_until": "2026-10-08T09:40:00+00:00"
+  },
+  "views": {
+    "scanner": {
+      "authority": "OBSERVATION_ONLY",
+      "rows": [
+        {
+          "authority": "OBSERVATION_ONLY",
+          "broker_execution": false,
+          "calibration_version": "isotonic-v1",
+          "confidence": 1.0,
+          "display_signal": "WAIT",
+          "entry_reference": null,
+          "feature_version": "v1.0",
+          "long_success": 0.0,
+          "manual_execution": true,
+          "manual_execution_status": null,
+          "no_edge": 0.0,
+          "predicted_class": "SHORT_SUCCESS",
+          "prediction_model_version": "phase9-logistic-v1",
+          "price": 1426.9,
+          "regime": "RANGE",
+          "risk_reason": "Baseline conditions are not simultaneously satisfied.",
+          "risk_reward": null,
+          "risk_status": "NOT_ENTERED",
+          "short_success": 1.0,
+          "signal_strength": 1.0,
+          "stop_reference": null,
+          "strategy": "NO_TRADE",
+          "strategy_reason": "Baseline conditions are not simultaneously satisfied.",
+          "symbol": "ESDS",
+          "target_reference": null,
+          "timestamp": "2026-10-08T09:35:00+00:00",
+          "trade_id": null,
+          "v1_authority": "MANUAL_REAL_MONEY_REVIEW",
+          "v1_fingerprint": "e11390d406177f5e7f524adeb09e651d8788bb98a05cc22e7eb4cfd9073c0a73",
+          "v1_signal_id": "V1-adc76a126f6546a64f151c1d",
+          "valid_until": "2026-10-08T09:40:00+00:00"
+        }
+      ],
+      "status": "READY",
+      "timestamp": "2026-10-08T09:35:00+00:00"
+    },
+    "v1_signal": {
+      "authority": "MANUAL_REAL_MONEY_REVIEW",
+      "broker_execution": false,
+      "confidence": 1.0,
+      "contradicting_factors": [
+        "REGIME_NOT_ELIGIBLE"
+      ],
+      "entry": null,
+      "evidence_view": {
+        "fundamental": [
+          {
+            "category": "fundamental",
+            "details": {
+              "available": true,
+              "context": {
+                "available": false,
+                "available_at": null,
+                "coverage": 0.0,
+                "derived": {},
+                "metrics": {},
+                "source": null,
+                "state": "UNAVAILABLE"
+              }
+            },
+            "reason": "Point-in-time fundamental context was supplied by Analysis Bot.",
+            "source": "analysis-bot",
+            "status": "OBSERVED",
+            "timestamp": "2026-10-08T09:35:00+00:00"
+          }
+        ],
+        "market_sector": [
+          {
+            "category": "market_sector",
+            "details": {
+              "market_context": {
+                "available": true,
+                "market_return_1": -0.0003176569980286592,
+                "market_return_12": -0.001345840497645856,
+                "market_return_3": -0.0017030716032494508,
+                "market_volatility_20": 0.0007862826332437772
+              }
+            },
+            "reason": "Market context used by the canonical analysis path.",
+            "source": "market-bot",
+            "status": "OBSERVED",
+            "timestamp": "2026-10-08T09:35:00+00:00"
+          },
+          {
+            "category": "sector",
+            "details": {
+              "available": true,
+              "context": {
+                "available": false,
+                "sector_return_1": null,
+                "sector_return_12": null,
+                "sector_return_3": null,
+                "sector_volatility_20": null
+              }
+            },
+            "reason": "Point-in-time sector context was supplied by Analysis Bot.",
+            "source": "analysis-bot",
+            "status": "OBSERVED",
+            "timestamp": "2026-10-08T09:35:00+00:00"
+          }
+        ],
+        "research": [
+          {
+            "category": "news_research",
+            "details": {
+              "conflict_score": null,
+              "evidence_count": null,
+              "research_confidence": null,
+              "research_score": null,
+              "research_version": "RB-14.0",
+              "source_count": null
+            },
+            "reason": "Research stance=UNKNOWN",
+            "source": "research-runtime",
+            "status": "SUPPORTING",
+            "timestamp": "2026-10-08T09:35:00+00:00"
+          }
+        ],
+        "technical": [
+          {
+            "category": "technical",
+            "details": {
+              "features": {},
+              "regime": "RANGE",
+              "regime_probability": 0.7496653050082718
+            },
+            "reason": "Baseline conditions are not simultaneously satisfied.",
+            "source": "strategy-engine",
+            "status": "NEUTRAL",
+            "timestamp": "2026-10-08T09:35:00+00:00"
+          }
+        ]
+      },
+      "fingerprint": "e11390d406177f5e7f524adeb09e651d8788bb98a05cc22e7eb4cfd9073c0a73",
+      "fundamental_evidence": [
+        {
+          "category": "fundamental",
+          "details": {
+            "available": true,
+            "context": {
+              "available": false,
+              "available_at": null,
+              "coverage": 0.0,
+              "derived": {},
+              "metrics": {},
+              "source": null,
+              "state": "UNAVAILABLE"
+            }
+          },
+          "reason": "Point-in-time fundamental context was supplied by Analysis Bot.",
+          "source": "analysis-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "gates": {},
+      "is_expired": true,
+      "level_reasons": {},
+      "market_sector_evidence": [
+        {
+          "category": "market_sector",
+          "details": {
+            "market_context": {
+              "available": true,
+              "market_return_1": -0.0003176569980286592,
+              "market_return_12": -0.001345840497645856,
+              "market_return_3": -0.0017030716032494508,
+              "market_volatility_20": 0.0007862826332437772
+            }
+          },
+          "reason": "Market context used by the canonical analysis path.",
+          "source": "market-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        },
+        {
+          "category": "sector",
+          "details": {
+            "available": true,
+            "context": {
+              "available": false,
+              "sector_return_1": null,
+              "sector_return_12": null,
+              "sector_return_3": null,
+              "sector_volatility_20": null
+            }
+          },
+          "reason": "Point-in-time sector context was supplied by Analysis Bot.",
+          "source": "analysis-bot",
+          "status": "OBSERVED",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "news_research_evidence": [
+        {
+          "category": "news_research",
+          "details": {
+            "conflict_score": null,
+            "evidence_count": null,
+            "research_confidence": null,
+            "research_score": null,
+            "research_version": "RB-14.0",
+            "source_count": null
+          },
+          "reason": "Research stance=UNKNOWN",
+          "source": "research-runtime",
+          "status": "SUPPORTING",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "prediction_evidence": {
+        "analysis_version": "v1.0",
+        "calibration_version": "isotonic-v1",
+        "class": "SHORT_SUCCESS",
+        "feature_version": "v1.0",
+        "margin": 1.0,
+        "model_version": "phase9-logistic-v1",
+        "probabilities": {
+          "LONG_SUCCESS": 0.0,
+          "NO_EDGE": 0.0,
+          "SHORT_SUCCESS": 1.0
+        },
+        "probability": 1.0,
+        "target_version": "phase9-target-v1"
+      },
+      "provenance": {
+        "analysis_version": "v1.0",
+        "data_version": "",
+        "feature_version": "v1.0",
+        "market_version": "",
+        "prediction_calibration_version": "isotonic-v1",
+        "prediction_model_version": "phase9-logistic-v1",
+        "prediction_target_version": "phase9-target-v1",
+        "research_version": "",
+        "risk_version": "RISK-v1.0",
+        "strategy_version": "STRAT-v1.0"
+      },
+      "risk_conditions": [
+        "Risk status=NOT_ENTERED.",
+        "Baseline conditions are not simultaneously satisfied."
+      ],
+      "risk_reward": null,
+      "signal": "WAIT",
+      "signal_id": "V1-adc76a126f6546a64f151c1d",
+      "stop_loss": null,
+      "supporting_factors": [
+        "Regime=RANGE with probability=0.7496653050082718."
+      ],
+      "symbol": "ESDS",
+      "target": null,
+      "technical_evidence": [
+        {
+          "category": "technical",
+          "details": {
+            "features": {},
+            "regime": "RANGE",
+            "regime_probability": 0.7496653050082718
+          },
+          "reason": "Baseline conditions are not simultaneously satisfied.",
+          "source": "strategy-engine",
+          "status": "NEUTRAL",
+          "timestamp": "2026-10-08T09:35:00+00:00"
+        }
+      ],
+      "timestamp": "2026-10-08T09:35:00+00:00",
+      "valid_until": "2026-10-08T09:40:00+00:00"
+    }
+  }
+}

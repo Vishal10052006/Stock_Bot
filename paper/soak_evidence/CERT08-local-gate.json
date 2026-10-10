@@ -1,0 +1,36 @@
+{
+  "cadence_status": "PASS",
+  "completed_trades": 0,
+  "end": "2026-10-08T09:35:00+00:00",
+  "evidence_kind": "CERT-08-PAPER-SOAK",
+  "fingerprint": "b6e3720c5c0aa269d99447ac7b57ecc25d390ffb51da74c2dcf8c85f99ec3d20",
+  "ledger_rows": 1,
+  "live_broker_orders": 0,
+  "max_gap_minutes": 10.0,
+  "observed_duration_seconds": 0.0,
+  "required_duration_seconds": 21600.0,
+  "session_count": 1,
+  "session_ids": [
+    "V1-PAPER-ESDS-20261008"
+  ],
+  "sessions": [
+    {
+      "completed_trades": 0,
+      "end": "2026-10-08T09:35:00+00:00",
+      "final_equity": 100000.0,
+      "gap_violation": false,
+      "ledger_rows": 1,
+      "live_broker_orders": 0,
+      "max_gap_seconds": 0.0,
+      "observed_duration_seconds": 0.0,
+      "realized_pnl": 0.0,
+      "session_dir": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/paper/virtual_sessions/V1-PAPER-ESDS-20261008",
+      "session_id": "V1-PAPER-ESDS-20261008",
+      "start": "2026-10-08T09:35:00+00:00",
+      "validator_status": "PASS"
+    }
+  ],
+  "start": "2026-10-08T09:35:00+00:00",
+  "status": "PARTIAL",
+  "validator_status": "PASS"
+}
