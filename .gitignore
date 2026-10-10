@@ -6,7 +6,7 @@ __pycache__/
 Thumbs.db
 PIPELINE
 .env
-data/
+/data/
 datasets/financial_phrasebank/
 
 # Local runtime / deployment state

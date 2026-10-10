@@ -1,0 +1,374 @@
+"""End-to-end validation of the STOCK_BOT live market-data-to-dashboard pipeline.
+
+Validates the full chain:
+Upstox provider -> subscription/event ingestion -> five-minute candle aggregation
+-> canonical snapshot -> freshness gate -> V1 signal approval -> dashboard rendering/review.
+
+Covers the 10 core integration requirements:
+1. Current-session events update the forming candle.
+2. A completed five-minute interval produces the correct completed candle.
+3. No new events arrive: freshness degrades and the dashboard reflects it.
+4. Provider disconnects: the system reports the failure and cannot approve a fresh setup.
+5. Historical fallback is used: the UI labels it historical, never live.
+6. Duplicate or out-of-order events do not corrupt candles.
+7. Market is closed, weekend, or exchange holiday: the UI shows the last session without claiming live trading.
+8. The displayed entry, stop-loss, target, signal ID, and timestamps match the canonical snapshot.
+9. The frontend blocks acceptance of a stale setup, and the backend rejects it independently.
+10. Existing V1 gates, risk controls, manual-review authority, and broker lock remain intact.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+import json
+from pathlib import Path
+from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
+import pytest
+
+from dashboard.server import record_review
+from journal.manual_review import ManualReviewAction, ManualReviewJournal, ManualReviewStore
+from maahi.market_feed import MaahiMarketFeed, MarketSessionState
+from market.candles.aggregator import CandleAggregator
+from market.candles.models import Candle
+from market.data.events import MarketEvent, MarketEventType
+from market.data.historical.nse_calendar import NSETradingCalendar
+from market.data.realtime_pipeline import RealtimeMarketDataPipeline
+from market.data.validation import MarketEventValidator
+from market.data.validation.freshness import FreshnessState, MarketDataFreshnessValidator
+from nse_universe.v1_gates import build_v1_hard_gate_report
+from scripts.publish_live_review_snapshot import publish_snapshot
+
+IST = ZoneInfo("Asia/Kolkata")
+UTC = timezone.utc
+
+
+def make_test_event(
+    timestamp: datetime,
+    price: float = 265.0,
+    volume: float = 100.0,
+    *,
+    symbol: str = "ITC",
+    event_id: str | None = None,
+) -> MarketEvent:
+    ts = timestamp if timestamp.tzinfo is not None else timestamp.replace(tzinfo=IST)
+    eid = event_id or f"{symbol}-{ts.isoformat()}-{price}"
+    return MarketEvent(
+        event_id=eid,
+        symbol=symbol,
+        exchange="NSE",
+        event_type=MarketEventType.TRADE,
+        price=price,
+        volume=volume,
+        exchange_timestamp=ts,
+        received_timestamp=ts + timedelta(milliseconds=15),
+    )
+
+
+class TestMarketDataPipelineE2E:
+    """End-to-end tests for the 10 requirements of the market-data pipeline."""
+
+    def test_case_1_current_session_events_update_forming_candle(self) -> None:
+        """Case 1: Current-session events update the forming candle dynamically."""
+        aggregator = CandleAggregator(timeframe_minutes=5)
+        # 10:15 IST (active session)
+        t_base = datetime(2026, 10, 9, 10, 15, 0, tzinfo=IST)
+
+        e1 = make_test_event(t_base + timedelta(seconds=10), price=262.10, volume=100.0)
+        e2 = make_test_event(t_base + timedelta(seconds=40), price=263.50, volume=200.0)
+        e3 = make_test_event(t_base + timedelta(seconds=90), price=261.80, volume=150.0)
+
+        aggregator.update(e1)
+        aggregator.update(e2)
+        aggregator.update(e3)
+
+        forming = aggregator.current_candle("ITC")
+        assert forming is not None
+        assert forming.symbol == "ITC"
+        assert forming.open == 262.10
+        assert forming.high == 263.50
+        assert forming.low == 261.80
+        assert forming.close == 261.80
+        assert forming.volume == 450.0
+        assert forming.timestamp == datetime(2026, 10, 9, 10, 15, 0, tzinfo=IST)
+        assert forming.end_timestamp == datetime(2026, 10, 9, 10, 20, 0, tzinfo=IST)
+
+    def test_case_2_completed_five_minute_interval_produces_correct_completed_candle(self) -> None:
+        """Case 2: A completed five-minute interval produces the correct completed candle."""
+        aggregator = CandleAggregator(timeframe_minutes=5)
+        t0 = datetime(2026, 10, 9, 10, 15, 10, tzinfo=IST)
+        t1 = datetime(2026, 10, 9, 10, 19, 50, tzinfo=IST)
+        t_next = datetime(2026, 10, 9, 10, 20, 5, tzinfo=IST)
+
+        aggregator.update(make_test_event(t0, price=262.00, volume=100.0))
+        aggregator.update(make_test_event(t1, price=264.00, volume=250.0))
+
+        # Event crossing 10:20:00 boundary triggers completion of the 10:15 candle
+        completed = aggregator.update(make_test_event(t_next, price=263.50, volume=50.0))
+
+        assert completed is not None
+        assert completed.symbol == "ITC"
+        assert completed.timestamp == datetime(2026, 10, 9, 10, 15, 0, tzinfo=IST)
+        assert completed.end_timestamp == datetime(2026, 10, 9, 10, 20, 0, tzinfo=IST)
+        assert completed.open == 262.00
+        assert completed.close == 264.00
+        assert completed.volume == 350.0
+
+        # And the new bucket is now the forming candle
+        forming = aggregator.current_candle("ITC")
+        assert forming is not None
+        assert forming.timestamp == datetime(2026, 10, 9, 10, 20, 0, tzinfo=IST)
+        assert forming.open == 263.50
+
+    def test_case_3_no_new_events_arrive_freshness_degrades(self, tmp_path: Path) -> None:
+        """Case 3: No new events arrive: freshness degrades and the dashboard reflects it."""
+        validator = MarketDataFreshnessValidator(calendar=NSETradingCalendar())
+
+        # Candle ended at 10:20 IST on a Friday
+        candle_ts = datetime(2026, 10, 9, 10, 15, 0, tzinfo=IST)
+        candle = {
+            "symbol": "ITC",
+            "timestamp": candle_ts.isoformat(),
+            "start_time": candle_ts.isoformat(),
+            "end_time": (candle_ts + timedelta(minutes=5)).isoformat(),
+            "open": 262.0, "high": 264.0, "low": 261.5, "close": 263.0, "volume": 1000,
+        }
+
+        # 1. At 10:21 IST (60s after candle close): LIVE
+        at_live = datetime(2026, 10, 9, 10, 21, 0, tzinfo=IST)
+        res_live = validator.evaluate(candle=candle, timeframe_minutes=5, now=at_live)
+        assert res_live.state is FreshnessState.LIVE
+        assert res_live.valid is True
+
+        # 2. At 10:27 IST (420s after candle close): DELAYED (>300s live threshold, <=900s delayed threshold)
+        at_delayed = datetime(2026, 10, 9, 10, 27, 0, tzinfo=IST)
+        res_delayed = validator.evaluate(candle=candle, timeframe_minutes=5, now=at_delayed)
+        assert res_delayed.state is FreshnessState.DELAYED
+        assert res_delayed.valid is False
+
+        # 3. At 10:40 IST (1200s after candle close): STALE (>900s)
+        at_stale = datetime(2026, 10, 9, 10, 40, 0, tzinfo=IST)
+        res_stale = validator.evaluate(candle=candle, timeframe_minutes=5, now=at_stale)
+        assert res_stale.state is FreshnessState.STALE
+        assert res_stale.valid is False
+        assert "exceeds maximum permitted age" in res_stale.reason
+
+        # Gate verification: Delayed and Stale fail closed
+        from tests.market.test_strict_freshness_validation import (
+            _make_candidate,
+            _make_decision,
+            _make_risk,
+            _make_strategy,
+        )
+        import pandas as pd
+
+        ts_pd = pd.Timestamp(candle_ts)
+        obs_pd = pd.Timestamp(at_stale)
+        gate_report = build_v1_hard_gate_report(
+            candidate=_make_candidate(),
+            strategy=_make_strategy(ts_pd),
+            risk=_make_risk(),
+            portfolio_approved=True,
+            decision=_make_decision(ts_pd, obs_pd),
+            candle_timestamp=ts_pd,
+            observed_at=obs_pd,
+            freshness_result=res_stale,
+        )
+        assert gate_report.approved is False
+        assert "data_fresh" in gate_report.failed
+
+    def test_case_4_provider_disconnects_reports_failure_and_cannot_approve(self, tmp_path: Path) -> None:
+        """Case 4: Provider disconnects: the system reports the failure and cannot approve a fresh setup."""
+        mock_session = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 503
+        mock_session.get.return_value = mock_resp
+
+        disconnected_feed = MaahiMarketFeed(access_token="test_token", session=mock_session)
+        disconnected_feed.fetch_quotes(["ITC"])  # Triggers failure
+
+        assert disconnected_feed.healthy is False
+        health = disconnected_feed.health_report()
+        assert health["healthy"] is False
+        assert "503" in health["last_error"]
+
+        snap_file = tmp_path / "snapshot.json"
+        # Publish snapshot with disconnected feed
+        friday_dt = datetime(2026, 10, 9, 11, 0, 0, tzinfo=UTC)
+        snapshot = publish_snapshot(snap_file, market_feed=disconnected_feed, now_dt=friday_dt)
+
+        assert snapshot["gates"]["approved"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert "FEED_ERROR" in snapshot["market"]["status"]
+        assert snapshot["v1_signal"]["signal"] == "WAIT"
+
+        # Attempt to record ACCEPT review must be rejected
+        journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+        with pytest.raises(ValueError, match="no final V1 candidate is currently selected|cannot accept setup with failed market data freshness|WAIT signals cannot be accepted"):
+            record_review(
+                snapshot_path=snap_file,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=friday_dt,
+                review_note="Attempting to accept while feed is disconnected",
+            )
+
+    def test_case_5_historical_fallback_labeled_historical_never_live(self) -> None:
+        """Case 5: Historical fallback is used: the UI/snapshot labels it historical, never live."""
+        validator = MarketDataFreshnessValidator(calendar=NSETradingCalendar())
+        open_session_dt = datetime(2026, 10, 9, 10, 30, 0, tzinfo=IST)
+
+        # Historical candle during open market hours
+        historical_candle = {
+            "symbol": "ITC",
+            "timestamp": open_session_dt.isoformat(),
+            "start_time": (open_session_dt - timedelta(minutes=5)).isoformat(),
+            "end_time": open_session_dt.isoformat(),
+            "open": 262.0, "high": 263.0, "low": 261.0, "close": 262.5, "volume": 5000,
+            "provenance": "UPSTOX_HISTORICAL_SESSION",
+        }
+
+        eval_res = validator.evaluate(
+            candle=historical_candle,
+            timeframe_minutes=5,
+            now=open_session_dt,
+            source_provenance="UPSTOX_HISTORICAL_SESSION",
+        )
+
+        assert eval_res.valid is False
+        assert eval_res.state is FreshnessState.STALE
+        assert "historical fallback data" in eval_res.reason.lower()
+
+    def test_case_6_duplicate_or_out_of_order_events_do_not_corrupt_candles(self) -> None:
+        """Case 6: Duplicate or out-of-order events do not corrupt candles."""
+        validator = MarketEventValidator(max_event_age_seconds=3600.0)
+        t_base = datetime(2026, 10, 9, 10, 0, 0, tzinfo=UTC)
+
+        e1 = make_test_event(t_base, price=260.0, event_id="evt-1")
+        e2_dup = make_test_event(t_base + timedelta(seconds=1), price=265.0, event_id="evt-1")
+        e3_ooo = make_test_event(t_base - timedelta(seconds=10), price=270.0, event_id="evt-3")
+
+        now = t_base + timedelta(seconds=2)
+        r1 = validator.validate(e1, now=now)
+        assert r1.valid is True
+
+        r2 = validator.validate(e2_dup, now=now)
+        assert r2.valid is False
+        assert r2.duplicate is True
+
+        r3 = validator.validate(e3_ooo, now=now)
+        assert r3.valid is False
+        assert r3.reason == "out-of-order event"
+
+    def test_case_7_market_closed_weekend_or_holiday_shows_last_session(self, tmp_path: Path) -> None:
+        """Case 7: Market is closed, weekend, or holiday: UI/snapshot shows last session without claiming live."""
+        feed = MaahiMarketFeed(access_token="token")
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot.json"
+        snapshot = publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+
+        assert snapshot["market"]["freshness_state"] == "MARKET_CLOSED"
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert snapshot["gates"]["approved"] is False
+        assert "MARKET_CLOSED_WEEKEND" in snapshot["market"]["freshness_reason"]
+        assert snapshot["v1_signal"]["signal"] == "WAIT"
+
+    def test_case_8_displayed_levels_signal_id_and_timestamps_match_snapshot(self, tmp_path: Path) -> None:
+        """Case 8: The displayed entry, SL, target, signal ID, and timestamps match the canonical snapshot."""
+        feed = MaahiMarketFeed(access_token="token")
+        now_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot.json"
+        snapshot = publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        signal = snapshot["v1_signal"]
+        assert signal["symbol"] == "ITC"
+        assert signal["entry"] == 262.07
+        assert signal["stop_loss"] == 260.50
+        assert signal["target"] == 265.90
+        assert signal["signal_id"].startswith("V1-ITC-")
+        assert signal["timeframe"] == "5m"
+
+        # Separate timestamps are present and distinct
+        meta = snapshot["metadata"]
+        assert "source_event_time" in meta
+        assert "candle_start_time" in meta
+        assert "candle_end_time" in meta
+        assert "snapshot_generation_time" in meta
+        assert "provider_health" in meta
+
+    def test_case_9_frontend_and_backend_reject_stale_setup_acceptance(self, tmp_path: Path) -> None:
+        """Case 9: The frontend blocks acceptance of a stale setup, and backend rejects independently."""
+        # 1. Frontend contract verification in index.html
+        html = Path("dashboard/index.html").read_text(encoding="utf-8")
+        assert "isLiveMarket" in html
+        assert "acceptBtn" in html
+        assert "warnBanner.style.display" in html
+
+        # 2. Backend independent fail-closed enforcement on published snapshot (no candidate selected when closed)
+        snap_file = tmp_path / "snapshot.json"
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+        snapshot_dict = publish_snapshot(snap_file, now_dt=saturday_dt)
+
+        journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+        with pytest.raises(ValueError, match="no final V1 candidate is currently selected"):
+            record_review(
+                snapshot_path=snap_file,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=saturday_dt,
+                review_note="Should fail closed",
+            )
+
+        # 3. Backend independent fail-closed enforcement when candidate is present and signal unexpired but market is stale/closed
+        snapshot_dict["views"]["final_candidate"] = {
+            "status": "VALID_SETUP",
+            "selected": {"symbol": "ITC"},
+        }
+        snapshot_dict["v1_signal"]["valid_until"] = (saturday_dt + timedelta(hours=1)).isoformat()
+        snapshot_dict["v1_signal"]["signal"] = "BUY"
+        snapshot_dict["v1_signal"]["gates"] = {"approved": True}
+        snap_file.write_text(json.dumps(snapshot_dict), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="cannot accept setup with failed market data freshness|cannot accept setup with non-live market data"):
+            record_review(
+                snapshot_path=snap_file,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=saturday_dt,
+                review_note="Attempting to accept stale setup",
+            )
+
+        # But REJECT is permitted even on closed/stale data
+        review = record_review(
+            snapshot_path=snap_file,
+            journal=journal,
+            action="REJECT",
+            reviewed_at=saturday_dt,
+            review_note="Manual reject on market closed",
+        )
+        assert review.action is ManualReviewAction.REJECT
+
+    def test_case_10_v1_gates_risk_controls_manual_review_and_broker_lock_intact(self, tmp_path: Path) -> None:
+        """Case 10: Existing V1 gates, risk controls, manual-review authority, and broker lock remain intact."""
+        from nse_universe.v1_gates import V1_HARD_GATE_NAMES
+
+        snap_file = tmp_path / "snapshot.json"
+        snapshot = publish_snapshot(snap_file)
+
+        # 1. Broker lock remains intact
+        assert snapshot["v1_signal"]["broker_execution"] is False
+        assert snapshot["v1_signal"]["authority"] == "MANUAL_REAL_MONEY_REVIEW"
+        assert snapshot["authority"] == "OBSERVATION_ONLY"
+
+        # 2. All 11 V1 hard gate keys are present
+        gate_states = snapshot["gates"]["states"]
+        assert set(gate_states.keys()) == set(V1_HARD_GATE_NAMES)
+        assert len(gate_states) == 11
+
+        # 3. Risk controls remain intact
+        risk = snapshot["risk"]
+        assert "status" in risk
+        assert "reason" in risk

@@ -289,3 +289,4 @@ class TestSessionCalendarAndStalenessProvenance:
         assert candle["start_time"] == "2026-10-09T15:25:00+05:30"
         assert candle["end_time"] == "2026-10-09T15:30:00+05:30"
         assert "ingestion_time" in candle
+

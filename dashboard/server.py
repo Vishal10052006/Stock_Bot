@@ -154,10 +154,39 @@ def record_review(
         raise ValueError(
             f"only the current final V1 candidate may be reviewed: {reviewable_symbol}"
         )
-    if review_action is ManualReviewAction.ACCEPT and signal.is_expired:
-        raise ValueError("expired V1 signals cannot be accepted")
-    if review_action is ManualReviewAction.ACCEPT and signal.signal.value == "WAIT":
-        raise ValueError("WAIT signals cannot be accepted as trade setups")
+    if review_action is ManualReviewAction.ACCEPT:
+        if signal.is_expired:
+            raise ValueError("expired V1 signals cannot be accepted")
+        if signal.signal.value == "WAIT":
+            raise ValueError("WAIT signals cannot be accepted as trade setups")
+
+        # Independent fail-closed validation of market data freshness and V1 hard gates
+        gates_candidates = [g for g in (signal.gates, snapshot.get("gates")) if isinstance(g, dict)]
+        for gates in gates_candidates:
+            states = gates.get("states", {})
+            if states.get("data_fresh") is False:
+                reason = (
+                    gates.get("failure_reasons", {}).get("data_fresh")
+                    or gates.get("reasons", {}).get("data_fresh")
+                    or "Market data freshness validation failed"
+                )
+                raise ValueError(
+                    f"cannot accept setup with failed market data freshness: {reason}"
+                )
+            if gates.get("approved") is False:
+                failed = gates.get("failed", [])
+                raise ValueError(
+                    f"cannot accept setup when V1 hard gates have failed: {', '.join(failed) if failed else 'unapproved'}"
+                )
+
+        market = snapshot.get("market", {})
+        freshness_state = str(market.get("freshness_state", "")).strip().upper()
+        if freshness_state and freshness_state != "LIVE":
+            reason = market.get("freshness_reason") or f"market data is {freshness_state}"
+            raise ValueError(
+                f"cannot accept setup with non-live market data [{freshness_state}]: {reason}"
+            )
+
     return journal.record_review(
         signal,
         action=review_action,

@@ -29,7 +29,7 @@ def _signal(*, valid_until=None) -> V1SignalContract:
     )
 
 
-def _snapshot(path, signal, *, final_status=None, selected_symbol=None):
+def _snapshot(path, signal, *, final_status=None, selected_symbol=None, market=None, gates=None):
     payload = {"v1_signal": signal.as_dict(), "session": {"symbol": signal.symbol}}
     if final_status is not None:
         payload["views"] = {
@@ -42,6 +42,10 @@ def _snapshot(path, signal, *, final_status=None, selected_symbol=None):
                 ),
             }
         }
+    if market is not None:
+        payload["market"] = market
+    if gates is not None:
+        payload["gates"] = gates
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
@@ -198,3 +202,71 @@ def test_dashboard_signal_exposes_grouped_evidence_view(tmp_path):
     restored = V1SignalContract.from_dict(json.loads(snapshot.read_text())["v1_signal"])
     evidence = restored.as_dict()["evidence_view"]
     assert set(evidence) == {"research", "technical", "fundamental", "market_sector"}
+
+
+def test_dashboard_rejects_accepting_non_live_market_data(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(
+        snapshot,
+        signal,
+        market={"freshness_state": "MARKET_CLOSED", "freshness_reason": "NSE session closed"},
+    )
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    with pytest.raises(ValueError, match="cannot accept setup with non-live market data"):
+        record_review(
+            snapshot_path=snapshot,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+            review_note="Should be blocked",
+        )
+
+
+def test_dashboard_rejects_accepting_failed_freshness_gate(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(
+        snapshot,
+        signal,
+        gates={
+            "approved": False,
+            "states": {"data_fresh": False},
+            "failure_reasons": {"data_fresh": "Candle age 1200s exceeds max age 300s"},
+        },
+    )
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    with pytest.raises(ValueError, match="cannot accept setup with failed market data freshness"):
+        record_review(
+            snapshot_path=snapshot,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+            review_note="Should be blocked",
+        )
+
+
+def test_dashboard_allows_rejecting_when_market_data_is_closed_or_stale(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(
+        snapshot,
+        signal,
+        market={"freshness_state": "MARKET_CLOSED", "freshness_reason": "NSE session closed"},
+        gates={"approved": False, "states": {"data_fresh": False}},
+    )
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    review = record_review(
+        snapshot_path=snapshot,
+        journal=journal,
+        action="REJECT",
+        reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+        review_note="Rejecting because market is closed.",
+    )
+
+    assert review.signal_id == "V1-TEST-SERVER"
+    assert review.action.value == "REJECT"
+    assert journal.reviews()[0] == review

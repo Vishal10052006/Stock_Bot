@@ -117,6 +117,24 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .field textarea{min-height:65px}
 .reviewGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .bottom{font:10px ui-monospace,monospace;font-weight:700;color:#556677;text-align:center;padding:14px 0 24px;line-height:1.6}
+.chartHeader{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.chartMetaPill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted-light);font-weight:700;background:#0e141e;border:1px solid #1c2737;border-radius:6px;padding:4px 8px}
+.freshnessBadge{font-size:11px;font-weight:900;letter-spacing:.04em;padding:5px 12px;border-radius:6px;display:inline-flex;align-items:center;gap:6px}
+.freshnessBadge.status-live{color:var(--green);background:rgba(0,245,155,0.12);border:1px solid var(--green);box-shadow:0 0 14px rgba(0,245,155,0.3)}
+.freshnessBadge.status-delayed{color:var(--yellow);background:rgba(251,191,36,0.12);border:1px solid var(--yellow)}
+.freshnessBadge.status-stale{color:var(--red);background:rgba(255,51,88,0.12);border:1px solid var(--red);box-shadow:0 0 12px rgba(255,51,88,0.2)}
+.freshnessBadge.status-unavailable{color:#f97316;background:rgba(249,115,22,0.12);border:1px solid #f97316}
+.freshnessBadge.status-market-closed{color:var(--cyan);background:rgba(56,189,248,0.12);border:1px solid var(--cyan)}
+.candleBadge{font-size:10px;font-weight:800;padding:4px 9px;border-radius:6px;border:1px solid #1f2a3a;background:#0b111a;color:#cbd5e1}
+.candleBadge.forming{color:var(--yellow);border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.1)}
+.candleBadge.completed{color:var(--green);border-color:rgba(0,245,155,0.4);background:rgba(0,245,155,0.06)}
+.chartWarningBanner{background:#26080e;border:1.5px solid var(--red);border-radius:8px;padding:10px 14px;margin:10px 0 14px 0;font-size:12px;font-weight:700;color:#ff8b9e;display:flex;align-items:center;gap:8px;box-shadow:0 0 16px rgba(255,51,88,0.25)}
+.chartTimestampsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px}
+.timeBox{background:#070a0f;border:1px solid #161e2a;border-radius:8px;padding:9px 12px}
+.timeBox .lbl{font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.timeBox .val{font-size:12px;font-weight:800;color:#ffffff;margin-top:3px;word-break:break-all}
+.timeBox .sub{font-size:10px;color:var(--muted-light);margin-top:2px}
+.factor-item{margin:4px 0;line-height:1.5}
 @media(max-width:1100px){.layout{grid-template-columns:220px 1fr}.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.right .card{max-width:none}.grid2{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.layout{display:block}.left,.right{border:0;border-bottom:1px solid var(--line)}.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.topbar{height:auto;min-height:72px;flex-wrap:wrap;padding:12px}.spacer{display:none}.statusRow{margin-left:auto}.main{padding:14px}.probRow{grid-template-columns:1fr 1fr 1fr}}
 </style>
@@ -216,16 +234,65 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       </section>
     </div>
 
-    <section class="card">
-      <div class="metricLabel">5-minute intraday view</div>
-      <div class="note">Price candles are shown only when supplied by the runtime snapshot. Levels below come from the canonical V1 contract.</div>
-      <div class="chart" id="chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+    <section class="card" role="region" aria-label="5-minute candlestick chart view">
+      <div class="chartHeader">
+        <div>
+          <div class="metricLabel">5-minute intraday candlestick view</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+            <span class="chartMetaPill"><b id="chartSymbol">ITC</b> · <span id="chartExchange">NSE</span> · <span id="chartTimeframe">5m</span></span>
+            <span class="chartMetaPill">Provider: <b id="chartProvider">Upstox (V3 API)</b></span>
+            <span class="chartMetaPill">Session Date: <b id="chartSessionDate">—</b></span>
+            <span class="chartMetaPill">Signal: <b id="chartSignalId">—</b> (<span id="chartStrategyVersion">STRAT-v1.0</span>)</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span id="chartCandleStateBadge" class="candleBadge completed">✓ COMPLETED</span>
+          <span id="chartFreshnessBadge" class="freshnessBadge status-market-closed">● MARKET CLOSED</span>
+        </div>
+      </div>
+
+      <div id="chartFreshnessWarning" class="chartWarningBanner" style="display:none" role="alert">
+        <span>⚠️</span>
+        <span id="chartWarningReason">Market data freshness validation failed.</span>
+      </div>
+
+      <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+      
       <div class="chartLegend">
-        <span><i class="dot" style="background:#e9b54b"></i> VWAP</span>
-        <span><i class="dot" style="background:#7f96ad"></i> EMA</span>
-        <span><i class="dot" style="background:#75a8ff"></i> ENTRY</span>
-        <span><i class="dot" style="background:#ff6d79"></i> SL</span>
-        <span><i class="dot" style="background:#27d7a0"></i> TARGET</span>
+        <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
+        <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
+        <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
+        <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
+        <span><i class="dot" style="background:#ff3358"></i> SL</span>
+        <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
+      </div>
+
+      <div class="chartTimestampsGrid">
+        <div class="timeBox">
+          <div class="lbl">Source Event Time</div>
+          <div class="val" id="timeSourceEvent">—</div>
+          <div class="sub">Latest tick from provider feed</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Latest Candle Window</div>
+          <div class="val" id="timeCandleRange">—</div>
+          <div class="sub" id="timeCandleState">5-minute interval</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Last Feed Update</div>
+          <div class="val" id="timeFeedUpdate">—</div>
+          <div class="sub" id="timeFeedHealth">Feed telemetry</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Snapshot Generation Time</div>
+          <div class="val" id="timeSnapshotGen">—</div>
+          <div class="sub">Local review desk timestamp</div>
+        </div>
+        <div class="timeBox" style="grid-column:1/-1">
+          <div class="lbl">Candle Age &amp; Freshness Reason</div>
+          <div class="val" id="timeCandleAge">—</div>
+          <div class="sub" id="timeFreshnessReason">—</div>
+        </div>
       </div>
     </section>
 
@@ -307,6 +374,31 @@ const esc=v=>String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":
 const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
 const money=v=>v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const text=v=>String(v??"").trim();
+
+function formatText(v){
+  if(v==null) return "—";
+  const parts=String(v).split(/<br\s*\/?>|\n/gi);
+  return parts.map(esc).join("<br>");
+}
+
+function formatTime(isoStr){
+  if(!isoStr) return "—";
+  try {
+    const d=new Date(isoStr);
+    if(isNaN(d.getTime())) return String(isoStr);
+    return d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST";
+  } catch(e){ return String(isoStr); }
+}
+
+function formatDateTime(isoStr){
+  if(!isoStr) return "—";
+  try {
+    const d=new Date(isoStr);
+    if(isNaN(d.getTime())) return String(isoStr);
+    return d.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" "+d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST";
+  } catch(e){ return String(isoStr); }
+}
+
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
 function finalResult(){return snapshot?.views?.final_candidate||{}}
 function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||"").trim().toUpperCase()}
@@ -314,21 +406,33 @@ function nseRows(){return snapshot?.views?.nse_top?.rows||[]}
 function analysisRows(){return snapshot?.views?.scanner?.rows||[]}
 function nseDisplaySignal(r){return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT"}
 function analysisDisplaySignal(r){return r.display_signal==="SELL"?"SHORT":(r.display_signal||"WAIT")}
-function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• "+esc(x)).join("<br>"):"No recorded factors."}
+function factors(list){return Array.isArray(list)&&list.length?list.map(x=>'<div class="factor-item">• '+formatText(x)+'</div>').join(""):"No recorded factors."}
 function gateSummary(gates){
   const states=(gates&&gates.states)||{};
   const labels={tradable:"Tradable",data_fresh:"Data Fresh",causal:"Causal",research_valid:"Research",analysis_valid:"Analysis",prediction_valid:"Prediction",strategy_approved:"Strategy",risk_approved:"Risk",portfolio_approved:"Portfolio",entry_sl_target_valid:"Entry/SL/Target",rr_valid:"R:R"};
   return Object.entries(labels).map(([k,label])=>label+": "+(states[k]===true?"PASS":"WAIT")).join(" • ");
 }
-function set(id,value){$(id).textContent=value}
-function setHtml(id,value){$(id).innerHTML=value}
+function set(id,value){const el=$(id);if(el)el.textContent=value}
+function setHtml(id,value){const el=$(id);if(el)el.innerHTML=value}
+
 function setReviewControls(enabled, message=""){
-  $("acceptBtn").disabled=!enabled;
+  const gates=signal?.gates||snapshot?.gates||{};
+  const gateFresh=gates?.states?.data_fresh!==false;
+  const mFresh=String(snapshot?.market?.freshness_state||"").toUpperCase();
+  const isFresh=gateFresh && (!mFresh || mFresh==="LIVE");
+  const allowAccept=enabled && isFresh;
+  $("acceptBtn").disabled=!allowAccept;
   $("rejectBtn").disabled=!enabled;
-  $("acceptBtn").title=enabled?"Accept the current canonical V1 setup":"No canonical V1 setup is currently available";
-  $("rejectBtn").title=enabled?"Reject the current canonical V1 setup":"No canonical V1 setup is currently available";
+  $("acceptBtn").title=allowAccept
+    ? "Accept the current canonical V1 setup"
+    : (!isFresh ? "Accept disabled: Market data is not live ("+(mFresh||"STALE")+")" : "No valid canonical V1 setup available");
+  $("rejectBtn").title=enabled?"Reject the current canonical V1 setup":"No setup available";
+  if(!isFresh && enabled){
+    message="Accept disabled: Market data freshness validation failed ("+(mFresh||"STALE")+").";
+  }
   if(message) set("reviewStatus",message);
 }
+
 function render(){
   if(!snapshot)return;
   const signalMap=snapshot?.views?.v1_signals||{};
@@ -344,7 +448,7 @@ function render(){
     set("predictionClass","—"); set("longProb","—"); set("shortProb","—"); set("noEdgeProb","—");
     set("gateValue","—"); set("gateReason","Waiting for canonical V1 gate evidence."); set("gateList","No gate states published.");
     set("authority","MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution","false"); set("signalId","—");
-    set("supportList","No supporting factors recorded."); set("contraList","No contradicting factors recorded.");
+    setHtml("supportList","No supporting factors recorded."); setHtml("contraList","No contradicting factors recorded.");
     set("freshness","Snapshot: —");
     setReviewControls(false,"Review unavailable — waiting for a canonical V1 signal.");
     $("reviewPanel").classList.remove("open"); $("chartSvg").innerHTML="";
@@ -373,24 +477,92 @@ function render(){
   const gatesApproved=gates.approved===true;
   setReviewControls(gatesApproved);
   set("gateValue",gatesApproved?"ALL GATES PASS":"WAIT");
-  set("gateReason",gatesApproved?"All V1 hard gates passed.":"Failed: "+((gates.failed||[]).join(", ")||"no final setup"));
+  const failureReasons=gates.failure_reasons||gates.reasons||{};
+  const failedList=gates.failed||[];
+  const reasonText=failedList.map(f=>failureReasons[f]?f+": "+failureReasons[f]:f).join(" | ");
+  set("gateReason",gatesApproved?"All V1 hard gates passed.":"Failed: "+(reasonText||"no final setup"));
   set("gateList",gateSummary(gates));
   set("authority",signal.authority||"MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution",String(signal.broker_execution??false)); set("signalId",signal.signal_id||"—");
   set("whyAction",uiSignal);
-  set("supportList",factors(signal.supporting_factors));set("contraList",factors(signal.contradicting_factors));
+  setHtml("supportList",factors(signal.supporting_factors));setHtml("contraList",factors(signal.contradicting_factors));
   const evidence=signal.evidence_view||{};
   const labels={research:"Research / News",technical:"Technical / Strategy",fundamental:"Fundamental",market_sector:"Market / Sector"};
   const blocks=Object.entries(labels).map(([key,label])=>{
     const items=Array.isArray(evidence[key])?evidence[key]:[];
     const body=items.length
-      ? items.map(item=>'<div style="margin:7px 0"><b>'+esc(item.status)+' · '+esc(item.source)+'</b><br>'+esc(item.reason)+'<br><span style="color:#6f8499">'+esc(item.timestamp)+'</span></div>').join("")
+      ? items.map(item=>'<div style="margin:7px 0"><b>'+esc(item.status)+' · '+esc(item.source)+'</b><br>'+formatText(item.reason)+'<br><span style="color:#6f8499">'+formatText(item.timestamp)+'</span></div>').join("")
       : '<div style="color:#6f8499">UNAVAILABLE</div>';
     return '<div style="margin:8px 0"><b>'+esc(label)+'</b>'+body+'</div>';
   }).join("");
   setHtml("evidenceView",blocks||"No decision evidence recorded.");
   set("marketState","● NSE Cash Market: "+(snapshot.market?.status||"—"));
   set("benchmark",(snapshot.market?.benchmark_symbol||"NIFTY 50")+" —");
-  set("freshness","Decision: "+(snapshot.timestamp?new Date(snapshot.timestamp).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—")+" • Valid until: "+(signal.valid_until?new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—"));
+  set("freshness","Decision: "+(snapshot.timestamp?new Date(snapshot.timestamp).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—")+(snapshot.market?.freshness_state?" • Market Data: "+snapshot.market.freshness_state:"")+" • Valid until: "+(signal.valid_until?new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—"));
+
+  // Chart Header and Freshness Metadata
+  const candles=snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
+  set("chartSymbol",signal.symbol||snapshot.market?.symbol||"—");
+  set("chartExchange",snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
+  set("chartTimeframe",signal.timeframe||snapshot.market?.timeframe||snapshot.session?.timeframe||"5m");
+  set("chartProvider",snapshot.market?.data_provider||snapshot.session?.data_provider||"Upstox (V3 API)");
+  set("chartSessionDate",snapshot.market?.session_date||snapshot.session?.session_date||snapshot.metadata?.session_state?.session_date||"—");
+  set("chartSignalId",signal.signal_id||"—");
+  set("chartStrategyVersion",signal.provenance?.strategy_version||snapshot.session?.model_version||"STRAT-v1.0");
+
+  const freshnessState=String(snapshot.market?.freshness_state||snapshot.views?.chart?.freshness_state||(signal?.gates?.states?.data_fresh===false?"STALE":"LIVE")).toUpperCase();
+  const freshnessReason=snapshot.market?.freshness_reason||snapshot.views?.chart?.freshness_reason||signal?.gates?.failure_reasons?.data_fresh||signal?.gates?.reasons?.data_fresh||"";
+  const isForming=Boolean(snapshot.market?.is_forming||snapshot.views?.chart?.is_forming||(candles&&candles.length&&candles[candles.length-1].is_forming));
+  const candleAgeSec=snapshot.market?.candle_age_seconds!=null?snapshot.market.candle_age_seconds:(snapshot.views?.chart?.candle_age_seconds!=null?snapshot.views.chart.candle_age_seconds:null);
+
+  // Freshness Badge Beside Chart
+  const fBadge=$("chartFreshnessBadge");
+  if(fBadge){
+    const stateCls={
+      LIVE:"status-live",
+      DELAYED:"status-delayed",
+      STALE:"status-stale",
+      UNAVAILABLE:"status-unavailable",
+      MARKET_CLOSED:"status-market-closed",
+    }[freshnessState]||"status-unavailable";
+    fBadge.className="freshnessBadge "+stateCls;
+    fBadge.textContent="● "+(freshnessState==="MARKET_CLOSED"?"MARKET CLOSED":freshnessState);
+  }
+
+  // Forming vs Completed Badge
+  const cBadge=$("chartCandleStateBadge");
+  if(cBadge){
+    cBadge.className="candleBadge "+(isForming?"forming":"completed");
+    cBadge.textContent=isForming?"● FORMING (IN-PROGRESS)":"✓ COMPLETED";
+  }
+
+  // Freshness Warning Banner
+  const isLiveMarket = (freshnessState==="LIVE") && (signal?.gates?.states?.data_fresh!==false);
+  const warnBanner=$("chartFreshnessWarning");
+  if(warnBanner){
+    if(!isLiveMarket){
+      warnBanner.style.display="flex";
+      $("chartWarningReason").textContent="Market data freshness validation failed ["+(freshnessState==="MARKET_CLOSED"?"MARKET CLOSED":freshnessState)+"]: "+(freshnessReason||"Feed data is not verified live")+". Setup acceptance (ACCEPT) is disabled.";
+    } else {
+      warnBanner.style.display="none";
+    }
+  }
+
+  // Separate Timestamps Grid
+  const sourceEventTime=snapshot.metadata?.source_event_time||snapshot.market?.candle_time||(candles&&candles.length?candles[candles.length-1].timestamp:"");
+  const candleStartTime=snapshot.metadata?.candle_start_time||(candles&&candles.length?(candles[candles.length-1].start_time||candles[candles.length-1].timestamp):"");
+  const candleEndTime=snapshot.metadata?.candle_end_time||(candles&&candles.length?(candles[candles.length-1].end_time||candles[candles.length-1].timestamp):"");
+  const lastFeedUpdate=snapshot.metadata?.provider_health?.last_success_time||snapshot.metadata?.ingestion_time;
+  const snapshotGenTime=snapshot.metadata?.snapshot_generation_time||snapshot.timestamp;
+
+  set("timeSourceEvent",formatDateTime(sourceEventTime));
+  set("timeCandleRange",(candleStartTime?formatTime(candleStartTime):"—")+" → "+(candleEndTime?formatTime(candleEndTime):"—"));
+  set("timeCandleState",isForming?"Active 5m interval forming":"Completed 5m interval");
+  set("timeFeedUpdate",formatDateTime(lastFeedUpdate));
+  set("timeFeedHealth",snapshot.metadata?.provider_health?.healthy?"Feed healthy":("Error: "+(snapshot.metadata?.provider_health?.last_error?String(snapshot.metadata.provider_health.last_error).slice(0,40)+"...":"Disconnected")));
+  set("timeSnapshotGen",formatDateTime(snapshotGenTime));
+  set("timeCandleAge",candleAgeSec!=null?(candleAgeSec>=3600?(candleAgeSec/3600).toFixed(1)+" hours":(candleAgeSec>=60?(candleAgeSec/60).toFixed(1)+" minutes ("+Math.round(candleAgeSec)+"s)":Math.round(candleAgeSec)+" seconds")):"—");
+  set("timeFreshnessReason",freshnessReason||(isLiveMarket?"Verified current-session live feed within threshold":"Validation status: "+freshnessState));
+
   renderSetups();
   renderChart();
   copilotDefault();
@@ -431,27 +603,50 @@ function renderSetups(){
     return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
+
 function renderChart(){
-  const svg=$("chartSvg"), w=900,h=275;
-  const stop=Number(signal?.stop_loss),entry=Number(signal?.entry),target=Number(signal?.target);
-  if(!Number.isFinite(stop)||!Number.isFinite(entry)||!Number.isFinite(target)){svg.innerHTML="";return}
-  const candles=snapshot?.views?.chart?.candles;
+  const svg=$("chartSvg"), w=900, h=275;
+  const stop=Number(signal?.stop_loss), entry=Number(signal?.entry), target=Number(signal?.target);
+  if(!Number.isFinite(stop)||!Number.isFinite(entry)||!Number.isFinite(target)){
+    svg.innerHTML='<text x="450" y="140" text-anchor="middle" fill="#64748b" font-size="12">Waiting for canonical V1 entry, stop-loss, and target levels</text>';
+    return;
+  }
+  const candles=snapshot?.views?.chart?.candles||snapshot?.chart?.candles;
   const lo=Math.min(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.low)).filter(Number.isFinite):[]));
   const hi=Math.max(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.high)).filter(Number.isFinite):[]));
   const span=Math.max(hi-lo,0.01);
   const y=p=>h-24-((p-lo)/span)*(h-55);
-  const line=(p,color,label)=>'<line x1="15" y1="'+y(p).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(p).toFixed(1)+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="7 6"/><text x="'+(w-22)+'" y="'+(y(p)-6).toFixed(1)+'" text-anchor="end" fill="'+color+'" font-size="11">'+label+' ₹'+Number(p).toFixed(2)+'</text>';
+  const line=(p,color,label)=>'<line x1="15" y1="'+y(p).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(p).toFixed(1)+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="7 6"/><text x="'+(w-22)+'" y="'+(y(p)-6).toFixed(1)+'" text-anchor="end" fill="'+color+'" font-size="11" font-weight="700">'+label+' ₹'+Number(p).toFixed(2)+'</text>';
+  
   let marks=line(stop,"#ff3358","SL")+line(entry,"#38bdf8","ENTRY")+line(target,"#00f59b","TARGET");
+  
+  const freshnessState=String(snapshot?.market?.freshness_state||snapshot?.views?.chart?.freshness_state||(signal?.gates?.states?.data_fresh===false?"STALE":"LIVE")).toUpperCase();
+  const isForming=Boolean(snapshot?.market?.is_forming||snapshot?.views?.chart?.is_forming||(candles&&candles.length&&candles[candles.length-1].is_forming));
+  const lastValidCandleTime=snapshot?.market?.last_valid_candle_time||snapshot?.views?.chart?.last_valid_candle_time||(candles&&candles.length?candles[candles.length-1].timestamp:"");
+
   if(Array.isArray(candles)&&candles.length){
     const step=(w-40)/Math.max(candles.length-1,1);
     const closePoints=candles.map((c,i)=>((20+i*step).toFixed(1))+","+(y(Number(c.close))).toFixed(1)).join(" ");
-    marks+='<polyline points="'+closePoints+'" fill="none" stroke="#fbbf24" stroke-width="2"/>';
+    marks+='<polyline points="'+closePoints+'" fill="none" stroke="#fbbf24" stroke-width="2" opacity="0.6"/>';
+    
     candles.forEach((c,i)=>{
-      const x=20+i*step, o=Number(c.open),cl=Number(c.close),loC=Number(c.low),hiC=Number(c.high);
+      const x=20+i*step, o=Number(c.open), cl=Number(c.close), loC=Number(c.low), hiC=Number(c.high);
       if([o,cl,loC,hiC].every(Number.isFinite)){
         const up=cl>=o, bodyTop=y(Math.max(o,cl)), bodyBottom=y(Math.min(o,cl));
-        marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="'+(up?"#00f59b":"#ff3358")+'" stroke-width="1.5"/>';
-        marks+='<rect x="'+(x-4).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="8" height="'+Math.max(3,bodyBottom-bodyTop).toFixed(1)+'" fill="'+(up?"#00f59b":"#ff3358")+'" opacity=".9"/>';
+        const bodyHeight=Math.max(3,bodyBottom-bodyTop);
+        const isLast=(i===candles.length-1);
+        const thisForming=isLast&&isForming;
+        
+        if(thisForming){
+          // In-progress forming candle: distinct dashed outline and forming tag
+          marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="#fbbf24" stroke-width="1.5"/>';
+          marks+='<rect x="'+(x-5).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="10" height="'+bodyHeight.toFixed(1)+'" fill="'+(up?"#00f59b":"#ff3358")+'" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 2" opacity=".95"/>';
+          marks+='<text x="'+x.toFixed(1)+'" y="'+Math.max(bodyTop-6,12).toFixed(1)+'" text-anchor="middle" fill="#fbbf24" font-size="8.5" font-weight="900" letter-spacing=".05em">FORMING</text>';
+        } else {
+          // Standard completed candle
+          marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="'+(up?"#00f59b":"#ff3358")+'" stroke-width="1.5"/>';
+          marks+='<rect x="'+(x-4).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="8" height="'+bodyHeight.toFixed(1)+'" fill="'+(up?"#00f59b":"#ff3358")+'" opacity=".9"/>';
+        }
       }
     });
   } else {
@@ -461,6 +656,23 @@ function renderChart(){
     }
     marks+='<text x="450" y="140" text-anchor="middle" fill="#64748b" font-size="12">Candle series not supplied by current V1 snapshot</text>';
   }
+
+  // Stale or Market Closed Watermark Overlay on SVG
+  if(freshnessState!=="LIVE"){
+    const isClosed=freshnessState==="MARKET_CLOSED";
+    const isDelayed=freshnessState==="DELAYED";
+    const badgeColor=isClosed?"#38bdf8":(isDelayed?"#fbbf24":"#ff3358");
+    const labelText=isClosed
+      ? "MARKET CLOSED — LAST SESSION DATA"
+      : (isDelayed ? "DELAYED FEED DATA" : (freshnessState==="UNAVAILABLE" ? "FEED DATA UNAVAILABLE" : "STALE FEED DATA"));
+    const lastValidText=formatDateTime(lastValidCandleTime);
+    marks += '<g class="chart-watermark">';
+    marks += '<rect x="'+(w-360)+'" y="10" width="345" height="42" fill="#060b13" fill-opacity="0.92" stroke="'+badgeColor+'" stroke-width="1.5" rx="6"/>';
+    marks += '<text x="'+(w-346)+'" y="26" fill="'+badgeColor+'" font-size="11" font-weight="900">● '+labelText+'</text>';
+    marks += '<text x="'+(w-346)+'" y="42" fill="#8ba2b8" font-size="10" font-weight="700">Last valid candle: '+esc(lastValidText)+'</text>';
+    marks += '</g>';
+  }
+
   svg.innerHTML=marks;
 }
 let voiceEnabled=true, selectedVoice=null, allVoices=[];

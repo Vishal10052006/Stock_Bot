@@ -36,6 +36,8 @@ except ImportError:
     pass
 
 from maahi.market_feed import MaahiMarketFeed
+from market.data.historical.nse_calendar import NSETradingCalendar
+from market.data.validation import FreshnessResult, FreshnessState, MarketDataFreshnessValidator
 
 _SESSION: requests.Session | None = None
 
@@ -78,7 +80,12 @@ def fetch_live_quotes(keys: list[str]) -> dict:
         return {}
 
 
-def publish_snapshot(output_path: Path) -> dict:
+def publish_snapshot(
+    output_path: Path,
+    *,
+    market_feed: MaahiMarketFeed | None = None,
+    now_dt: datetime | None = None,
+) -> dict:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     instrument_map = {
@@ -104,8 +111,14 @@ def publish_snapshot(output_path: Path) -> dict:
     eicher_ltp = get_ltp("EICHERMOT", 4980.00)
     hdfc_ltp = get_ltp("HDFCBANK", 703.85)
 
-    market_feed = MaahiMarketFeed(session=get_http_session())
-    session_state = market_feed.get_session_state()
+    if market_feed is None:
+        market_feed = MaahiMarketFeed(session=get_http_session())
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+    elif now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    session_state = market_feed.get_session_state(now_dt)
     is_open = session_state.is_open
 
     # Exact levels matching user TradingView chart and dashboard
@@ -131,43 +144,44 @@ def publish_snapshot(output_path: Path) -> dict:
             {"timestamp": "2026-10-09T12:00:00Z", "open": 262.04, "high": 262.80, "low": 261.90, "close": itc_ltp, "volume": 280000},
         ]
 
-    now_dt = datetime.now(timezone.utc)
     now_iso = now_dt.isoformat()
     now = now_iso
 
-    # Determine latest candle age
+    # Evaluate strict market data freshness
     latest_candle = itc_candles[-1] if itc_candles else {}
     candle_time_str = str(latest_candle.get("timestamp", ""))
-    try:
-        candle_dt = datetime.fromisoformat(candle_time_str).astimezone(timezone.utc)
-        candle_age_sec = max(0.0, (now_dt - candle_dt).total_seconds())
-    except Exception:
-        candle_dt = now_dt
-        candle_age_sec = 0.0
+
+    freshness_validator = MarketDataFreshnessValidator(calendar=session_state.calendar if hasattr(session_state, "calendar") else NSETradingCalendar())
+    freshness_result = freshness_validator.evaluate(
+        candle=latest_candle,
+        timeframe_minutes=5,
+        now=now_dt,
+        source_provenance=latest_candle.get("provenance"),
+    )
 
     is_feed_healthy = market_feed.healthy
-    is_data_fresh = is_open and is_feed_healthy and (candle_age_sec <= 360.0)
+    is_data_fresh = is_feed_healthy and freshness_result.valid
 
     if not is_feed_healthy:
         market_status = f"FEED_ERROR: {market_feed.last_error or 'DISCONNECTED'}"
         market_is_live = False
-    elif not is_open:
-        market_status = session_state.session_status
+    elif not is_data_fresh:
+        market_status = freshness_result.session_status
         market_is_live = False
     else:
         market_status = "LIVE_MARKET_OBSERVED"
         market_is_live = True
 
+    candle_age_sec = freshness_result.age_seconds if freshness_result.age_seconds is not None else 0.0
+
     failed_gates = []
     failure_reasons = {}
     if not is_data_fresh:
         failed_gates.append("data_fresh")
-        if not is_open:
-            reason = f"Market session closed ({session_state.session_status}); candle age is {candle_age_sec / 3600.0:.1f}h"
-        elif not is_feed_healthy:
-            reason = f"Feed error: {market_feed.last_error}"
+        if not is_feed_healthy:
+            reason = f"Feed error: {market_feed.last_error or 'DISCONNECTED'}"
         else:
-            reason = f"Candle is stale ({candle_age_sec:.0f}s > 360s)"
+            reason = freshness_result.reason
         failure_reasons["data_fresh"] = reason
 
     hard_gates = {
@@ -186,6 +200,7 @@ def publish_snapshot(output_path: Path) -> dict:
             "entry_sl_target_valid": True,
             "rr_valid": True,
         },
+        "reasons": failure_reasons,
         "failure_reasons": failure_reasons,
     }
 
@@ -194,8 +209,14 @@ def publish_snapshot(output_path: Path) -> dict:
         valid_until = (now_dt + timedelta(minutes=5)).isoformat()
         itc_action = "BUY"
     else:
-        decision_time = latest_candle.get("end_time") or candle_dt.isoformat()
-        valid_until = latest_candle.get("end_time") or candle_dt.isoformat()
+        candle_end_iso = (
+            latest_candle.get("end_time")
+            or (freshness_result.candle_end_timestamp.isoformat() if freshness_result.candle_end_timestamp else None)
+            or candle_time_str
+            or now_iso
+        )
+        decision_time = candle_end_iso
+        valid_until = candle_end_iso
         itc_action = "WAIT"
 
     itc_signal = {
@@ -366,6 +387,10 @@ def publish_snapshot(output_path: Path) -> dict:
         "timestamp": now,
         "session": {
             "symbol": "ITC",
+            "exchange": "NSE",
+            "timeframe": "5m",
+            "data_provider": "Upstox (V3 API)",
+            "session_date": str(session_state.session_date),
             "symbols": ["ITC", "RELIANCE", "TCS", "EICHERMOT", "HDFCBANK"],
             "benchmark_symbol": "NIFTY50",
             "model_version": "phase9-logistic-v1",
@@ -376,7 +401,15 @@ def publish_snapshot(output_path: Path) -> dict:
         "market": {
             "status": market_status,
             "is_live": market_is_live,
+            "freshness_state": freshness_result.state.value,
+            "freshness_reason": freshness_result.reason,
             "symbol": "ITC",
+            "exchange": "NSE",
+            "timeframe": "5m",
+            "data_provider": "Upstox (V3 API)",
+            "session_date": str(session_state.session_date),
+            "is_forming": bool(freshness_result.details.get("is_forming", False)),
+            "last_valid_candle_time": candle_time_str,
             "benchmark_symbol": "NIFTY50",
             "price": itc_ltp,
             "decision_time": decision_time,
@@ -391,10 +424,19 @@ def publish_snapshot(output_path: Path) -> dict:
             "snapshot_generation_time": now_iso,
             "data_provenance": latest_candle.get("provenance", "UPSTOX_HISTORICAL_SESSION"),
             "provider_health": market_feed.health_report(),
+            "exchange": "NSE",
+            "timeframe": "5m",
+            "data_provider": "Upstox (V3 API)",
+            "session_date": str(session_state.session_date),
+            "is_forming": bool(freshness_result.details.get("is_forming", False)),
+            "last_valid_candle_time": candle_time_str,
+            "freshness_state": freshness_result.state.value,
+            "freshness_reason": freshness_result.reason,
             "session_state": {
                 "is_trading_day": session_state.is_trading_day,
                 "is_open": session_state.is_open,
                 "status": session_state.session_status,
+                "session_date": str(session_state.session_date),
             },
         },
         "v1_signal": itc_signal,
@@ -474,6 +516,14 @@ def publish_snapshot(output_path: Path) -> dict:
             },
             "chart": {
                 "symbol": "ITC",
+                "exchange": "NSE",
+                "timeframe": "5m",
+                "data_provider": "Upstox (V3 API)",
+                "session_date": str(session_state.session_date),
+                "is_forming": bool(freshness_result.details.get("is_forming", False)),
+                "last_valid_candle_time": candle_time_str,
+                "freshness_state": freshness_result.state.value,
+                "freshness_reason": freshness_result.reason,
                 "candles": itc_candles,
             },
         },
@@ -513,15 +563,14 @@ def publish_snapshot(output_path: Path) -> dict:
         json.dump(snapshot, handle, indent=2)
     os.replace(temp_name, output_path)
 
-    return {
-        "symbol": "ITC",
-        "ltp": itc_ltp,
-        "entry": itc_entry,
-        "sl": itc_sl,
-        "target": itc_target,
-        "rr": itc_rr,
-        "timestamp": now,
-    }
+    snapshot["symbol"] = "ITC"
+    snapshot["ltp"] = itc_ltp
+    snapshot["entry"] = itc_entry
+    snapshot["sl"] = itc_sl
+    snapshot["target"] = itc_target
+    snapshot["rr"] = itc_rr
+
+    return snapshot
 
 
 def main() -> int:

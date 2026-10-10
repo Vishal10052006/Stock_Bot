@@ -37,3 +37,41 @@ def test_demo_snapshot_remains_observation_only():
     assert snapshot["mode"] == "research_paper_demo"
     assert snapshot["metrics"]["execution.fill_count"] == 0
     assert snapshot["health"][4]["status"] == "LOCKED"
+
+
+def test_v1_dashboard_chart_freshness_and_timestamps():
+    """The dashboard must display prominent chart freshness, forming indicators, and timestamps."""
+    root = Path(__file__).resolve().parents[2]
+    html = (root / "dashboard" / "index.html").read_text(encoding="utf-8")
+
+    # Header indicators and badges
+    assert 'id="chartFreshnessBadge"' in html
+    assert 'id="chartCandleStateBadge"' in html
+    assert 'class="chartMetaPill"' in html
+    assert 'id="chartSymbol"' in html
+    assert 'id="chartFreshnessWarning"' in html
+
+    # Separate timestamps and age
+    assert 'id="timeSourceEvent"' in html
+    assert 'id="timeCandleRange"' in html
+    assert 'id="timeFeedUpdate"' in html
+    assert 'id="timeSnapshotGen"' in html
+    assert 'id="timeCandleAge"' in html
+    assert 'id="timeFreshnessReason"' in html
+
+    # Signal levels and notices
+    assert 'id="chartSignalId"' in html
+    assert 'id="chartStrategyVersion"' in html
+
+    # Accessibility attributes
+    assert 'aria-label="5-minute candlestick chart"' in html
+    assert 'role="region"' in html
+
+    # Script logic for forming candles, watermarks, and accept blocking
+    assert "candleBadge" in html
+    assert "chart-watermark" in html
+    assert "MARKET CLOSED" in html
+    assert "DELAYED" in html
+    assert "STALE" in html
+    assert "UNAVAILABLE" in html
+    assert "formatText" in html

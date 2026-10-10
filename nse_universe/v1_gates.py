@@ -56,6 +56,9 @@ class V1HardGateReport:
         }
 
 
+from market.data.validation import FreshnessResult, FreshnessState, MarketDataFreshnessValidator
+
+
 def build_v1_hard_gate_report(
     *,
     candidate: Any,
@@ -64,6 +67,10 @@ def build_v1_hard_gate_report(
     portfolio_approved: bool,
     decision: Any | None = None,
     candle_timestamp: pd.Timestamp | None = None,
+    candle: Any | None = None,
+    observed_at: pd.Timestamp | Any | None = None,
+    freshness_validator: MarketDataFreshnessValidator | None = None,
+    freshness_result: FreshnessResult | None = None,
 ) -> V1HardGateReport:
     """Derive the complete V1 hard-gate state without inventing evidence."""
 
@@ -92,6 +99,12 @@ def build_v1_hard_gate_report(
     )
     risk_context = getattr(decision, "risk_context", None) if decision is not None else None
 
+    obs_time = (
+        pd.Timestamp(observed_at)
+        if observed_at is not None
+        else pd.Timestamp.now(tz="UTC")
+    )
+
     states["data_fresh"] = (
         candle_timestamp is not None
         and pd.notna(strategy_timestamp)
@@ -99,27 +112,67 @@ def build_v1_hard_gate_report(
         and prediction_timestamp == strategy_timestamp
         and risk_context is not None
     )
-    if risk_context is not None:
+    if not states["data_fresh"]:
+        reasons["data_fresh"] = "Decision-time market/account freshness evidence is unavailable."
+
+    if states["data_fresh"] and risk_context is not None:
         max_age = float(getattr(risk_context, "max_age_seconds", 0.0) or 0.0)
         as_of = pd.Timestamp(getattr(risk_context, "as_of", pd.NaT))
-        observed_at = pd.Timestamp.now(tz="UTC")
         context_error = None
         try:
             context_error = risk_context.validation_error(
-                observed_at=observed_at,
+                observed_at=obs_time,
                 decision_timestamp=pd.Timestamp(candle_timestamp),
             )
         except AttributeError:
             context_error = None
-        states["data_fresh"] = (
-            states["data_fresh"]
-            and pd.notna(as_of)
+        if not (
+            pd.notna(as_of)
             and max_age > 0
-            and as_of <= observed_at
+            and as_of <= obs_time
             and context_error is None
+        ):
+            states["data_fresh"] = False
+            reasons["data_fresh"] = (
+                context_error
+                or "Risk context freshness validation failed."
+            )
+
+    # Evaluate strict market-data freshness validator if provided or attached
+    resolved_freshness = freshness_result
+    if resolved_freshness is None and decision is not None:
+        resolved_freshness = getattr(decision, "freshness_result", None)
+
+    if resolved_freshness is None and freshness_validator is not None:
+        eval_candle = candle if candle is not None else candle_timestamp
+        resolved_freshness = freshness_validator.evaluate(
+            candle=eval_candle,
+            now=obs_time,
         )
-    if not states["data_fresh"]:
-        reasons["data_fresh"] = "Decision-time market/account freshness evidence is unavailable."
+
+    if resolved_freshness is not None:
+        if resolved_freshness.state != FreshnessState.LIVE:
+            states["data_fresh"] = False
+            reasons["data_fresh"] = (
+                f"Market data freshness failed [{resolved_freshness.state.value}]: "
+                f"{resolved_freshness.reason}"
+            )
+
+    # Check for historical fallback provenance
+    if states["data_fresh"]:
+        provenance = None
+        if candle is not None:
+            if isinstance(candle, Mapping):
+                provenance = candle.get("provenance")
+            else:
+                provenance = getattr(candle, "provenance", None)
+        if provenance and "HISTORICAL" in str(provenance).upper():
+            states["data_fresh"] = False
+            reasons["data_fresh"] = (
+                f"Market data uses historical fallback provenance '{provenance}'; "
+                "live market data is required."
+            )
+
 
     states["causal"] = (
         candle_timestamp is not None
