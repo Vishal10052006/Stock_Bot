@@ -180,7 +180,11 @@ def record_outcome(
     if review is None:
         raise ValueError("review_id does not exist")
 
-    observed_at = datetime.fromisoformat(str(payload["observed_at"]))
+    raw_observed = payload.get("observed_at")
+    if not raw_observed:
+        observed_at = datetime.now(timezone.utc)
+    else:
+        observed_at = datetime.fromisoformat(str(raw_observed))
     status = ManualOutcomeStatus(str(payload["status"]))
     outcome_payload = {
         "review_id": review_id,

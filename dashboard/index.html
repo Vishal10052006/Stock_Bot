@@ -152,21 +152,25 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <div class="metricLabel">Human review evidence</div>
       <div class="field"><label>Review note</label><textarea id="reviewNote" placeholder="Why did you accept or reject this setup?"></textarea></div>
       <div id="reviewStatus" class="note">No review recorded.</div>
-      <div class="metricLabel" style="margin-top:18px">Manual outcome</div>
+      <div class="metricLabel" style="margin-top:18px">Manual outcome <span style="font-size:11px;color:#27d7a0;font-weight:normal">● Auto-populated from signal</span></div>
+      <div style="font-size:12px;color:#8ba2b8;margin-bottom:10px">Levels and timestamps are filled automatically. Enter your <b>Quantity</b> below (Net P&amp;L calculates in real-time).</div>
       <div class="reviewGrid">
-        <div class="field"><label>Status</label><select id="outcomeStatus"><option>NOT_EXECUTED</option><option>EXECUTED</option><option>CLOSED</option></select></div>
-        <div class="field"><label>Observed at</label><input id="observedAt" placeholder="2026-10-04T10:30:00+05:30"></div>
-        <div class="field"><label>Execution timestamp</label><input id="executionTimestamp"></div>
-        <div class="field"><label>Entry price</label><input id="entryPrice" type="number" step="any"></div>
-        <div class="field"><label>Exit timestamp</label><input id="exitTimestamp"></div>
-        <div class="field"><label>Exit price</label><input id="exitPrice" type="number" step="any"></div>
-        <div class="field"><label>Quantity</label><input id="quantity" type="number" step="any"></div>
-        <div class="field"><label>Fees</label><input id="fees" type="number" step="any"></div>
-        <div class="field"><label>Slippage cost</label><input id="slippageCost" type="number" step="any"></div>
-        <div class="field"><label>Net P&amp;L</label><input id="netPnl" type="number" step="any"></div>
+        <div class="field"><label>Status</label><select id="outcomeStatus" onchange="autoFillOutcome()"><option selected>CLOSED</option><option>EXECUTED</option><option>NOT_EXECUTED</option></select></div>
+        <div class="field"><label>Observed at</label><input id="observedAt" placeholder="Auto-filled"></div>
+        <div class="field"><label>Execution timestamp</label><input id="executionTimestamp" placeholder="Auto-filled"></div>
+        <div class="field"><label>Entry price (₹)</label><input id="entryPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
+        <div class="field"><label>Exit timestamp</label><input id="exitTimestamp" placeholder="Auto-filled"></div>
+        <div class="field"><label>Exit price (₹)</label><input id="exitPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
+        <div class="field"><label style="color:#75a8ff;font-weight:bold">★ Quantity (Shares)</label><input id="quantity" type="number" step="any" placeholder="e.g. 10" style="border:1px solid #75a8ff" oninput="calculateNetPnl()"></div>
+        <div class="field"><label>Fees (₹)</label><input id="fees" type="number" step="any" value="0.00" oninput="calculateNetPnl()"></div>
+        <div class="field"><label>Slippage cost (₹)</label><input id="slippageCost" type="number" step="any" value="0.00"></div>
+        <div class="field"><label style="color:#27d7a0;font-weight:bold">Net P&amp;L (₹)</label><input id="netPnl" type="number" step="any" readonly style="background:#132238;color:#27d7a0;font-weight:bold"></div>
       </div>
-      <div class="field"><label>Outcome note</label><textarea id="outcomeNote"></textarea></div>
-      <div class="actionRow"><button class="btn" onclick="submitOutcome()">Record outcome</button></div>
+      <div class="field"><label>Outcome note</label><textarea id="outcomeNote" placeholder="e.g. Manually executed in broker"></textarea></div>
+      <div class="actionRow">
+        <button class="btn" onclick="submitOutcome()">Record outcome</button>
+        <button class="btn" style="background:#263c5a;color:#d5e5f6;margin-left:8px" onclick="autoFillOutcome(true)">Re-populate with Live Levels</button>
+      </div>
       <div id="outcomeStatusMessage" class="note"></div>
     </section>
   </main>
@@ -375,6 +379,41 @@ function answerRisk(){ $("copilotText").innerHTML="<b>Risk gate</b><br>"+esc(sna
 function answerLevels(){ $("copilotText").innerHTML="<b>Trade levels</b><br>Entry: "+money(signal?.entry)+"<br>Stop: "+money(signal?.stop_loss)+"<br>Target: "+money(signal?.target)+"<br>R:R: "+esc(signal?.risk_reward); }
 function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items"; }
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
+function autoFillOutcome(force=false){
+  const now=new Date().toISOString();
+  if(force || !$("observedAt").value) $("observedAt").value=now;
+  const status=$("outcomeStatus").value;
+  if(status==="NOT_EXECUTED"){
+    $("netPnl").value="";
+    return;
+  }
+  if(force || !$("executionTimestamp").value) $("executionTimestamp").value=now;
+  if(force || !$("exitTimestamp").value) $("exitTimestamp").value=now;
+  if(force || !$("entryPrice").value){
+    const entry=Number(signal?.entry);
+    $("entryPrice").value=Number.isFinite(entry)?entry:(snapshot?.market?.price||"");
+  }
+  if(force || !$("exitPrice").value){
+    const target=Number(signal?.target);
+    $("exitPrice").value=Number.isFinite(target)?target:(snapshot?.market?.price||"");
+  }
+  if(!$("quantity").value) $("quantity").value="10";
+  if(!$("fees").value) $("fees").value="0.00";
+  if(!$("slippageCost").value) $("slippageCost").value="0.00";
+  if(!$("outcomeNote").value) $("outcomeNote").value="Manually executed on broker ("+(signal?.symbol||"setup")+")";
+  calculateNetPnl();
+}
+function calculateNetPnl(){
+  const status=$("outcomeStatus").value;
+  if(status==="NOT_EXECUTED"){$("netPnl").value="";return;}
+  const qty=parseFloat($("quantity").value)||0;
+  const entry=parseFloat($("entryPrice").value)||0;
+  const exit=parseFloat($("exitPrice").value)||0;
+  const fees=parseFloat($("fees").value)||0;
+  const isShort=(signal?.signal==="SELL"||signal?.signal==="SHORT");
+  const pnl=((exit-entry)*(isShort?-1:1)*qty)-fees;
+  $("netPnl").value=pnl.toFixed(2);
+}
 async function submitReview(action){
   if(!signal){
     setReviewControls(false,"Review blocked — no canonical V1 signal is available.");
@@ -384,11 +423,39 @@ async function submitReview(action){
     const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
     currentReviewId=d.review_id;$("reviewPanel").classList.add("open");set("reviewStatus",action+" recorded • "+d.review_id);
+    if(action==="ACCEPT"){
+      $("outcomeStatus").value="CLOSED";
+      autoFillOutcome(true);
+    }
   }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
 }
 function outcomePayload(){
-  const val=id=>$(id).value;
-  return {review_id:currentReviewId,observed_at:val("observedAt"),status:val("outcomeStatus"),execution_timestamp:val("executionTimestamp")||null,entry_price:val("entryPrice")||null,exit_timestamp:val("exitTimestamp")||null,exit_price:val("exitPrice")||null,quantity:val("quantity")||null,fees:val("fees")||null,slippage_cost:val("slippageCost")||null,net_pnl:val("netPnl")||null,note:val("outcomeNote")};
+  const val=id=>String($(id).value||"").trim();
+  const now=new Date().toISOString();
+  const status=val("outcomeStatus")||"CLOSED";
+  const observedAt=val("observedAt")||now;
+  let execTime=val("executionTimestamp")||null;
+  let exitTime=val("exitTimestamp")||null;
+  if(status==="EXECUTED"||status==="CLOSED"){
+    if(!execTime) execTime=now;
+  }
+  if(status==="CLOSED"){
+    if(!exitTime) exitTime=now;
+  }
+  return {
+    review_id:currentReviewId,
+    observed_at:observedAt,
+    status:status,
+    execution_timestamp:execTime,
+    entry_price:val("entryPrice")||null,
+    exit_timestamp:exitTime,
+    exit_price:val("exitPrice")||null,
+    quantity:val("quantity")||null,
+    fees:val("fees")||"0.00",
+    slippage_cost:val("slippageCost")||"0.00",
+    net_pnl:val("netPnl")||null,
+    note:val("outcomeNote")||"Manual trade outcome recorded"
+  };
 }
 async function submitOutcome(){
   try{const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(outcomePayload())});const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id)}
