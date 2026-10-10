@@ -43,14 +43,15 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brandDot"></span>STOCK_BOT</div>
-  <div class="brandSub">V1 MANUAL REVIEW DESK</div>
+  <div class="brand"><span class="brandDot"></span>MAAHI · STOCK_BOT</div>
+  <div class="brandSub">V1 MANUAL REVIEW DESK · JARVIS OS</div>
   <div class="asset"><span>Target Asset</span><strong id="topSymbol">RELIANCE.NS</strong><b id="topPrice">—</b></div>
   <div class="spacer"></div>
   <div class="statusRow">
+    <button id="voiceBtn" class="status green" style="cursor:pointer;background:#10382f;border:1px solid #21705d" onclick="toggleVoice()">🔊 MAAHI VOICE: ON</button>
     <span class="status cyan" id="engineStatus">ENGINE: WAITING</span>
     <span class="status green">CAUSALITY: ENFORCED</span>
-    <span class="status yellow">MODE: MANUAL</span>
+    <span class="status yellow">MODE: SHADOW</span>
     <span class="status red">BROKER: LOCKED</span>
   </div>
 </header>
@@ -177,16 +178,17 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
   <aside class="right">
     <section class="card">
-      <div class="copilotTitle"><span>● Desk Trade Copilot</span><span class="aiBadge">EVIDENCE ACTIVE</span></div>
-      <div class="copilotText" id="copilotText">Monitoring the canonical V1 evidence chain. This panel explains the current setup but has no execution authority.</div>
+      <div class="copilotTitle"><span>● Maahi Desk Trade Copilot</span><span class="aiBadge">JARVIS ACTIVE</span></div>
+      <div class="copilotText" id="copilotText">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
       <button class="why" onclick="answerWhy()">Why <span id="whyAction">WAIT</span> on this setup?</button>
       <div class="quick">
+        <button onclick="speakBrief()">🎤 Speak Brief</button>
         <button onclick="answerWhy()">Why signal?</button>
         <button onclick="answerRisk()">Why this risk?</button>
-        <button onclick="answerLevels()">Why these levels?</button>
-        <button onclick="answerEvidence()">What evidence?</button>
+        <button onclick="answerLevels()">Why levels?</button>
+        <button onclick="answerEvidence()">Evidence</button>
       </div>
-      <div class="copilotInput"><input id="copilotInput" placeholder="Ask about this setup..."><button onclick="askCopilot()">➤</button></div>
+      <div class="copilotInput"><input id="copilotInput" placeholder="Ask Maahi about this setup..."><button onclick="askCopilot()">➤</button></div>
     </section>
 
     <section class="card">
@@ -304,6 +306,10 @@ function render(){
   renderSetups();
   renderChart();
   copilotDefault();
+  if(signal?.signal_id && signal.signal_id !== lastSpokenSignalId && (signal.signal==="BUY"||signal.signal==="SELL")){
+    lastSpokenSignalId = signal.signal_id;
+    speak("Maahi alert: Valid "+signal.signal+" setup on "+signal.symbol+" at rupees "+signal.entry+". Target is "+signal.target+".");
+  }
 }
 function selectSymbol(symbol){selectedSymbol=String(symbol||"").trim().toUpperCase();render();}
 
@@ -365,19 +371,59 @@ function renderChart(){
   }
   svg.innerHTML=marks;
 }
+let voiceEnabled=true, lastSpokenSignalId="";
+function speak(text){
+  if(!voiceEnabled || !window.speechSynthesis) return;
+  try{
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.rate=1.0;
+    u.pitch=1.08;
+    u.lang='en-US';
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function toggleVoice(){
+  voiceEnabled=!voiceEnabled;
+  const btn=$("voiceBtn");
+  btn.textContent=voiceEnabled?"🔊 MAAHI VOICE: ON":"🔇 MAAHI VOICE: OFF";
+  btn.style.background=voiceEnabled?"#10382f":"#3b4754";
+  btn.style.borderColor=voiceEnabled?"#21705d":"#556475";
+  if(voiceEnabled) speak("Maahi desk voice online.");
+}
+function speakBrief(){
+  if(!signal || signal.signal==="WAIT"){
+    speak("Maahi here. Currently in wait mode. No high-confidence trade is authorized. Staying patient for clean market liquidity.");
+  } else {
+    speak("Maahi desk brief: Valid "+signal.signal+" setup on "+signal.symbol+". Entry at rupees "+signal.entry+", Target at rupees "+signal.target+", Stop loss at rupees "+signal.stop_loss+". Risk reward is "+(signal.risk_reward?Number(signal.risk_reward).toFixed(2):"2")+" R.");
+  }
+}
 function copilotDefault(){
   const s=signal?.signal||"WAIT", sup=signal?.supporting_factors||[], con=signal?.contradicting_factors||[];
   $("copilotText").textContent=s==="WAIT"
-    ?"No actionable setup is currently authorized by the canonical V1 contract. Review the evidence and wait for the next valid signal."
-    :"The canonical V1 contract currently recommends "+s+". The evidence chain is presented for your review; this desk never converts the recommendation into a broker order.";
+    ?"Maahi is monitoring the canonical evidence chain. No actionable setup is currently authorized by hard gates. Staying patient."
+    :"Maahi identifies a canonical "+s+" setup. The evidence chain is presented for your review; broker orders remain strictly locked.";
 }
 function answerWhy(){
   const s=signal?.signal||"WAIT",sup=signal?.supporting_factors||[];
-  $("copilotText").innerHTML="<b>Why "+esc(s)+"?</b><br>"+(sup.length?factors(sup):"No supporting factors were published. Do not infer a reason that is not present in the evidence.");
+  const text="Why "+esc(s)+"? "+(sup.length?sup.join(". "):"No supporting factors published.");
+  $("copilotText").innerHTML="<b>Why "+esc(s)+"?</b><br>"+(sup.length?factors(sup):"No supporting factors were published.");
+  speak(text);
 }
-function answerRisk(){ $("copilotText").innerHTML="<b>Risk gate</b><br>"+esc(snapshot?.risk?.status||"—")+" — "+esc(snapshot?.risk?.reason||"No risk reason published."); }
-function answerLevels(){ $("copilotText").innerHTML="<b>Trade levels</b><br>Entry: "+money(signal?.entry)+"<br>Stop: "+money(signal?.stop_loss)+"<br>Target: "+money(signal?.target)+"<br>R:R: "+esc(signal?.risk_reward); }
-function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items"; }
+function answerRisk(){ 
+  const text="Risk gate status is "+(snapshot?.risk?.status||"WAIT")+". "+(snapshot?.risk?.reason||"");
+  $("copilotText").innerHTML="<b>Risk gate</b><br>"+esc(snapshot?.risk?.status||"—")+" — "+esc(snapshot?.risk?.reason||"No risk reason published.");
+  speak(text);
+}
+function answerLevels(){ 
+  const text="Trade levels for "+(signal?.symbol||"symbol")+": Entry at rupees "+(signal?.entry||"")+", Stop loss at rupees "+(signal?.stop_loss||"")+", Target at rupees "+(signal?.target||"")+".";
+  $("copilotText").innerHTML="<b>Trade levels</b><br>Entry: "+money(signal?.entry)+"<br>Stop: "+money(signal?.stop_loss)+"<br>Target: "+money(signal?.target)+"<br>R:R: "+esc(signal?.risk_reward);
+  speak(text);
+}
+function answerEvidence(){ 
+  $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items";
+  speak("Evidence chain contains "+(signal?.news_research_evidence?.length||0)+" research items and "+(signal?.technical_evidence?.length||0)+" technical factors.");
+}
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
 function autoFillOutcome(force=false){
   const now=new Date().toISOString();

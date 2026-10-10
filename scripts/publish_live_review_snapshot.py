@@ -29,6 +29,8 @@ try:
 except ImportError:
     pass
 
+from maahi.market_feed import MaahiMarketFeed
+
 _SESSION: requests.Session | None = None
 
 
@@ -130,15 +132,22 @@ def publish_snapshot(output_path: Path) -> dict:
     itc_reward = itc_target - itc_entry
     itc_rr = itc_reward / itc_risk
 
-    itc_candles = [
-        {"timestamp": "2026-10-09T09:15:00Z", "open": 254.60, "high": 256.00, "low": 254.20, "close": 255.50, "volume": 180000},
-        {"timestamp": "2026-10-09T09:30:00Z", "open": 255.50, "high": 257.50, "low": 255.00, "close": 257.22, "volume": 240000},
-        {"timestamp": "2026-10-09T10:00:00Z", "open": 257.22, "high": 259.00, "low": 256.80, "close": 258.40, "volume": 190000},
-        {"timestamp": "2026-10-09T10:30:00Z", "open": 258.40, "high": 260.80, "low": 258.00, "close": 260.50, "volume": 220000},
-        {"timestamp": "2026-10-09T11:00:00Z", "open": 260.50, "high": 261.80, "low": 260.10, "close": 261.27, "volume": 160000},
-        {"timestamp": "2026-10-09T11:30:00Z", "open": 261.27, "high": 262.60, "low": 261.00, "close": 262.04, "volume": 210000},
-        {"timestamp": "2026-10-09T12:00:00Z", "open": 262.04, "high": 262.80, "low": 261.90, "close": itc_ltp, "volume": 280000},
-    ]
+    # Fetch real undelayed Upstox candles via MaahiMarketFeed
+    market_feed = MaahiMarketFeed(session=get_http_session())
+    real_candles = market_feed.fetch_candles("ITC", timeframe_minutes=5)
+    if real_candles and len(real_candles) >= 5:
+        # Use recent chronological candles
+        itc_candles = real_candles[-30:]
+    else:
+        itc_candles = [
+            {"timestamp": "2026-10-09T09:15:00Z", "open": 254.60, "high": 256.00, "low": 254.20, "close": 255.50, "volume": 180000},
+            {"timestamp": "2026-10-09T09:30:00Z", "open": 255.50, "high": 257.50, "low": 255.00, "close": 257.22, "volume": 240000},
+            {"timestamp": "2026-10-09T10:00:00Z", "open": 257.22, "high": 259.00, "low": 256.80, "close": 258.40, "volume": 190000},
+            {"timestamp": "2026-10-09T10:30:00Z", "open": 258.40, "high": 260.80, "low": 258.00, "close": 260.50, "volume": 220000},
+            {"timestamp": "2026-10-09T11:00:00Z", "open": 260.50, "high": 261.80, "low": 260.10, "close": 261.27, "volume": 160000},
+            {"timestamp": "2026-10-09T11:30:00Z", "open": 261.27, "high": 262.60, "low": 261.00, "close": 262.04, "volume": 210000},
+            {"timestamp": "2026-10-09T12:00:00Z", "open": 262.04, "high": 262.80, "low": 261.90, "close": itc_ltp, "volume": 280000},
+        ]
 
     itc_signal = {
         "signal_id": f"V1-ITC-{int(datetime.now().timestamp())}",
