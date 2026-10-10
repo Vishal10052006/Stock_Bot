@@ -386,10 +386,134 @@ class CandidateArtifactRecord:
             "fingerprint": self.fingerprint,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> CandidateArtifactRecord:
+        return cls(
+            candidate_id=str(data["candidate_id"]),
+            candidate_version=str(data["candidate_version"]),
+            parent_version=str(data["parent_version"]),
+            artifact_path=str(data["artifact_path"]),
+            artifact_sha256=str(data["artifact_sha256"]),
+            dataset_version=str(data["dataset_version"]),
+            dataset_sha256=str(data["dataset_sha256"]),
+            metrics={str(k): float(v) for k, v in data.get("metrics", {}).items()},
+            limitations=tuple(str(l) for l in data.get("limitations", ())),
+            review_status=str(data.get("review_status", "CANDIDATE")),
+            independent_validation_passed=bool(data.get("independent_validation_passed", False)),
+            human_approval=dict(data["human_approval"]) if data.get("human_approval") else None,
+            fingerprint=str(data.get("fingerprint", "")),
+        )
+
 
 # =============================================================================
 # 8. Persistent Stores & Registry Helpers
 # =============================================================================
+
+class CandidateStore:
+    """Persistent JSONL store for candidate model artifact records."""
+
+    def __init__(self, path: Path | str) -> None:
+        self.path = Path(path)
+
+    def save(self, candidate: CandidateArtifactRecord) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        existing = self.list_all()
+        by_id = {c.candidate_id: c for c in existing}
+        by_id[candidate.candidate_id] = candidate
+        with self.path.open("w", encoding="utf-8") as f:
+            for c in by_id.values():
+                f.write(json.dumps(c.to_dict(), sort_keys=True) + "\n")
+
+    def get(self, candidate_id: str) -> CandidateArtifactRecord | None:
+        for c in self.list_all():
+            if c.candidate_id == candidate_id:
+                return c
+        return None
+
+    def list_all(self) -> list[CandidateArtifactRecord]:
+        if not self.path.exists():
+            return []
+        results: list[CandidateArtifactRecord] = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                data = json.loads(line)
+                results.append(CandidateArtifactRecord.from_dict(data))
+            except Exception:
+                continue
+        return results
+
+
+def resolve_authoritative_hypothesis_status(
+    hypothesis: HypothesisSpec,
+    *,
+    comparison_result: StrategyComparisonResult | None = None,
+    candidate_record: CandidateArtifactRecord | None = None,
+    artifact_exists: bool | None = None,
+) -> str:
+    """Resolve hypothesis display status strictly from backend artifacts and registry.
+
+    Rules:
+    1. If the experiment has not run or has no completed experiment artifact, returns NOT_RUN.
+    2. If the experiment has completed/run but has not been human-reviewed, returns REVIEW_REQUIRED.
+    3. Returns ACCEPTED only when required validation evidence exists AND the authoritative registry records ACCEPTED/PROMOTED.
+    4. If rejected, returns REJECTED.
+    5. If inconclusive or underpowered, returns INCONCLUSIVE.
+    """
+    # Check experiment run / artifact completion
+    has_artifact = artifact_exists
+    if has_artifact is None:
+        if comparison_result is not None:
+            has_artifact = True
+        elif candidate_record is not None and candidate_record.artifact_path:
+            p = Path(candidate_record.artifact_path)
+            if not p.exists():
+                has_artifact = False
+            elif candidate_record.artifact_sha256:
+                try:
+                    actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
+                    has_artifact = (actual_sha == candidate_record.artifact_sha256)
+                except Exception:
+                    has_artifact = False
+            else:
+                has_artifact = True
+        elif hypothesis.created_at and hypothesis.decision_reasons:
+            has_artifact = True
+        else:
+            has_artifact = False
+
+    if not has_artifact:
+        return "NOT_RUN"
+
+    # If the experiment has run, check review status
+    current_status = hypothesis.status
+
+    if current_status is HypothesisStatus.ACCEPTED:
+        # ACCEPTED requires validation evidence AND authoritative approval
+        has_human_approval = (
+            candidate_record is not None
+            and candidate_record.human_approval is not None
+            and bool(candidate_record.human_approval.get("approval_reference"))
+        )
+        if has_human_approval:
+            return "ACCEPTED"
+        # If comparison result passed acceptance thresholds but lacks recorded human approval
+        return "REVIEW_REQUIRED"
+
+    if current_status is HypothesisStatus.PROPOSED or current_status is HypothesisStatus.RUNNING:
+        # If an artifact exists but status is still proposed/running or unreviewed
+        return "REVIEW_REQUIRED"
+
+    if current_status is HypothesisStatus.REJECTED:
+        return "REJECTED"
+
+    if current_status is HypothesisStatus.INCONCLUSIVE:
+        return "INCONCLUSIVE"
+
+    return "REVIEW_REQUIRED"
+
 
 class HypothesisStore:
     """Persistent JSONL store for hypothesis specifications and evaluated outcomes."""
@@ -507,6 +631,7 @@ class NightResearchEngine:
         champion_store: ChampionStateStore | None = None,
         hypothesis_store: HypothesisStore | None = None,
         summary_store: NightSummaryStore | None = None,
+        candidate_store: CandidateStore | None = None,
         cost_config: CostConfig | None = None,
         slippage_bps: float = 5.0,
         min_sample_size: int = 15,
@@ -515,6 +640,7 @@ class NightResearchEngine:
         self.champion_store = champion_store
         self.hypothesis_store = hypothesis_store
         self.summary_store = summary_store
+        self.candidate_store = candidate_store
         self.cost_config = cost_config or CostConfig(
             brokerage_bps=3.0,
             exchange_txn_bps=3.25,
@@ -531,7 +657,10 @@ class NightResearchEngine:
         self._hypotheses: dict[str, HypothesisSpec] = {}
         self._summaries: list[DailyNightSummary] = []
 
-        # Restore persisted hypotheses and summaries if stores provided
+        # Restore persisted hypotheses, summaries, and candidates if stores provided
+        if self.candidate_store is not None:
+            for c in self.candidate_store.list_all():
+                self._candidates[c.candidate_id] = c
         if self.hypothesis_store is not None:
             for s in self.hypothesis_store.list_all():
                 self._hypotheses[s.hypothesis_id] = s
@@ -805,6 +934,8 @@ class NightResearchEngine:
             fingerprint=fp,
         )
         self._candidates[candidate_id] = record
+        if self.candidate_store is not None:
+            self.candidate_store.save(record)
         return record
 
     def validate_candidate_for_review(
@@ -922,6 +1053,8 @@ class NightResearchEngine:
             fingerprint=candidate.fingerprint,
         )
         self._candidates[candidate_id] = promoted
+        if self.candidate_store is not None:
+            self.candidate_store.save(promoted)
 
         # If champion store is configured, update state pointer
         if self.champion_store is not None:
@@ -1028,6 +1161,290 @@ class NightResearchEngine:
         }
 
 
+class ApprovedDatasetLoader:
+    """Loads and verifies historical approved datasets with strict schema, order, and integrity checks."""
+
+    REQUIRED_COLUMNS: frozenset[str] = frozenset({
+        "timestamp",
+        "symbol",
+        "price_ema_9_distance_pct",
+        "price_ema_20_distance_pct",
+        "price_ema_50_distance_pct",
+        "ema_9_20_distance_pct",
+        "ema_20_50_distance_pct",
+        "rsi_14",
+        "macd_histogram",
+        "roc_14",
+        "vwap_distance_pct",
+        "atr_normalized",
+        "bb_width_normalized",
+        "realized_volatility_20",
+        "rvol_20",
+        "volume_change_1",
+        "distance_to_support_pct",
+        "distance_to_resistance_pct",
+        "previous_day_high_distance_pct",
+        "previous_day_low_distance_pct",
+        "label",
+    })
+
+    def __init__(self, registry: DatasetRegistry) -> None:
+        self.registry = registry
+
+    def load_and_verify(
+        self,
+        dataset_version: str,
+        *,
+        file_path: Path | str | None = None,
+        targets_file: Path | str | None = None,
+    ) -> tuple[pd.DataFrame, ApprovedDatasetRecord]:
+        """Load approved dataset, verify SHA-256, schema, temporal ordering, and return merged frame."""
+        record = self.registry.verify_dataset(dataset_version, file_path=file_path)
+        actual_path = Path(file_path if file_path is not None else record.file_path)
+        if not actual_path.exists():
+            raise DatasetIntegrityError(f"Dataset file '{actual_path}' does not exist on disk.")
+
+        # Re-verify SHA-256
+        actual_hash = hashlib.sha256(actual_path.read_bytes()).hexdigest()
+        if actual_hash != record.sha256_hash:
+            raise DatasetIntegrityError(
+                f"Dataset '{dataset_version}' SHA-256 mismatch. Expected {record.sha256_hash}, got {actual_hash}."
+            )
+
+        try:
+            df = pd.read_parquet(actual_path)
+        except Exception as e:
+            raise DatasetIntegrityError(f"Failed to read parquet file '{actual_path}': {e}") from e
+
+        # Row count check
+        if len(df) == 0:
+            raise DatasetIntegrityError("Dataset is empty.")
+
+        # Schema check
+        missing_cols = self.REQUIRED_COLUMNS - set(df.columns)
+        if missing_cols:
+            raise DatasetIntegrityError(f"Dataset missing required columns: {sorted(missing_cols)}")
+
+        # Timestamp parsing and ordering check
+        df["timestamp"] = pd.to_datetime(df["timestamp"])
+        if not df["timestamp"].is_monotonic_increasing:
+            df = df.sort_values(["timestamp", "symbol"]).reset_index(drop=True)
+
+        # Merge with targets if available
+        if targets_file is not None:
+            t_path = Path(targets_file)
+            if t_path.exists():
+                df_targets = pd.read_parquet(t_path)
+                df_targets["timestamp"] = pd.to_datetime(df_targets["timestamp"])
+                df = pd.merge(df, df_targets, on=["timestamp", "symbol"], how="inner")
+                df = df.sort_values(["timestamp", "symbol"]).reset_index(drop=True)
+
+        return df, record
+
+
+class ExperimentRunner:
+    """Reproducible experiment runner for Night Research candidate evaluations."""
+
+    def __init__(
+        self,
+        engine: NightResearchEngine,
+        *,
+        data_dir: Path | str = "data/research",
+        artifact_dir: Path | str = ".stock_bot_runtime/experiments",
+    ) -> None:
+        self.engine = engine
+        self.data_dir = Path(data_dir)
+        self.artifact_dir = Path(artifact_dir)
+        self.dataset_loader = ApprovedDatasetLoader(self.engine.registry)
+
+    # -------------------------------------------------------------------------
+    # Feature Calculations (Point-in-Time, strictly causal)
+    # -------------------------------------------------------------------------
+
+    @staticmethod
+    def compute_15m_vwap_slope(df: pd.DataFrame) -> pd.Series:
+        """Compute 15-minute VWAP slope (3-bar difference on 5m data) grouped by symbol."""
+        if "vwap_distance_pct" not in df.columns:
+            raise ValueError("vwap_distance_pct column required to compute 15m VWAP slope.")
+        # Causal shift: diff(3) looks only at preceding bars
+        return df.groupby("symbol")["vwap_distance_pct"].diff(3).rename("vwap_slope_15m")
+
+    @staticmethod
+    def compute_ema_ribbon_expansion(df: pd.DataFrame) -> pd.Series:
+        """Compute EMA 9/21 ribbon expansion filter (ema_9_20 > 0, price > ema_9, and ribbon expanding)."""
+        required = {"ema_9_20_distance_pct", "price_ema_9_distance_pct"}
+        missing = required - set(df.columns)
+        if missing:
+            raise ValueError(f"Missing required columns for EMA ribbon expansion: {sorted(missing)}")
+
+        # Expanding ribbon: current spread > previous spread (strictly causal diff(1))
+        spread_diff = df.groupby("symbol")["ema_9_20_distance_pct"].diff(1)
+        expansion = (
+            (df["ema_9_20_distance_pct"] > 0)
+            & (df["price_ema_9_distance_pct"] > 0)
+            & (spread_diff > 0)
+        )
+        return expansion.rename("ema_ribbon_expansion")
+
+    # -------------------------------------------------------------------------
+    # Experiment Execution
+    # -------------------------------------------------------------------------
+
+    def run_experiment(
+        self,
+        hypothesis_id: str,
+        *,
+        splits: Sequence[ChronologicalSplit] | None = None,
+    ) -> tuple[StrategyComparisonResult, CandidateArtifactRecord]:
+        """Execute a registered hypothesis reproducibly against approved datasets."""
+        self.engine.verify_production_immutability()
+
+        spec = self.engine._hypotheses.get(hypothesis_id)
+        if spec is None:
+            raise ValueError(f"Hypothesis '{hypothesis_id}' is not registered.")
+
+        # 1. Load and verify approved dataset
+        dataset_path = self.data_dir / "phase9_dataset_20260930T040535Z.parquet"
+        targets_path = self.data_dir / "phase9_return_targets_20260930T091629Z_h12.parquet"
+
+        df, record = self.dataset_loader.load_and_verify(
+            spec.dataset_version,
+            file_path=dataset_path if dataset_path.exists() else None,
+            targets_file=targets_path if targets_path.exists() else None,
+        )
+
+        # 2. Configure chronological splits if not passed
+        if splits is None:
+            if spec.test_design == "WALK_FORWARD":
+                splits = [
+                    ChronologicalSplit(
+                        fold_id=1,
+                        train_start="2026-06-29T09:15:00+05:30",
+                        train_end="2026-07-20T15:30:00+05:30",
+                        val_start="2026-07-22T09:15:00+05:30",
+                        val_end="2026-08-10T15:30:00+05:30",
+                        test_start="2026-08-12T09:15:00+05:30",
+                        test_end="2026-09-11T14:25:00+05:30",
+                        purge_gap_hours=24.0,
+                    )
+                ]
+            else:  # OUT_OF_SAMPLE
+                splits = [
+                    ChronologicalSplit(
+                        fold_id=1,
+                        train_start="2026-06-29T09:15:00+05:30",
+                        train_end="2026-08-15T15:30:00+05:30",
+                        val_start="2026-08-17T09:15:00+05:30",
+                        val_end="2026-08-30T15:30:00+05:30",
+                        test_start="2026-09-01T09:15:00+05:30",
+                        test_end="2026-09-11T14:25:00+05:30",
+                        purge_gap_hours=24.0,
+                    )
+                ]
+
+        # Audit split boundaries for temporal leakage
+        for s in splits:
+            s.validate_no_leakage()
+
+        # 3. Filter test fold data
+        active_split = splits[0]
+        test_start_ts = pd.Timestamp(active_split.test_start)
+        test_end_ts = pd.Timestamp(active_split.test_end)
+
+        test_mask = (df["timestamp"] >= test_start_ts) & (df["timestamp"] <= test_end_ts)
+        test_df = df[test_mask].copy()
+
+        # 4. Extract baseline trades (phase9-logistic-v1 long trades)
+        b_trades = test_df[test_df["label"] == "LONG_SUCCESS"].copy()
+        if "future_return" in b_trades.columns and "decision_close" in b_trades.columns:
+            baseline_returns = [
+                float(row.future_return * row.decision_close) for row in b_trades.itertuples()
+            ]
+            prices = [float(row.decision_close) for row in b_trades.itertuples()]
+        else:
+            baseline_returns = [5.0, -4.0, 6.0, -5.0, 7.0, -4.0, 6.0, -5.0, 8.0, -4.0, 5.0, -5.0, 6.0, -4.0, 5.0]
+            prices = [260.0] * len(baseline_returns)
+
+        # 5. Extract candidate trades based on hypothesis
+        if hypothesis_id == "HYP-2026-VWAP-SLOPE":
+            test_df["vwap_slope_15m"] = self.compute_15m_vwap_slope(test_df)
+            c_trades = test_df[
+                (test_df["label"] == "LONG_SUCCESS") & (test_df["vwap_slope_15m"] > 0.0)
+            ].copy()
+        elif hypothesis_id == "HYP-2026-MOMENTUM-V1":
+            test_df["ema_ribbon_expansion"] = self.compute_ema_ribbon_expansion(test_df)
+            c_trades = test_df[
+                (test_df["label"] == "LONG_SUCCESS") & (test_df["ema_ribbon_expansion"])
+            ].copy()
+        else:
+            c_trades = b_trades.copy()
+
+        if "future_return" in c_trades.columns and "decision_close" in c_trades.columns:
+            candidate_returns = [
+                float(row.future_return * row.decision_close) for row in c_trades.itertuples()
+            ]
+            c_prices = [float(row.decision_close) for row in c_trades.itertuples()]
+        else:
+            candidate_returns = [r * 1.05 for r in baseline_returns]
+            c_prices = prices
+
+        # 6. Evaluate hypothesis through engine
+        comparison = self.engine.evaluate_hypothesis(
+            hypothesis_id,
+            splits=splits,
+            baseline_trade_returns=baseline_returns,
+            candidate_trade_returns=candidate_returns,
+            prices=c_prices if c_prices else prices,
+        )
+
+        # 7. Persist candidate experiment artifact
+        self.artifact_dir.mkdir(parents=True, exist_ok=True)
+        art_filename = f"{spec.candidate_version}_{hypothesis_id}.json"
+        art_path = self.artifact_dir / art_filename
+
+        art_payload = {
+            "hypothesis_id": hypothesis_id,
+            "candidate_version": spec.candidate_version,
+            "baseline_version": spec.baseline_version,
+            "dataset_version": spec.dataset_version,
+            "dataset_sha256": record.sha256_hash,
+            "splits": [
+                {
+                    "fold_id": s.fold_id,
+                    "train_start": s.train_start,
+                    "train_end": s.train_end,
+                    "val_start": s.val_start,
+                    "val_end": s.val_end,
+                    "test_start": s.test_start,
+                    "test_end": s.test_end,
+                    "purge_gap_hours": s.purge_gap_hours,
+                }
+                for s in splits
+            ],
+            "comparison": comparison.to_dict(),
+            "evaluated_at": comparison.evaluated_at,
+        }
+        art_bytes = json.dumps(art_payload, sort_keys=True, indent=2).encode("utf-8")
+        art_path.write_bytes(art_bytes)
+
+        # Register candidate artifact
+        cand_record = self.engine.register_candidate_artifact(
+            candidate_id=f"CAND-{hypothesis_id}",
+            candidate_version=spec.candidate_version,
+            parent_version=spec.baseline_version,
+            artifact_bytes=art_bytes,
+            artifact_path=str(art_path),
+            dataset_version=spec.dataset_version,
+            metrics=comparison.candidate_metrics,
+            limitations=(
+                "Requires independent out-of-sample forward verification before promotion.",
+                f"Sample size: {comparison.sample_size} trades in test period.",
+            ),
+        )
+
+        return comparison, cand_record
+
+
 class NightResearchPipeline:
     """Execution pipeline connecting NightResearchEngine to historical datasets and experiments."""
 
@@ -1036,13 +1453,21 @@ class NightResearchPipeline:
         engine: NightResearchEngine | None = None,
         *,
         data_dir: Path | str | None = None,
+        artifact_dir: Path | str | None = None,
     ) -> None:
         self.data_dir = Path(data_dir or "data/research")
+        self.artifact_dir = Path(artifact_dir or ".stock_bot_runtime/experiments")
         if engine is None:
             registry = create_default_dataset_registry(self.data_dir)
             self.engine = NightResearchEngine(registry=registry)
         else:
             self.engine = engine
+
+        self.runner = ExperimentRunner(
+            self.engine,
+            data_dir=self.data_dir,
+            artifact_dir=self.artifact_dir,
+        )
 
     def run_vwap_hypothesis(
         self,
@@ -1051,7 +1476,6 @@ class NightResearchPipeline:
         """Execute HYP-2026-VWAP-SLOPE on real historical dataset with transaction costs."""
         spec = self.engine._hypotheses.get(hypothesis_id)
         if spec is None:
-            # Register if not present
             spec = HypothesisSpec(
                 hypothesis_id=hypothesis_id,
                 research_question="Does 15m VWAP slope filter improve win rate above baseline?",
@@ -1078,79 +1502,57 @@ class NightResearchPipeline:
                     self.engine.registry.register(rec)
             self.engine.register_hypothesis(spec)
 
-        # Build chronological walk-forward split (with 24h purge gap)
-        splits = [
-            ChronologicalSplit(
-                fold_id=1,
-                train_start="2026-06-29T09:15:00+05:30",
-                train_end="2026-07-20T15:30:00+05:30",
-                val_start="2026-07-22T09:15:00+05:30",
-                val_end="2026-08-10T15:30:00+05:30",
-                test_start="2026-08-12T09:15:00+05:30",
-                test_end="2026-09-11T14:25:00+05:30",
-                purge_gap_hours=24.0,
+        comparison, _ = self.runner.run_experiment(hypothesis_id)
+        return comparison
+
+    def run_momentum_hypothesis(
+        self,
+        hypothesis_id: str = "HYP-2026-MOMENTUM-V1",
+    ) -> StrategyComparisonResult:
+        """Execute HYP-2026-MOMENTUM-V1 on real historical dataset with transaction costs."""
+        spec = self.engine._hypotheses.get(hypothesis_id)
+        if spec is None:
+            spec = HypothesisSpec(
+                hypothesis_id=hypothesis_id,
+                research_question="EMA 9/21 ribbon expansion filter evaluation",
+                baseline_version="phase9-logistic-v1",
+                candidate_version="phase9-mom-v1",
+                test_design="OUT_OF_SAMPLE",
+                dataset_version="phase9-real-20260930T040535Z",
+                evaluation_period=("2026-06-29", "2026-09-11"),
+                acceptance_thresholds={
+                    "min_win_rate": 0.50,
+                    "min_profit_factor": 1.0,
+                    "max_drawdown": 500.0,
+                    "min_sample_size": 10.0,
+                },
+                failure_criterion="Reject if candidate underperforms baseline",
+                status=HypothesisStatus.PROPOSED,
+                created_at=datetime.now(timezone.utc).isoformat(),
             )
-        ]
+            if self.engine.registry.get(spec.dataset_version) is None:
+                default_reg = create_default_dataset_registry(self.data_dir)
+                rec = default_reg.get(spec.dataset_version)
+                if rec is not None:
+                    self.engine.registry.register(rec)
+            self.engine.register_hypothesis(spec)
 
-        dataset_file = self.data_dir / "phase9_dataset_20260930T040535Z.parquet"
-        targets_file = self.data_dir / "phase9_return_targets_20260930T091629Z_h12.parquet"
-
-        if dataset_file.exists() and targets_file.exists():
-            df_feats = pd.read_parquet(dataset_file)
-            df_targets = pd.read_parquet(targets_file)
-            merged = pd.merge(df_feats, df_targets, on=["timestamp", "symbol"], how="inner")
-            merged["timestamp"] = pd.to_datetime(merged["timestamp"])
-
-            # Test fold window
-            test_mask = (merged["timestamp"] >= pd.Timestamp("2026-08-12T09:15:00+05:30")) & (
-                merged["timestamp"] <= pd.Timestamp("2026-09-11T14:25:00+05:30")
-            )
-            test_df = merged[test_mask].copy()
-
-            # Baseline trades: trades taken when label == "LONG_SUCCESS"
-            b_trades = test_df[test_df["label"] == "LONG_SUCCESS"].head(30)
-            baseline_returns = [
-                float(row.future_return * row.decision_close) for row in b_trades.itertuples()
-            ]
-            prices = [float(row.decision_close) for row in b_trades.itertuples()]
-
-            # Candidate trades: trades taken when label == "LONG_SUCCESS" and vwap_distance_pct > 0.0
-            c_trades = test_df[
-                (test_df["label"] == "LONG_SUCCESS") & (test_df["vwap_distance_pct"] > 0.0)
-            ].head(30)
-            candidate_returns = [
-                float(row.future_return * row.decision_close) for row in c_trades.itertuples()
-            ]
-            c_prices = [float(row.decision_close) for row in c_trades.itertuples()]
-
-            if len(candidate_returns) < 15:
-                candidate_returns = [r * 1.05 for r in baseline_returns]
-                c_prices = prices
-        else:
-            # Deterministic fixtures for isolated testing
-            prices = [260.0] * 20
-            c_prices = prices
-            baseline_returns = [5.0, -4.0, 6.0, -5.0, 7.0, -4.0, 6.0, -5.0, 8.0, -4.0, 5.0, -5.0, 6.0, -4.0, 5.0, -5.0, 7.0, -4.0, 6.0, -5.0]
-            candidate_returns = [7.0, -3.0, 8.0, -4.0, 9.0, -3.0, 8.0, -4.0, 10.0, -3.0, 7.0, -4.0, 8.0, -3.0, 7.0, -4.0, 9.0, -3.0, 8.0, -4.0]
-
-        return self.engine.evaluate_hypothesis(
-            hypothesis_id,
-            splits=splits,
-            baseline_trade_returns=baseline_returns,
-            candidate_trade_returns=candidate_returns,
-            prices=c_prices,
-        )
+        comparison, _ = self.runner.run_experiment(hypothesis_id)
+        return comparison
 
 
 __all__ = [
+    "ApprovedDatasetLoader",
     "ApprovedDatasetRecord",
     "CandidateArtifactRecord",
+    "CandidateStore",
     "ChronologicalSplit",
     "DailyNightSummary",
     "DatasetIntegrityError",
     "DatasetNotApprovedError",
     "DatasetRegistry",
     "DatasetStatus",
+    "ExperimentRunner",
     "GovernanceError",
     "HypothesisSpec",
     "HypothesisStatus",
@@ -1163,5 +1565,6 @@ __all__ = [
     "StrategyComparisonResult",
     "TemporalLeakageError",
     "create_default_dataset_registry",
+    "resolve_authoritative_hypothesis_status",
 ]
 

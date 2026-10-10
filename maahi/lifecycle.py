@@ -23,6 +23,7 @@ Key Specifications:
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum
@@ -46,9 +47,20 @@ from .hardening import (
 )
 from .market_feed import MaahiMarketFeed
 from .night_research import (
+    ApprovedDatasetLoader,
+    CandidateStore,
+    DatasetIntegrityError,
+    DatasetNotApprovedError,
+    ExperimentRunner,
+    GovernanceError,
+    HypothesisSpec,
+    HypothesisStatus,
+    HypothesisStore,
     NightResearchEngine,
     NightResearchPipeline,
+    ResearchError,
     create_default_dataset_registry,
+    resolve_authoritative_hypothesis_status,
 )
 from .voice import MaahiVoice
 
@@ -66,6 +78,68 @@ class LifecycleStage(str, Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class ExperimentJobRecord:
+    """Audit record for a single hypothesis evaluation run within a night research stage."""
+    run_id: str
+    session_date: str
+    hypothesis_id: str
+    challenger_version: str
+    dataset_version: str
+    dataset_hash: str
+    outcome: str  # SUCCESS, FAILED, BLOCKED, INCONCLUSIVE
+    decision: str  # ACCEPTED, REJECTED, INCONCLUSIVE, ERROR
+    sample_size: int
+    artifact_path: str | None = None
+    artifact_sha256: str | None = None
+    failure_reason: str | None = None
+    start_time: str = ""
+    end_time: str = ""
+    execution_mode: str = "PRODUCTION"  # PRODUCTION, DRY_RUN, SIMULATED_TEST
+    is_simulated: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "session_date": self.session_date,
+            "hypothesis_id": self.hypothesis_id,
+            "challenger_version": self.challenger_version,
+            "dataset_version": self.dataset_version,
+            "dataset_hash": self.dataset_hash,
+            "outcome": self.outcome,
+            "decision": self.decision,
+            "sample_size": self.sample_size,
+            "artifact_path": self.artifact_path,
+            "artifact_sha256": self.artifact_sha256,
+            "failure_reason": self.failure_reason,
+            "start_time": self.start_time,
+            "end_time": self.end_time,
+            "execution_mode": self.execution_mode,
+            "is_simulated": self.is_simulated,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> ExperimentJobRecord:
+        return cls(
+            run_id=str(d["run_id"]),
+            session_date=str(d["session_date"]),
+            hypothesis_id=str(d["hypothesis_id"]),
+            challenger_version=str(d["challenger_version"]),
+            dataset_version=str(d["dataset_version"]),
+            dataset_hash=str(d["dataset_hash"]),
+            outcome=str(d["outcome"]),
+            decision=str(d["decision"]),
+            sample_size=int(d.get("sample_size", 0)),
+            artifact_path=str(d["artifact_path"]) if d.get("artifact_path") else None,
+            artifact_sha256=str(d["artifact_sha256"]) if d.get("artifact_sha256") else None,
+            failure_reason=str(d["failure_reason"]) if d.get("failure_reason") else None,
+            start_time=str(d.get("start_time", "")),
+            end_time=str(d.get("end_time", "")),
+            execution_mode=str(d.get("execution_mode", "PRODUCTION")),
+            is_simulated=bool(d.get("is_simulated", False)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class JobRecord:
     """Audit record for one scheduled lifecycle task execution."""
     run_id: str
@@ -75,9 +149,51 @@ class JobRecord:
     start_time: str
     end_time: str
     input_versions: Mapping[str, str]
-    outcome: str  # SUCCESS, FAILED, SKIPPED, RETRIED
+    outcome: str  # SUCCESS, FAILED, SKIPPED, RETRIED, BLOCKED, INCONCLUSIVE
     failure_reason: str | None = None
     retries_used: int = 0
+    experiments: tuple[ExperimentJobRecord, ...] = ()
+    wall_clock_time: str = ""
+    execution_mode: str = "PRODUCTION"  # PRODUCTION, DRY_RUN, SIMULATED_TEST
+    is_simulated: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "job_name": self.job_name,
+            "stage": self.stage,
+            "session_date": self.session_date,
+            "start_time": self.start_time,
+            "end_time": self.end_time,
+            "wall_clock_time": self.wall_clock_time,
+            "execution_mode": self.execution_mode,
+            "is_simulated": self.is_simulated,
+            "input_versions": dict(self.input_versions),
+            "outcome": self.outcome,
+            "failure_reason": self.failure_reason,
+            "retries_used": self.retries_used,
+            "experiments": [e.to_dict() for e in self.experiments],
+        }
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> JobRecord:
+        exps = tuple(ExperimentJobRecord.from_dict(e) for e in d.get("experiments", []))
+        return cls(
+            run_id=str(d["run_id"]),
+            job_name=str(d["job_name"]),
+            stage=str(d["stage"]),
+            session_date=str(d["session_date"]),
+            start_time=str(d.get("start_time", "")),
+            end_time=str(d.get("end_time", "")),
+            wall_clock_time=str(d.get("wall_clock_time", "")),
+            execution_mode=str(d.get("execution_mode", "PRODUCTION")),
+            is_simulated=bool(d.get("is_simulated", False)),
+            input_versions=dict(d.get("input_versions", {})),
+            outcome=str(d["outcome"]),
+            failure_reason=str(d["failure_reason"]) if d.get("failure_reason") else None,
+            retries_used=int(d.get("retries_used", 0)),
+            experiments=exps,
+        )
 
 
 @dataclass
@@ -104,6 +220,7 @@ class MaahiLifecycleOrchestrator:
         calendar: NSETradingCalendar | None = None,
         clock_fn: Callable[[], datetime] | None = None,
         dry_run: bool = False,
+        execution_mode: str | None = None,
         state_dir: Path | None = None,
         market_feed: MaahiMarketFeed | None = None,
         voice: MaahiVoice | None = None,
@@ -117,6 +234,18 @@ class MaahiLifecycleOrchestrator:
         self.calendar = calendar or NSETradingCalendar()
         self.clock_fn = clock_fn or (lambda: datetime.now(timezone.utc))
         self.dry_run = dry_run
+        self._injected_clock = clock_fn is not None
+
+        if execution_mode is not None:
+            self.execution_mode = execution_mode
+        elif self._injected_clock:
+            self.execution_mode = "SIMULATED_TEST"
+        elif dry_run:
+            self.execution_mode = "DRY_RUN"
+        else:
+            self.execution_mode = "PRODUCTION"
+
+        self.is_simulated = self._injected_clock or (self.execution_mode == "SIMULATED_TEST")
 
         self.state_dir = state_dir or (self.repo_root / ".stock_bot_runtime" / "lifecycle")
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -367,6 +496,35 @@ class MaahiLifecycleOrchestrator:
     # Stage D: NIGHT_RESEARCH
     # =========================================================================
 
+    @contextmanager
+    def _session_lock(self, job_key: str):
+        lock_path = self.state_dir / f".lock_{job_key}"
+        lock_fd = None
+        try:
+            lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR)
+            import fcntl
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, OSError):
+            if lock_fd is not None:
+                try:
+                    os.close(lock_fd)
+                except Exception:
+                    pass
+            raise
+        except Exception:
+            pass
+
+        try:
+            yield
+        finally:
+            if lock_fd is not None:
+                try:
+                    import fcntl
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                    os.close(lock_fd)
+                except Exception:
+                    pass
+
     def _run_night_research(self, now_ist: datetime) -> None:
         session_str = str(now_ist.date())
         job_key = f"NIGHT_RESEARCH_{session_str}"
@@ -374,26 +532,280 @@ class MaahiLifecycleOrchestrator:
             self._transition_to(LifecycleStage.NIGHT_RESEARCH)
             return
 
+        try:
+            with self._session_lock(job_key):
+                self._load_state()
+                if self._is_job_completed(job_key):
+                    self._transition_to(LifecycleStage.NIGHT_RESEARCH)
+                    return
+                self._execute_night_research(now_ist, session_str, job_key)
+        except (BlockingIOError, OSError):
+            self._load_state()
+            if self._is_job_completed(job_key):
+                self._transition_to(LifecycleStage.NIGHT_RESEARCH)
+                return
+            conflict_msg = f"Concurrent execution blocked: {job_key} is actively running in another process"
+            if conflict_msg not in self._degraded_reasons:
+                self._degraded_reasons.append(conflict_msg)
+            self._transition_to(LifecycleStage.DEGRADED)
+
+    def _execute_night_research(self, now_ist: datetime, session_str: str, job_key: str) -> None:
         run_id = self._generate_run_id("NIGHT_RESEARCH", session_str)
         start_time = now_ist.isoformat()
 
         # Night research strictly historical / read-only:
         # Runs error analysis, hypothesis evaluation, backtesting
         # Never alters live risk or places orders
-        if self.research_engine is not None:
-            try:
-                self.research_engine.generate_daily_summary(
-                    session_date=session_str,
-                    evaluated_outcomes=(),
-                )
-            except Exception:
-                pass
+        BrokerLockGuard.assert_live_broker_locked()
 
-        if self.research_pipeline is not None:
+        # Determine runtime directory for artifacts and stores
+        runtime_dir = self.state_dir.parent if self.state_dir.name == "lifecycle" else self.state_dir
+
+        # Ensure engine is available
+        if self.research_engine is None:
+            data_dir = self.repo_root / "data" / "research"
+            reg = create_default_dataset_registry(data_dir)
+            hypo_store = HypothesisStore(runtime_dir / "registered_hypotheses.jsonl")
+            cand_store = CandidateStore(runtime_dir / "candidate_artifacts.jsonl")
+            self.research_engine = NightResearchEngine(
+                registry=reg,
+                hypothesis_store=hypo_store,
+                candidate_store=cand_store,
+            )
+        else:
+            if getattr(self.research_engine, "candidate_store", None) is None and hasattr(self.research_engine, "candidate_store"):
+                self.research_engine.candidate_store = CandidateStore(runtime_dir / "candidate_artifacts.jsonl")
+            if getattr(self.research_engine, "hypothesis_store", None) is None and hasattr(self.research_engine, "hypothesis_store"):
+                self.research_engine.hypothesis_store = HypothesisStore(runtime_dir / "registered_hypotheses.jsonl")
+
+        self.research_engine.verify_production_immutability()
+
+        # 1. Daily summary generation
+        summary_error: str | None = None
+        try:
+            self.research_engine.generate_daily_summary(
+                session_date=session_str,
+                evaluated_outcomes=(),
+            )
+        except Exception as exc:
+            summary_error = f"Summary generation failed: {exc}"
+
+        # 2. Execute registered research hypotheses via ExperimentRunner or injected pipeline
+        data_dir = self.repo_root / "data" / "research"
+        art_dir = runtime_dir / "experiments"
+
+        if self.research_pipeline is not None and hasattr(self.research_pipeline, "run_vwap_hypothesis"):
             try:
                 self.research_pipeline.run_vwap_hypothesis()
             except Exception:
                 pass
+
+        # If engine has registry and is a real NightResearchEngine (or has registry attribute)
+        if not hasattr(self.research_engine, "registry") or self.research_engine.registry is None:
+            self.research_engine.registry = create_default_dataset_registry(data_dir)
+
+        runner = ExperimentRunner(self.research_engine, data_dir=data_dir, artifact_dir=art_dir)
+
+        # Retrieve registered hypotheses from hypothesis store or engine
+        hypotheses_to_run: list[HypothesisSpec] = []
+        engine_hypos = getattr(self.research_engine, "_hypotheses", None)
+        if isinstance(engine_hypos, dict) and engine_hypos:
+            hypotheses_to_run = list(engine_hypos.values())
+        else:
+            hypo_store = getattr(self.research_engine, "hypothesis_store", None)
+            if hypo_store is not None:
+                try:
+                    hypotheses_to_run = hypo_store.list_all()
+                except Exception:
+                    pass
+
+        # If still empty, register canonical defaults
+        if not hypotheses_to_run:
+            default_vwap = HypothesisSpec(
+                hypothesis_id="HYP-2026-VWAP-SLOPE",
+                research_question="Does 15m VWAP slope filter improve win rate above baseline?",
+                baseline_version="phase9-logistic-v1",
+                candidate_version="phase9-xgb-v2",
+                test_design="WALK_FORWARD",
+                dataset_version="phase9-real-20260930T040535Z",
+                evaluation_period=("2026-06-29", "2026-09-11"),
+                acceptance_thresholds={"min_win_rate": 0.52, "min_profit_factor": 1.1, "min_sample_size": 15.0},
+                failure_criterion="Reject if candidate net expectancy <= baseline or sample_size < 15",
+                status=HypothesisStatus.PROPOSED,
+                created_at=start_time,
+            )
+            default_mom = HypothesisSpec(
+                hypothesis_id="HYP-2026-MOMENTUM-V1",
+                research_question="EMA 9/21 ribbon expansion filter evaluation",
+                baseline_version="phase9-logistic-v1",
+                candidate_version="phase9-mom-v1",
+                test_design="OUT_OF_SAMPLE",
+                dataset_version="phase9-real-20260930T040535Z",
+                evaluation_period=("2026-06-29", "2026-09-11"),
+                acceptance_thresholds={"min_win_rate": 0.50, "min_profit_factor": 1.0, "min_sample_size": 10.0},
+                failure_criterion="Reject if candidate underperforms baseline",
+                status=HypothesisStatus.PROPOSED,
+                created_at=start_time,
+            )
+            for dh in [default_vwap, default_mom]:
+                try:
+                    self.research_engine.register_hypothesis(dh)
+                    hypotheses_to_run.append(dh)
+                except Exception:
+                    pass
+
+        experiment_records: list[ExperimentJobRecord] = []
+        any_failed = False
+        any_success = False
+        total_retries_used = 0
+
+        for hyp in hypotheses_to_run:
+            h_start = self.current_time_ist().isoformat()
+            rec = None
+            try:
+                # Pre-verify dataset exists and is approved
+                rec = self.research_engine.registry.get(hyp.dataset_version)
+                if rec is None:
+                    raise DatasetNotApprovedError(f"Dataset {hyp.dataset_version} not registered.")
+
+                # Bounded execution with 1 retry on transient failure
+                max_attempts = 2
+                attempt = 0
+                comparison = None
+                cand_rec = None
+                last_exc = None
+
+                while attempt < max_attempts:
+                    attempt += 1
+                    try:
+                        comparison, cand_rec = runner.run_experiment(hyp.hypothesis_id)
+                        break
+                    except (DatasetNotApprovedError, DatasetIntegrityError):
+                        raise
+                    except (TimeoutError, Exception) as exc:
+                        last_exc = exc
+                        if attempt < max_attempts:
+                            total_retries_used += 1
+                            continue
+                        raise last_exc
+
+                h_end = self.current_time_ist().isoformat()
+                dec_val = comparison.decision.value if hasattr(comparison.decision, "value") else str(comparison.decision)
+                exp_outcome = "INCONCLUSIVE" if dec_val == "INCONCLUSIVE" else "SUCCESS"
+
+                art_sha = cand_rec.artifact_sha256 if cand_rec else None
+                if not art_sha and cand_rec and cand_rec.artifact_path and Path(cand_rec.artifact_path).exists():
+                    try:
+                        art_sha = hashlib.sha256(Path(cand_rec.artifact_path).read_bytes()).hexdigest()
+                    except Exception:
+                        pass
+
+                exp_rec = ExperimentJobRecord(
+                    run_id=run_id,
+                    session_date=session_str,
+                    hypothesis_id=hyp.hypothesis_id,
+                    challenger_version=hyp.candidate_version,
+                    dataset_version=hyp.dataset_version,
+                    dataset_hash=rec.sha256_hash,
+                    outcome=exp_outcome,
+                    decision=dec_val,
+                    sample_size=comparison.sample_size,
+                    artifact_path=cand_rec.artifact_path,
+                    artifact_sha256=art_sha,
+                    failure_reason=None,
+                    start_time=h_start,
+                    end_time=h_end,
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                )
+                experiment_records.append(exp_rec)
+                if exp_outcome == "SUCCESS":
+                    any_success = True
+                else:
+                    any_failed = True
+            except (DatasetNotApprovedError, DatasetIntegrityError) as e:
+                h_end = self.current_time_ist().isoformat()
+                exp_rec = ExperimentJobRecord(
+                    run_id=run_id,
+                    session_date=session_str,
+                    hypothesis_id=hyp.hypothesis_id,
+                    challenger_version=hyp.candidate_version,
+                    dataset_version=hyp.dataset_version,
+                    dataset_hash=rec.sha256_hash if rec else "",
+                    outcome="BLOCKED",
+                    decision="BLOCKED",
+                    sample_size=0,
+                    artifact_path=None,
+                    artifact_sha256=None,
+                    failure_reason=str(e),
+                    start_time=h_start,
+                    end_time=h_end,
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                )
+                experiment_records.append(exp_rec)
+                any_failed = True
+            except TimeoutError as e:
+                h_end = self.current_time_ist().isoformat()
+                exp_rec = ExperimentJobRecord(
+                    run_id=run_id,
+                    session_date=session_str,
+                    hypothesis_id=hyp.hypothesis_id,
+                    challenger_version=hyp.candidate_version,
+                    dataset_version=hyp.dataset_version,
+                    dataset_hash=rec.sha256_hash if rec else "",
+                    outcome="FAILED",
+                    decision="ERROR",
+                    sample_size=0,
+                    artifact_path=None,
+                    artifact_sha256=None,
+                    failure_reason=f"Timeout: {e}",
+                    start_time=h_start,
+                    end_time=h_end,
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                )
+                experiment_records.append(exp_rec)
+                any_failed = True
+            except Exception as e:
+                h_end = self.current_time_ist().isoformat()
+                exp_rec = ExperimentJobRecord(
+                    run_id=run_id,
+                    session_date=session_str,
+                    hypothesis_id=hyp.hypothesis_id,
+                    challenger_version=hyp.candidate_version,
+                    dataset_version=hyp.dataset_version,
+                    dataset_hash=rec.sha256_hash if rec else "",
+                    outcome="FAILED",
+                    decision="ERROR",
+                    sample_size=0,
+                    artifact_path=None,
+                    artifact_sha256=None,
+                    failure_reason=str(e),
+                    start_time=h_start,
+                    end_time=h_end,
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                )
+                experiment_records.append(exp_rec)
+                any_failed = True
+
+        # Aggregate overall night research stage outcome
+        if any_failed and not any_success:
+            stage_outcome = "FAILED"
+            failure_reason = "All registered hypotheses failed or were blocked."
+        elif any_failed and any_success:
+            stage_outcome = "DEGRADED"
+            failure_reason = "Some research hypotheses encountered failures."
+        elif summary_error is not None:
+            stage_outcome = "DEGRADED"
+            failure_reason = summary_error
+        else:
+            stage_outcome = "SUCCESS"
+            failure_reason = None
+
+        if stage_outcome in ("FAILED", "DEGRADED"):
+            self._degraded_reasons.append(failure_reason or f"Research stage error in session {session_str}")
 
         self._record_job(
             run_id=run_id,
@@ -406,8 +818,12 @@ class MaahiLifecycleOrchestrator:
                 "backtest_engine": "phase15",
                 "learning_engine": "phase18",
                 "research_engine": "phase7",
+                "runner": "experiment_runner_v1",
             },
-            outcome="SUCCESS",
+            outcome=stage_outcome,
+            failure_reason=failure_reason,
+            retries_used=total_retries_used,
+            experiments=tuple(experiment_records),
         )
         self._transition_to(LifecycleStage.NIGHT_RESEARCH)
 
@@ -420,7 +836,38 @@ class MaahiLifecycleOrchestrator:
         return f"RUN-{stage}-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:10].upper()}"
 
     def _is_job_completed(self, job_name: str) -> bool:
-        return any(j.job_name == job_name and j.outcome == "SUCCESS" for j in self._job_history)
+        for j in self._job_history:
+            if j.job_name == job_name and j.outcome in ("SUCCESS", "DEGRADED"):
+                # For NIGHT_RESEARCH jobs, reconcile with immutable artifacts on disk
+                if j.stage == "NIGHT_RESEARCH" and j.experiments:
+                    artifacts_verified = True
+                    for e in j.experiments:
+                        if e.outcome == "SUCCESS" and e.artifact_path:
+                            art_path = Path(e.artifact_path)
+                            if not art_path.exists():
+                                artifacts_verified = False
+                                break
+                            try:
+                                content = art_path.read_bytes()
+                                doc = json.loads(content.decode("utf-8"))
+                                # Check SHA-256 integrity if recorded on experiment
+                                if e.artifact_sha256:
+                                    calc_sha = hashlib.sha256(content).hexdigest()
+                                    if calc_sha != e.artifact_sha256:
+                                        artifacts_verified = False
+                                        break
+                                # Check dataset hash match if recorded
+                                if e.dataset_hash:
+                                    if doc.get("dataset_sha256") != e.dataset_hash:
+                                        artifacts_verified = False
+                                        break
+                            except Exception:
+                                artifacts_verified = False
+                                break
+                    if not artifacts_verified:
+                        continue
+                return True
+        return False
 
     def _record_job(
         self,
@@ -435,7 +882,9 @@ class MaahiLifecycleOrchestrator:
         outcome: str,
         failure_reason: str | None = None,
         retries_used: int = 0,
+        experiments: Sequence[ExperimentJobRecord] = (),
     ) -> JobRecord:
+        wall_clock = datetime.now(timezone.utc).isoformat()
         record = JobRecord(
             run_id=run_id,
             job_name=job_name,
@@ -443,17 +892,50 @@ class MaahiLifecycleOrchestrator:
             session_date=session_date,
             start_time=start_time,
             end_time=end_time,
+            wall_clock_time=wall_clock,
+            execution_mode=self.execution_mode,
+            is_simulated=self.is_simulated,
             input_versions=dict(input_versions),
             outcome=outcome,
             failure_reason=failure_reason,
             retries_used=retries_used,
+            experiments=tuple(experiments),
         )
         self._job_history.append(record)
         self.idempotency_store.record_if_not_processed(
             f"{job_name}:{session_date}:{outcome}",
-            {"run_id": run_id, "stage": stage, "outcome": outcome},
+            {"run_id": run_id, "stage": stage, "outcome": outcome, "execution_mode": self.execution_mode},
         )
+        self._append_persisted_job(record)
         return record
+
+    def _append_persisted_job(self, record: JobRecord) -> None:
+        jobs_file = self.state_dir / "lifecycle_jobs.jsonl"
+        payload = record.to_dict()
+        with jobs_file.open("a+", encoding="utf-8") as f:
+            try:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            except Exception:
+                pass
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            if size > 0:
+                f.seek(size - 1)
+                last_char = f.read(1)
+                if last_char != "\n":
+                    f.write("\n")
+            f.write(json.dumps(payload, sort_keys=True) + "\n")
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except Exception:
+                pass
+            try:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
 
     def _save_state(self) -> None:
         state_file = self.state_dir / "lifecycle_state.json"
@@ -469,17 +951,37 @@ class MaahiLifecycleOrchestrator:
 
     def _load_state(self) -> None:
         state_file = self.state_dir / "lifecycle_state.json"
-        if not state_file.exists():
-            return
-        try:
-            data = json.loads(state_file.read_text(encoding="utf-8"))
-            saved_stage = data.get("stage")
-            if saved_stage in LifecycleStage.__members__:
-                self._stage = LifecycleStage(saved_stage)
-            self._processed_sessions = set(data.get("processed_sessions", []))
-            self._degraded_reasons = list(data.get("degraded_reasons", []))
-        except Exception:
-            pass
+        if state_file.exists():
+            try:
+                data = json.loads(state_file.read_text(encoding="utf-8"))
+                saved_stage = data.get("stage")
+                if saved_stage in LifecycleStage.__members__:
+                    self._stage = LifecycleStage(saved_stage)
+                self._processed_sessions = set(data.get("processed_sessions", []))
+                self._degraded_reasons = list(data.get("degraded_reasons", []))
+            except Exception:
+                pass
+
+        # Load persisted job history from jsonl
+        jobs_file = self.state_dir / "lifecycle_jobs.jsonl"
+        if jobs_file.exists():
+            try:
+                for line in jobs_file.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                        rec = JobRecord.from_dict(d)
+                        if not any(j.run_id == rec.run_id for j in self._job_history):
+                            self._job_history.append(rec)
+                    except Exception as err:
+                        msg = f"Corrupted or partial job record encountered in lifecycle_jobs.jsonl: {err}"
+                        if msg not in self._degraded_reasons:
+                            self._degraded_reasons.append(msg)
+                        continue
+            except Exception:
+                pass
 
     # =========================================================================
     # Process Supervision (Live Mode)

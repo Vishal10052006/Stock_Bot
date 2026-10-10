@@ -739,18 +739,18 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     <div class="grid3">
       <div class="metricCard">
         <div class="metricLabel">Active Champion Model</div>
-        <div class="metricValue" id="resChampVersion" style="color:var(--green)">phase9-logistic-v1</div>
-        <div class="note">Baseline frozen; production immutable.</div>
+        <div class="metricValue" id="resChampVersion" style="color:var(--yellow)">—</div>
+        <div class="note" id="resChampNote">Baseline frozen; production immutable.</div>
       </div>
       <div class="metricCard">
         <div class="metricLabel">Approved Dataset Version</div>
-        <div class="metricValue" id="resDatasetVersion" style="font-size:16px">v2026.10-approved</div>
-        <div class="note">SHA-256 Hash verified; zero draft leakage.</div>
+        <div class="metricValue" id="resDatasetVersion" style="font-size:16px;color:var(--yellow)">—</div>
+        <div class="note" id="resDatasetNote">Verification required from authoritative registry.</div>
       </div>
       <div class="metricCard">
         <div class="metricLabel">Promotion Governance</div>
         <div class="metricValue" id="resGovStatus" style="color:var(--yellow)">REVIEW REQUIRED</div>
-        <div class="note">Mandatory human review + approval reference.</div>
+        <div class="note" id="resGovNote">Mandatory human review + approval reference.</div>
       </div>
     </div>
 
@@ -769,20 +769,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         </thead>
         <tbody id="researchHypothesisTableBody">
           <tr>
-            <td>HYP-2026-VWAP-SLOPE</td>
-            <td>Does 15m VWAP slope filter improve win rate above baseline?</td>
-            <td>phase9-logistic-v1</td>
-            <td>phase9-xgb-v2</td>
-            <td>WALK_FORWARD</td>
-            <td><span class="badge yellow">PROPOSED</span></td>
-          </tr>
-          <tr>
-            <td>HYP-2026-MOMENTUM-V1</td>
-            <td>EMA 9/21 ribbon expansion filter evaluation</td>
-            <td>phase9-logistic-v1</td>
-            <td>phase9-mom-v1</td>
-            <td>OUT_OF_SAMPLE</td>
-            <td><span class="badge gray">NOT_REVIEWED</span></td>
+            <td colspan="6" style="text-align:center;color:var(--muted)">Waiting for authoritative research registry...</td>
           </tr>
         </tbody>
       </table>
@@ -978,15 +965,57 @@ function renderSystemOverview(){
 
   // 9. Night Research & Self-Learning
   const res = sub.night_research || {};
-  if(res.champion_version) set("resChampVersion", res.champion_version);
-  if(res.dataset_version) set("resDatasetVersion", res.dataset_version);
-  if(res.hypotheses && res.hypotheses.length){
-    const hTbody = $("researchHypothesisTableBody");
-    if(hTbody){
+  if(res.champion_version){
+    set("resChampVersion", res.champion_version);
+    $("resChampVersion").style.color = "var(--green)";
+    if($("resChampNote")) $("resChampNote").textContent = "Baseline frozen; production immutable.";
+  } else {
+    set("resChampVersion", "UNAVAILABLE");
+    $("resChampVersion").style.color = "var(--yellow)";
+    if($("resChampNote")) $("resChampNote").textContent = "No approved champion recorded in authoritative store.";
+  }
+
+  // Exact dataset identifier and verification state
+  if(res.dataset_version && res.dataset_verified === true){
+    set("resDatasetVersion", res.dataset_version + " (VERIFIED)");
+    $("resDatasetVersion").style.color = "var(--green)";
+    if($("resDatasetNote")) $("resDatasetNote").textContent = "SHA-256 Hash verified; zero draft leakage.";
+  } else if(res.dataset_version && res.dataset_verified === false){
+    set("resDatasetVersion", res.dataset_version + " (UNVERIFIED)");
+    $("resDatasetVersion").style.color = "var(--red)";
+    if($("resDatasetNote")) $("resDatasetNote").textContent = "Checksum mismatch or unverified manifest!";
+  } else if(res.dataset_version){
+    set("resDatasetVersion", res.dataset_version + " (PENDING_VERIFICATION)");
+    $("resDatasetVersion").style.color = "var(--yellow)";
+    if($("resDatasetNote")) $("resDatasetNote").textContent = "Authoritative verification required.";
+  } else {
+    set("resDatasetVersion", "NO_DATASET_APPROVED");
+    $("resDatasetVersion").style.color = "var(--red)";
+    if($("resDatasetNote")) $("resDatasetNote").textContent = "No approved dataset version registered.";
+  }
+
+  // Promotion Governance
+  if(res.promotion_governance){
+    set("resGovStatus", res.promotion_governance);
+    $("resGovStatus").style.color = res.promotion_governance === "PROMOTED" ? "var(--green)" : "var(--yellow)";
+  }
+
+  // Hypothesis Register
+  const hTbody = $("researchHypothesisTableBody");
+  if(hTbody){
+    if(res.hypotheses && res.hypotheses.length){
       hTbody.innerHTML = res.hypotheses.map(h => {
-        const badgeCls = h.status==="ACCEPTED" ? "green" : (h.status==="PROPOSED" ? "yellow" : "gray");
-        return '<tr><td>'+esc(h.hypothesis_id)+'</td><td>'+esc(h.question)+'</td><td>'+esc(h.baseline)+'</td><td>'+esc(h.challenger)+'</td><td>'+esc(h.design)+'</td><td><span class="badge '+badgeCls+'">'+esc(h.status)+'</span></td></tr>';
+        let badgeCls = "gray";
+        const st = String(h.status || "NOT_RUN").toUpperCase();
+        if(st === "ACCEPTED") badgeCls = "green";
+        else if(st === "REVIEW_REQUIRED") badgeCls = "yellow";
+        else if(st === "NOT_RUN") badgeCls = "gray";
+        else if(st === "REJECTED") badgeCls = "red";
+        else if(st === "INCONCLUSIVE" || st === "PROPOSED" || st === "RUNNING") badgeCls = "yellow";
+        return '<tr><td>'+esc(h.hypothesis_id)+'</td><td>'+esc(h.question||h.research_question)+'</td><td>'+esc(h.baseline||h.baseline_version)+'</td><td>'+esc(h.challenger||h.candidate_version)+'</td><td>'+esc(h.design||h.test_design)+'</td><td><span class="badge '+badgeCls+'">'+esc(st)+'</span></td></tr>';
       }).join("");
+    } else {
+      hTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No registered hypotheses in authoritative engine.</td></tr>';
     }
   }
 }

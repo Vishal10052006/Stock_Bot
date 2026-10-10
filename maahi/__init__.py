@@ -38,14 +38,17 @@ from .hardening import (
 from .lifecycle import LifecycleStage, MaahiLifecycleOrchestrator
 from .market_feed import MaahiMarketFeed
 from .night_research import (
+    ApprovedDatasetLoader,
     ApprovedDatasetRecord,
     CandidateArtifactRecord,
+    CandidateStore,
     ChronologicalSplit,
     DailyNightSummary,
     DatasetIntegrityError,
     DatasetNotApprovedError,
     DatasetRegistry,
     DatasetStatus,
+    ExperimentRunner,
     GovernanceError,
     HypothesisSpec,
     HypothesisStatus,
@@ -57,15 +60,18 @@ from .night_research import (
     StrategyComparisonResult,
     TemporalLeakageError,
     create_default_dataset_registry,
+    resolve_authoritative_hypothesis_status,
 )
 from .orchestrator import MaahiOrchestrator
 from .voice import MaahiVoice
 
 __all__ = [
+    "ApprovedDatasetLoader",
     "ApprovedDatasetRecord",
     "BrokerExecutionLockedError",
     "BrokerLockGuard",
     "CandidateArtifactRecord",
+    "CandidateStore",
     "ChronologicalSplit",
     "CircuitBreaker",
     "CircuitOpenError",
@@ -76,6 +82,7 @@ __all__ = [
     "DatasetNotApprovedError",
     "DatasetRegistry",
     "DatasetStatus",
+    "ExperimentRunner",
     "GovernanceError",
     "HealthMonitor",
     "HypothesisSpec",
@@ -110,5 +117,6 @@ __all__ = [
     "set_correlation_id",
     "validate_market_payload",
     "validate_safe_path",
+    "resolve_authoritative_hypothesis_status",
 ]
 

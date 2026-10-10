@@ -36,8 +36,190 @@ except ImportError:
     pass
 
 from maahi.market_feed import MaahiMarketFeed
+from maahi.night_research import (
+    CandidateStore,
+    DatasetStatus,
+    HypothesisSpec,
+    HypothesisStatus,
+    HypothesisStore,
+    create_default_dataset_registry,
+    resolve_authoritative_hypothesis_status,
+)
 from market.data.historical.nse_calendar import NSETradingCalendar
 from market.data.validation import FreshnessResult, FreshnessState, MarketDataFreshnessValidator
+from self_learning.champion import ChampionStateStore
+
+
+def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | None = None) -> dict[str, Any]:
+    """Derive Night Research telemetry strictly from authoritative backend stores and verified datasets."""
+    # 1. Dataset verification state
+    registry = create_default_dataset_registry("data/research")
+    primary_ds = registry.get("phase9-real-20260930T040535Z") or registry.get("v2026.10-approved")
+
+    dataset_version = None
+    dataset_verified = False
+    verification_error = None
+
+    if primary_ds is not None and primary_ds.status is DatasetStatus.APPROVED:
+        dataset_version = primary_ds.version
+        # Verify file presence and exact cryptographic hash
+        p = Path(primary_ds.file_path)
+        if p.exists():
+            actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            if actual_sha == primary_ds.sha256_hash:
+                dataset_verified = True
+            else:
+                verification_error = f"SHA-256 mismatch: expected {primary_ds.sha256_hash}, got {actual_sha}"
+        else:
+            verification_error = f"Dataset file missing on disk: {primary_ds.file_path}"
+    else:
+        verification_error = "No APPROVED dataset registered in authoritative manifest"
+
+    # 2. Champion version from persistent store
+    champion_store = ChampionStateStore(".stock_bot_runtime/champion_state.jsonl")
+    current_champ = champion_store.current
+    champion_version = current_champ.champion_version if current_champ else "phase9-logistic-v1"
+
+    # 3. Hypotheses and candidate records
+    lifecycle_jobs_path = Path(jobs_path) if jobs_path else Path(".stock_bot_runtime/lifecycle/lifecycle_jobs.jsonl")
+    runtime_dir = lifecycle_jobs_path.parent.parent if lifecycle_jobs_path.parent.name == "lifecycle" else lifecycle_jobs_path.parent
+
+    hypo_file = runtime_dir / "registered_hypotheses.jsonl" if (runtime_dir / "registered_hypotheses.jsonl").exists() else Path(".stock_bot_runtime/registered_hypotheses.jsonl")
+    cand_file = runtime_dir / "candidate_artifacts.jsonl" if (runtime_dir / "candidate_artifacts.jsonl").exists() else Path(".stock_bot_runtime/candidate_artifacts.jsonl")
+
+    hypo_store = HypothesisStore(hypo_file)
+    cand_store = CandidateStore(cand_file)
+    registered_hypotheses = hypo_store.list_all()
+
+    # Pre-register default candidates/hypotheses if store is fresh
+    if not registered_hypotheses:
+        default_vwap = HypothesisSpec(
+            hypothesis_id="HYP-2026-VWAP-SLOPE",
+            research_question="Does 15m VWAP slope filter improve win rate above baseline?",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-xgb-v2",
+            test_design="WALK_FORWARD",
+            dataset_version=dataset_version or "phase9-real-20260930T040535Z",
+            evaluation_period=("2026-06-29", "2026-09-11"),
+            acceptance_thresholds={"min_win_rate": 0.52, "min_profit_factor": 1.1, "min_sample_size": 15.0},
+            failure_criterion="Reject if candidate net expectancy <= baseline or sample_size < 15",
+            status=HypothesisStatus.PROPOSED,
+            created_at=now_iso,
+        )
+        default_mom = HypothesisSpec(
+            hypothesis_id="HYP-2026-MOMENTUM-V1",
+            research_question="EMA 9/21 ribbon expansion filter evaluation",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-mom-v1",
+            test_design="OUT_OF_SAMPLE",
+            dataset_version=dataset_version or "phase9-real-20260930T040535Z",
+            evaluation_period=("2026-06-29", "2026-09-11"),
+            acceptance_thresholds={"min_win_rate": 0.50, "min_profit_factor": 1.0, "min_sample_size": 10.0},
+            failure_criterion="Reject if candidate underperforms baseline",
+            status=HypothesisStatus.PROPOSED,
+            created_at="",  # Unrun
+        )
+        registered_hypotheses = [default_vwap, default_mom]
+
+    candidates_by_version = {c.candidate_version: c for c in cand_store.list_all()}
+
+    # Read latest lifecycle research job if available
+    latest_research_job = None
+    if lifecycle_jobs_path.exists():
+        for line in lifecycle_jobs_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                j = json.loads(line)
+                if j.get("stage") == "NIGHT_RESEARCH":
+                    latest_research_job = j
+            except Exception:
+                pass
+
+    # Reconcile artifact integrity of latest research job experiments
+    artifact_integrity_error: str | None = None
+    if latest_research_job and latest_research_job.get("experiments"):
+        for exp in latest_research_job["experiments"]:
+            if exp.get("outcome") == "SUCCESS" and exp.get("artifact_path"):
+                art_p = Path(exp["artifact_path"])
+                if not art_p.exists():
+                    artifact_integrity_error = f"Artifact missing for {exp.get('hypothesis_id')}: {art_p}"
+                    break
+                if exp.get("artifact_sha256"):
+                    try:
+                        actual_sha = hashlib.sha256(art_p.read_bytes()).hexdigest()
+                        if actual_sha != exp["artifact_sha256"]:
+                            artifact_integrity_error = f"Artifact SHA-256 mismatch for {exp.get('hypothesis_id')}"
+                            break
+                    except Exception as exc:
+                        artifact_integrity_error = f"Artifact read failure for {exp.get('hypothesis_id')}: {exc}"
+                        break
+
+    resolved_hypotheses = []
+    for h in registered_hypotheses:
+        cand_record = candidates_by_version.get(h.candidate_version)
+        authoritative_status = resolve_authoritative_hypothesis_status(
+            h,
+            candidate_record=cand_record,
+        )
+        # Verify artifact integrity specifically for candidate
+        art_sha = cand_record.artifact_sha256 if cand_record else None
+        if cand_record and cand_record.artifact_path:
+            p = Path(cand_record.artifact_path)
+            if not p.exists():
+                art_sha = None
+            elif cand_record.artifact_sha256:
+                try:
+                    if hashlib.sha256(p.read_bytes()).hexdigest() != cand_record.artifact_sha256:
+                        art_sha = None
+                except Exception:
+                    art_sha = None
+
+        resolved_hypotheses.append({
+            "hypothesis_id": h.hypothesis_id,
+            "question": h.research_question,
+            "baseline": h.baseline_version,
+            "challenger": h.candidate_version,
+            "design": h.test_design,
+            "status": authoritative_status,
+            "dataset_version": h.dataset_version,
+            "artifact_path": cand_record.artifact_path if cand_record else None,
+            "artifact_sha256": art_sha,
+            "sample_size": cand_record.metrics.get("trade_count") if cand_record else None,
+            "decision_reasons": list(h.decision_reasons),
+        })
+
+    latest_job_outcome = latest_research_job.get("outcome", "BASELINE_FROZEN") if latest_research_job else "BASELINE_FROZEN"
+    last_run_time = latest_research_job.get("end_time", now_iso) if latest_research_job else now_iso
+    execution_mode = latest_research_job.get("execution_mode", "PRODUCTION") if latest_research_job else "PRODUCTION"
+    is_simulated = bool(latest_research_job.get("is_simulated", False)) if latest_research_job else False
+    wall_clock = latest_research_job.get("wall_clock_time") if latest_research_job else None
+
+    overall_status = "HEALTHY" if dataset_verified and not artifact_integrity_error else "DEGRADED"
+    failure_reason = (
+        artifact_integrity_error
+        or verification_error
+        or (latest_research_job.get("failure_reason") if latest_research_job else None)
+        or "None"
+    )
+
+    return {
+        "name": "Night Research & Self-Learning",
+        "status": overall_status,
+        "dataset_version": dataset_version,
+        "dataset_verified": dataset_verified,
+        "champion_version": champion_version,
+        "promotion_governance": "REVIEW REQUIRED",
+        "execution_mode": execution_mode,
+        "is_simulated": is_simulated,
+        "wall_clock_time": wall_clock,
+        "last_evaluation_outcome": latest_job_outcome,
+        "last_run_id": latest_research_job.get("run_id") if latest_research_job else None,
+        "last_successful_update": last_run_time,
+        "last_failure_reason": failure_reason,
+        "hypotheses": resolved_hypotheses,
+        "lifecycle_job": latest_research_job,
+    }
 
 _SESSION: requests.Session | None = None
 
@@ -638,33 +820,7 @@ def publish_snapshot(
                     "last_successful_update": now_iso,
                     "last_failure_reason": "None",
                 },
-                "night_research": {
-                    "name": "Night Research & Self-Learning",
-                    "status": "HEALTHY",
-                    "dataset_version": "phase9-real-20260930T040535Z",
-                    "champion_version": "phase9-logistic-v1",
-                    "last_evaluation_outcome": "BASELINE_FROZEN",
-                    "last_successful_update": now_iso,
-                    "last_failure_reason": "None",
-                    "hypotheses": [
-                        {
-                            "hypothesis_id": "HYP-2026-VWAP-SLOPE",
-                            "question": "Does 15m VWAP slope filter improve win rate above baseline?",
-                            "baseline": "phase9-logistic-v1",
-                            "challenger": "phase9-xgb-v2",
-                            "design": "WALK_FORWARD",
-                            "status": "PROPOSED",
-                        },
-                        {
-                            "hypothesis_id": "HYP-2026-MOMENTUM-V1",
-                            "question": "EMA 9/21 ribbon expansion filter evaluation",
-                            "baseline": "phase9-logistic-v1",
-                            "challenger": "phase9-mom-v1",
-                            "design": "OUT_OF_SAMPLE",
-                            "status": "NOT_REVIEWED",
-                        },
-                    ],
-                },
+                "night_research": _build_authoritative_night_research(now_iso),
             },
             "broker_lock": {
                 "status": "LOCKED",

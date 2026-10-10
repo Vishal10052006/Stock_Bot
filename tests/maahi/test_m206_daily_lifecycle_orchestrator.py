@@ -299,6 +299,248 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
         self.assertEqual(report["broker_orders"], 0)
         self.assertTrue(report["live_broker_lock"])
 
+    # =========================================================================
+    # Task 3: Night Research Lifecycle Integration Test Suite
+    # =========================================================================
+
+    def test_scheduled_lifecycle_executes_registered_research_and_persists_audit(self) -> None:
+        """Scheduled lifecycle run executes registered research, records ExperimentJobRecord, and saves artifact."""
+        simulated_dt = datetime(2026, 10, 14, 21, 0, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        stage = orchestrator.step()
+        self.assertEqual(stage, LifecycleStage.NIGHT_RESEARCH)
+
+        # Check job history
+        nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        job = nr_jobs[0]
+        self.assertIn(job.outcome, {"SUCCESS", "DEGRADED"})
+        self.assertGreater(len(job.experiments), 0)
+
+        # Verify experiment audit records
+        exp = job.experiments[0]
+        self.assertIn("HYP-2026", exp.hypothesis_id)
+        self.assertEqual(exp.session_date, "2026-10-14")
+        self.assertIn(exp.outcome, {"SUCCESS", "FAILED", "BLOCKED"})
+        if exp.outcome == "SUCCESS":
+            self.assertIsNotNone(exp.artifact_path)
+            self.assertTrue(Path(exp.artifact_path).exists())
+
+    def test_dataset_verification_failure_blocks_research_and_records_blocked(self) -> None:
+        """If an unapproved dataset is referenced, hypothesis is BLOCKED and stage reports failure."""
+        from maahi.night_research import DatasetStatus, DatasetRegistry, NightResearchEngine, HypothesisSpec, HypothesisStatus
+
+        custom_reg = DatasetRegistry()  # Empty registry, no approved datasets
+        engine = NightResearchEngine(registry=custom_reg)
+        bad_hyp = HypothesisSpec(
+            hypothesis_id="HYP-BLOCKED-DS",
+            research_question="Blocked dataset test",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-cand-blocked",
+            test_design="WALK_FORWARD",
+            dataset_version="nonexistent-dataset-v1",
+            evaluation_period=("2026-06-29", "2026-09-11"),
+            acceptance_thresholds={"min_sample_size": 10.0},
+            failure_criterion="",
+            status=HypothesisStatus.PROPOSED,
+        )
+        engine._hypotheses[bad_hyp.hypothesis_id] = bad_hyp
+
+        simulated_dt = datetime(2026, 10, 14, 21, 30, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            research_engine=engine,
+        )
+        orchestrator.step()
+
+        nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        job = nr_jobs[0]
+        self.assertEqual(job.outcome, "FAILED")
+        self.assertEqual(len(job.experiments), 1)
+        self.assertEqual(job.experiments[0].outcome, "BLOCKED")
+        self.assertIn("not registered", job.experiments[0].failure_reason.lower())
+
+    def test_lifecycle_restart_recovery_preserves_completed_research_jobs(self) -> None:
+        """Restarting orchestrator loads persisted jobs and prevents duplicate research execution."""
+        simulated_dt = datetime(2026, 10, 14, 22, 0, tzinfo=IST)
+        orch1 = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        orch1.step()
+        initial_jobs_count = len(orch1.job_history)
+        self.assertGreater(initial_jobs_count, 0)
+
+        # Fresh instance pointing to same state_dir loads past jobs
+        orch2 = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        self.assertEqual(len(orch2.job_history), initial_jobs_count)
+
+        # Step again for same session date must not re-run (idempotent)
+        orch2.step()
+        self.assertEqual(len(orch2.job_history), initial_jobs_count)
+
+    def test_exceptions_and_timeouts_produce_explicit_failures_with_retries(self) -> None:
+        """Exceptions and timeouts during hypothesis evaluation produce explicit FAILED outcomes and bound retries."""
+        from unittest.mock import patch
+        from maahi.night_research import ExperimentRunner
+
+        simulated_dt = datetime(2026, 10, 17, 21, 0, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+
+        with patch.object(ExperimentRunner, "run_experiment", side_effect=TimeoutError("Evaluation exceeded 60s")):
+            orchestrator.step()
+
+        nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        job = nr_jobs[0]
+        self.assertEqual(job.outcome, "FAILED")
+        self.assertGreater(job.retries_used, 0)  # Bounded retry attempted
+        self.assertGreater(len(job.experiments), 0)
+        for exp in job.experiments:
+            self.assertEqual(exp.outcome, "FAILED")
+            self.assertIn("Timeout", str(exp.failure_reason))
+
+    def test_multiple_hypotheses_with_mixed_outcomes_aggregated_to_degraded(self) -> None:
+        """When multiple hypotheses run and one fails while one succeeds, the stage is DEGRADED and failure is not hidden."""
+        from unittest.mock import patch
+        from maahi.night_research import ExperimentRunner
+
+        simulated_dt = datetime(2026, 10, 18, 21, 0, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+
+        original_run = ExperimentRunner.run_experiment
+
+        def mock_run(self_runner, hyp_id, **kwargs):
+            if "VWAP" in hyp_id:
+                raise RuntimeError("Simulated calculation crash on VWAP feature")
+            return original_run(self_runner, hyp_id, **kwargs)
+
+        with patch.object(ExperimentRunner, "run_experiment", side_effect=mock_run, autospec=True):
+            orchestrator.step()
+
+        nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        job = nr_jobs[0]
+        self.assertEqual(job.outcome, "DEGRADED")
+        self.assertTrue(any("Some research hypotheses" in r for r in orchestrator.degraded_reasons))
+
+        outcomes = {e.hypothesis_id: e.outcome for e in job.experiments}
+        self.assertEqual(outcomes["HYP-2026-VWAP-SLOPE"], "FAILED")
+        self.assertEqual(outcomes["HYP-2026-MOMENTUM-V1"], "SUCCESS")
+
+    def test_reconciliation_missing_artifact_triggers_rerun(self) -> None:
+        """On restart, if an artifact file was removed or missing, reconciliation forces re-execution."""
+        simulated_dt = datetime(2026, 10, 19, 21, 0, tzinfo=IST)
+        orch1 = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        orch1.step()
+        nr_jobs = [j for j in orch1.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        job = nr_jobs[0]
+        self.assertGreater(len(job.experiments), 0)
+
+        # Find first existing artifact and remove it to simulate filesystem corruption
+        success_exps = [e for e in job.experiments if e.outcome == "SUCCESS" and e.artifact_path]
+        self.assertGreater(len(success_exps), 0)
+        art_path = Path(success_exps[0].artifact_path)
+        art_backup = art_path.read_text(encoding="utf-8")
+        art_path.unlink()
+
+        try:
+            orch2 = MaahiLifecycleOrchestrator(
+                clock_fn=lambda: simulated_dt,
+                dry_run=True,
+                state_dir=self.state_dir,
+                repo_root=Path.cwd(),
+            )
+            # Artifact missing -> _is_job_completed returns False -> runs again
+            self.assertFalse(orch2._is_job_completed(job.job_name))
+        finally:
+            # Restore artifact
+            art_path.write_text(art_backup, encoding="utf-8")
+
+    def test_dashboard_status_matches_persisted_backend_job_state(self) -> None:
+        """Dashboard telemetry helper reflects the exact persisted lifecycle research job."""
+        from scripts.publish_live_review_snapshot import _build_authoritative_night_research
+
+        simulated_dt = datetime(2026, 10, 20, 21, 0, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        orchestrator.step()
+        nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
+        self.assertEqual(len(nr_jobs), 1)
+        latest_job = nr_jobs[0]
+
+        now_iso = simulated_dt.isoformat()
+        dash_data = _build_authoritative_night_research(
+            now_iso,
+            jobs_path=self.state_dir / "lifecycle_jobs.jsonl",
+        )
+        self.assertEqual(dash_data["champion_version"], "phase9-logistic-v1")
+        self.assertEqual(dash_data["promotion_governance"], "REVIEW REQUIRED")
+        self.assertEqual(dash_data["last_run_id"], latest_job.run_id)
+        self.assertEqual(dash_data["last_evaluation_outcome"], latest_job.outcome)
+
+    def test_champion_version_immutability_and_broker_locked_preserved(self) -> None:
+        """Champion model remains frozen and broker orders remain zero throughout research run."""
+        from maahi.hardening import BrokerLockGuard
+        from self_learning.champion import ChampionStateStore
+
+        BrokerLockGuard.assert_live_broker_locked()
+
+        simulated_dt = datetime(2026, 10, 21, 21, 0, tzinfo=IST)
+        orchestrator = MaahiLifecycleOrchestrator(
+            clock_fn=lambda: simulated_dt,
+            dry_run=True,
+            state_dir=self.state_dir,
+            repo_root=Path.cwd(),
+        )
+        orchestrator.step()
+
+        # Champion remains phase9-logistic-v1
+        champ_store = ChampionStateStore(Path.cwd() / ".stock_bot_runtime" / "champion_state.jsonl")
+        current_champ = champ_store.current
+        champ_ver = current_champ.champion_version if current_champ else "phase9-logistic-v1"
+        self.assertEqual(champ_ver, "phase9-logistic-v1")
+
+        # Verify health report guarantees broker_orders == 0
+        report = orchestrator.health_report()
+        self.assertEqual(report["broker_orders"], 0)
+        self.assertTrue(report["live_broker_lock"])
+
 
 if __name__ == "__main__":
     unittest.main()

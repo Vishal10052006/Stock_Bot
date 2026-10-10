@@ -23,9 +23,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import pandas as pd
+
 from backtesting.costs import CostConfig
 from journal.empirical_engine import EvaluatedTradeOutcome, ExecutionCategory, TradeOutcomeResult
 from maahi.night_research import (
+    ApprovedDatasetLoader,
     ApprovedDatasetRecord,
     CandidateArtifactRecord,
     ChronologicalSplit,
@@ -34,6 +37,7 @@ from maahi.night_research import (
     DatasetNotApprovedError,
     DatasetRegistry,
     DatasetStatus,
+    ExperimentRunner,
     GovernanceError,
     HypothesisSpec,
     HypothesisStatus,
@@ -45,6 +49,7 @@ from maahi.night_research import (
     StrategyComparisonResult,
     TemporalLeakageError,
     create_default_dataset_registry,
+    resolve_authoritative_hypothesis_status,
 )
 from self_learning.champion import ChampionState, ChampionStateStore
 
@@ -647,7 +652,273 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
         self.assertIsNotNone(spec)
         self.assertEqual(spec.status, result.decision)
 
+    # =========================================================================
+    # Req 14: Status Integrity & Authoritative Registry Resolution
+    # =========================================================================
+
+    def test_status_integrity_missing_artifacts_show_not_run(self) -> None:
+        """When an experiment has not run or has no completed artifact, status must be NOT_RUN."""
+        hyp = HypothesisSpec(
+            hypothesis_id="HYP-UNRUN-01",
+            research_question="Unrun research hypothesis",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-cand-unrun",
+            test_design="WALK_FORWARD",
+            dataset_version="v2026.10-approved",
+            evaluation_period=("2026-09-01", "2026-10-01"),
+            acceptance_thresholds={"min_win_rate": 0.55},
+            failure_criterion="Reject if underperforms",
+            status=HypothesisStatus.PROPOSED,
+            created_at="",  # Never executed
+        )
+        resolved = resolve_authoritative_hypothesis_status(hyp, artifact_exists=False)
+        self.assertEqual(resolved, "NOT_RUN")
+
+    def test_status_integrity_unreviewed_hypotheses_show_review_required(self) -> None:
+        """When an experiment has run / artifact exists but has not been human-reviewed, status is REVIEW_REQUIRED."""
+        hyp = HypothesisSpec(
+            hypothesis_id="HYP-RUN-UNREVIEWED",
+            research_question="Executed but unreviewed hypothesis",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-cand-unreviewed",
+            test_design="OUT_OF_SAMPLE",
+            dataset_version="v2026.10-approved",
+            evaluation_period=("2026-09-01", "2026-10-01"),
+            acceptance_thresholds={"min_win_rate": 0.55},
+            failure_criterion="Reject if underperforms",
+            status=HypothesisStatus.PROPOSED,
+            created_at="2026-10-10T00:00:00Z",
+            decision_reasons=("Candidate completed test splits.",),
+        )
+        resolved = resolve_authoritative_hypothesis_status(hyp, artifact_exists=True)
+        self.assertEqual(resolved, "REVIEW_REQUIRED")
+
+    def test_status_integrity_accepted_hypothesis_without_human_approval_fails_to_review_required(self) -> None:
+        """An ACCEPTED hypothesis without recorded human approval in the authoritative registry must NOT display ACCEPTED."""
+        hyp = HypothesisSpec(
+            hypothesis_id="HYP-ACCEPTED-NO-APPROVAL",
+            research_question="Accepted metrics without human approval",
+            baseline_version="phase9-logistic-v1",
+            candidate_version="phase9-cand-no-approval",
+            test_design="WALK_FORWARD",
+            dataset_version="v2026.10-approved",
+            evaluation_period=("2026-09-01", "2026-10-01"),
+            acceptance_thresholds={"min_win_rate": 0.55},
+            failure_criterion="Reject if underperforms",
+            status=HypothesisStatus.ACCEPTED,
+            created_at="2026-10-10T00:00:00Z",
+            decision_reasons=("Algorithmically passed threshold.",),
+        )
+        # 1. No candidate record / human approval -> falls back to REVIEW_REQUIRED
+        resolved_no_cand = resolve_authoritative_hypothesis_status(hyp, artifact_exists=True)
+        self.assertEqual(resolved_no_cand, "REVIEW_REQUIRED")
+
+        # 2. Candidate record exists but has human_approval = None
+        cand_no_approval = CandidateArtifactRecord(
+            candidate_id="CAND-NO-APPROVAL",
+            candidate_version="phase9-cand-no-approval",
+            parent_version="phase9-logistic-v1",
+            artifact_path="/tmp/cand.pkl",
+            artifact_sha256="0" * 64,
+            dataset_version="v2026.10-approved",
+            dataset_sha256="0" * 64,
+            metrics={"val_accuracy": 0.65},
+            limitations=(),
+            review_status="PROMOTION_REVIEW",
+            independent_validation_passed=True,
+            human_approval=None,
+        )
+        resolved_with_unapproved_cand = resolve_authoritative_hypothesis_status(
+            hyp,
+            candidate_record=cand_no_approval,
+            artifact_exists=True,
+        )
+        self.assertEqual(resolved_with_unapproved_cand, "REVIEW_REQUIRED")
+
+        # 3. Only when valid human approval reference is present does it display ACCEPTED
+        cand_with_approval = CandidateArtifactRecord(
+            candidate_id="CAND-APPROVED",
+            candidate_version="phase9-cand-no-approval",
+            parent_version="phase9-logistic-v1",
+            artifact_path="/tmp/cand.pkl",
+            artifact_sha256="0" * 64,
+            dataset_version="v2026.10-approved",
+            dataset_sha256="0" * 64,
+            metrics={"val_accuracy": 0.65},
+            limitations=(),
+            review_status="PROMOTED",
+            independent_validation_passed=True,
+            human_approval={"evaluator": "LeadQuant", "approval_reference": "GOV-2026-01"},
+        )
+        resolved_approved = resolve_authoritative_hypothesis_status(
+            hyp,
+            candidate_record=cand_with_approval,
+            artifact_exists=True,
+        )
+        self.assertEqual(resolved_approved, "ACCEPTED")
+
+    def test_status_integrity_dataset_verification_enforcement(self) -> None:
+        """Never display a dataset as approved solely because a string or hash is present; verify against registry."""
+        # 1. Valid registered dataset with matching content passes verification
+        record = self.registry.verify_dataset("v2026.10-approved", content=self.dataset_content)
+        self.assertEqual(record.status, DatasetStatus.APPROVED)
+
+        # 2. Invalid or draft dataset fails verification
+        with self.assertRaises(DatasetNotApprovedError):
+            self.registry.verify_dataset("v2026.10-draft")
+
+        # 3. Content checksum mismatch fails verification immediately
+        with self.assertRaises(DatasetIntegrityError):
+            self.registry.verify_dataset("v2026.10-approved", content=b"corrupted_bytes")
+
+    # =========================================================================
+    # Task 2: Experiment Runner Comprehensive Test Suite
+    # =========================================================================
+
+    def test_runner_approved_dataset_loading_valid_and_invalid(self) -> None:
+        """Verify ApprovedDatasetLoader verifies SHA-256, schema, order, and rejects invalid datasets."""
+        loader = ApprovedDatasetLoader(self.registry)
+
+        # 1. Non-existent file rejects
+        with self.assertRaises(DatasetIntegrityError):
+            loader.load_and_verify("v2026.10-approved", file_path=self.temp_path / "nonexistent.parquet")
+
+        # 2. Corrupted checksum rejects
+        corrupt_file = self.temp_path / "corrupt.parquet"
+        corrupt_file.write_bytes(b"corrupted binary data")
+        with self.assertRaises(DatasetIntegrityError):
+            loader.load_and_verify("v2026.10-approved", file_path=corrupt_file)
+
+        # 3. Missing required columns rejects
+        bad_df = pd.DataFrame({"timestamp": ["2026-09-01T09:15:00+05:30"], "symbol": ["INFY"]})
+        bad_file = self.temp_path / "bad_schema.parquet"
+        bad_df.to_parquet(bad_file)
+        bad_hash = hashlib.sha256(bad_file.read_bytes()).hexdigest()
+        bad_record = ApprovedDatasetRecord(
+            dataset_id="DS-BAD",
+            version="v-bad-schema",
+            file_path=str(bad_file),
+            sha256_hash=bad_hash,
+            row_count=1,
+            status=DatasetStatus.APPROVED,
+            approved_by="LeadQuant",
+            approved_at="2026-10-10T00:00:00Z",
+        )
+        self.registry.register(bad_record)
+        with self.assertRaises(DatasetIntegrityError):
+            loader.load_and_verify("v-bad-schema", file_path=bad_file)
+
+    def test_runner_vwap_and_ema_feature_calculations(self) -> None:
+        """Verify 15-minute VWAP slope and EMA 9/21 ribbon expansion point-in-time calculation."""
+        df = pd.DataFrame({
+            "timestamp": pd.date_range("2026-09-01 09:15", periods=5, freq="5min", tz="Asia/Kolkata"),
+            "symbol": ["RELIANCE"] * 5,
+            "vwap_distance_pct": [0.1, 0.2, 0.4, 0.7, 0.5],
+            "price_ema_9_distance_pct": [0.05, 0.08, 0.12, 0.15, 0.10],
+            "ema_9_20_distance_pct": [0.01, 0.03, 0.05, 0.08, 0.06],
+        })
+
+        slope_15m = ExperimentRunner.compute_15m_vwap_slope(df)
+        self.assertEqual(len(slope_15m), 5)
+        # 3-bar diff: bar 3 (idx 3 = 0.7) minus bar 0 (idx 0 = 0.1) = 0.6
+        self.assertAlmostEqual(slope_15m.iloc[3], 0.6, places=5)
+        self.assertTrue(pd.isna(slope_15m.iloc[0]))  # No lookahead: first 3 bars are NaN
+
+        expansion = ExperimentRunner.compute_ema_ribbon_expansion(df)
+        self.assertEqual(len(expansion), 5)
+        # Bar 1 (idx 1): ema_9_20 > 0, price > ema9, and spread increased (0.03 > 0.01) -> True
+        self.assertTrue(bool(expansion.iloc[1]))
+        # Bar 4 (idx 4): spread decreased (0.06 < 0.08) -> False
+        self.assertFalse(bool(expansion.iloc[4]))
+
+    def test_runner_chronological_split_boundaries_and_leakage_rejection(self) -> None:
+        """Enforce strict chronological train/val/test splits without look-ahead leakage."""
+        valid_split = ChronologicalSplit(
+            fold_id=1,
+            train_start="2026-06-29T09:15:00+05:30",
+            train_end="2026-07-20T15:30:00+05:30",
+            val_start="2026-07-22T09:15:00+05:30",
+            val_end="2026-08-10T15:30:00+05:30",
+            test_start="2026-08-12T09:15:00+05:30",
+            test_end="2026-09-11T14:25:00+05:30",
+            purge_gap_hours=24.0,
+        )
+        valid_split.validate_no_leakage()
+
+        # Overlapping val and test must raise TemporalLeakageError
+        leaky_split = ChronologicalSplit(
+            fold_id=2,
+            train_start="2026-06-29T09:15:00+05:30",
+            train_end="2026-07-20T15:30:00+05:30",
+            val_start="2026-07-22T09:15:00+05:30",
+            val_end="2026-08-15T15:30:00+05:30",
+            test_start="2026-08-10T09:15:00+05:30",  # Before val_end!
+            test_end="2026-09-11T14:25:00+05:30",
+        )
+        with self.assertRaises(TemporalLeakageError):
+            leaky_split.validate_no_leakage()
+
+    def test_runner_executes_momentum_hypothesis_and_persists_artifact(self) -> None:
+        """Verify run_momentum_hypothesis executes, evaluates out-of-sample, and registers candidate artifact."""
+        pipeline = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "artifacts")
+        result = pipeline.run_momentum_hypothesis("HYP-2026-MOMENTUM-V1")
+
+        self.assertIsInstance(result, StrategyComparisonResult)
+        self.assertEqual(result.hypothesis_id, "HYP-2026-MOMENTUM-V1")
+        self.assertGreaterEqual(result.sample_size, 10)
+        self.assertIn("win_rate", result.candidate_metrics)
+        self.assertIn("expectancy", result.candidate_metrics)
+
+        # Artifact persisted to disk
+        art_path = self.temp_path / "artifacts" / "phase9-mom-v1_HYP-2026-MOMENTUM-V1.json"
+        self.assertTrue(art_path.exists())
+
+        # Authoritative status in registry reflects completed run with review required (not unrun, not promoted)
+        spec = pipeline.engine._hypotheses.get("HYP-2026-MOMENTUM-V1")
+        self.assertIsNotNone(spec)
+        cand_record = pipeline.engine._candidates.get("CAND-HYP-2026-MOMENTUM-V1")
+        self.assertIsNotNone(cand_record)
+        auth_status = resolve_authoritative_hypothesis_status(spec, candidate_record=cand_record)
+        self.assertEqual(auth_status, "REVIEW_REQUIRED")
+
+    def test_runner_reproducibility_identical_inputs_produce_identical_metrics(self) -> None:
+        """Verify repeated runs with identical inputs produce identical comparison metrics and fingerprints."""
+        pipeline1 = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "run1")
+        res1 = pipeline1.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
+
+        pipeline2 = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "run2")
+        res2 = pipeline2.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
+
+        self.assertEqual(res1.sample_size, res2.sample_size)
+        self.assertAlmostEqual(res1.candidate_metrics["win_rate"], res2.candidate_metrics["win_rate"], places=6)
+        self.assertAlmostEqual(res1.candidate_metrics["expectancy"], res2.candidate_metrics["expectancy"], places=6)
+        self.assertAlmostEqual(res1.delta_metrics["win_rate"], res2.delta_metrics["win_rate"], places=6)
+
+    def test_runner_never_automatically_promotes_model_without_formal_human_approval(self) -> None:
+        """Ensure experiment completion leaves candidate unpromoted until explicit human approval is supplied."""
+        pipeline = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "artifacts")
+        pipeline.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
+
+        cand = pipeline.engine._candidates.get("CAND-HYP-2026-VWAP-SLOPE")
+        self.assertIsNotNone(cand)
+        self.assertEqual(cand.review_status, "CANDIDATE")
+        self.assertIsNone(cand.human_approval)
+
+        # Attempting promotion without valid review and human approval raises GovernanceError
+        with self.assertRaises(GovernanceError):
+            pipeline.engine.human_approve_promotion(
+                "CAND-HYP-2026-VWAP-SLOPE",
+                evaluator="LeadQuant",
+                approval_reference="GOV-REF-01",
+                rationale="Approved",
+            )
+
+        # Live champion remains intact and frozen
+        if pipeline.engine.champion_store:
+            self.assertEqual(pipeline.engine.champion_store.current.champion_version, "phase9-logistic-v1")
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
