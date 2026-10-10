@@ -52,6 +52,8 @@ class MarketEventValidator:
 
         # Event IDs already accepted by this validator.
         self._seen_event_ids: set[str] = set()
+        # Most recent exchange timestamp seen per symbol for chronological monotonicity.
+        self._last_exchange_timestamps: dict[str, datetime] = {}
 
     @staticmethod
     def _utc_now() -> datetime:
@@ -138,6 +140,17 @@ class MarketEventValidator:
                 reason="negative event latency exceeds clock-skew tolerance",
             )
 
+        symbol = event.symbol.strip().upper()
+        last_seen = self._last_exchange_timestamps.get(symbol)
+        if last_seen is not None and exchange_timestamp < last_seen:
+            return EventValidationResult(
+                valid=False,
+                stale=True,
+                duplicate=False,
+                latency_ms=latency_ms,
+                reason="out-of-order event",
+            )
+
         if event.event_id in self._seen_event_ids:
             return EventValidationResult(
                 valid=False,
@@ -148,6 +161,7 @@ class MarketEventValidator:
             )
 
         self._seen_event_ids.add(event.event_id)
+        self._last_exchange_timestamps[symbol] = exchange_timestamp
 
         return EventValidationResult(
             valid=True,
@@ -159,3 +173,4 @@ class MarketEventValidator:
     def reset(self) -> None:
         """Clear duplicate-detection state."""
         self._seen_event_ids.clear()
+        self._last_exchange_timestamps.clear()

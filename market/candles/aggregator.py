@@ -246,6 +246,21 @@ class CandleAggregator:
 
         return completed
 
+    def current_candle(self, symbol: str) -> Candle | None:
+        """Return the currently forming candle for symbol without popping state."""
+        normalized_symbol = symbol.strip().upper()
+        state = self._states.get(normalized_symbol)
+        if state is None:
+            return None
+        return state.to_candle(self.timeframe_minutes)
+
+    def current_candles(self) -> dict[str, Candle]:
+        """Return all currently forming candles without clearing state."""
+        return {
+            symbol: state.to_candle(self.timeframe_minutes)
+            for symbol, state in self._states.items()
+        }
+
     def flush(
         self,
         symbol: str | None = None,

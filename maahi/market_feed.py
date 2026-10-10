@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 import sys
 from typing import Any, Mapping
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 import requests
+
+from market.candles.aggregator import CandleAggregator
+from market.candles.models import Candle
+from market.data.events import MarketEvent, MarketEventType
+from market.data.historical.nse_calendar import NSETradingCalendar
+
+IST = ZoneInfo("Asia/Kolkata")
 
 DEFAULT_INSTRUMENT_MAP = {
     "ITC": "NSE_EQ|INE154A01025",
@@ -19,8 +28,19 @@ DEFAULT_INSTRUMENT_MAP = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class MarketSessionState:
+    """Current market session state derived from the authoritative exchange calendar."""
+
+    is_trading_day: bool
+    is_open: bool
+    session_status: str
+    local_time: datetime
+    session_date: date
+
+
 class MaahiMarketFeed:
-    """Real-time Upstox market-data boundary for Maahi."""
+    """Real-time Upstox market-data boundary for Maahi with session calendar awareness."""
 
     def __init__(
         self,
@@ -29,22 +49,92 @@ class MaahiMarketFeed:
         instrument_map: Mapping[str, str] | None = None,
         session: requests.Session | None = None,
         timeout: float = 4.0,
+        calendar: NSETradingCalendar | None = None,
+        aggregator: CandleAggregator | None = None,
     ) -> None:
         if access_token is None:
             self.access_token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
         else:
             self.access_token = access_token.strip()
+
         self.instrument_map = dict(instrument_map or DEFAULT_INSTRUMENT_MAP)
         self.session = session or requests.Session()
         self.timeout = timeout
+        self.calendar = calendar or NSETradingCalendar()
+        self.aggregator = aggregator or CandleAggregator(timeframe_minutes=5)
         self._candle_cache: dict[str, list[dict[str, Any]]] = {}
+
+        # Observable provider health & failure telemetry
+        self.healthy: bool = bool(self.access_token)
+        self.last_error: str | None = None
+        self.consecutive_failures: int = 0
+        self.last_success_time: datetime | None = None
+        self.last_ingestion_time: datetime | None = None
 
     def is_configured(self) -> bool:
         return bool(self.access_token)
 
+    def get_session_state(self, dt: datetime | None = None) -> MarketSessionState:
+        """Derive the market session state using the authoritative NSE trading calendar."""
+        local_dt = (dt or datetime.now(timezone.utc)).astimezone(IST)
+        session_date = local_dt.date()
+
+        is_trading_day = self.calendar.is_trading_day(session_date)
+        session = self.calendar.get_session(session_date) if is_trading_day else None
+
+        if not is_trading_day:
+            status = "MARKET_CLOSED_WEEKEND" if session_date.weekday() >= 5 else "MARKET_CLOSED_HOLIDAY"
+            return MarketSessionState(
+                is_trading_day=False,
+                is_open=False,
+                session_status=status,
+                local_time=local_dt,
+                session_date=session_date,
+            )
+
+        if session is None:
+            return MarketSessionState(
+                is_trading_day=True,
+                is_open=False,
+                session_status="MARKET_SESSION_UNAVAILABLE",
+                local_time=local_dt,
+                session_date=session_date,
+            )
+
+        current_time = local_dt.time()
+        if current_time < session.open_time:
+            status = "PRE_MARKET"
+            is_open = False
+        elif current_time >= session.close_time:
+            status = "POST_MARKET_CLOSED"
+            is_open = False
+        else:
+            status = "LIVE_MARKET_OPEN"
+            is_open = True
+
+        return MarketSessionState(
+            is_trading_day=True,
+            is_open=is_open,
+            session_status=status,
+            local_time=local_dt,
+            session_date=session_date,
+        )
+
+    def health_report(self) -> dict[str, Any]:
+        """Return provider health status for observability."""
+        return {
+            "configured": self.is_configured(),
+            "healthy": self.healthy,
+            "last_error": self.last_error,
+            "consecutive_failures": self.consecutive_failures,
+            "last_success_time": self.last_success_time.isoformat() if self.last_success_time else None,
+            "last_ingestion_time": self.last_ingestion_time.isoformat() if self.last_ingestion_time else None,
+        }
+
     def fetch_quotes(self, symbols: list[str] | None = None) -> dict[str, float]:
         """Fetch real-time LTP quotes for requested symbols."""
         if not self.access_token:
+            self.healthy = False
             return {}
 
         target_symbols = symbols or list(self.instrument_map.keys())
@@ -66,6 +156,9 @@ class MaahiMarketFeed:
                 timeout=self.timeout,
             )
             if resp.status_code != 200:
+                self.healthy = False
+                self.last_error = f"Upstox HTTP {resp.status_code}"
+                self.consecutive_failures += 1
                 return {}
 
             data = resp.json().get("data", {})
@@ -81,8 +174,16 @@ class MaahiMarketFeed:
                         result[sym] = float(ltp)
                     except (ValueError, TypeError):
                         pass
+
+            self.healthy = True
+            self.last_error = None
+            self.consecutive_failures = 0
+            self.last_success_time = datetime.now(timezone.utc)
             return result
-        except Exception:
+        except Exception as exc:
+            self.healthy = False
+            self.last_error = str(exc)
+            self.consecutive_failures += 1
             return {}
 
     def fetch_candles(
@@ -92,8 +193,9 @@ class MaahiMarketFeed:
         timeframe_minutes: int = 5,
         lookback_days: int = 2,
     ) -> list[dict[str, Any]]:
-        """Fetch real chronological OHLCV candles directly from Upstox V3."""
+        """Fetch real chronological OHLCV candles directly from Upstox V3 with provenance."""
         if not self.access_token or symbol not in self.instrument_map:
+            self.healthy = False
             return self._candle_cache.get(symbol, [])
 
         instrument_key = self.instrument_map[symbol]
@@ -114,28 +216,93 @@ class MaahiMarketFeed:
 
         try:
             resp = self.session.get(url, headers=headers, timeout=self.timeout)
-            if resp.status_code == 200:
-                raw_candles = resp.json().get("data", {}).get("candles", [])
-                # Upstox returns candles newest first [timestamp, o, h, l, c, v, oi]
-                # Sort ascending (oldest first) for charting and technical analysis
-                parsed: list[dict[str, Any]] = []
-                for bar in reversed(raw_candles):
-                    if len(bar) >= 5:
-                        parsed.append(
-                            {
-                                "timestamp": bar[0],
-                                "open": float(bar[1]),
-                                "high": float(bar[2]),
-                                "low": float(bar[3]),
-                                "close": float(bar[4]),
-                                "volume": int(bar[5]) if len(bar) > 5 else 0,
-                            }
-                        )
-                if parsed:
-                    self._candle_cache[symbol] = parsed
-                    return parsed
-        except Exception:
-            pass
+            if resp.status_code != 200:
+                self.healthy = False
+                self.last_error = f"Upstox candle HTTP {resp.status_code}"
+                self.consecutive_failures += 1
+                return self._candle_cache.get(symbol, [])
+
+            raw_candles = resp.json().get("data", {}).get("candles", [])
+            session_state = self.get_session_state(now_utc)
+            ingestion_time_iso = now_utc.isoformat()
+
+            parsed: list[dict[str, Any]] = []
+            for bar in reversed(raw_candles):
+                if len(bar) >= 5:
+                    bar_time_str = str(bar[0])
+                    # Parse start time and compute bucket end time
+                    try:
+                        # Upstox returns ISO timestamps like "2026-10-09T15:25:00+05:30"
+                        bar_dt = datetime.fromisoformat(bar_time_str)
+                        end_dt = bar_dt + timedelta(minutes=timeframe_minutes)
+                        start_iso = bar_dt.isoformat()
+                        end_iso = end_dt.isoformat()
+                        age_sec = (now_utc - bar_dt.astimezone(timezone.utc)).total_seconds()
+                    except Exception:
+                        start_iso = bar_time_str
+                        end_iso = bar_time_str
+                        age_sec = 0.0
+
+                    # Provenance determination: only live if session is open and bar is fresh
+                    if session_state.is_open and age_sec <= (timeframe_minutes * 60 + 60):
+                        provenance = "UPSTOX_LIVE_SESSION"
+                    else:
+                        provenance = "UPSTOX_HISTORICAL_SESSION"
+
+                    parsed.append(
+                        {
+                            "timestamp": bar_time_str,
+                            "open": float(bar[1]),
+                            "high": float(bar[2]),
+                            "low": float(bar[3]),
+                            "close": float(bar[4]),
+                            "volume": int(bar[5]) if len(bar) > 5 else 0,
+                            "start_time": start_iso,
+                            "end_time": end_iso,
+                            "ingestion_time": ingestion_time_iso,
+                            "source_event_time": start_iso,
+                            "provenance": provenance,
+                        }
+                    )
+
+            if parsed:
+                self._candle_cache[symbol] = parsed
+                self.healthy = True
+                self.last_error = None
+                self.consecutive_failures = 0
+                self.last_success_time = now_utc
+                self.last_ingestion_time = now_utc
+                return parsed
+
+        except Exception as exc:
+            self.healthy = False
+            self.last_error = str(exc)
+            self.consecutive_failures += 1
 
         return self._candle_cache.get(symbol, [])
 
+    def process_quote_tick(
+        self,
+        symbol: str,
+        price: float,
+        volume: float = 0.0,
+        exchange_timestamp: datetime | None = None,
+    ) -> Candle | None:
+        """Feed a live trade tick to CandleAggregator during open market sessions."""
+        ts = exchange_timestamp or datetime.now(timezone.utc)
+        normalized_symbol = symbol.strip().upper()
+        event = MarketEvent(
+            event_id=f"{normalized_symbol}:{ts.isoformat()}:{price}",
+            symbol=normalized_symbol,
+            exchange="NSE",
+            event_type=MarketEventType.TRADE,
+            price=price,
+            volume=volume,
+            exchange_timestamp=ts,
+            received_timestamp=datetime.now(timezone.utc),
+        )
+        return self.aggregator.update(event)
+
+    def get_forming_candle(self, symbol: str) -> Candle | None:
+        """Return the current in-progress candle for symbol without popping aggregator state."""
+        return self.aggregator.current_candle(symbol)

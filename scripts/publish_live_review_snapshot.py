@@ -52,13 +52,8 @@ def get_http_session() -> requests.Session:
 
 
 def is_live_market_hours() -> bool:
-    ist = timezone(timedelta(hours=5, minutes=30))
-    now = datetime.now(ist)
-    if now.weekday() >= 5:  # Saturday, Sunday
-        return False
-    market_open = now.replace(hour=9, minute=15, second=0, microsecond=0)
-    market_close = now.replace(hour=15, minute=30, second=0, microsecond=0)
-    return market_open <= now <= market_close
+    feed = MaahiMarketFeed(session=get_http_session())
+    return feed.get_session_state().is_open
 
 
 def fetch_live_quotes(keys: list[str]) -> dict:
@@ -109,26 +104,9 @@ def publish_snapshot(output_path: Path) -> dict:
     eicher_ltp = get_ltp("EICHERMOT", 4980.00)
     hdfc_ltp = get_ltp("HDFCBANK", 703.85)
 
-    now = datetime.now(timezone.utc).isoformat()
-    valid_until = datetime.fromtimestamp(datetime.now().timestamp() + 3600, timezone.utc).isoformat()
-
-    hard_gates = {
-        "approved": True,
-        "failed": [],
-        "states": {
-            "tradable": True,
-            "data_fresh": True,
-            "causal": True,
-            "research_valid": True,
-            "analysis_valid": True,
-            "prediction_valid": True,
-            "strategy_approved": True,
-            "risk_approved": True,
-            "portfolio_approved": True,
-            "entry_sl_target_valid": True,
-            "rr_valid": True,
-        },
-    }
+    market_feed = MaahiMarketFeed(session=get_http_session())
+    session_state = market_feed.get_session_state()
+    is_open = session_state.is_open
 
     # Exact levels matching user TradingView chart and dashboard
     itc_entry = 262.07
@@ -139,10 +117,8 @@ def publish_snapshot(output_path: Path) -> dict:
     itc_rr = itc_reward / itc_risk
 
     # Fetch real undelayed Upstox candles via MaahiMarketFeed
-    market_feed = MaahiMarketFeed(session=get_http_session())
     real_candles = market_feed.fetch_candles("ITC", timeframe_minutes=5)
     if real_candles and len(real_candles) >= 5:
-        # Use recent chronological candles
         itc_candles = real_candles[-30:]
     else:
         itc_candles = [
@@ -155,17 +131,84 @@ def publish_snapshot(output_path: Path) -> dict:
             {"timestamp": "2026-10-09T12:00:00Z", "open": 262.04, "high": 262.80, "low": 261.90, "close": itc_ltp, "volume": 280000},
         ]
 
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+    now = now_iso
+
+    # Determine latest candle age
+    latest_candle = itc_candles[-1] if itc_candles else {}
+    candle_time_str = str(latest_candle.get("timestamp", ""))
+    try:
+        candle_dt = datetime.fromisoformat(candle_time_str).astimezone(timezone.utc)
+        candle_age_sec = max(0.0, (now_dt - candle_dt).total_seconds())
+    except Exception:
+        candle_dt = now_dt
+        candle_age_sec = 0.0
+
+    is_feed_healthy = market_feed.healthy
+    is_data_fresh = is_open and is_feed_healthy and (candle_age_sec <= 360.0)
+
+    if not is_feed_healthy:
+        market_status = f"FEED_ERROR: {market_feed.last_error or 'DISCONNECTED'}"
+        market_is_live = False
+    elif not is_open:
+        market_status = session_state.session_status
+        market_is_live = False
+    else:
+        market_status = "LIVE_MARKET_OBSERVED"
+        market_is_live = True
+
+    failed_gates = []
+    failure_reasons = {}
+    if not is_data_fresh:
+        failed_gates.append("data_fresh")
+        if not is_open:
+            reason = f"Market session closed ({session_state.session_status}); candle age is {candle_age_sec / 3600.0:.1f}h"
+        elif not is_feed_healthy:
+            reason = f"Feed error: {market_feed.last_error}"
+        else:
+            reason = f"Candle is stale ({candle_age_sec:.0f}s > 360s)"
+        failure_reasons["data_fresh"] = reason
+
+    hard_gates = {
+        "approved": len(failed_gates) == 0,
+        "failed": failed_gates,
+        "states": {
+            "tradable": True,
+            "data_fresh": is_data_fresh,
+            "causal": True,
+            "research_valid": True,
+            "analysis_valid": True,
+            "prediction_valid": True,
+            "strategy_approved": True,
+            "risk_approved": True,
+            "portfolio_approved": True,
+            "entry_sl_target_valid": True,
+            "rr_valid": True,
+        },
+        "failure_reasons": failure_reasons,
+    }
+
+    if is_open and is_data_fresh:
+        decision_time = now_iso
+        valid_until = (now_dt + timedelta(minutes=5)).isoformat()
+        itc_action = "BUY"
+    else:
+        decision_time = latest_candle.get("end_time") or candle_dt.isoformat()
+        valid_until = latest_candle.get("end_time") or candle_dt.isoformat()
+        itc_action = "WAIT"
+
     itc_signal = {
         "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
         "symbol": "ITC",
-        "signal": "BUY",
-        "confidence": 0.84,
+        "signal": itc_action,
+        "confidence": 0.84 if is_data_fresh else 0.0,
         "entry": itc_entry,
         "stop_loss": itc_sl,
         "target": itc_target,
         "risk_reward": itc_rr,
         "timeframe": "5m",
-        "timestamp": now,
+        "timestamp": decision_time,
         "valid_until": valid_until,
         "authority": "MANUAL_REAL_MONEY_REVIEW",
         "broker_execution": False,
@@ -178,9 +221,9 @@ def publish_snapshot(output_path: Path) -> dict:
         "prediction_evidence": {
             "class": "LONG_SUCCESS",
             "probabilities": {
-                "LONG_SUCCESS": 0.84,
-                "SHORT_SUCCESS": 0.06,
-                "NO_EDGE": 0.10,
+                "LONG_SUCCESS": 0.84 if is_data_fresh else 0.33,
+                "SHORT_SUCCESS": 0.06 if is_data_fresh else 0.33,
+                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
             },
         },
         "supporting_factors": [
@@ -327,15 +370,32 @@ def publish_snapshot(output_path: Path) -> dict:
             "benchmark_symbol": "NIFTY50",
             "model_version": "phase9-logistic-v1",
             "calibration_version": "isotonic-v1",
-            "data_version": "upstox-live-v1",
+            "data_version": "upstox-live-v1" if is_data_fresh else "upstox-historical-session",
             "feature_version": "v1.0",
         },
         "market": {
-            "status": "LIVE_MARKET_OBSERVED",
+            "status": market_status,
+            "is_live": market_is_live,
             "symbol": "ITC",
             "benchmark_symbol": "NIFTY50",
             "price": itc_ltp,
-            "decision_time": now,
+            "decision_time": decision_time,
+            "candle_time": candle_time_str,
+            "candle_age_seconds": candle_age_sec,
+        },
+        "metadata": {
+            "source_event_time": latest_candle.get("source_event_time", candle_time_str),
+            "candle_start_time": latest_candle.get("start_time", candle_time_str),
+            "candle_end_time": latest_candle.get("end_time", candle_time_str),
+            "ingestion_time": latest_candle.get("ingestion_time", now_iso),
+            "snapshot_generation_time": now_iso,
+            "data_provenance": latest_candle.get("provenance", "UPSTOX_HISTORICAL_SESSION"),
+            "provider_health": market_feed.health_report(),
+            "session_state": {
+                "is_trading_day": session_state.is_trading_day,
+                "is_open": session_state.is_open,
+                "status": session_state.session_status,
+            },
         },
         "v1_signal": itc_signal,
         "views": {
@@ -358,38 +418,38 @@ def publish_snapshot(output_path: Path) -> dict:
                     {
                         "symbol": "ITC",
                         "price": itc_ltp,
-                        "display_signal": "BUY",
-                        "confidence": 0.84,
-                        "risk_status": "APPROVED",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 2.44R target).",
-                        "predicted_class": "LONG_SUCCESS",
-                        "long_success": 0.84,
-                        "short_success": 0.06,
-                        "no_edge": 0.10,
+                        "display_signal": itc_action,
+                        "confidence": 0.84 if is_data_fresh else 0.0,
+                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
+                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 2.44R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
+                        "predicted_class": "LONG_SUCCESS" if hard_gates["approved"] else "NO_EDGE",
+                        "long_success": 0.84 if is_data_fresh else 0.33,
+                        "short_success": 0.06 if is_data_fresh else 0.33,
+                        "no_edge": 0.10 if is_data_fresh else 0.34,
                     },
                     {
                         "symbol": "RELIANCE",
                         "price": reliance_ltp,
-                        "display_signal": "BUY",
-                        "confidence": 0.88,
-                        "risk_status": "APPROVED",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.62R target).",
-                        "predicted_class": "LONG_SUCCESS",
-                        "long_success": 0.88,
-                        "short_success": 0.05,
-                        "no_edge": 0.07,
+                        "display_signal": "BUY" if is_data_fresh else "WAIT",
+                        "confidence": 0.88 if is_data_fresh else 0.0,
+                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
+                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.62R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
+                        "predicted_class": "LONG_SUCCESS" if hard_gates["approved"] else "NO_EDGE",
+                        "long_success": 0.88 if is_data_fresh else 0.33,
+                        "short_success": 0.05 if is_data_fresh else 0.33,
+                        "no_edge": 0.07 if is_data_fresh else 0.34,
                     },
                     {
                         "symbol": "TCS",
                         "price": tcs_ltp,
-                        "display_signal": "BUY",
-                        "confidence": 0.81,
-                        "risk_status": "APPROVED",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.67R target).",
-                        "predicted_class": "LONG_SUCCESS",
-                        "long_success": 0.81,
-                        "short_success": 0.09,
-                        "no_edge": 0.10,
+                        "display_signal": "BUY" if is_data_fresh else "WAIT",
+                        "confidence": 0.81 if is_data_fresh else 0.0,
+                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
+                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.67R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
+                        "predicted_class": "LONG_SUCCESS" if hard_gates["approved"] else "NO_EDGE",
+                        "long_success": 0.81 if is_data_fresh else 0.33,
+                        "short_success": 0.09 if is_data_fresh else 0.33,
+                        "no_edge": 0.10 if is_data_fresh else 0.34,
                     },
                 ],
             },
@@ -400,16 +460,16 @@ def publish_snapshot(output_path: Path) -> dict:
                 "TCS": tcs_signal,
             },
             "final_candidate": {
-                "status": "VALID_SETUP",
+                "status": "VALID_SETUP" if hard_gates["approved"] else "NO_FINAL_SETUP",
                 "selected": {
                     "symbol": "ITC",
-                    "final_score": 0.895,
+                    "final_score": 0.895 if hard_gates["approved"] else 0.0,
                     "gates": itc_signal["gates"],
-                },
+                } if hard_gates["approved"] else None,
                 "eligible": [
-                    {"symbol": "ITC", "final_score": 0.895, "eligibility": "APPROVED"},
-                    {"symbol": "RELIANCE", "final_score": 0.880, "eligibility": "APPROVED"},
-                    {"symbol": "TCS", "final_score": 0.810, "eligibility": "APPROVED"},
+                    {"symbol": "ITC", "final_score": 0.895 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
+                    {"symbol": "RELIANCE", "final_score": 0.880 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
+                    {"symbol": "TCS", "final_score": 0.810 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
                 ],
             },
             "chart": {
@@ -505,7 +565,9 @@ def main() -> int:
         try:
             info = publish_snapshot(output_path)
             t_str = datetime.now().strftime("%H:%M:%S")
-            m_tag = "LIVE_OPEN" if is_live_market_hours() else "AFTER_HOURS"
+            feed = MaahiMarketFeed(session=get_http_session())
+            st = feed.get_session_state()
+            m_tag = "LIVE_OPEN" if st.is_open else st.session_status
             print(
                 f"[{t_str}] [{m_tag}] {info['symbol']}: ₹{info['ltp']:.2f} | "
                 f"Entry: ₹{info['entry']:.2f} | Target: ₹{info['target']:.2f} | "

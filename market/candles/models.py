@@ -9,8 +9,9 @@ Reference:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import isfinite
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,3 +76,24 @@ class Candle:
             raise ValueError(
                 "volume must be finite and non-negative"
             )
+
+    @property
+    def end_timestamp(self) -> datetime:
+        """Return the exclusive bucket closing timestamp."""
+        return self.timestamp + timedelta(minutes=self.timeframe_minutes)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert candle to dictionary representation with explicit start/end."""
+        return {
+            "symbol": self.symbol,
+            "exchange": self.exchange,
+            "timeframe_minutes": self.timeframe_minutes,
+            "timestamp": self.timestamp.isoformat(),
+            "start_time": self.timestamp.isoformat(),
+            "end_time": self.end_timestamp.isoformat(),
+            "open": self.open,
+            "high": self.high,
+            "low": self.low,
+            "close": self.close,
+            "volume": self.volume,
+        }
