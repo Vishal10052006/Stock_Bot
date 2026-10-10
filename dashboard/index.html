@@ -179,6 +179,10 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   <aside class="right">
     <section class="card">
       <div class="copilotTitle"><span>● Maahi Desk Trade Copilot</span><span class="aiBadge">JARVIS ACTIVE</span></div>
+      <div style="margin:10px 0 6px 0;display:flex;align-items:center;gap:6px">
+        <span style="font-size:10px;color:#8ea5bb">Voice:</span>
+        <select id="voiceSelect" onchange="onVoiceChange()" style="flex:1;background:#071321;border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:#dbe8f4;font-size:10px"><option>Detecting natural voices...</option></select>
+      </div>
       <div class="copilotText" id="copilotText">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
       <button class="why" onclick="answerWhy()">Why <span id="whyAction">WAIT</span> on this setup?</button>
       <div class="quick">
@@ -188,7 +192,11 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         <button onclick="answerLevels()">Why levels?</button>
         <button onclick="answerEvidence()">Evidence</button>
       </div>
-      <div class="copilotInput"><input id="copilotInput" placeholder="Ask Maahi about this setup..."><button onclick="askCopilot()">➤</button></div>
+      <div class="copilotInput">
+        <button id="micBtn" onclick="toggleMic()" style="background:#1d3856;border:1px solid var(--line);color:#75a8ff;border-radius:7px;width:38px;font-size:14px;cursor:pointer" title="Click to talk with Maahi">🎙️</button>
+        <input id="copilotInput" placeholder="Ask Maahi about this setup...">
+        <button onclick="askCopilot()">➤</button>
+      </div>
     </section>
 
     <section class="card">
@@ -311,7 +319,11 @@ function render(){
     speak("Maahi alert: Valid "+signal.signal+" setup on "+signal.symbol+" at rupees "+signal.entry+". Target is "+signal.target+".");
   }
 }
-function selectSymbol(symbol){selectedSymbol=String(symbol||"").trim().toUpperCase();render();}
+function selectSymbol(symbol){
+  selectedSymbol=String(symbol||"").trim().toUpperCase();
+  render();
+  speak("Switched asset to "+selectedSymbol);
+}
 
 function renderSetups(){
   const filter=text($("filter").value).toUpperCase();
@@ -371,16 +383,59 @@ function renderChart(){
   }
   svg.innerHTML=marks;
 }
-let voiceEnabled=true;
+let voiceEnabled=true, selectedVoice=null, allVoices=[];
 const spokenSignals=new Set();
+
+function loadVoices(){
+  if(!window.speechSynthesis) return;
+  allVoices=window.speechSynthesis.getVoices();
+  const sel=$("voiceSelect");
+  if(!sel || !allVoices.length) return;
+  sel.innerHTML="";
+  let preferredVoice=null;
+  const preferredTerms=["Natural","Online","Google UK English Female","Google US English","Jenny","Sonia","Samantha","Victoria","Karen","Serena","Zira","Female"];
+  
+  allVoices.forEach((v,i)=>{
+    if(v.lang.startsWith("en") || v.lang.startsWith("hi")){
+      const opt=document.createElement("option");
+      opt.value=i;
+      opt.textContent=v.name+" ("+v.lang+")";
+      sel.appendChild(opt);
+      if(!preferredVoice){
+        for(let term of preferredTerms){
+          if(v.name.includes(term)){
+            preferredVoice=v;
+            opt.selected=true;
+            break;
+          }
+        }
+      }
+    }
+  });
+  if(!preferredVoice && allVoices.length){
+    preferredVoice=allVoices.find(v=>v.lang.startsWith("en"))||allVoices[0];
+  }
+  selectedVoice=preferredVoice;
+}
+if(window.speechSynthesis){
+  window.speechSynthesis.onvoiceschanged=loadVoices;
+  loadVoices();
+}
+function onVoiceChange(){
+  const idx=parseInt($("voiceSelect").value);
+  if(allVoices[idx]){
+    selectedVoice=allVoices[idx];
+    speak("Hello, this is Maahi. My voice is now configured.");
+  }
+}
 function speak(text){
   if(!voiceEnabled || !window.speechSynthesis) return;
   try{
     window.speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(text);
-    u.rate=1.0;
-    u.pitch=1.08;
-    u.lang='en-US';
+    if(selectedVoice) u.voice=selectedVoice;
+    u.rate=0.96;
+    u.pitch=1.02;
     window.speechSynthesis.speak(u);
   }catch(e){}
 }
@@ -391,6 +446,34 @@ function toggleVoice(){
   btn.style.background=voiceEnabled?"#10382f":"#3b4754";
   btn.style.borderColor=voiceEnabled?"#21705d":"#556475";
   if(voiceEnabled) speak("Maahi desk voice online.");
+}
+let recognition=null, isListening=false;
+function toggleMic(){
+  const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRec){
+    alert("Speech recognition is supported in Chrome, Edge, and Chromium. Please grant microphone access.");
+    return;
+  }
+  if(!recognition){
+    recognition=new SpeechRec();
+    recognition.lang='en-US';
+    recognition.onstart=()=>{
+      isListening=true;
+      $("micBtn").style.background="#b73a48";
+      $("copilotInput").placeholder="Listening to you speak...";
+    };
+    recognition.onend=()=>{
+      isListening=false;
+      $("micBtn").style.background="#1d3856";
+      $("copilotInput").placeholder="Ask Maahi about this setup...";
+    };
+    recognition.onresult=(e)=>{
+      const spoken=e.results[0][0].transcript;
+      $("copilotInput").value=spoken;
+      askCopilot();
+    };
+  }
+  if(isListening) recognition.stop(); else recognition.start();
 }
 function speakBrief(){
   if(!signal || signal.signal==="WAIT"){
@@ -425,7 +508,27 @@ function answerEvidence(){
   $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items";
   speak("Evidence chain contains "+(signal?.news_research_evidence?.length||0)+" research items and "+(signal?.technical_evidence?.length||0)+" technical factors.");
 }
-function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
+function askCopilot(){
+  const q=text($("copilotInput").value).toLowerCase();
+  if(!q){speakBrief();return;}
+  if(q.includes("who are you")||q.includes("hello")||q.includes("hi")||q.includes("maahi")){
+    const t="Hello! I am Maahi, your autonomous trading desk copilot and market intelligence partner. All systems are operational.";
+    $("copilotText").innerHTML="<b>Maahi Partner</b><br>"+t;
+    speak(t);
+  } else if(q.includes("risk")||q.includes("stop")) {
+    answerRisk();
+  } else if(q.includes("level")||q.includes("target")||q.includes("entry")||q.includes("price")) {
+    answerLevels();
+  } else if(q.includes("evidence")||q.includes("news")) {
+    answerEvidence();
+  } else if(q.includes("market")||q.includes("status")) {
+    const t="The NSE Cash Market status is "+(snapshot?.market?.status||"LIVE_MARKET_OBSERVED")+". Benchmarking against NIFTY 50.";
+    $("copilotText").innerHTML="<b>Market Status</b><br>"+t;
+    speak(t);
+  } else {
+    answerWhy();
+  }
+}
 function autoFillOutcome(force=false){
   const now=new Date().toISOString();
   if(force || !$("observedAt").value) $("observedAt").value=now;
@@ -473,6 +576,9 @@ async function submitReview(action){
     if(action==="ACCEPT"){
       $("outcomeStatus").value="CLOSED";
       autoFillOutcome(true);
+      speak("Setup accepted for "+(selectedSymbol||signal?.symbol||"the stock")+". Logged in review journal.");
+    } else {
+      speak("Setup rejected. Continuing to monitor NSE cash market.");
     }
   }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
 }
@@ -505,7 +611,13 @@ function outcomePayload(){
   };
 }
 async function submitOutcome(){
-  try{const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(outcomePayload())});const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id)}
+  try{
+    const payload=outcomePayload();
+    const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");
+    set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id);
+    speak("Trade outcome recorded for "+(payload.quantity||"")+" shares with net P and L "+payload.net_pnl+" rupees.");
+  }
   catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
 }
 let isPolling=false;
