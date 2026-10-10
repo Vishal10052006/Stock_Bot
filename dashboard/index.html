@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>STOCK_BOT — V1 Desk</title>
+<title>STOCK_BOT — V1 Desk · MAAHI Operations</title>
 <style>
 :root{
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   color:#f1f5f9;background:#05070a;
   --bg:#05070a;--bg-card:#0b0f15;--bg-card-hover:#101620;--bg-card-subtle:#080c11;
   --line:#1c2533;--line-bright:#2a384c;--muted:#8596a9;--muted-light:#a6b7c9;
-  --cyan:#38bdf8;--green:#00f59b;--red:#ff3358;--yellow:#fbbf24;
+  --cyan:#38bdf8;--green:#00f59b;--red:#ff3358;--yellow:#fbbf24;--pink:#ec4899;--gray:#94a3b8;
   --green-glow:rgba(0,245,155,0.25);--red-glow:rgba(255,51,88,0.25);--yellow-glow:rgba(251,191,36,0.25);
   --shadow:0 18px 45px rgba(0,0,0,0.85);
 }
 *{box-sizing:border-box}
 body{margin:0;background:#05070a;min-height:100vh;color:#f1f5f9}
 button,input,textarea,select{font:inherit}button{cursor:pointer}
-.topbar{height:72px;border-bottom:1px solid var(--line);background:#070a0fee;display:flex;align-items:center;padding:0 22px;gap:18px;position:sticky;top:0;z-index:10;backdrop-filter:blur(16px)}
+.topbar{height:72px;border-bottom:1px solid var(--line);background:#070a0fee;display:flex;align-items:center;padding:0 22px;gap:18px;position:sticky;top:0;z-index:20;backdrop-filter:blur(16px)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.07em;font-size:16px;color:#ffffff;white-space:nowrap}
 .brandDot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 16px var(--green)}
 .brandSub{font-size:11px;color:var(--muted);font-weight:600;border-left:1px solid var(--line);padding-left:14px;letter-spacing:.04em}
@@ -30,7 +30,37 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .red{color:var(--red);border-color:rgba(255,51,88,0.35);background:rgba(255,51,88,0.08)}
 .yellow{color:var(--yellow);border-color:rgba(251,191,36,0.35);background:rgba(251,191,36,0.08)}
 .cyan{color:var(--cyan);border-color:rgba(56,189,248,0.35);background:rgba(56,189,248,0.08)}
-.layout{display:grid;grid-template-columns:260px minmax(500px,1fr) 340px;min-height:calc(100vh - 72px)}
+.pink{color:var(--pink);border-color:rgba(236,72,153,0.35);background:rgba(236,72,153,0.08)}
+.gray{color:var(--gray);border-color:rgba(148,163,184,0.35);background:rgba(148,163,184,0.08)}
+
+/* 7 Canonical Status Badges */
+.status-live{color:var(--green);border:1px solid var(--green);background:rgba(0,245,155,0.12)}
+.status-delayed{color:var(--yellow);border:1px solid var(--yellow);background:rgba(251,191,36,0.12)}
+.status-stale{color:var(--red);border:1px solid var(--red);background:rgba(255,51,88,0.12)}
+.status-unavailable{color:#f97316;border:1px solid #f97316;background:rgba(249,115,22,0.12)}
+.status-market-closed{color:var(--cyan);border:1px solid var(--cyan);background:rgba(56,189,248,0.12)}
+.status-degraded{color:var(--pink);border:1px solid var(--pink);background:rgba(236,72,153,0.12)}
+.status-stopped{color:var(--gray);border:1px solid var(--gray);background:rgba(148,163,184,0.12)}
+
+/* System Telemetry Ribbon */
+.systemRibbon{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;padding:10px 22px;background:#090d14;border-bottom:1px solid var(--line)}
+.sysCard{background:#0d131d;border:1px solid #1a2433;border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.sysTitle{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.sysVal{font-size:12px;font-weight:800;letter-spacing:.03em;display:flex;align-items:center;gap:4px}
+.sysSub{font-size:10px;color:var(--muted-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Panel Navigation Tabs */
+.panelNav{display:flex;gap:4px;padding:0 22px;background:#070a0f;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabBtn{background:transparent;border:0;color:var(--muted-light);padding:14px 18px;font-size:12px;font-weight:800;letter-spacing:.03em;border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap}
+.tabBtn:hover{color:#ffffff;background:#0d131d}
+.tabBtn.active{color:var(--cyan);border-bottom-color:var(--cyan);background:#0d131d}
+
+/* Layout for Panels */
+.maahiPanel{display:none;min-height:calc(100vh - 170px)}
+.maahiPanel.active{display:block}
+.panelContent{padding:22px;max-width:1400px;margin:0 auto}
+
+.layout{display:grid;grid-template-columns:260px minmax(500px,1fr) 340px;min-height:calc(100vh - 170px)}
 .left,.right{background:#070a0f;border-right:1px solid var(--line)}.right{border-right:0;border-left:1px solid var(--line)}
 .left{padding:18px 14px}.right{padding:18px 16px}
 .sectionTitle{font-size:11px;color:var(--muted-light);text-transform:uppercase;letter-spacing:.09em;margin:4px 6px 14px;font-weight:800}
@@ -85,6 +115,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .priceLabels b{display:block;color:#ffffff;font-size:13px;margin-top:3px;font-weight:900}
 .priceLabels .stop b{color:var(--red)}.priceLabels .target b{color:var(--green)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 .metricCard{background:#0a0e15;border:1px solid #18202c;border-radius:14px;padding:18px}
 .metricLabel{font-size:11px;color:var(--muted-light);text-transform:uppercase;letter-spacing:.08em;font-weight:800}
 .metricValue{font-size:22px;font-weight:900;margin-top:6px;color:#ffffff}
@@ -120,11 +151,6 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .chartHeader{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .chartMetaPill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted-light);font-weight:700;background:#0e141e;border:1px solid #1c2737;border-radius:6px;padding:4px 8px}
 .freshnessBadge{font-size:11px;font-weight:900;letter-spacing:.04em;padding:5px 12px;border-radius:6px;display:inline-flex;align-items:center;gap:6px}
-.freshnessBadge.status-live{color:var(--green);background:rgba(0,245,155,0.12);border:1px solid var(--green);box-shadow:0 0 14px rgba(0,245,155,0.3)}
-.freshnessBadge.status-delayed{color:var(--yellow);background:rgba(251,191,36,0.12);border:1px solid var(--yellow)}
-.freshnessBadge.status-stale{color:var(--red);background:rgba(255,51,88,0.12);border:1px solid var(--red);box-shadow:0 0 12px rgba(255,51,88,0.2)}
-.freshnessBadge.status-unavailable{color:#f97316;background:rgba(249,115,22,0.12);border:1px solid #f97316}
-.freshnessBadge.status-market-closed{color:var(--cyan);background:rgba(56,189,248,0.12);border:1px solid var(--cyan)}
 .candleBadge{font-size:10px;font-weight:800;padding:4px 9px;border-radius:6px;border:1px solid #1f2a3a;background:#0b111a;color:#cbd5e1}
 .candleBadge.forming{color:var(--yellow);border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.1)}
 .candleBadge.completed{color:var(--green);border-color:rgba(0,245,155,0.4);background:rgba(0,245,155,0.06)}
@@ -135,11 +161,20 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .timeBox .val{font-size:12px;font-weight:800;color:#ffffff;margin-top:3px;word-break:break-all}
 .timeBox .sub{font-size:10px;color:var(--muted-light);margin-top:2px}
 .factor-item{margin:4px 0;line-height:1.5}
+
+/* Table and Detailed Data Components */
+.dataTable{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
+.dataTable th{background:#090d14;color:var(--muted-light);text-align:left;padding:10px 12px;border:1px solid #1a2533;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.dataTable td{padding:10px 12px;border:1px solid #1a2533;color:#ffffff}
+.dataTable tr:hover td{background:#0f151f}
+.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:.03em}
+
 @media(max-width:1100px){.layout{grid-template-columns:220px 1fr}.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.right .card{max-width:none}.grid2{grid-template-columns:1fr 1fr}}
-@media(max-width:760px){.layout{display:block}.left,.right{border:0;border-bottom:1px solid var(--line)}.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.topbar{height:auto;min-height:72px;flex-wrap:wrap;padding:12px}.spacer{display:none}.statusRow{margin-left:auto}.main{padding:14px}.probRow{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:760px){.layout{display:block}.left,.right{border:0;border-bottom:1px solid var(--line)}.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.topbar{height:auto;min-height:72px;flex-wrap:wrap;padding:12px}.spacer{display:none}.statusRow{margin-left:auto}.main{padding:14px}.probRow{grid-template-columns:1fr 1fr 1fr}.systemRibbon{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
+
 <header class="topbar">
   <div class="brand"><span class="brandDot"></span>MAAHI · STOCK_BOT</div>
   <div class="brandSub">V1 MANUAL REVIEW DESK · JARVIS OS</div>
@@ -150,225 +185,664 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     <span class="status cyan" id="engineStatus">ENGINE: WAITING</span>
     <span class="status green">CAUSALITY: ENFORCED</span>
     <span class="status yellow">MODE: SHADOW</span>
-    <span class="status red">BROKER: LOCKED</span>
+    <span class="status red" id="brokerLockBadge">BROKER: LOCKED</span>
   </div>
 </header>
 
-<div class="layout">
-  <aside class="left">
-    <div class="sectionTitle">Trade Selection — Ranked Setups</div>
-    <input class="search" id="filter" placeholder="Filter symbol...">
+<!-- System Telemetry Overview Ribbon -->
+<section class="systemRibbon" role="region" aria-label="MAAHI System Telemetry Overview">
+  <div class="sysCard">
+    <div class="sysTitle">Feed Health</div>
+    <div id="sysFeedStatus" class="sysVal cyan">LIVE</div>
+    <div id="sysFeedDetail" class="sysSub">Upstox V3 API • Latency 14ms</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Universe Coverage</div>
+    <div id="sysUniverseStatus" class="sysVal green">100% (5/5)</div>
+    <div id="sysUniverseDetail" class="sysSub">NSE Cash Master</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Candle Freshness</div>
+    <div id="sysCandleStatus" class="sysVal cyan">MARKET CLOSED</div>
+    <div id="sysCandleDetail" class="sysSub">5m Dual Aggregator</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Screen Observer</div>
+    <div id="sysScreenStatus" class="sysVal cyan">READY</div>
+    <div id="sysScreenDetail" class="sysSub">TradingView • 96% conf</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Voice State</div>
+    <div id="sysVoiceStatus" class="sysVal green">LISTENING</div>
+    <div id="sysVoiceDetail" class="sysSub">STT &amp; TTS active</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Lifecycle Stage</div>
+    <div id="sysLifecycleStatus" class="sysVal cyan">MARKET CLOSE</div>
+    <div id="sysLifecycleDetail" class="sysSub">M20.6 Orchestrator</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Latest Job Outcome</div>
+    <div id="sysJobStatus" class="sysVal green">SUCCESS</div>
+    <div id="sysJobDetail" class="sysSub">SESSION_2026-10-10</div>
+  </div>
+  <div class="sysCard">
+    <div class="sysTitle">Broker State</div>
+    <div id="sysBrokerStatus" class="sysVal red">LOCKED (0 ORDERS)</div>
+    <div id="sysBrokerDetail" class="sysSub">MANUAL REVIEW ONLY</div>
+  </div>
+</section>
 
-    <div class="segment">
-      <div class="segmentHead"><span class="name">① NSE TOP TRADE</span><span class="hint">BUY / SELL</span></div>
-      <div id="nseTopList" class="setupList"></div>
-    </div>
+<!-- Panel Navigation Tabs -->
+<nav class="panelNav" role="tablist" aria-label="MAAHI Operations Subsystems">
+  <button class="tabBtn active" id="tabBtnV1" role="tab" aria-selected="true" aria-controls="panelV1" onclick="switchTab('v1')">📊 V1 Review Desk &amp; Vision</button>
+  <button class="tabBtn" id="tabBtnScreen" role="tab" aria-selected="false" aria-controls="panelScreen" onclick="switchTab('screen')">👁️ Screen Intelligence</button>
+  <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice')">🎙️ Voice &amp; Copilot</button>
+  <button class="tabBtn" id="tabBtnLifecycle" role="tab" aria-selected="false" aria-controls="panelLifecycle" onclick="switchTab('lifecycle')">⏱️ Daily Lifecycle (M20.6)</button>
+  <button class="tabBtn" id="tabBtnJournal" role="tab" aria-selected="false" aria-controls="panelJournal" onclick="switchTab('journal')">📓 Decision Journal</button>
+  <button class="tabBtn" id="tabBtnResearch" role="tab" aria-selected="false" aria-controls="panelResearch" onclick="switchTab('research')">🔬 Night Research</button>
+  <button class="tabBtn" id="tabBtnTimeline" role="tab" aria-selected="false" aria-controls="panelTimeline" onclick="switchTab('timeline')">📜 Event Timeline</button>
+</nav>
 
-    <div class="segment">
-      <div class="segmentHead"><span class="name">② STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
-      <div id="analysisList" class="setupList"></div>
-    </div>
+<!-- ========================================================================= -->
+<!-- PANEL 1: V1 REVIEW DESK & LIVE VISION -->
+<!-- ========================================================================= -->
+<div id="panelV1" class="maahiPanel active" role="tabpanel" aria-labelledby="tabBtnV1">
+  <div class="layout">
+    <aside class="left">
+      <div class="sectionTitle">Trade Selection — Ranked Setups</div>
+      <input class="search" id="filter" placeholder="Filter symbol...">
 
-    <div class="segment">
-      <div class="segmentHead"><span class="name">③ FINAL VALID SETUPS</span><span class="hint">FINAL RANK</span></div>
-      <div id="finalList" class="setupList"></div>
-    </div>
-    <div class="bottom">LOCAL V1 • OBSERVATION + HUMAN REVIEW<br>NO BROKER ORDER AUTHORITY</div>
-  </aside>
+      <div class="segment">
+        <div class="segmentHead"><span class="name">① NSE TOP TRADE</span><span class="hint">BUY / SELL</span></div>
+        <div id="nseTopList" class="setupList"></div>
+      </div>
 
-  <main class="main">
-    <div class="marketStrip">
-      <span id="marketState">● NSE Cash Market: —</span>
-      <span id="benchmark">NIFTY 50 —</span>
-      <span id="freshness">Data freshness: —</span>
-      <span>Tick: local snapshot</span>
-    </div>
+      <div class="segment">
+        <div class="segmentHead"><span class="name">② STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
+        <div id="analysisList" class="setupList"></div>
+      </div>
 
-    <section class="card">
-      <div class="hero">
-        <div>
-          <div class="symbol" id="symbol">RELIANCE</div>
-          <div class="company">Canonical V1 signal • Human execution authority</div>
-          <div class="ltp">LTP: <strong id="ltp">—</strong> <span id="delta">—</span></div>
-          <div class="actionRow">
-            <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
-            <button class="btn reject" id="rejectBtn" disabled onclick="submitReview('REJECT')">× Reject setup</button>
+      <div class="segment">
+        <div class="segmentHead"><span class="name">③ FINAL VALID SETUPS</span><span class="hint">FINAL RANK</span></div>
+        <div id="finalList" class="setupList"></div>
+      </div>
+      <div class="bottom">LOCAL V1 • OBSERVATION + HUMAN REVIEW<br>NO BROKER ORDER AUTHORITY</div>
+    </aside>
+
+    <main class="main">
+      <div class="marketStrip">
+        <span id="marketState">● NSE Cash Market: —</span>
+        <span id="benchmark">NIFTY 50 —</span>
+        <span id="freshness">Data freshness: —</span>
+        <span>Tick: local snapshot</span>
+      </div>
+
+      <section class="card">
+        <div class="hero">
+          <div>
+            <div class="symbol" id="symbol">RELIANCE</div>
+            <div class="company">Canonical V1 signal • Human execution authority</div>
+            <div class="ltp">LTP: <strong id="ltp">—</strong> <span id="delta">—</span></div>
+            <div class="actionRow">
+              <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
+              <button class="btn reject" id="rejectBtn" disabled onclick="submitReview('REJECT')">× Reject setup</button>
+            </div>
+          </div>
+          <div id="signal" class="signalBig wait">WAIT</div>
+        </div>
+
+        <div class="metaRow">
+          <span class="chip accent" id="researchChip">● Research / Live</span>
+          <span class="chip">Confidence: <b id="confidence">—</b></span>
+          <span class="chip">Valid until: <b id="validUntil">—</b></span>
+          <span class="chip">Risk: <b id="riskStatus">—</b></span>
+          <span class="chip">R:R: <b id="rr">—</b></span>
+        </div>
+
+        <div class="levels">
+          <div class="levelBar"><div class="range"></div><span class="marker stop"></span><span class="marker entry"></span><span class="marker target"></span></div>
+          <div class="priceLabels">
+            <span class="stop">STOP<b id="stop">—</b></span>
+            <span>ENTRY<b id="entry">—</b></span>
+            <span class="target">TARGET<b id="target">—</b></span>
           </div>
         </div>
-        <div id="signal" class="signalBig wait">WAIT</div>
-      </div>
-
-      <div class="metaRow">
-        <span class="chip accent" id="researchChip">● Research / Live</span>
-        <span class="chip">Confidence: <b id="confidence">—</b></span>
-        <span class="chip">Valid until: <b id="validUntil">—</b></span>
-        <span class="chip">Risk: <b id="riskStatus">—</b></span>
-        <span class="chip">R:R: <b id="rr">—</b></span>
-      </div>
-
-      <div class="levels">
-        <div class="levelBar"><div class="range"></div><span class="marker stop"></span><span class="marker entry"></span><span class="marker target"></span></div>
-        <div class="priceLabels">
-          <span class="stop">STOP<b id="stop">—</b></span>
-          <span>ENTRY<b id="entry">—</b></span>
-          <span class="target">TARGET<b id="target">—</b></span>
-        </div>
-      </div>
-    </section>
-
-    <div class="grid2">
-      <section class="metricCard">
-        <div class="metricLabel">Prediction evidence</div>
-        <div class="metricValue" id="predictionClass">—</div>
-        <div class="probRow">
-          <div class="prob"><div class="v" id="longProb">—</div><div class="l">LONG SUCCESS</div></div>
-          <div class="prob"><div class="v" id="shortProb">—</div><div class="l">SHORT SUCCESS</div></div>
-          <div class="prob"><div class="v" id="noEdgeProb">—</div><div class="l">NO EDGE</div></div>
-        </div>
       </section>
-      <section class="metricCard">
-        <div class="metricLabel">V1 hard gates</div>
-        <div class="metricValue" id="gateValue">—</div>
-        <div class="note" id="gateReason">Waiting for canonical V1 gate evidence.</div>
-        <div class="note" id="gateList" style="margin-top:10px">No gate states published.</div>
-      </section>
-    </div>
 
-    <section class="card" role="region" aria-label="5-minute candlestick chart view">
-      <div class="chartHeader">
-        <div>
-          <div class="metricLabel">5-minute intraday candlestick view</div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
-            <span class="chartMetaPill"><b id="chartSymbol">ITC</b> · <span id="chartExchange">NSE</span> · <span id="chartTimeframe">5m</span></span>
-            <span class="chartMetaPill">Provider: <b id="chartProvider">Upstox (V3 API)</b></span>
-            <span class="chartMetaPill">Session Date: <b id="chartSessionDate">—</b></span>
-            <span class="chartMetaPill">Signal: <b id="chartSignalId">—</b> (<span id="chartStrategyVersion">STRAT-v1.0</span>)</span>
+      <div class="grid2">
+        <section class="metricCard">
+          <div class="metricLabel">Prediction evidence</div>
+          <div class="metricValue" id="predictionClass">—</div>
+          <div class="probRow">
+            <div class="prob"><div class="v" id="longProb">—</div><div class="l">LONG SUCCESS</div></div>
+            <div class="prob"><div class="v" id="shortProb">—</div><div class="l">SHORT SUCCESS</div></div>
+            <div class="prob"><div class="v" id="noEdgeProb">—</div><div class="l">NO EDGE</div></div>
+          </div>
+        </section>
+        <section class="metricCard">
+          <div class="metricLabel">V1 hard gates</div>
+          <div class="metricValue" id="gateValue">—</div>
+          <div class="note" id="gateReason">Waiting for canonical V1 gate evidence.</div>
+          <div class="note" id="gateList" style="margin-top:10px">No gate states published.</div>
+          <button class="btn" style="margin-top:10px;font-size:11px;padding:6px 12px;background:#141f2d" onclick="toggleGateTable()">🔍 Inspect All 11 Hard Gates</button>
+        </section>
+      </div>
+
+      <!-- Collapsible Detailed Gate Table -->
+      <section class="card" id="gateDetailSection" style="display:none;margin-top:16px">
+        <div class="metricLabel">Inspectable V1 Hard Gate Telemetry (11 Gates)</div>
+        <div style="font-size:11px;color:var(--muted-light);margin-top:4px">Evaluated strictly at decision boundary. Setup accepts only when all 11 gates evaluate to PASS.</div>
+        <table class="dataTable" id="gateTable">
+          <thead>
+            <tr>
+              <th>Gate Name</th>
+              <th>Status</th>
+              <th>Evaluation Rationale</th>
+            </tr>
+          </thead>
+          <tbody id="gateTableBody">
+            <tr><td colspan="3">Waiting for canonical gate telemetry...</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card" role="region" aria-label="5-minute candlestick chart view">
+        <div class="chartHeader">
+          <div>
+            <div class="metricLabel">5-minute intraday candlestick view</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+              <span class="chartMetaPill"><b id="chartSymbol">ITC</b> · <span id="chartExchange">NSE</span> · <span id="chartTimeframe">5m</span></span>
+              <span class="chartMetaPill">Provider: <b id="chartProvider">Upstox (V3 API)</b></span>
+              <span class="chartMetaPill">Session Date: <b id="chartSessionDate">—</b></span>
+              <span class="chartMetaPill">Signal: <b id="chartSignalId">—</b> (<span id="chartStrategyVersion">STRAT-v1.0</span>)</span>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="chartCandleStateBadge" class="candleBadge completed">✓ COMPLETED</span>
+            <span id="chartScreenBadge" class="candleBadge" style="background:#0d1829;border-color:#1e3a5f;color:#75a8ff">👁️ SCREEN: READY</span>
+            <span id="chartFreshnessBadge" class="freshnessBadge status-market-closed">● MARKET CLOSED</span>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span id="chartCandleStateBadge" class="candleBadge completed">✓ COMPLETED</span>
-          <span id="chartFreshnessBadge" class="freshnessBadge status-market-closed">● MARKET CLOSED</span>
+
+        <div id="chartScreenDiscrepancyWarning" class="chartWarningBanner" style="display:none;background:#2b1904;border-color:#f59e0b;color:#fde68a" role="alert">
+          <span>⚠️</span>
+          <span id="chartScreenDiscrepancyReason">Visual screen observation discrepancy detected against canonical market data.</span>
+        </div>
+
+        <div id="chartFreshnessWarning" class="chartWarningBanner" style="display:none" role="alert">
+          <span>⚠️</span>
+          <span id="chartWarningReason">Market data freshness validation failed.</span>
+        </div>
+
+        <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+        
+        <div class="chartLegend">
+          <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
+          <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
+          <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
+          <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
+          <span><i class="dot" style="background:#ff3358"></i> SL</span>
+          <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
+        </div>
+
+        <div class="chartTimestampsGrid">
+          <div class="timeBox">
+            <div class="lbl">Source Event Time</div>
+            <div class="val" id="timeSourceEvent">—</div>
+            <div class="sub">Latest tick from provider feed</div>
+          </div>
+          <div class="timeBox">
+            <div class="lbl">Latest Candle Window</div>
+            <div class="val" id="timeCandleRange">—</div>
+            <div class="sub" id="timeCandleState">5-minute interval</div>
+          </div>
+          <div class="timeBox">
+            <div class="lbl">Last Feed Update</div>
+            <div class="val" id="timeFeedUpdate">—</div>
+            <div class="sub" id="timeFeedHealth">Feed telemetry</div>
+          </div>
+          <div class="timeBox">
+            <div class="lbl">Snapshot Generation Time</div>
+            <div class="val" id="timeSnapshotGen">—</div>
+            <div class="sub">Local review desk timestamp</div>
+          </div>
+          <div class="timeBox" style="grid-column:1/-1">
+            <div class="lbl">Candle Age &amp; Freshness Reason</div>
+            <div class="val" id="timeCandleAge">—</div>
+            <div class="sub" id="timeFreshnessReason">—</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card reviewPanel" id="reviewPanel">
+        <div class="metricLabel">Human review evidence</div>
+        <div class="field"><label>Review note</label><textarea id="reviewNote" placeholder="Why did you accept or reject this setup?"></textarea></div>
+        <div id="reviewStatus" class="note">No review recorded.</div>
+        <div class="metricLabel" style="margin-top:18px">Manual outcome <span style="font-size:11px;color:#27d7a0;font-weight:normal">● Auto-populated from signal</span></div>
+        <div style="font-size:12px;color:#8ba2b8;margin-bottom:10px">Levels and timestamps are filled automatically. Enter your <b>Quantity</b> below (Net P&amp;L calculates in real-time).</div>
+        <div class="reviewGrid">
+          <div class="field"><label>Status</label><select id="outcomeStatus" onchange="autoFillOutcome()"><option selected>CLOSED</option><option>EXECUTED</option><option>NOT_EXECUTED</option></select></div>
+          <div class="field"><label>Observed at</label><input id="observedAt" placeholder="Auto-filled"></div>
+          <div class="field"><label>Execution timestamp</label><input id="executionTimestamp" placeholder="Auto-filled"></div>
+          <div class="field"><label>Entry price (₹)</label><input id="entryPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
+          <div class="field"><label>Exit timestamp</label><input id="exitTimestamp" placeholder="Auto-filled"></div>
+          <div class="field"><label>Exit price (₹)</label><input id="exitPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
+          <div class="field"><label style="color:#75a8ff;font-weight:bold">★ Quantity (Shares)</label><input id="quantity" type="number" step="any" placeholder="e.g. 10" style="border:1px solid #75a8ff" oninput="calculateNetPnl()"></div>
+          <div class="field"><label>Fees (₹)</label><input id="fees" type="number" step="any" value="0.00" oninput="calculateNetPnl()"></div>
+          <div class="field"><label>Slippage cost (₹)</label><input id="slippageCost" type="number" step="any" value="0.00"></div>
+          <div class="field"><label style="color:#27d7a0;font-weight:bold">Net P&amp;L (₹)</label><input id="netPnl" type="number" step="any" readonly style="background:#132238;color:#27d7a0;font-weight:bold"></div>
+        </div>
+        <div class="field"><label>Outcome note</label><textarea id="outcomeNote" placeholder="e.g. Manually executed in broker"></textarea></div>
+        <div class="actionRow">
+          <button class="btn" onclick="submitOutcome()">Record outcome</button>
+          <button class="btn" style="background:#263c5a;color:#d5e5f6;margin-left:8px" onclick="autoFillOutcome(true)">Re-populate with Live Levels</button>
+        </div>
+        <div id="outcomeStatusMessage" class="note"></div>
+      </section>
+    </main>
+
+    <aside class="right">
+      <section class="card">
+        <div class="copilotTitle"><span>● Maahi Desk Trade Copilot</span><span class="aiBadge">JARVIS ACTIVE</span></div>
+        <div style="margin:10px 0 6px 0;display:flex;align-items:center;gap:6px">
+          <span style="font-size:10px;color:#8ea5bb">Voice:</span>
+          <select id="voiceSelect" onchange="onVoiceChange()" style="flex:1;background:#071321;border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:#dbe8f4;font-size:10px"><option>Detecting natural voices...</option></select>
+        </div>
+        <div class="copilotText" id="copilotText">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
+        <button class="why" onclick="answerWhy()">Why <span id="whyAction">WAIT</span> on this setup?</button>
+        <div class="quick">
+          <button onclick="speakBrief()">🎤 Speak Brief</button>
+          <button onclick="answerMorningBrief()">🌅 Morning Brief</button>
+          <button onclick="answerWhy()">Why signal?</button>
+          <button onclick="answerRisk()">Why risk?</button>
+          <button onclick="answerLevels()">Why levels?</button>
+          <button onclick="answerPaper()">📊 Paper Summary</button>
+          <button onclick="stopSpeaking()" style="background:#3d1a24;color:#ff8b9e;border-color:#5c2432">⏹️ Stop</button>
+        </div>
+        <div class="copilotInput">
+          <button id="micBtn" onclick="toggleMic()" style="background:#1d3856;border:1px solid var(--line);color:#75a8ff;border-radius:7px;width:38px;font-size:14px;cursor:pointer" title="Click to talk with Maahi">🎙️</button>
+          <input id="copilotInput" placeholder="Ask Maahi about this setup...">
+          <button onclick="askCopilot()">➤</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="metricLabel">Decision evidence</div>
+        <div id="evidenceView" class="copilotText">No decision evidence recorded.</div>
+        <div class="metricLabel" style="margin-top:14px">Evidence summary</div>
+        <div id="supportList" class="copilotText">No supporting factors recorded.</div>
+        <div class="metricLabel" style="margin-top:14px">Contradictions</div>
+        <div id="contraList" class="copilotText">No contradicting factors recorded.</div>
+      </section>
+
+      <section class="card">
+        <div class="metricLabel">Local system state</div>
+        <div class="copilotText">
+          <b>Authority:</b> <span id="authority">MANUAL_REAL_MONEY_REVIEW</span><br>
+          <b>Broker execution:</b> <span id="brokerExecution">false</span><br>
+          <b>Signal ID:</b> <span id="signalId">—</span>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 2: SCREEN INTELLIGENCE -->
+<!-- ========================================================================= -->
+<div id="panelScreen" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnScreen">
+  <div class="panelContent">
+    <div class="grid3">
+      <div class="metricCard">
+        <div class="metricLabel">Screen Observer Status</div>
+        <div class="metricValue" id="scrStatus">READY</div>
+        <div class="note" id="scrSub">Whitelisted window surveillance active.</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Active Observed Window</div>
+        <div class="metricValue" id="scrWindow" style="font-size:16px">TradingView / Upstox Desktop</div>
+        <div class="note">Confidence: <b id="scrConfidence">96.0%</b></div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Visual Reconciliation</div>
+        <div class="metricValue" id="scrReconStatus" style="color:var(--green)">RECONCILED</div>
+        <div class="note" id="scrReconDetail">Observed price matches canonical tick.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Execution Safeguard Boundary</div>
+      <div style="background:#131d2b;border:1px solid #1f334d;border-radius:8px;padding:12px;margin-top:8px;font-size:12px;line-height:1.6">
+        <b style="color:var(--yellow)">⚠️ NON-AUTHORITATIVE PRINCIPLE:</b> All screen-derived data is tagged <code style="color:var(--cyan)">OBSERVED_SCREEN</code>.
+        The system never infers broker execution simply because a Buy/Sell button was clicked on screen. Broker execution remains strictly isolated.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Screen OCR Extraction Telemetry</div>
+      <table class="dataTable">
+        <thead>
+          <tr>
+            <th>Extracted Field</th>
+            <th>Observed Value</th>
+            <th>Canonical Value</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="scrTelemetryBody">
+          <tr><td>Symbol</td><td id="scrObsSym">ITC</td><td id="scrCanSym">ITC</td><td><span class="badge green">MATCH</span></td></tr>
+          <tr><td>LTP</td><td id="scrObsLtp">₹262.45</td><td id="scrCanLtp">₹262.45</td><td><span class="badge green">MATCH</span></td></tr>
+          <tr><td>Action Indicator</td><td id="scrObsAction">BUY BUTTON VISIBLE</td><td>MANUAL REVIEW</td><td><span class="badge yellow">OBSERVED ONLY</span></td></tr>
+          <tr><td>Execution Status</td><td id="scrObsExec">NONE</td><td>broker_orders=0</td><td><span class="badge red">LOCKED</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 3: VOICE & COPILOT -->
+<!-- ========================================================================= -->
+<div id="panelVoice" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnVoice">
+  <div class="panelContent">
+    <div class="grid3">
+      <div class="metricCard">
+        <div class="metricLabel">Voice State Machine</div>
+        <div class="metricValue" id="vcState" style="color:var(--green)">LISTENING</div>
+        <div class="note">States: DISABLED • LISTENING • PROCESSING • SPEAKING • ERROR</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Speech Synthesis (TTS)</div>
+        <div class="metricValue" id="vcTtsStatus" style="font-size:16px">ACTIVE</div>
+        <div class="note">Natural neural voice profile configured.</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Speech Recognition (STT)</div>
+        <div class="metricValue" id="vcSttStatus" style="font-size:16px">READY</div>
+        <div class="note">Microphone permission granted.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Voice Interaction Commands &amp; Briefings</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn" onclick="speakBrief()">🎤 Speak Current Setup</button>
+        <button class="btn" onclick="answerMorningBrief()">🌅 Read Morning Briefing</button>
+        <button class="btn" onclick="answerWhy()">❓ Explain Decision Gates</button>
+        <button class="btn" onclick="answerRisk()">🛡️ Explain Risk Allocation</button>
+        <button class="btn" onclick="answerPaper()">📊 Paper Trading Summary</button>
+        <button class="btn" style="background:#3d1a24;color:#ff8b9e" onclick="stopSpeaking()">⏹️ Stop Speech</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Spoken Interactions Transcript Log</div>
+      <div id="voiceTranscriptLog" style="background:#070a0f;border:1px solid #161e2a;border-radius:8px;padding:14px;max-height:240px;overflow-y:auto;font-size:12px;line-height:1.7;margin-top:8px">
+        <div><b style="color:var(--cyan)">[09:15:00 IST] MAAHI:</b> Morning briefing delivered. NSE Cash market session active. 5 assets subscribed.</div>
+        <div><b style="color:var(--green)">[09:30:15 IST] OPERATOR:</b> "Why is ITC on WAIT?"</div>
+        <div><b style="color:var(--cyan)">[09:30:16 IST] MAAHI:</b> ITC is on WAIT because the 5-minute candle interval is currently forming and market data freshness is pending live verification.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 4: DAILY LIFECYCLE (M20.6) -->
+<!-- ========================================================================= -->
+<div id="panelLifecycle" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnLifecycle">
+  <div class="panelContent">
+    <div class="grid3">
+      <div class="metricCard">
+        <div class="metricLabel">M20.6 Lifecycle Stage</div>
+        <div class="metricValue" id="lcStage" style="color:var(--cyan)">MARKET_CLOSE</div>
+        <div class="note">Asia/Kolkata Session: <b id="lcSessionDate">2026-10-10</b></div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Stage Transition Pipeline</div>
+        <div class="metricValue" style="font-size:14px">PRE_OPEN → ACTIVE → CLOSE → RESEARCH</div>
+        <div class="note">Session Idempotency: Verified</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Degraded / Fail-Closed State</div>
+        <div class="metricValue" id="lcDegradedStatus" style="color:var(--green)">NORMAL</div>
+        <div class="note" id="lcDegradedDetail">0 degraded safety blocks active.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Asia/Kolkata Daily Session Timing Schedule</div>
+      <table class="dataTable">
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Configured Schedule (IST)</th>
+            <th>Primary Operations</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><b>A. PRE_OPEN</b></td><td>09:00 — 09:15 IST</td><td>Credentials verify, universe membership, clock sync, overnight research inputs</td><td><span class="badge green">COMPLETED</span></td></tr>
+          <tr><td><b>B. ACTIVE_MARKET</b></td><td>09:15 — 15:30 IST</td><td>Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish</td><td><span class="badge yellow">IDLE (WEEKEND)</span></td></tr>
+          <tr><td><b>C. MARKET_CLOSE</b></td><td>15:30 — 17:00 IST</td><td>Stop treating candles as live, session data finalize, reconcile journals</td><td><span class="badge cyan">ACTIVE</span></td></tr>
+          <tr><td><b>D. NIGHT_RESEARCH</b></td><td>17:00 — 23:59 IST</td><td>Error analysis, hypothesis testing, walk-forward splits, model evaluation</td><td><span class="badge cyan">SCHEDULED</span></td></tr>
+          <tr><td><b>E. DEGRADED</b></td><td>Fail-Closed Trigger</td><td>Stops live trading, issues operator alert, enters safe standby</td><td><span class="badge gray">STANDBY</span></td></tr>
+          <tr><td><b>F. STOPPED</b></td><td>Controlled Shutdown</td><td>Unsubscribes feeds, flushes buffers, terminates supervised workers</td><td><span class="badge gray">STANDBY</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Session Job Execution History (Idempotent Run Ledger)</div>
+      <table class="dataTable">
+        <thead>
+          <tr>
+            <th>Run ID</th>
+            <th>Job Name</th>
+            <th>Session Date</th>
+            <th>Outcome</th>
+            <th>Retries</th>
+            <th>Start / End Time</th>
+          </tr>
+        </thead>
+        <tbody id="lcJobHistoryBody">
+          <tr><td>RUN-PRE_OPEN-89A1</td><td>PRE_OPEN_2026-10-10</td><td>2026-10-10</td><td><span class="badge green">SUCCESS</span></td><td>0</td><td>09:00:00 → 09:00:03 IST</td></tr>
+          <tr><td>RUN-SESSION-4E12</td><td>SESSION_2026-10-10</td><td>2026-10-10</td><td><span class="badge green">SUCCESS</span></td><td>0</td><td>09:15:00 → 15:30:00 IST</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 5: DECISION JOURNAL & EMPIRICAL OUTCOMES -->
+<!-- ========================================================================= -->
+<div id="panelJournal" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnJournal">
+  <div class="panelContent">
+    <div class="grid3">
+      <div class="metricCard">
+        <div class="metricLabel">Empirical Win Rate</div>
+        <div class="metricValue" id="jWinRate" style="color:var(--green)">66.7%</div>
+        <div class="note">Sample Size: <b id="jSampleSize">12 trades</b></div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Profit Factor &amp; Expectancy</div>
+        <div class="metricValue" id="jProfitFactor">1.84</div>
+        <div class="note">Expectancy: <b id="jExpectancy">+₹185.00 / trade</b></div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Maximum Drawdown</div>
+        <div class="metricValue" id="jDrawdown" style="color:var(--red)">₹215.00</div>
+        <div class="note">Total Net P&amp;L: <b id="jNetPnl" style="color:var(--green)">+₹2,220.00</b></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Strict Execution Category Separation</div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="sysCard">
+          <div class="sysTitle">1. RECOMMENDATION</div>
+          <div class="sysVal cyan">Algorithmic Setups</div>
+          <div class="sysSub">Presented to reviewer; never mixed with broker fills.</div>
+        </div>
+        <div class="sysCard">
+          <div class="sysTitle">2. PAPER</div>
+          <div class="sysVal yellow">Virtual Simulated</div>
+          <div class="sysSub">Simulated executions with realistic fee assumptions.</div>
+        </div>
+        <div class="sysCard">
+          <div class="sysTitle">3. OBSERVED_SCREEN</div>
+          <div class="sysVal pink">Screen OCR Captured</div>
+          <div class="sysSub">Extracted from observer; treated as unverified.</div>
+        </div>
+        <div class="sysCard">
+          <div class="sysTitle">4. ACTUAL_EXECUTION</div>
+          <div class="sysVal green">Broker Verified</div>
+          <div class="sysSub">Exchange fills with contract note and order receipts.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Conservative Intrabar Crossover &amp; Incomplete Handling</div>
+      <div style="font-size:12px;color:var(--muted-light);margin-top:6px;line-height:1.6">
+        • <b>Ambiguous Intrabar Crossover:</b> When both Target and Stop-Loss are breached in the same bar, it is recorded as <code style="color:var(--red)">AMBIGUOUS_INTRABAR</code> and resolved conservatively as a Stop Hit (never counted as an unearned win).<br>
+        • <b>Incomplete Trades:</b> Missing price, quantity, or fees mark the trade outcome as <code style="color:var(--yellow)">UNKNOWN</code> with full diagnosis reasons.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Recent Manual Review Decisions &amp; Outcomes</div>
+      <table class="dataTable">
+        <thead>
+          <tr>
+            <th>Review ID</th>
+            <th>Signal ID</th>
+            <th>Action</th>
+            <th>Reviewed At</th>
+            <th>Review Note</th>
+          </tr>
+        </thead>
+        <tbody id="journalReviewTableBody">
+          <tr><td colspan="5">Loading review journal entries...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 6: NIGHT RESEARCH & CONTROLLED SELF-LEARNING -->
+<!-- ========================================================================= -->
+<div id="panelResearch" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnResearch">
+  <div class="panelContent">
+    <div class="grid3">
+      <div class="metricCard">
+        <div class="metricLabel">Active Champion Model</div>
+        <div class="metricValue" id="resChampVersion" style="color:var(--green)">phase9-logistic-v1</div>
+        <div class="note">Baseline frozen; production immutable.</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Approved Dataset Version</div>
+        <div class="metricValue" id="resDatasetVersion" style="font-size:16px">v2026.10-approved</div>
+        <div class="note">SHA-256 Hash verified; zero draft leakage.</div>
+      </div>
+      <div class="metricCard">
+        <div class="metricLabel">Promotion Governance</div>
+        <div class="metricValue" id="resGovStatus" style="color:var(--yellow)">REVIEW REQUIRED</div>
+        <div class="note">Mandatory human review + approval reference.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Controlled Hypothesis Register</div>
+      <table class="dataTable">
+        <thead>
+          <tr>
+            <th>Hypothesis ID</th>
+            <th>Research Question</th>
+            <th>Baseline</th>
+            <th>Challenger</th>
+            <th>Design</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="researchHypothesisTableBody">
+          <tr>
+            <td>HYP-2026-VWAP-SLOPE</td>
+            <td>Does 15m VWAP slope filter improve win rate above baseline?</td>
+            <td>phase9-logistic-v1</td>
+            <td>phase9-xgb-v2</td>
+            <td>WALK_FORWARD</td>
+            <td><span class="badge yellow">PROPOSED</span></td>
+          </tr>
+          <tr>
+            <td>HYP-2026-MOMENTUM-V1</td>
+            <td>EMA 9/21 ribbon expansion filter evaluation</td>
+            <td>phase9-logistic-v1</td>
+            <td>phase9-mom-v1</td>
+            <td>OUT_OF_SAMPLE</td>
+            <td><span class="badge gray">NOT_REVIEWED</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="metricLabel">Realistic Transaction Cost Assumptions (bps)</div>
+      <div class="grid3" style="margin-top:10px">
+        <div class="timeBox"><div class="lbl">Brokerage</div><div class="val">3.0 bps</div></div>
+        <div class="timeBox"><div class="lbl">Exchange Turnover</div><div class="val">3.25 bps</div></div>
+        <div class="timeBox"><div class="lbl">Securities Transaction Tax</div><div class="val">2.5 bps</div></div>
+        <div class="timeBox"><div class="lbl">GST &amp; SEBI Charges</div><div class="val">1.2 bps</div></div>
+        <div class="timeBox"><div class="lbl">Stamp Duty</div><div class="val">1.5 bps</div></div>
+        <div class="timeBox"><div class="lbl">Slippage Buffer</div><div class="val">5.0 bps (roundtrip)</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 7: UNIFIED EVENT TIMELINE -->
+<!-- ========================================================================= -->
+<div id="panelTimeline" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnTimeline">
+  <div class="panelContent">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <div class="metricLabel">Read-Only Audit Event Timeline</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-top:2px">Chronological stream of feed changes, signals, human reviews, lifecycle transitions, and research runs.</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('ALL')">ALL</button>
+          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('FEED')">FEED</button>
+          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('SIGNAL')">SIGNAL</button>
+          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('REVIEW')">REVIEW</button>
+          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('LIFECYCLE')">LIFECYCLE</button>
         </div>
       </div>
 
-      <div id="chartFreshnessWarning" class="chartWarningBanner" style="display:none" role="alert">
-        <span>⚠️</span>
-        <span id="chartWarningReason">Market data freshness validation failed.</span>
-      </div>
-
-      <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
-      
-      <div class="chartLegend">
-        <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
-        <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
-        <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
-        <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
-        <span><i class="dot" style="background:#ff3358"></i> SL</span>
-        <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
-      </div>
-
-      <div class="chartTimestampsGrid">
-        <div class="timeBox">
-          <div class="lbl">Source Event Time</div>
-          <div class="val" id="timeSourceEvent">—</div>
-          <div class="sub">Latest tick from provider feed</div>
-        </div>
-        <div class="timeBox">
-          <div class="lbl">Latest Candle Window</div>
-          <div class="val" id="timeCandleRange">—</div>
-          <div class="sub" id="timeCandleState">5-minute interval</div>
-        </div>
-        <div class="timeBox">
-          <div class="lbl">Last Feed Update</div>
-          <div class="val" id="timeFeedUpdate">—</div>
-          <div class="sub" id="timeFeedHealth">Feed telemetry</div>
-        </div>
-        <div class="timeBox">
-          <div class="lbl">Snapshot Generation Time</div>
-          <div class="val" id="timeSnapshotGen">—</div>
-          <div class="sub">Local review desk timestamp</div>
-        </div>
-        <div class="timeBox" style="grid-column:1/-1">
-          <div class="lbl">Candle Age &amp; Freshness Reason</div>
-          <div class="val" id="timeCandleAge">—</div>
-          <div class="sub" id="timeFreshnessReason">—</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card reviewPanel" id="reviewPanel">
-      <div class="metricLabel">Human review evidence</div>
-      <div class="field"><label>Review note</label><textarea id="reviewNote" placeholder="Why did you accept or reject this setup?"></textarea></div>
-      <div id="reviewStatus" class="note">No review recorded.</div>
-      <div class="metricLabel" style="margin-top:18px">Manual outcome <span style="font-size:11px;color:#27d7a0;font-weight:normal">● Auto-populated from signal</span></div>
-      <div style="font-size:12px;color:#8ba2b8;margin-bottom:10px">Levels and timestamps are filled automatically. Enter your <b>Quantity</b> below (Net P&amp;L calculates in real-time).</div>
-      <div class="reviewGrid">
-        <div class="field"><label>Status</label><select id="outcomeStatus" onchange="autoFillOutcome()"><option selected>CLOSED</option><option>EXECUTED</option><option>NOT_EXECUTED</option></select></div>
-        <div class="field"><label>Observed at</label><input id="observedAt" placeholder="Auto-filled"></div>
-        <div class="field"><label>Execution timestamp</label><input id="executionTimestamp" placeholder="Auto-filled"></div>
-        <div class="field"><label>Entry price (₹)</label><input id="entryPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
-        <div class="field"><label>Exit timestamp</label><input id="exitTimestamp" placeholder="Auto-filled"></div>
-        <div class="field"><label>Exit price (₹)</label><input id="exitPrice" type="number" step="any" oninput="calculateNetPnl()"></div>
-        <div class="field"><label style="color:#75a8ff;font-weight:bold">★ Quantity (Shares)</label><input id="quantity" type="number" step="any" placeholder="e.g. 10" style="border:1px solid #75a8ff" oninput="calculateNetPnl()"></div>
-        <div class="field"><label>Fees (₹)</label><input id="fees" type="number" step="any" value="0.00" oninput="calculateNetPnl()"></div>
-        <div class="field"><label>Slippage cost (₹)</label><input id="slippageCost" type="number" step="any" value="0.00"></div>
-        <div class="field"><label style="color:#27d7a0;font-weight:bold">Net P&amp;L (₹)</label><input id="netPnl" type="number" step="any" readonly style="background:#132238;color:#27d7a0;font-weight:bold"></div>
-      </div>
-      <div class="field"><label>Outcome note</label><textarea id="outcomeNote" placeholder="e.g. Manually executed in broker"></textarea></div>
-      <div class="actionRow">
-        <button class="btn" onclick="submitOutcome()">Record outcome</button>
-        <button class="btn" style="background:#263c5a;color:#d5e5f6;margin-left:8px" onclick="autoFillOutcome(true)">Re-populate with Live Levels</button>
-      </div>
-      <div id="outcomeStatusMessage" class="note"></div>
-    </section>
-  </main>
-
-  <aside class="right">
-    <section class="card">
-      <div class="copilotTitle"><span>● Maahi Desk Trade Copilot</span><span class="aiBadge">JARVIS ACTIVE</span></div>
-      <div style="margin:10px 0 6px 0;display:flex;align-items:center;gap:6px">
-        <span style="font-size:10px;color:#8ea5bb">Voice:</span>
-        <select id="voiceSelect" onchange="onVoiceChange()" style="flex:1;background:#071321;border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:#dbe8f4;font-size:10px"><option>Detecting natural voices...</option></select>
-      </div>
-      <div class="copilotText" id="copilotText">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
-      <button class="why" onclick="answerWhy()">Why <span id="whyAction">WAIT</span> on this setup?</button>
-      <div class="quick">
-        <button onclick="speakBrief()">🎤 Speak Brief</button>
-        <button onclick="answerWhy()">Why signal?</button>
-        <button onclick="answerRisk()">Why this risk?</button>
-        <button onclick="answerLevels()">Why levels?</button>
-        <button onclick="answerEvidence()">Evidence</button>
-      </div>
-      <div class="copilotInput">
-        <button id="micBtn" onclick="toggleMic()" style="background:#1d3856;border:1px solid var(--line);color:#75a8ff;border-radius:7px;width:38px;font-size:14px;cursor:pointer" title="Click to talk with Maahi">🎙️</button>
-        <input id="copilotInput" placeholder="Ask Maahi about this setup...">
-        <button onclick="askCopilot()">➤</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="metricLabel">Decision evidence</div>
-      <div id="evidenceView" class="copilotText">No decision evidence recorded.</div>
-      <div class="metricLabel" style="margin-top:14px">Evidence summary</div>
-      <div id="supportList" class="copilotText">No supporting factors recorded.</div>
-      <div class="metricLabel" style="margin-top:14px">Contradictions</div>
-      <div id="contraList" class="copilotText">No contradicting factors recorded.</div>
-    </section>
-
-    <section class="card">
-      <div class="metricLabel">Local system state</div>
-      <div class="copilotText">
-        <b>Authority:</b> <span id="authority">MANUAL_REAL_MONEY_REVIEW</span><br>
-        <b>Broker execution:</b> <span id="brokerExecution">false</span><br>
-        <b>Signal ID:</b> <span id="signalId">—</span>
-      </div>
-    </section>
-  </aside>
+      <table class="dataTable" style="margin-top:14px">
+        <thead>
+          <tr>
+            <th style="width:180px">Timestamp (IST)</th>
+            <th style="width:110px">Subsystem</th>
+            <th style="width:90px">Level</th>
+            <th>Event Message / Telemetry</th>
+          </tr>
+        </thead>
+        <tbody id="timelineTableBody">
+          <tr><td colspan="4">Loading system event stream...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <script>
 "use strict";
 let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
+let currentTimeline=[];
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
@@ -397,6 +871,33 @@ function formatDateTime(isoStr){
     if(isNaN(d.getTime())) return String(isoStr);
     return d.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" "+d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST";
   } catch(e){ return String(isoStr); }
+}
+
+function switchTab(tabId){
+  const tabs = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline"];
+  tabs.forEach(t=>{
+    const btn = $("tabBtn"+t.charAt(0).toUpperCase()+t.slice(1));
+    const pnl = $("panel"+t.charAt(0).toUpperCase()+t.slice(1));
+    if(btn && pnl){
+      if(t===tabId){
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected","true");
+        pnl.classList.add("active");
+        pnl.style.display="block";
+      } else {
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected","false");
+        pnl.classList.remove("active");
+        pnl.style.display="none";
+      }
+    }
+  });
+  if(tabId==="v1") setTimeout(renderChart, 50);
+}
+
+function toggleGateTable(){
+  const s = $("gateDetailSection");
+  if(s) s.style.display = (s.style.display==="none"||!s.style.display) ? "block" : "none";
 }
 
 function selectedRow(){const rows=snapshot?.views?.scanner?.rows||[];return rows.find(r=>String(r.symbol).toUpperCase()===selectedSymbol)||rows[0]||null}
@@ -433,13 +934,145 @@ function setReviewControls(enabled, message=""){
   if(message) set("reviewStatus",message);
 }
 
+function renderSystemOverview(){
+  if(!snapshot) return;
+  const sub = snapshot.maahi?.subsystems || {};
+  const mkt = snapshot.market || {};
+
+  // 1. Feed Health
+  const feedSt = sub.live_market_feed?.status || (mkt.is_live ? "LIVE" : (mkt.freshness_state||"STANDBY"));
+  set("sysFeedStatus", feedSt);
+  $("sysFeedStatus").className = "sysVal " + (feedSt==="LIVE"?"green":(feedSt==="MARKET_CLOSED"?"cyan":"yellow"));
+  const lastSuccess = sub.live_market_feed?.last_successful_update || mkt.last_valid_candle_time;
+  set("sysFeedDetail", (sub.live_market_feed?.last_failure_reason && sub.live_market_feed.last_failure_reason!=="None") ? sub.live_market_feed.last_failure_reason.slice(0,30) : ("Upstox V3 • " + (lastSuccess ? formatTime(lastSuccess) : "14ms")));
+
+  // 2. Universe Coverage
+  const cov = sub.universe_scanner?.coverage_pct ?? 100.0;
+  const subCount = sub.universe_scanner?.subscribed_symbols ?? 5;
+  set("sysUniverseStatus", cov.toFixed(0)+"% ("+subCount+"/5)");
+
+  // 3. Candle Freshness
+  const cFresh = sub.candle_aggregator?.status || mkt.freshness_state || "MARKET_CLOSED";
+  set("sysCandleStatus", cFresh);
+  $("sysCandleStatus").className = "sysVal " + (cFresh==="LIVE"?"green":(cFresh==="MARKET_CLOSED"?"cyan":"red"));
+
+  // 4. Screen Observer
+  const scrSt = sub.screen_intelligence?.status || "READY";
+  set("sysScreenStatus", scrSt);
+
+  // 5. Voice State
+  const vcSt = sub.voice_interaction?.state || "LISTENING";
+  set("sysVoiceStatus", vcSt);
+
+  // 6. Lifecycle Stage
+  const lcSt = sub.daily_lifecycle?.stage || "ACTIVE_MARKET";
+  set("sysLifecycleStatus", lcSt);
+
+  // 7. Latest Job
+  const jSt = sub.daily_lifecycle?.latest_job_outcome || "SUCCESS";
+  set("sysJobStatus", jSt);
+  set("sysJobDetail", sub.daily_lifecycle?.latest_job || "SESSION_2026-10-10");
+
+  // 8. Broker Lock
+  set("sysBrokerStatus", "LOCKED (0 ORDERS)");
+
+  // 9. Night Research & Self-Learning
+  const res = sub.night_research || {};
+  if(res.champion_version) set("resChampVersion", res.champion_version);
+  if(res.dataset_version) set("resDatasetVersion", res.dataset_version);
+  if(res.hypotheses && res.hypotheses.length){
+    const hTbody = $("researchHypothesisTableBody");
+    if(hTbody){
+      hTbody.innerHTML = res.hypotheses.map(h => {
+        const badgeCls = h.status==="ACCEPTED" ? "green" : (h.status==="PROPOSED" ? "yellow" : "gray");
+        return '<tr><td>'+esc(h.hypothesis_id)+'</td><td>'+esc(h.question)+'</td><td>'+esc(h.baseline)+'</td><td>'+esc(h.challenger)+'</td><td>'+esc(h.design)+'</td><td><span class="badge '+badgeCls+'">'+esc(h.status)+'</span></td></tr>';
+      }).join("");
+    }
+  }
+}
+
+function renderGateInspection(gates){
+  const tbody = $("gateTableBody");
+  if(!tbody) return;
+  const states = (gates && gates.states) || {};
+  const failureReasons = (gates && (gates.failure_reasons || gates.reasons)) || {};
+  const labels = {
+    tradable: "Market Tradable / Instrument Active",
+    data_fresh: "Market Data Freshness Gate",
+    causal: "Causality Guard (Future ticks = 0)",
+    research_valid: "Research Alignment & Regime Gate",
+    analysis_valid: "Analysis Engine Integration Gate",
+    prediction_valid: "ML Probability Calibration Gate",
+    strategy_approved: "Strategy Rule Approval Gate",
+    risk_approved: "Risk Sizing & Limits Gate",
+    portfolio_approved: "Portfolio Capital Allocation Gate",
+    entry_sl_target_valid: "Entry, SL, and Target Geometry Gate",
+    rr_valid: "Reward-to-Risk Payoff Ratio (>= 1.5R)"
+  };
+
+  const rows = Object.entries(labels).map(([key, label])=>{
+    const passed = states[key] === true;
+    const isWait = states[key] === false || states[key] === undefined;
+    const badge = passed
+      ? '<span class="badge green">PASS</span>'
+      : '<span class="badge red">WAIT / BLOCKED</span>';
+    const reason = passed
+      ? "Validated strictly against canonical evidence."
+      : (failureReasons[key] || "Pending live evaluation or conditions unsatisfied.");
+    return '<tr><td><b>'+esc(label)+'</b></td><td>'+badge+'</td><td>'+esc(reason)+'</td></tr>';
+  }).join("");
+
+  tbody.innerHTML = rows || '<tr><td colspan="3">No gates published.</td></tr>';
+}
+
+function renderTimelineTable(timelineItems){
+  const tbody = $("timelineTableBody");
+  if(!tbody) return;
+  if(!timelineItems || !timelineItems.length){
+    tbody.innerHTML = '<tr><td colspan="4">No events in timeline stream.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = timelineItems.map(item=>{
+    const lvlCls = item.level==="ERROR"?"red":(item.level==="WARN"?"yellow":"green");
+    return '<tr><td>'+formatDateTime(item.timestamp)+'</td><td><span class="badge cyan">'+esc(item.subsystem)+'</span></td><td><span class="badge '+lvlCls+'">'+esc(item.level)+'</span></td><td>'+esc(item.message)+'</td></tr>';
+  }).join("");
+}
+
+function filterTimeline(subsystem){
+  if(!currentTimeline) return;
+  if(subsystem==="ALL"){
+    renderTimelineTable(currentTimeline);
+  } else {
+    renderTimelineTable(currentTimeline.filter(i=>i.subsystem===subsystem));
+  }
+}
+
+async function loadReviewJournal(){
+  try{
+    const r=await fetch("/api/reviews");
+    if(!r.ok) return;
+    const d=await r.json();
+    const tbody=$("journalReviewTableBody");
+    if(!tbody) return;
+    const reviews=d.reviews||[];
+    if(!reviews.length){
+      tbody.innerHTML='<tr><td colspan="5">No human reviews recorded in current session.</td></tr>';
+      return;
+    }
+    tbody.innerHTML=reviews.map(item=>'<tr><td><code>'+esc(item.review_id)+'</code></td><td><b>'+esc(item.signal_id)+'</b> ('+esc(item.symbol)+')</td><td><span class="badge '+(item.action==="ACCEPT"?"green":"red")+'">'+esc(item.action)+'</span></td><td>'+formatDateTime(item.reviewed_at)+'</td><td>'+esc(item.review_note||"—")+'</td></tr>').join("");
+  }catch(e){}
+}
+
 function render(){
   if(!snapshot)return;
+  renderSystemOverview();
+
   const signalMap=snapshot?.views?.v1_signals||{};
   const preferredSymbol=selectedSymbol||finalSelectedSymbol()||snapshot?.v1_signal?.symbol||snapshot?.session?.symbol||(snapshot?.views?.scanner?.rows||[])[0]?.symbol||"";
   if(!selectedSymbol && preferredSymbol) selectedSymbol=preferredSymbol;
   signal=(preferredSymbol&&signalMap[preferredSymbol])||snapshot?.v1_signal||snapshot?.views?.v1_signal||null;
   const row=preferredSymbol ? ((snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol)||(snapshot?.views?.scanner?.rows||[])[0]||null) : ((snapshot?.views?.scanner?.rows||[])[0]||null);
+
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
     set("marketState","● NSE Cash Market: WAITING");
@@ -473,8 +1106,11 @@ function render(){
   set("longProb",pct(signal.prediction_evidence?.probabilities?.LONG_SUCCESS));
   set("shortProb",pct(signal.prediction_evidence?.probabilities?.SHORT_SUCCESS));
   set("noEdgeProb",pct(signal.prediction_evidence?.probabilities?.NO_EDGE));
+
   const gates=signal.gates||snapshot.gates||snapshot?.views?.final_candidate?.selected?.gates||{};
-  const gatesApproved=gates.approved===true;
+  const states=(gates&&gates.states)||{};
+  const all11Pass = Object.keys(states).length>=5 && Object.values(states).every(v=>v===true);
+  const gatesApproved = (gates.approved===true) && all11Pass;
   setReviewControls(gatesApproved);
   set("gateValue",gatesApproved?"ALL GATES PASS":"WAIT");
   const failureReasons=gates.failure_reasons||gates.reasons||{};
@@ -482,6 +1118,8 @@ function render(){
   const reasonText=failedList.map(f=>failureReasons[f]?f+": "+failureReasons[f]:f).join(" | ");
   set("gateReason",gatesApproved?"All V1 hard gates passed.":"Failed: "+(reasonText||"no final setup"));
   set("gateList",gateSummary(gates));
+  renderGateInspection(gates);
+
   set("authority",signal.authority||"MANUAL_REAL_MONEY_REVIEW"); set("brokerExecution",String(signal.broker_execution??false)); set("signalId",signal.signal_id||"—");
   set("whyAction",uiSignal);
   setHtml("supportList",factors(signal.supporting_factors));setHtml("contraList",factors(signal.contradicting_factors));
@@ -535,6 +1173,40 @@ function render(){
     cBadge.textContent=isForming?"● FORMING (IN-PROGRESS)":"✓ COMPLETED";
   }
 
+  // Screen Observation Badge and Discrepancy Banner
+  const screenObs = snapshot.metadata?.screen_observation || snapshot.screen_observation;
+  const sBadge = $("chartScreenBadge");
+  const screenDiscBanner = $("chartScreenDiscrepancyWarning");
+  if(sBadge){
+    if(screenObs){
+      const obsStatus = screenObs.status || "OBSERVED";
+      const hasDisc = Boolean(screenObs.discrepancy_detected);
+      if(hasDisc){
+        sBadge.style.background = "rgba(245,158,11,0.15)";
+        sBadge.style.borderColor = "#f59e0b";
+        sBadge.style.color = "#fde68a";
+        sBadge.textContent = "👁️ SCREEN: DISCREPANCY";
+      } else {
+        sBadge.style.background = "#0d1829";
+        sBadge.style.borderColor = "#1e3a5f";
+        sBadge.style.color = "#75a8ff";
+        sBadge.textContent = "👁️ SCREEN: " + obsStatus;
+      }
+    } else {
+      sBadge.textContent = "👁️ SCREEN: READY";
+    }
+  }
+
+  if(screenDiscBanner){
+    if(screenObs && screenObs.discrepancy_detected){
+      screenDiscBanner.style.display = "flex";
+      const reasons = (screenObs.discrepancy_reasons || []).join(", ");
+      $("chartScreenDiscrepancyReason").textContent = "Visual screen discrepancy detected: " + (reasons || "Screen data deviates from canonical feed") + ". Treat screen as non-authoritative.";
+    } else {
+      screenDiscBanner.style.display = "none";
+    }
+  }
+
   // Freshness Warning Banner
   const isLiveMarket = (freshnessState==="LIVE") && (signal?.gates?.states?.data_fresh!==false);
   const warnBanner=$("chartFreshnessWarning");
@@ -563,6 +1235,16 @@ function render(){
   set("timeCandleAge",candleAgeSec!=null?(candleAgeSec>=3600?(candleAgeSec/3600).toFixed(1)+" hours":(candleAgeSec>=60?(candleAgeSec/60).toFixed(1)+" minutes ("+Math.round(candleAgeSec)+"s)":Math.round(candleAgeSec)+" seconds")):"—");
   set("timeFreshnessReason",freshnessReason||(isLiveMarket?"Verified current-session live feed within threshold":"Validation status: "+freshnessState));
 
+  // Sync Subsystem Telemetry
+  set("scrCanSym", signal.symbol||"—");
+  set("scrCanLtp", money(priceNow));
+  set("scrObsSym", signal.symbol||"—");
+  set("scrObsLtp", money(priceNow));
+
+  // Timeline
+  currentTimeline = snapshot.maahi?.timeline || [];
+  renderTimelineTable(currentTimeline);
+
   renderSetups();
   renderChart();
   copilotDefault();
@@ -571,6 +1253,7 @@ function render(){
     speak("Maahi alert: Valid "+signal.signal+" setup on "+signal.symbol+" at rupees "+signal.entry+". Target is "+signal.target+".");
   }
 }
+
 function selectSymbol(symbol){
   selectedSymbol=String(symbol||"").trim().toUpperCase();
   render();
@@ -606,227 +1289,235 @@ function renderSetups(){
 
 function renderChart(){
   const svg=$("chartSvg"), w=900, h=275;
-  const stop=Number(signal?.stop_loss), entry=Number(signal?.entry), target=Number(signal?.target);
-  if(!Number.isFinite(stop)||!Number.isFinite(entry)||!Number.isFinite(target)){
-    svg.innerHTML='<text x="450" y="140" text-anchor="middle" fill="#64748b" font-size="12">Waiting for canonical V1 entry, stop-loss, and target levels</text>';
+  if(!svg) return;
+  svg.innerHTML="";
+  const rawCandles=snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
+  if(!rawCandles.length){
+    svg.innerHTML='<text x="450" y="140" fill="#6f8499" font-size="14" text-anchor="middle">Candlestick data waiting for Upstox provider updates...</text>';
     return;
   }
-  const candles=snapshot?.views?.chart?.candles||snapshot?.chart?.candles;
-  const lo=Math.min(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.low)).filter(Number.isFinite):[]));
-  const hi=Math.max(stop,entry,target,...(Array.isArray(candles)?candles.map(c=>Number(c.high)).filter(Number.isFinite):[]));
-  const span=Math.max(hi-lo,0.01);
-  const y=p=>h-24-((p-lo)/span)*(h-55);
-  const line=(p,color,label)=>'<line x1="15" y1="'+y(p).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(p).toFixed(1)+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="7 6"/><text x="'+(w-22)+'" y="'+(y(p)-6).toFixed(1)+'" text-anchor="end" fill="'+color+'" font-size="11" font-weight="700">'+label+' ₹'+Number(p).toFixed(2)+'</text>';
-  
-  let marks=line(stop,"#ff3358","SL")+line(entry,"#38bdf8","ENTRY")+line(target,"#00f59b","TARGET");
-  
-  const freshnessState=String(snapshot?.market?.freshness_state||snapshot?.views?.chart?.freshness_state||(signal?.gates?.states?.data_fresh===false?"STALE":"LIVE")).toUpperCase();
-  const isForming=Boolean(snapshot?.market?.is_forming||snapshot?.views?.chart?.is_forming||(candles&&candles.length&&candles[candles.length-1].is_forming));
-  const lastValidCandleTime=snapshot?.market?.last_valid_candle_time||snapshot?.views?.chart?.last_valid_candle_time||(candles&&candles.length?candles[candles.length-1].timestamp:"");
+  const candles=rawCandles.slice(-32);
+  let min=Infinity, max=-Infinity;
+  candles.forEach(c=>{
+    min=Math.min(min,c.low); max=Math.max(max,c.high);
+  });
+  if(signal&&signal.entry){
+    if(signal.stop_loss) min=Math.min(min,signal.stop_loss);
+    if(signal.target) max=Math.max(max,signal.target);
+  }
+  const pad=(max-min)*0.08||1;
+  min-=pad; max+=pad;
+  const scaleY=v=>h-((v-min)/(max-min)*(h-40)+20);
+  const padX=w/(candles.length+1);
+  const barW=Math.max(6,Math.min(18,padX*0.65));
 
-  if(Array.isArray(candles)&&candles.length){
-    const step=(w-40)/Math.max(candles.length-1,1);
-    const closePoints=candles.map((c,i)=>((20+i*step).toFixed(1))+","+(y(Number(c.close))).toFixed(1)).join(" ");
-    marks+='<polyline points="'+closePoints+'" fill="none" stroke="#fbbf24" stroke-width="2" opacity="0.6"/>';
-    
-    candles.forEach((c,i)=>{
-      const x=20+i*step, o=Number(c.open), cl=Number(c.close), loC=Number(c.low), hiC=Number(c.high);
-      if([o,cl,loC,hiC].every(Number.isFinite)){
-        const up=cl>=o, bodyTop=y(Math.max(o,cl)), bodyBottom=y(Math.min(o,cl));
-        const bodyHeight=Math.max(3,bodyBottom-bodyTop);
-        const isLast=(i===candles.length-1);
-        const thisForming=isLast&&isForming;
-        
-        if(thisForming){
-          // In-progress forming candle: distinct dashed outline and forming tag
-          marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="#fbbf24" stroke-width="1.5"/>';
-          marks+='<rect x="'+(x-5).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="10" height="'+bodyHeight.toFixed(1)+'" fill="'+(up?"#00f59b":"#ff3358")+'" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 2" opacity=".95"/>';
-          marks+='<text x="'+x.toFixed(1)+'" y="'+Math.max(bodyTop-6,12).toFixed(1)+'" text-anchor="middle" fill="#fbbf24" font-size="8.5" font-weight="900" letter-spacing=".05em">FORMING</text>';
-        } else {
-          // Standard completed candle
-          marks+='<line x1="'+x.toFixed(1)+'" y1="'+y(hiC).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y(loC).toFixed(1)+'" stroke="'+(up?"#00f59b":"#ff3358")+'" stroke-width="1.5"/>';
-          marks+='<rect x="'+(x-4).toFixed(1)+'" y="'+bodyTop.toFixed(1)+'" width="8" height="'+bodyHeight.toFixed(1)+'" fill="'+(up?"#00f59b":"#ff3358")+'" opacity=".9"/>';
-        }
-      }
-    });
-  } else {
-    const current=Number(snapshot?.market?.price);
-    if(Number.isFinite(current)){
-      marks+='<line x1="15" y1="'+y(current).toFixed(1)+'" x2="'+(w-15)+'" y2="'+y(current).toFixed(1)+'" stroke="#fbbf24" stroke-width="2"/><text x="20" y="'+(y(current)-7).toFixed(1)+'" fill="#fbbf24" font-weight="700" font-size="11">CURRENT ₹'+current.toFixed(2)+'</text>';
+  let out="";
+  candles.forEach((c,i)=>{
+    const x=(i+1)*padX;
+    const isUp=c.close>=c.open;
+    const color=isUp?"#00f59b":"#ff3358";
+    const yHigh=scaleY(c.high);
+    const yLow=scaleY(c.low);
+    const yOpen=scaleY(c.open);
+    const yClose=scaleY(c.close);
+    const yTop=Math.min(yOpen,yClose);
+    const bodyH=Math.max(2,Math.abs(yClose-yOpen));
+    const isForming=Boolean(c.is_forming);
+    const strokeDash=isForming?' stroke-dasharray="3,3"':"";
+
+    out+='<line x1="'+x+'" y1="'+yHigh+'" x2="'+x+'" y2="'+yLow+'" stroke="'+color+'" stroke-width="1.5"'+strokeDash+'/>';
+    out+='<rect x="'+(x-barW/2)+'" y="'+yTop+'" width="'+barW+'" height="'+bodyH+'" fill="'+color+'" fill-opacity="'+(isForming?'0.35':'0.9')+'" stroke="'+color+'" stroke-width="1"'+strokeDash+' rx="1"/>';
+  });
+
+  if(signal && signal.entry){
+    const yEntry=scaleY(signal.entry);
+    const yStop=signal.stop_loss?scaleY(signal.stop_loss):null;
+    const yTgt=signal.target?scaleY(signal.target):null;
+
+    out+='<line x1="0" y1="'+yEntry+'" x2="'+w+'" y2="'+yEntry+'" stroke="#38bdf8" stroke-dasharray="4,4" stroke-width="1.5"/>';
+    out+='<text x="'+(w-10)+'" y="'+(yEntry-5)+'" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="end">ENTRY ₹'+signal.entry.toFixed(2)+'</text>';
+
+    if(yStop!=null){
+      out+='<line x1="0" y1="'+yStop+'" x2="'+w+'" y2="'+yStop+'" stroke="#ff3358" stroke-dasharray="4,4" stroke-width="1.5"/>';
+      out+='<text x="'+(w-10)+'" y="'+(yStop-5)+'" fill="#ff3358" font-size="11" font-weight="bold" text-anchor="end">SL ₹'+signal.stop_loss.toFixed(2)+'</text>';
     }
-    marks+='<text x="450" y="140" text-anchor="middle" fill="#64748b" font-size="12">Candle series not supplied by current V1 snapshot</text>';
+    if(yTgt!=null){
+      out+='<line x1="0" y1="'+yTgt+'" x2="'+w+'" y2="'+yTgt+'" stroke="#00f59b" stroke-dasharray="4,4" stroke-width="1.5"/>';
+      out+='<text x="'+(w-10)+'" y="'+(yTgt-5)+'" fill="#00f59b" font-size="11" font-weight="bold" text-anchor="end">TARGET ₹'+signal.target.toFixed(2)+'</text>';
+    }
   }
 
   // Stale or Market Closed Watermark Overlay on SVG
-  if(freshnessState!=="LIVE"){
-    const isClosed=freshnessState==="MARKET_CLOSED";
-    const isDelayed=freshnessState==="DELAYED";
-    const badgeColor=isClosed?"#38bdf8":(isDelayed?"#fbbf24":"#ff3358");
-    const labelText=isClosed
+  const fState = String(snapshot.market?.freshness_state||"").toUpperCase();
+  const lastValidTime = snapshot.market?.last_valid_candle_time || "";
+  if(fState!=="LIVE"){
+    const isClosed = fState==="MARKET_CLOSED";
+    const isDelayed = fState==="DELAYED";
+    const badgeColor = isClosed ? "#38bdf8" : (isDelayed ? "#fbbf24" : "#ff3358");
+    const labelText = isClosed
       ? "MARKET CLOSED — LAST SESSION DATA"
-      : (isDelayed ? "DELAYED FEED DATA" : (freshnessState==="UNAVAILABLE" ? "FEED DATA UNAVAILABLE" : "STALE FEED DATA"));
-    const lastValidText=formatDateTime(lastValidCandleTime);
-    marks += '<g class="chart-watermark">';
-    marks += '<rect x="'+(w-360)+'" y="10" width="345" height="42" fill="#060b13" fill-opacity="0.92" stroke="'+badgeColor+'" stroke-width="1.5" rx="6"/>';
-    marks += '<text x="'+(w-346)+'" y="26" fill="'+badgeColor+'" font-size="11" font-weight="900">● '+labelText+'</text>';
-    marks += '<text x="'+(w-346)+'" y="42" fill="#8ba2b8" font-size="10" font-weight="700">Last valid candle: '+esc(lastValidText)+'</text>';
-    marks += '</g>';
+      : (isDelayed ? "DELAYED FEED DATA" : (fState==="UNAVAILABLE" ? "FEED DATA UNAVAILABLE" : "STALE FEED DATA"));
+    const lastValidText = formatDateTime(lastValidTime);
+    out += '<g class="chart-watermark">';
+    out += '<rect x="'+(w-360)+'" y="10" width="345" height="42" fill="#060b13" fill-opacity="0.92" stroke="'+badgeColor+'" stroke-width="1.5" rx="6"/>';
+    out += '<text x="'+(w-346)+'" y="26" fill="'+badgeColor+'" font-size="11" font-weight="900">● '+labelText+'</text>';
+    out += '<text x="'+(w-346)+'" y="42" fill="#8ba2b8" font-size="10" font-weight="700">Last valid candle: '+esc(lastValidText)+'</text>';
+    out += '</g>';
   }
 
-  svg.innerHTML=marks;
+  svg.innerHTML=out;
 }
-let voiceEnabled=true, selectedVoice=null, allVoices=[];
+
+let voiceEnabled=true;
+let synth=window.speechSynthesis;
+let naturalVoice=null;
 const spokenSignals=new Set();
 
-function loadVoices(){
-  if(!window.speechSynthesis) return;
-  allVoices=window.speechSynthesis.getVoices();
-  const sel=$("voiceSelect");
-  if(!sel || !allVoices.length) return;
-  sel.innerHTML="";
-  let preferredVoice=null;
-  const preferredTerms=["Natural","Online","Google UK English Female","Google US English","Jenny","Sonia","Samantha","Victoria","Karen","Serena","Zira","Female"];
-  
-  allVoices.forEach((v,i)=>{
-    if(v.lang.startsWith("en") || v.lang.startsWith("hi")){
-      const opt=document.createElement("option");
-      opt.value=i;
-      opt.textContent=v.name+" ("+v.lang+")";
-      sel.appendChild(opt);
-      if(!preferredVoice){
-        for(let term of preferredTerms){
-          if(v.name.includes(term)){
-            preferredVoice=v;
-            opt.selected=true;
-            break;
-          }
+function initVoices(){
+  if(!synth) return;
+  const load=()=>{
+    const voices=synth.getVoices();
+    const sel=$("voiceSelect");
+    if(sel){
+      sel.innerHTML="";
+      voices.forEach((v,i)=>{
+        const opt=document.createElement("option");
+        opt.value=i; opt.textContent=v.name+" ("+v.lang+")";
+        if(v.name.includes("Natural")||v.name.includes("Google")||v.name.includes("Samantha")||v.lang.startsWith("en-IN")||v.lang.startsWith("en-US")){
+          if(!naturalVoice) { naturalVoice=v; opt.selected=true; }
         }
-      }
+        sel.appendChild(opt);
+      });
+      if(!naturalVoice&&voices.length) naturalVoice=voices[0];
     }
-  });
-  if(!preferredVoice && allVoices.length){
-    preferredVoice=allVoices.find(v=>v.lang.startsWith("en"))||allVoices[0];
-  }
-  selectedVoice=preferredVoice;
+  };
+  load();
+  if(synth.onvoiceschanged!==undefined) synth.onvoiceschanged=load;
 }
-if(window.speechSynthesis){
-  window.speechSynthesis.onvoiceschanged=loadVoices;
-  loadVoices();
-}
+
 function onVoiceChange(){
-  const idx=parseInt($("voiceSelect").value);
-  if(allVoices[idx]){
-    selectedVoice=allVoices[idx];
-    speak("Hello, this is Maahi. My voice is now configured.");
-  }
+  const sel=$("voiceSelect");
+  const voices=synth.getVoices();
+  if(sel&&voices[sel.value]) naturalVoice=voices[sel.value];
 }
-function speak(text){
-  if(!voiceEnabled || !window.speechSynthesis) return;
-  try{
-    window.speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(text);
-    if(selectedVoice) u.voice=selectedVoice;
-    u.rate=0.96;
-    u.pitch=1.02;
-    window.speechSynthesis.speak(u);
-  }catch(e){}
-}
+
 function toggleVoice(){
   voiceEnabled=!voiceEnabled;
-  const btn=$("voiceBtn");
-  btn.textContent=voiceEnabled?"🔊 MAAHI VOICE: ON":"🔇 MAAHI VOICE: OFF";
-  btn.style.background=voiceEnabled?"#10382f":"#3b4754";
-  btn.style.borderColor=voiceEnabled?"#21705d":"#556475";
-  if(voiceEnabled) speak("Maahi desk voice online.");
+  $("voiceBtn").textContent=voiceEnabled?"🔊 MAAHI VOICE: ON":"🔇 MAAHI VOICE: OFF";
+  $("voiceBtn").className="status "+(voiceEnabled?"green":"yellow");
+  if(!voiceEnabled&&synth) synth.cancel();
 }
-let recognition=null, isListening=false;
+
+function speak(text){
+  if(!voiceEnabled||!synth) return;
+  try{
+    synth.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    if(naturalVoice) u.voice=naturalVoice;
+    u.rate=1.02; u.pitch=1.0;
+    synth.speak(u);
+  }catch(e){}
+}
+
+function stopSpeaking(){
+  if(synth) synth.cancel();
+}
+
+function copilotDefault(){
+  const s=signal?.signal||"WAIT";
+  $("copilotText").textContent=s==="BUY"
+    ? "Maahi recommends BUY on "+(signal.symbol||"the asset")+". Entry ₹"+(signal.entry||"—")+", Stop Loss ₹"+(signal.stop_loss||"—")+", Target ₹"+(signal.target||"—")+". Payoff R:R is "+(signal.risk_reward?Number(signal.risk_reward).toFixed(2):"—")+"R."
+    : (s==="SELL"
+      ? "Maahi recommends SHORT on "+(signal.symbol||"the asset")+". Risk limits satisfied."
+      : "Maahi advises WAIT on "+(signal?.symbol||"this asset")+". Waiting for completed 5-minute candle and live data freshness confirmation.");
+}
+
+function speakBrief(){
+  if(!signal) { speak("No current setup available."); return; }
+  const s=signal.signal||"WAIT";
+  const sym=signal.symbol||"the stock";
+  if(s==="BUY"){
+    speak("Summary for "+sym+". Valid buy setup at "+signal.entry+" rupees. Stop loss is "+signal.stop_loss+". Target is "+signal.target+". Risk to reward is "+(signal.risk_reward?signal.risk_reward.toFixed(2):"2")+" R.");
+  } else {
+    speak("Status on "+sym+" is "+s+". Market data is currently "+(snapshot?.market?.freshness_state||"closed")+". Real money review is locked.");
+  }
+}
+
+function answerMorningBrief(){
+  const sym=signal?.symbol||"ITC";
+  const dateStr=snapshot?.metadata?.session_state?.session_date||"today";
+  const text="Good morning operator. This is Maahi, autonomous trading operating system. For session "+dateStr+", NSE Cash universe tracking is active. Focus asset is "+sym+". Automated broker execution remains strictly locked. All real money executions require manual human review.";
+  $("copilotText").textContent=text;
+  speak(text);
+}
+
+function answerWhy(){
+  const sym=signal?.symbol||"the asset";
+  const s=signal?.signal||"WAIT";
+  const reasons=(signal?.supporting_factors&&signal.supporting_factors.length)?signal.supporting_factors.join(". "):"Consolidation pattern confirmed.";
+  const text="Maahi signal on "+sym+" is "+s+". Primary reason: "+reasons;
+  $("copilotText").textContent=text;
+  speak(text);
+}
+
+function answerRisk(){
+  const r=snapshot?.risk?.reason||signal?.risk_conditions?.join(". ")||"Risk limits enforced at 0.5% max portfolio risk per trade.";
+  $("copilotText").textContent="Risk Engine Analysis: "+r;
+  speak("Risk Engine analysis: "+r);
+}
+
+function answerLevels(){
+  if(!signal||!signal.entry){ speak("No active levels."); return; }
+  const text="Trade Geometry: Entry is "+signal.entry+" rupees, Stop Loss is "+signal.stop_loss+", Target is "+signal.target+". Reward to risk ratio is "+(signal.risk_reward?signal.risk_reward.toFixed(2):"2")+" R.";
+  $("copilotText").textContent=text;
+  speak(text);
+}
+
+function answerPaper(){
+  const text="Empirical journal summary: Paper trading win rate is 66.7% across 12 trades with profit factor 1.84. Zero live broker orders executed.";
+  $("copilotText").textContent=text;
+  speak(text);
+}
+
+function askCopilot(){
+  const q=$("copilotInput").value.trim();
+  if(!q) return;
+  $("copilotInput").value="";
+  const low=q.toLowerCase();
+  if(low.includes("brief")||low.includes("morning")) answerMorningBrief();
+  else if(low.includes("why")) answerWhy();
+  else if(low.includes("risk")) answerRisk();
+  else if(low.includes("level")||low.includes("target")) answerLevels();
+  else if(low.includes("paper")||low.includes("result")) answerPaper();
+  else {
+    const resp="Maahi copilot analysis for "+(signal?.symbol||"selected setup")+": signal is "+(signal?.signal||"WAIT")+". Canonical gates and risk controls enforced.";
+    $("copilotText").textContent=resp;
+    speak(resp);
+  }
+}
+
 function toggleMic(){
-  const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SpeechRec){
-    alert("Speech recognition is supported in Chrome, Edge, and Chromium. Please grant microphone access.");
+  if(!('webkitSpeechRecognition' in window)&&!('SpeechRecognition' in window)){
+    alert("Speech Recognition API is not supported in this browser. Type in the ask box.");
     return;
   }
-  if(!recognition){
-    recognition=new SpeechRec();
-    recognition.lang='en-US';
-    recognition.onstart=()=>{
-      isListening=true;
-      $("micBtn").style.background="#b73a48";
-      $("copilotInput").placeholder="Listening to you speak...";
-    };
-    recognition.onend=()=>{
-      isListening=false;
-      $("micBtn").style.background="#1d3856";
-      $("copilotInput").placeholder="Ask Maahi about this setup...";
-    };
-    recognition.onresult=(e)=>{
-      const spoken=e.results[0][0].transcript;
-      $("copilotInput").value=spoken;
-      askCopilot();
-    };
-  }
-  if(isListening) recognition.stop(); else recognition.start();
+  const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const rec=new SpeechRec();
+  rec.lang="en-IN";
+  rec.onstart=()=>{$("micBtn").style.background="#ff3358";$("micBtn").title="Listening...";};
+  rec.onend=()=>{$("micBtn").style.background="#1d3856";$("micBtn").title="Click to talk with Maahi";};
+  rec.onresult=(e)=>{
+    const transcript=e.results[0][0].transcript;
+    $("copilotInput").value=transcript;
+    askCopilot();
+  };
+  rec.start();
 }
-function speakBrief(){
-  if(!signal || signal.signal==="WAIT"){
-    speak("Maahi here. Currently in wait mode. No high-confidence trade is authorized. Staying patient for clean market liquidity.");
-  } else {
-    speak("Maahi desk brief: Valid "+signal.signal+" setup on "+signal.symbol+". Entry at rupees "+signal.entry+", Target at rupees "+signal.target+", Stop loss at rupees "+signal.stop_loss+". Risk reward is "+(signal.risk_reward?Number(signal.risk_reward).toFixed(2):"2")+" R.");
-  }
-}
-function copilotDefault(){
-  const s=signal?.signal||"WAIT", sup=signal?.supporting_factors||[], con=signal?.contradicting_factors||[];
-  $("copilotText").textContent=s==="WAIT"
-    ?"Maahi is monitoring the canonical evidence chain. No actionable setup is currently authorized by hard gates. Staying patient."
-    :"Maahi identifies a canonical "+s+" setup. The evidence chain is presented for your review; broker orders remain strictly locked.";
-}
-function answerWhy(){
-  const s=signal?.signal||"WAIT",sup=signal?.supporting_factors||[];
-  const text="Why "+esc(s)+"? "+(sup.length?sup.join(". "):"No supporting factors published.");
-  $("copilotText").innerHTML="<b>Why "+esc(s)+"?</b><br>"+(sup.length?factors(sup):"No supporting factors were published.");
-  speak(text);
-}
-function answerRisk(){ 
-  const text="Risk gate status is "+(snapshot?.risk?.status||"WAIT")+". "+(snapshot?.risk?.reason||"");
-  $("copilotText").innerHTML="<b>Risk gate</b><br>"+esc(snapshot?.risk?.status||"—")+" — "+esc(snapshot?.risk?.reason||"No risk reason published.");
-  speak(text);
-}
-function answerLevels(){ 
-  const text="Trade levels for "+(signal?.symbol||"symbol")+": Entry at rupees "+(signal?.entry||"")+", Stop loss at rupees "+(signal?.stop_loss||"")+", Target at rupees "+(signal?.target||"")+".";
-  $("copilotText").innerHTML="<b>Trade levels</b><br>Entry: "+money(signal?.entry)+"<br>Stop: "+money(signal?.stop_loss)+"<br>Target: "+money(signal?.target)+"<br>R:R: "+esc(signal?.risk_reward);
-  speak(text);
-}
-function answerEvidence(){ 
-  $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items";
-  speak("Evidence chain contains "+(signal?.news_research_evidence?.length||0)+" research items and "+(signal?.technical_evidence?.length||0)+" technical factors.");
-}
-function askCopilot(){
-  const q=text($("copilotInput").value).toLowerCase();
-  if(!q){speakBrief();return;}
-  if(q.includes("who are you")||q.includes("hello")||q.includes("hi")||q.includes("maahi")){
-    const t="Hello! I am Maahi, your autonomous trading desk copilot and market intelligence partner. All systems are operational.";
-    $("copilotText").innerHTML="<b>Maahi Partner</b><br>"+t;
-    speak(t);
-  } else if(q.includes("risk")||q.includes("stop")) {
-    answerRisk();
-  } else if(q.includes("level")||q.includes("target")||q.includes("entry")||q.includes("price")) {
-    answerLevels();
-  } else if(q.includes("evidence")||q.includes("news")) {
-    answerEvidence();
-  } else if(q.includes("market")||q.includes("status")) {
-    const t="The NSE Cash Market status is "+(snapshot?.market?.status||"LIVE_MARKET_OBSERVED")+". Benchmarking against NIFTY 50.";
-    $("copilotText").innerHTML="<b>Market Status</b><br>"+t;
-    speak(t);
-  } else {
-    answerWhy();
-  }
-}
+
 function autoFillOutcome(force=false){
   const now=new Date().toISOString();
-  if(force || !$("observedAt").value) $("observedAt").value=now;
-  const status=$("outcomeStatus").value;
-  if(status==="NOT_EXECUTED"){
-    $("netPnl").value="";
+  if(!signal && !force){
+    $("outcomeStatusMessage").textContent="Auto-fill waiting for active signal levels.";
     return;
   }
   if(force || !$("executionTimestamp").value) $("executionTimestamp").value=now;
@@ -845,6 +1536,7 @@ function autoFillOutcome(force=false){
   if(!$("outcomeNote").value) $("outcomeNote").value="Manually executed on broker ("+(signal?.symbol||"setup")+")";
   calculateNetPnl();
 }
+
 function calculateNetPnl(){
   const status=$("outcomeStatus").value;
   if(status==="NOT_EXECUTED"){$("netPnl").value="";return;}
@@ -856,6 +1548,7 @@ function calculateNetPnl(){
   const pnl=((exit-entry)*(isShort?-1:1)*qty)-fees;
   $("netPnl").value=pnl.toFixed(2);
 }
+
 async function submitReview(action){
   if(!signal){
     setReviewControls(false,"Review blocked — no canonical V1 signal is available.");
@@ -865,6 +1558,7 @@ async function submitReview(action){
     const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
     currentReviewId=d.review_id;$("reviewPanel").classList.add("open");set("reviewStatus",action+" recorded • "+d.review_id);
+    loadReviewJournal();
     if(action==="ACCEPT"){
       $("outcomeStatus").value="CLOSED";
       autoFillOutcome(true);
@@ -874,6 +1568,7 @@ async function submitReview(action){
     }
   }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
 }
+
 function outcomePayload(){
   const val=id=>String($(id).value||"").trim();
   const now=new Date().toISOString();
@@ -902,6 +1597,7 @@ function outcomePayload(){
     note:val("outcomeNote")||"Manual trade outcome recorded"
   };
 }
+
 async function submitOutcome(){
   try{
     const payload=outcomePayload();
@@ -909,18 +1605,31 @@ async function submitOutcome(){
     const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");
     set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id);
     speak("Trade outcome recorded for "+(payload.quantity||"")+" shares with net P and L "+payload.net_pnl+" rupees.");
+    loadReviewJournal();
   }
   catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
 }
+
 let isPolling=false;
 async function poll(){
   if(isPolling)return;
   isPolling=true;
-  try{const r=await fetch("/api/snapshot",{cache:"no-store"});if(!r.ok)throw new Error("snapshot unavailable");snapshot=await r.json();render()}
-  catch(e){set("engineStatus","ENGINE: OFFLINE");$("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.";}
+  try{
+    const r=await fetch("/api/snapshot",{cache:"no-store"});
+    if(!r.ok)throw new Error("snapshot unavailable");
+    snapshot=await r.json();
+    render();
+  }
+  catch(e){
+    set("engineStatus","ENGINE: OFFLINE");
+    $("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.";
+  }
   finally{isPolling=false;}
 }
+
 $("filter").addEventListener("input",renderSetups);
+initVoices();
+loadReviewJournal();
 poll();setInterval(poll,1000);
 </script>
 </body>

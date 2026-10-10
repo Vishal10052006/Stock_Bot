@@ -17,6 +17,8 @@ def build_visual_context(observation: ScreenObservation) -> VisualContext:
         chart_detected=observation.chart.detected,
         candle_observation=observation.candles,
         confidence=observation.confidence,
+        trade_fields=observation.trade_fields,
+        order_form=observation.order_form,
         provenance={
             "source": "desktop_screen",
             "authority": "OBSERVATION_ONLY",

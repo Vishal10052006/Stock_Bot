@@ -98,6 +98,50 @@ class ScreenConfidence:
 
 
 @dataclass(frozen=True, slots=True)
+class VisibleTradeFields:
+    """Visually observed UI trade/order fields.
+    
+    All values are OBSERVED_SCREEN data only. Never authoritative exchange data.
+    """
+    ltp: float | None = None
+    order_status: str = "UNKNOWN"  # PENDING, FILLED, CANCELLED, REJECTED, OPEN, UNKNOWN
+    quantity: float | None = None
+    order_type: str | None = None   # BUY, SELL, LIMIT, MARKET, etc.
+    confidence: float = 0.0
+    provenance: str = "OBSERVED_SCREEN"
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("confidence must be in [0, 1]")
+        if self.ltp is not None and self.ltp < 0:
+            raise ValueError("ltp cannot be negative")
+        if self.quantity is not None and self.quantity < 0:
+            raise ValueError("quantity cannot be negative")
+
+
+@dataclass(frozen=True, slots=True)
+class OrderFormObservation:
+    """Detected order entry form or buy/sell controls.
+    
+    CRITICAL SAFEGUARD:
+    An order form or Buy/Sell button visible on screen NEVER implies
+    that an order was executed, filled, or placed. It indicates ONLY that
+    the controls are visually rendered in the UI.
+    """
+    detected: bool = False
+    button_label: str | None = None  # e.g. "BUY", "SELL", "PLACE ORDER"
+    has_input_fields: bool = False
+    confidence: float = 0.0
+    is_executed_trade: bool = False  # Enforced False: UI controls NEVER imply execution
+
+    def __post_init__(self) -> None:
+        if self.is_executed_trade:
+            raise ValueError("OrderFormObservation cannot represent an executed trade")
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("order form confidence must be in [0, 1]")
+
+
+@dataclass(frozen=True, slots=True)
 class ScreenObservation:
     observed_at: pd.Timestamp
     image: Any
@@ -116,6 +160,8 @@ class ScreenObservation:
     candle_evidence: CandleVisualEvidence | None = None
     indicator_evidence: tuple[IndicatorEvidence, ...] = ()
     timeframe_evidence: TimeframeEvidence | None = None
+    trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
+    order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "observed_at", _timestamp(self.observed_at))
@@ -137,6 +183,8 @@ class VisualContext:
     chart_detected: bool
     candle_observation: CandleObservation
     confidence: ScreenConfidence
+    trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
+    order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
     provenance: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -163,6 +211,21 @@ class VisualContext:
                 "candles": self.confidence.candles,
                 "indicators": self.confidence.indicators,
                 "ocr": self.confidence.ocr,
+            },
+            "trade_fields": {
+                "ltp": self.trade_fields.ltp,
+                "order_status": self.trade_fields.order_status,
+                "quantity": self.trade_fields.quantity,
+                "order_type": self.trade_fields.order_type,
+                "confidence": self.trade_fields.confidence,
+                "provenance": self.trade_fields.provenance,
+            },
+            "order_form": {
+                "detected": self.order_form.detected,
+                "button_label": self.order_form.button_label,
+                "has_input_fields": self.order_form.has_input_fields,
+                "confidence": self.order_form.confidence,
+                "is_executed_trade": False,
             },
             "provenance": dict(self.provenance),
         }

@@ -308,6 +308,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     },
                 )
                 return
+            if route == "/api/timeline":
+                snapshot = _read_json(self.snapshot_path)
+                timeline = snapshot.get("maahi", {}).get("timeline") or snapshot.get("timeline") or []
+                self._send_json(200, {"timeline": timeline})
+                return
+            if route == "/api/subsystems":
+                snapshot = _read_json(self.snapshot_path)
+                subsystems = snapshot.get("maahi", {}).get("subsystems") or snapshot.get("subsystems") or {}
+                self._send_json(200, {"subsystems": subsystems})
+                return
             self._send_json(404, {"error": "not_found"})
         except DashboardConfigurationError as exc:
             self._send_json(503, {"error": str(exc)})

@@ -1,5 +1,10 @@
-"""AB-45/Phase-16 trade journal and trading memory package."""
-
+from .empirical_engine import (
+    EmpiricalOutcomeEngine,
+    EvaluatedTradeOutcome,
+    ExecutionCategory,
+    PerformanceReport,
+    TradeOutcomeResult,
+)
 from .journal import TradeJournal
 from .manual_review import (
     ManualOutcomeRecord,
@@ -15,6 +20,9 @@ from .store import DuplicateJournalRecordError, TradeJournalStore
 
 __all__ = [
     "DuplicateJournalRecordError",
+    "EmpiricalOutcomeEngine",
+    "EvaluatedTradeOutcome",
+    "ExecutionCategory",
     "ManualOutcomeRecord",
     "ManualOutcomeStatus",
     "ManualReviewAction",
@@ -22,8 +30,10 @@ __all__ = [
     "ManualReviewJournal",
     "ManualReviewRecord",
     "ManualReviewStore",
+    "PerformanceReport",
     "TradeDecisionRecord",
     "TradeJournal",
     "TradeJournalRecord",
     "TradeJournalStore",
+    "TradeOutcomeResult",
 ]

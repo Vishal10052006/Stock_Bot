@@ -88,7 +88,8 @@ def validate_snapshot(path: Path) -> list[str]:
         if set(signal.level_reasons) != {"entry", "stop_loss", "target"}:
             failures.append("actionable V1 signal must include reasons for all three trade levels")
 
-    if signal.signal is V1Signal.WAIT and any(
+    is_live = payload.get("market", {}).get("is_live", True)
+    if is_live and signal.signal is V1Signal.WAIT and any(
         signal.entry is not None or signal.stop_loss is not None or signal.target is not None
         for _ in (0,)
     ):

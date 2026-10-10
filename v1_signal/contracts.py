@@ -453,17 +453,23 @@ def build_v1_signal_from_decision(
     if signal is V1Signal.WAIT:
         entry = stop_loss = target = None
 
+    # Calibration check: verify calibration status before treating scores as validated calibrated probabilities
+    cal_version = str(getattr(prediction, "calibration_version", "") or "").strip()
+    is_calibrated = bool(cal_version and cal_version.lower() not in {"none", "uncalibrated", "raw"})
+
     prediction_evidence = {
         "class": getattr(prediction, "predicted_class", None),
         "probabilities": _prediction_probabilities(prediction),
         "probability": strategy.prediction_probability,
         "margin": strategy.prediction_margin,
+        "is_calibrated": is_calibrated,
         "model_version": getattr(prediction, "model_version", None),
         "feature_version": getattr(prediction, "feature_version", None),
         "calibration_version": getattr(prediction, "calibration_version", None),
         "analysis_version": getattr(prediction, "analysis_version", None),
         "target_version": getattr(prediction, "target_version", None),
     }
+
 
     technical = (
         V1Evidence(

@@ -104,6 +104,104 @@ def detect_symbol(text: Iterable[str]) -> tuple[str | None, float]:
                 return candidate, 0.65
 
     return None, 0.0
+
+
+def detect_trade_fields(text: Iterable[str]) -> tuple[float | None, str, float | None, str | None, float]:
+    """Extract visible LTP, order status, quantity, and order type from UI text.
+    
+    Returns (ltp, order_status, quantity, order_type, confidence).
+    All extracted values are OBSERVED_SCREEN data. If ambiguous, returns UNKNOWN/None.
+    """
+    ltp: float | None = None
+    order_status: str = "UNKNOWN"
+    quantity: float | None = None
+    order_type: str | None = None
+    confidences: list[float] = []
+
+    # Status detection patterns
+    status_patterns = [
+        (re.compile(r"\b(FILLED|EXECUTED|COMPLETED)\b", re.I), "FILLED", 0.85),
+        (re.compile(r"\b(PENDING|OPEN|TRIGGER PENDING)\b", re.I), "PENDING", 0.85),
+        (re.compile(r"\b(CANCELLED|CANCELED)\b", re.I), "CANCELLED", 0.85),
+        (re.compile(r"\b(REJECTED)\b", re.I), "REJECTED", 0.85),
+    ]
+
+    for line in text:
+        line_clean = line.strip()
+
+        # Check for order status
+        for pattern, status_val, conf in status_patterns:
+            if pattern.search(line_clean):
+                order_status = status_val
+                confidences.append(conf)
+                break
+
+        # Check for order type (BUY/SELL)
+        if re.search(r"\bBUY\b", line_clean, re.I) and not re.search(r"\bSELL\b", line_clean, re.I):
+            order_type = "BUY"
+            confidences.append(0.75)
+        elif re.search(r"\bSELL\b", line_clean, re.I) and not re.search(r"\bBUY\b", line_clean, re.I):
+            order_type = "SELL"
+            confidences.append(0.75)
+
+        # Check for quantity: e.g. "Qty: 100", "Quantity: 50", "Shares: 25"
+        qty_match = re.search(r"\b(?:QTY|QUANTITY|SHARES|LOTS?)\s*[:=]?\s*(\d+(?:\.\d+)?)\b", line_clean, re.I)
+        if qty_match:
+            try:
+                quantity = float(qty_match.group(1))
+                confidences.append(0.80)
+            except ValueError:
+                pass
+
+        # Check for LTP: explicitly require prefix such as "LTP: 262.45", "LAST: 262.45", "PRICE: 262.45", "₹262.45", "RS. 262.45"
+        ltp_match = re.search(r"\b(?:LTP|LAST|PRICE|RS\.?)\s*[:=]?\s*(\d{1,6}(?:\.\d{1,4})?)\b|₹\s*(\d{1,6}(?:\.\d{1,4})?)\b", line_clean, re.I)
+        if ltp_match:
+            try:
+                raw_val = ltp_match.group(1) or ltp_match.group(2)
+                if raw_val:
+                    val = float(raw_val)
+                    if val > 0:
+                        ltp = val
+                        confidences.append(0.80)
+            except ValueError:
+                pass
+
+    overall_conf = round(sum(confidences) / len(confidences), 4) if confidences else 0.0
+    return ltp, order_status, quantity, order_type, overall_conf
+
+
+def detect_order_form(text: Iterable[str]) -> tuple[bool, str | None, bool, float]:
+    """Detect presence of order entry form or buy/sell controls.
+    
+    CRITICAL: Order form visibility NEVER implies trade execution.
+    Returns (detected, button_label, has_input_fields, confidence).
+    """
+    joined = " ".join(text)
+    
+    # Check for order action buttons: "BUY", "SELL", "PLACE ORDER", "SUBMIT ORDER"
+    has_buy = bool(re.search(r"\bBUY\b", joined, re.I))
+    has_sell = bool(re.search(r"\bSELL\b", joined, re.I))
+    has_place = bool(re.search(r"\b(?:PLACE|SUBMIT)\s+ORDER\b", joined, re.I))
+
+    # Check for input fields: "Limit", "Market", "SL", "Qty", "Intraday"
+    input_indicators = [
+        r"\b(?:LIMIT|MARKET|SL-M)\b",
+        r"\b(?:INTRADAY|MIS|CNC|NRML)\b",
+        r"\b(?:TRIGGER|DISCLOSED)\b",
+        r"\b(?:QTY|QUANTITY)\b",
+    ]
+    input_matches = sum(1 for pat in input_indicators if re.search(pat, joined, re.I))
+    has_input_fields = input_matches >= 2
+
+    if (has_buy or has_sell or has_place) and has_input_fields:
+        button_label = "BUY" if (has_buy and not has_sell) else ("SELL" if (has_sell and not has_buy) else "BUY/SELL")
+        confidence = min(0.90, 0.50 + 0.10 * input_matches)
+        return True, button_label, True, confidence
+    elif has_place:
+        return True, "PLACE ORDER", has_input_fields, 0.70
+
+    return False, None, False, 0.0
+
 def _as_rgb_array(image: Any):
     """Convert common screenshot/image objects to an RGB uint8 ndarray."""
     import numpy as np

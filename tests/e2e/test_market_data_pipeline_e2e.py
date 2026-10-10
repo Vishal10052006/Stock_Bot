@@ -327,7 +327,8 @@ class TestMarketDataPipelineE2E:
             "status": "VALID_SETUP",
             "selected": {"symbol": "ITC"},
         }
-        snapshot_dict["v1_signal"]["valid_until"] = (saturday_dt + timedelta(hours=1)).isoformat()
+        unexpired_dt = datetime.now(timezone.utc) + timedelta(hours=1)
+        snapshot_dict["v1_signal"]["valid_until"] = unexpired_dt.isoformat()
         snapshot_dict["v1_signal"]["signal"] = "BUY"
         snapshot_dict["v1_signal"]["gates"] = {"approved": True}
         snap_file.write_text(json.dumps(snapshot_dict), encoding="utf-8")

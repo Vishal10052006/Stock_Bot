@@ -65,6 +65,8 @@ class ScreenAnalysisContext:
     reconciliation_reasons: tuple[str, ...]
     usable: bool
     provenance: dict[str, str]
+    trade_fields: Any | None = None
+    order_form: Any | None = None
 
     def __post_init__(self) -> None:
         if not self.market_symbol.strip():
@@ -76,7 +78,7 @@ class ScreenAnalysisContext:
         object.__setattr__(self, "provenance", dict(self.provenance))
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "observed_at": str(self.observed_at),
             "market_symbol": self.market_symbol,
             "market_timeframe": self.market_timeframe,
@@ -95,3 +97,21 @@ class ScreenAnalysisContext:
             "usable": self.usable,
             "provenance": dict(self.provenance),
         }
+        if self.trade_fields is not None and hasattr(self.trade_fields, "order_status"):
+            result["trade_fields"] = {
+                "ltp": self.trade_fields.ltp,
+                "order_status": self.trade_fields.order_status,
+                "quantity": self.trade_fields.quantity,
+                "order_type": self.trade_fields.order_type,
+                "confidence": self.trade_fields.confidence,
+                "provenance": self.trade_fields.provenance,
+            }
+        if self.order_form is not None and hasattr(self.order_form, "detected"):
+            result["order_form"] = {
+                "detected": self.order_form.detected,
+                "button_label": self.order_form.button_label,
+                "has_input_fields": self.order_form.has_input_fields,
+                "confidence": self.order_form.confidence,
+                "is_executed_trade": False,
+            }
+        return result

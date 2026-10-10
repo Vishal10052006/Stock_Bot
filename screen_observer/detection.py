@@ -13,14 +13,63 @@ from .contracts import ChartObservation, WindowObservation
 
 
 class WindowDetector:
-    def __init__(self, applications: Iterable[str] = ("tradingview",)) -> None:
+    """Permission-controlled window detector.
+    
+    Allows explicit selection and whitelisting of application windows and titles.
+    Windows not explicitly permitted are strictly excluded from capture.
+    Detects pop-ups, partial/minimized windows, and unsupported layouts.
+    """
+
+    def __init__(
+        self,
+        applications: Iterable[str] = ("tradingview",),
+        *,
+        allowed_titles: Iterable[str] | None = None,
+        min_width: int = 400,
+        min_height: int = 300,
+    ) -> None:
         self.applications = tuple(item.lower() for item in applications)
+        self.allowed_titles = (
+            tuple(item.lower() for item in allowed_titles)
+            if allowed_titles is not None
+            else None
+        )
+        self.min_width = min_width
+        self.min_height = min_height
+
+    def is_permitted(self, window: WindowObservation) -> bool:
+        """Check if a window satisfies permission and layout requirements."""
+        # 1. Window dimension check (reject tiny popups / minimized windows)
+        if window.width < self.min_width or window.height < self.min_height:
+            return False
+
+        haystack_app = window.application.lower()
+        haystack_title = window.title.lower()
+
+        # 2. Check application whitelist
+        app_matched = any(token in haystack_app or token in haystack_title for token in self.applications)
+        if not app_matched:
+            return False
+
+        # 3. Check optional title whitelist
+        if self.allowed_titles is not None:
+            if not any(token in haystack_title for token in self.allowed_titles):
+                return False
+
+        # 4. Filter out common desktop popups / dialogs
+        title_lower = haystack_title
+        popup_indicators = ("notification", "alert", "dialog", "popup", "confirm", "login", "password")
+        if any(indicator in title_lower for indicator in popup_indicators) and not any(
+            t in title_lower for t in ("tradingview", "chart")
+        ):
+            return False
+
+        return True
 
     def select(self, windows: Iterable[WindowObservation]) -> WindowObservation | None:
         candidates = tuple(windows)
         for window in candidates:
-            haystack = f"{window.application} {window.title}".lower()
-            if any(token in haystack for token in self.applications):
+            if self.is_permitted(window):
                 return window
         return None
 

@@ -20,6 +20,11 @@ class UniverseScanResult:
     quotes: tuple
     candidates: tuple
     sector_coverage: SectorCoverage
+    expected_symbols: tuple[str, ...] = ()
+    subscribed_symbols: tuple[str, ...] = ()
+    successful_updates: tuple[str, ...] = ()
+    missing_symbols: tuple[str, ...] = ()
+    scan_coverage: float = 0.0
 
 
 class NSECandidatePipeline:
@@ -46,6 +51,18 @@ class NSECandidatePipeline:
         quotes = self.quote_client.fetch(tradable)
         rows = self.scanner.scan(tradable, quotes)
 
+        # Coverage telemetry across expected tradable universe
+        expected_symbols = tuple(inst.symbol for inst in tradable)
+        quoted_symbols = {q.symbol for q in quotes}
+        subscribed_symbols = tuple(inst.symbol for inst in tradable)
+        successful_updates = tuple(s for s in expected_symbols if s in quoted_symbols)
+        missing_symbols = tuple(s for s in expected_symbols if s not in quoted_symbols)
+        coverage_ratio = (
+            len(successful_updates) / len(expected_symbols)
+            if expected_symbols
+            else 0.0
+        )
+
         symbols = [row["instrument"].symbol for row in rows]
         decision_time = as_of or datetime.now(timezone.utc)
         if not isinstance(decision_time, datetime):
@@ -71,4 +88,10 @@ class NSECandidatePipeline:
             quotes=quotes,
             candidates=candidates,
             sector_coverage=sector_coverage,
+            expected_symbols=expected_symbols,
+            subscribed_symbols=subscribed_symbols,
+            successful_updates=successful_updates,
+            missing_symbols=missing_symbols,
+            scan_coverage=coverage_ratio,
         )
+

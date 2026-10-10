@@ -22,6 +22,10 @@ class ReconciliationResult:
     timeframe_match: bool | None
     age_seconds: float
     reasons: tuple[str, ...] = ()
+    price_match: bool | None = None
+    price_discrepancy_pct: float | None = None
+    screen_ltp: float | None = None
+    market_price: float | None = None
 
     @property
     def usable(self) -> bool:
@@ -35,12 +39,14 @@ def reconcile(
     market_timeframe: str,
     decision_timestamp: pd.Timestamp,
     max_age_seconds: float = 30.0,
+    market_price: float | None = None,
+    max_price_discrepancy_pct: float = 0.015,  # 1.5% max price divergence between screen and feed
 ) -> ReconciliationResult:
-    """Reconcile screen identity/freshness against authoritative market context.
+    """Reconcile screen identity/freshness/price against authoritative market context.
 
     Freshness is inclusive at the configured boundary: age == max_age_seconds
     is usable. Any future observation, stale observation, missing identity,
-    invalid timeframe, or explicit identity mismatch fails closed.
+    invalid timeframe, or explicit identity/price mismatch fails closed.
     """
 
     decision_timestamp = pd.Timestamp(decision_timestamp)
@@ -100,6 +106,19 @@ def reconcile(
     elif timeframe_match is False:
         reasons.append("SCREEN_TIMEFRAME_MISMATCH")
 
+    # Price reconciliation when both market_price and screen LTP are available
+    price_match: bool | None = None
+    price_discrepancy_pct: float | None = None
+    screen_ltp = context.trade_fields.ltp if hasattr(context, "trade_fields") else None
+
+    if market_price is not None and screen_ltp is not None and market_price > 0:
+        price_discrepancy_pct = abs(screen_ltp - market_price) / market_price
+        if price_discrepancy_pct > max_price_discrepancy_pct:
+            price_match = False
+            reasons.append(f"SCREEN_PRICE_DISCREPANCY_{price_discrepancy_pct*100:.1f}PCT")
+        else:
+            price_match = True
+
     status = "MATCH" if not reasons else "MISMATCH"
     return ReconciliationResult(
         status=status,
@@ -107,4 +126,8 @@ def reconcile(
         timeframe_match=timeframe_match,
         age_seconds=age,
         reasons=tuple(reasons),
+        price_match=price_match,
+        price_discrepancy_pct=price_discrepancy_pct,
+        screen_ltp=screen_ltp,
+        market_price=market_price,
     )

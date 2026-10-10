@@ -16,6 +16,14 @@ from market.candles.aggregator import CandleAggregator
 from market.candles.models import Candle
 from market.data.events import MarketEvent, MarketEventType
 from market.data.historical.nse_calendar import NSETradingCalendar
+from market.data.validation import MarketEventValidator
+from .hardening import (
+    CircuitBreaker,
+    CircuitOpenError,
+    CircuitState,
+    SecretRedactor,
+    validate_market_payload,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -51,6 +59,9 @@ class MaahiMarketFeed:
         timeout: float = 4.0,
         calendar: NSETradingCalendar | None = None,
         aggregator: CandleAggregator | None = None,
+        aggregator_1m: CandleAggregator | None = None,
+        event_validator: MarketEventValidator | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         if access_token is None:
             self.access_token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
@@ -62,7 +73,20 @@ class MaahiMarketFeed:
         self.timeout = timeout
         self.calendar = calendar or NSETradingCalendar()
         self.aggregator = aggregator or CandleAggregator(timeframe_minutes=5)
+        self.aggregator_1m = aggregator_1m or CandleAggregator(timeframe_minutes=1)
+        self.event_validator = event_validator or MarketEventValidator(
+            max_event_age_seconds=15.0,
+            max_future_skew_seconds=2.0,
+        )
         self._candle_cache: dict[str, list[dict[str, Any]]] = {}
+
+        # Hardened reliability and secret protection
+        self.redactor = SecretRedactor([self.access_token] if self.access_token else None)
+        self.circuit_breaker = circuit_breaker or CircuitBreaker(
+            name="upstox_market_feed",
+            failure_threshold=3,
+            recovery_timeout_seconds=15.0,
+        )
 
         # Observable provider health & failure telemetry
         self.healthy: bool = bool(self.access_token)
@@ -129,12 +153,18 @@ class MaahiMarketFeed:
             "consecutive_failures": self.consecutive_failures,
             "last_success_time": self.last_success_time.isoformat() if self.last_success_time else None,
             "last_ingestion_time": self.last_ingestion_time.isoformat() if self.last_ingestion_time else None,
+            "circuit_state": self.circuit_breaker.state.value,
         }
 
     def fetch_quotes(self, symbols: list[str] | None = None) -> dict[str, float]:
         """Fetch real-time LTP quotes for requested symbols."""
         if not self.access_token:
             self.healthy = False
+            return {}
+
+        if self.circuit_breaker.state == CircuitState.OPEN:
+            self.healthy = False
+            self.last_error = f"Circuit breaker OPEN: {self.circuit_breaker.last_failure_reason}"
             return {}
 
         target_symbols = symbols or list(self.instrument_map.keys())
@@ -148,7 +178,7 @@ class MaahiMarketFeed:
         }
         params = {"instrument_key": ",".join(keys)}
 
-        try:
+        def _fetch():
             resp = self.session.get(
                 "https://api.upstox.com/v3/market-quote/quotes",
                 headers=headers,
@@ -156,11 +186,11 @@ class MaahiMarketFeed:
                 timeout=self.timeout,
             )
             if resp.status_code != 200:
-                self.healthy = False
-                self.last_error = f"Upstox HTTP {resp.status_code}"
-                self.consecutive_failures += 1
-                return {}
+                raise RuntimeError(f"Upstox HTTP {resp.status_code}")
+            return resp
 
+        try:
+            resp = self.circuit_breaker.call(_fetch)
             data = resp.json().get("data", {})
             result: dict[str, float] = {}
             for sym in target_symbols:
@@ -171,8 +201,10 @@ class MaahiMarketFeed:
                 ltp = item.get("last_price")
                 if ltp is not None:
                     try:
-                        result[sym] = float(ltp)
-                    except (ValueError, TypeError):
+                        ltp_val = float(ltp)
+                        validate_market_payload({"last_price": ltp_val})
+                        result[sym] = ltp_val
+                    except (ValueError, TypeError, Exception):
                         pass
 
             self.healthy = True
@@ -182,7 +214,7 @@ class MaahiMarketFeed:
             return result
         except Exception as exc:
             self.healthy = False
-            self.last_error = str(exc)
+            self.last_error = self.redactor.redact_text(str(exc))
             self.consecutive_failures += 1
             return {}
 
@@ -196,6 +228,11 @@ class MaahiMarketFeed:
         """Fetch real chronological OHLCV candles directly from Upstox V3 with provenance."""
         if not self.access_token or symbol not in self.instrument_map:
             self.healthy = False
+            return self._candle_cache.get(symbol, [])
+
+        if self.circuit_breaker.state == CircuitState.OPEN:
+            self.healthy = False
+            self.last_error = f"Circuit breaker OPEN: {self.circuit_breaker.last_failure_reason}"
             return self._candle_cache.get(symbol, [])
 
         instrument_key = self.instrument_map[symbol]
@@ -214,14 +251,14 @@ class MaahiMarketFeed:
             "Accept": "application/json",
         }
 
-        try:
+        def _fetch_candles_req():
             resp = self.session.get(url, headers=headers, timeout=self.timeout)
             if resp.status_code != 200:
-                self.healthy = False
-                self.last_error = f"Upstox candle HTTP {resp.status_code}"
-                self.consecutive_failures += 1
-                return self._candle_cache.get(symbol, [])
+                raise RuntimeError(f"Upstox candle HTTP {resp.status_code}")
+            return resp
 
+        try:
+            resp = self.circuit_breaker.call(_fetch_candles_req)
             raw_candles = resp.json().get("data", {}).get("candles", [])
             session_state = self.get_session_state(now_utc)
             ingestion_time_iso = now_utc.isoformat()
@@ -230,6 +267,13 @@ class MaahiMarketFeed:
             for bar in reversed(raw_candles):
                 if len(bar) >= 5:
                     bar_time_str = str(bar[0])
+                    # Validate candle prices
+                    try:
+                        o_val, h_val, l_val, c_val = float(bar[1]), float(bar[2]), float(bar[3]), float(bar[4])
+                        validate_market_payload({"open": o_val, "high": h_val, "low": l_val, "close": c_val})
+                    except Exception:
+                        continue
+
                     # Parse start time and compute bucket end time
                     try:
                         # Upstox returns ISO timestamps like "2026-10-09T15:25:00+05:30"
@@ -252,10 +296,10 @@ class MaahiMarketFeed:
                     parsed.append(
                         {
                             "timestamp": bar_time_str,
-                            "open": float(bar[1]),
-                            "high": float(bar[2]),
-                            "low": float(bar[3]),
-                            "close": float(bar[4]),
+                            "open": o_val,
+                            "high": h_val,
+                            "low": l_val,
+                            "close": c_val,
                             "volume": int(bar[5]) if len(bar) > 5 else 0,
                             "start_time": start_iso,
                             "end_time": end_iso,
@@ -276,10 +320,25 @@ class MaahiMarketFeed:
 
         except Exception as exc:
             self.healthy = False
-            self.last_error = str(exc)
+            self.last_error = self.redactor.redact_text(str(exc))
             self.consecutive_failures += 1
 
         return self._candle_cache.get(symbol, [])
+
+    def process_event(self, event: MarketEvent) -> dict[str, Candle | None]:
+        """Validate and route a canonical MarketEvent to 1m and 5m candle aggregators.
+
+        Returns a mapping {"1m": completed_1m_candle, "5m": completed_5m_candle}.
+        Duplicate or out-of-order events are safely filtered by the event validator.
+        """
+        validation = self.event_validator.validate(event)
+        if not validation.valid:
+            return {"1m": None, "5m": None}
+
+        completed_5m = self.aggregator.update(event)
+        completed_1m = self.aggregator_1m.update(event)
+        self.last_ingestion_time = datetime.now(timezone.utc)
+        return {"1m": completed_1m, "5m": completed_5m}
 
     def process_quote_tick(
         self,
@@ -288,11 +347,15 @@ class MaahiMarketFeed:
         volume: float = 0.0,
         exchange_timestamp: datetime | None = None,
     ) -> Candle | None:
-        """Feed a live trade tick to CandleAggregator during open market sessions."""
+        """Feed a live trade tick to CandleAggregators during open market sessions.
+
+        Returns completed 5-minute candle if the tick completed a 5m bucket, else None.
+        Also updates the 1-minute candle aggregator concurrently.
+        """
         ts = exchange_timestamp or datetime.now(timezone.utc)
         normalized_symbol = symbol.strip().upper()
         event = MarketEvent(
-            event_id=f"{normalized_symbol}:{ts.isoformat()}:{price}",
+            event_id=f"{normalized_symbol}:{ts.isoformat()}:{price}:{volume}",
             symbol=normalized_symbol,
             exchange="NSE",
             event_type=MarketEventType.TRADE,
@@ -301,8 +364,20 @@ class MaahiMarketFeed:
             exchange_timestamp=ts,
             received_timestamp=datetime.now(timezone.utc),
         )
-        return self.aggregator.update(event)
+        res = self.process_event(event)
+        return res["5m"]
 
-    def get_forming_candle(self, symbol: str) -> Candle | None:
+    def get_forming_candle(self, symbol: str, *, timeframe_minutes: int = 5) -> Candle | None:
         """Return the current in-progress candle for symbol without popping aggregator state."""
+        if timeframe_minutes == 1:
+            return self.aggregator_1m.current_candle(symbol)
         return self.aggregator.current_candle(symbol)
+
+    def get_forming_candle_1m(self, symbol: str) -> Candle | None:
+        """Convenience accessor for current in-progress 1-minute candle."""
+        return self.aggregator_1m.current_candle(symbol)
+
+    def get_forming_candle_5m(self, symbol: str) -> Candle | None:
+        """Convenience accessor for current in-progress 5-minute candle."""
+        return self.aggregator.current_candle(symbol)
+
