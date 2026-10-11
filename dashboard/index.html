@@ -281,8 +281,12 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <section class="card">
         <div class="hero">
           <div>
-            <div class="symbol" id="symbol">RELIANCE</div>
-            <div class="company">Canonical V1 signal • Human execution authority</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <div class="symbol" id="symbol">RELIANCE</div>
+              <span class="badge cyan" id="exchangeBadge" style="font-size:12px;padding:4px 10px">NSE</span>
+              <span class="badge green" id="selectionRankBadge" style="font-size:11px;padding:4px 8px;display:none">SELECTED CANDIDATE</span>
+            </div>
+            <div class="company" id="lineageInfo">Canonical V1 decision lineage • Strategy: <span id="strategyVersion">STRAT-v1.0</span> • Calibration: <span id="calibrationVersion">isotonic-v1</span></div>
             <div class="ltp">LTP: <strong id="ltp">—</strong> <span id="delta">—</span></div>
             <div class="actionRow">
               <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
@@ -298,6 +302,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           <span class="chip">Valid until: <b id="validUntil">—</b></span>
           <span class="chip">Risk: <b id="riskStatus">—</b></span>
           <span class="chip">R:R: <b id="rr">—</b></span>
+          <span class="chip" id="decisionTimeChip" style="display:none">Decision at: <b id="decisionTime">—</b></span>
         </div>
 
         <div class="levels">
@@ -1566,10 +1571,38 @@ function render(){
   set("topSymbol",(signal.symbol||"RELIANCE")+".NS");
   set("topPrice",money(priceNow));
   set("symbol",signal.symbol||"—");
+  set("exchangeBadge",snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
+  const finalCand = snapshot.views?.final_candidate;
+  const isSelectedCand = finalCand?.selected?.symbol && (finalCand.selected.symbol === signal.symbol);
+  const rankBadge = $("selectionRankBadge");
+  if(rankBadge){
+    if(isSelectedCand){
+      rankBadge.style.display = "inline-block";
+      rankBadge.className = "badge green";
+      rankBadge.textContent = "★ SELECTED CANDIDATE (Score: " + (finalCand.selected.final_score != null ? Number(finalCand.selected.final_score).toFixed(3) : "1.0") + ")";
+    } else {
+      const eligibleItem = (finalCand?.eligible || []).find(e => e.symbol === signal.symbol);
+      if(eligibleItem){
+        rankBadge.style.display = "inline-block";
+        rankBadge.className = "badge " + (eligibleItem.eligibility === "APPROVED" ? "green" : "yellow");
+        rankBadge.textContent = "ELIGIBLE (Score: " + Number(eligibleItem.final_score || 0).toFixed(3) + ")";
+      } else {
+        rankBadge.style.display = "none";
+      }
+    }
+  }
+  set("strategyVersion",signal.provenance?.strategy_version||snapshot.session?.model_version||"STRAT-v1.0");
+  set("calibrationVersion",snapshot.prediction?.calibration_version||"isotonic-v1");
   set("ltp",money(priceNow));
   set("delta","");
   $("signal").className="signalBig "+cls; set("signal",uiSignal);
   set("confidence",pct(signal.confidence)); set("validUntil",new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
+  if(signal.timestamp){
+    set("decisionTime",new Date(signal.timestamp).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
+    if($("decisionTimeChip")) $("decisionTimeChip").style.display = "inline-block";
+  } else {
+    if($("decisionTimeChip")) $("decisionTimeChip").style.display = "none";
+  }
   set("riskStatus",row?.risk_status||snapshot.risk?.status||"—");
   set("rr",signal.risk_reward==null?"—":Number(signal.risk_reward).toFixed(2)+" R");
   set("stop",money(signal.stop_loss));set("entry",money(signal.entry));set("target",money(signal.target));
@@ -1595,14 +1628,43 @@ function render(){
   set("whyAction",uiSignal);
   setHtml("supportList",factors(signal.supporting_factors));setHtml("contraList",factors(signal.contradicting_factors));
   const evidence=signal.evidence_view||{};
-  const labels={research:"Research / News",technical:"Technical / Strategy",fundamental:"Fundamental",market_sector:"Market / Sector"};
-  const blocks=Object.entries(labels).map(([key,label])=>{
+  const labels={
+    research: "Research Bot / Overnight Inputs",
+    technical: "Analysis Bot / Technical & Strategy",
+    fundamental: "Fundamental & Sector Regime",
+    market_sector: "Market Bot / Order Flow & Universe"
+  };
+  let blocks=Object.entries(labels).map(([key,label])=>{
     const items=Array.isArray(evidence[key])?evidence[key]:[];
     const body=items.length
-      ? items.map(item=>'<div style="margin:7px 0"><b>'+esc(item.status)+' · '+esc(item.source)+'</b><br>'+formatText(item.reason)+'<br><span style="color:#6f8499">'+formatText(item.timestamp)+'</span></div>').join("")
-      : '<div style="color:#6f8499">UNAVAILABLE</div>';
-    return '<div style="margin:8px 0"><b>'+esc(label)+'</b>'+body+'</div>';
+      ? items.map(item=>'<div style="margin:7px 0;padding:6px 8px;background:#0d141e;border-radius:6px;border:1px solid #1c2738"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--cyan)">'+esc(item.source)+'</b><span class="badge '+(item.status==='OBSERVED'?'green':'gray')+'" style="font-size:9px">'+esc(item.status)+'</span></div><div style="margin-top:4px;color:#d5e1ee">'+formatText(item.reason)+'</div><div style="color:#6f8499;font-size:10px;margin-top:4px">Timestamp: '+formatText(item.timestamp)+'</div></div>').join("")
+      : '<div style="color:#6f8499;font-size:11px;font-style:italic">UNAVAILABLE / NO DIRECT EVIDENCE</div>';
+    return '<div style="margin:10px 0"><b style="font-size:12px;color:#ffffff">'+esc(label)+'</b>'+body+'</div>';
   }).join("");
+
+  // Append Prediction Engine Evidence with probabilities
+  const predProb = signal.prediction_evidence?.probabilities;
+  const predCls = signal.prediction_evidence?.class || "NO_EDGE";
+  blocks += '<div style="margin:10px 0"><b style="font-size:12px;color:#ffffff">Prediction Bot / ML Inference Engine</b>' +
+    '<div style="margin:7px 0;padding:6px 8px;background:#0d141e;border-radius:6px;border:1px solid #1c2738">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--cyan)">prediction-engine-v1</b><span class="badge '+(predCls==='LONG_SUCCESS'?'green':(predCls==='SHORT_SUCCESS'?'red':'yellow'))+'" style="font-size:9px">'+esc(predCls)+'</span></div>' +
+    '<div style="margin-top:4px;color:#d5e1ee">Classified as <b>'+esc(predCls)+'</b>. Long: '+(predProb?.LONG_SUCCESS!=null?(predProb.LONG_SUCCESS*100).toFixed(1)+'%':'—')+' • Short: '+(predProb?.SHORT_SUCCESS!=null?(predProb.SHORT_SUCCESS*100).toFixed(1)+'%':'—')+' • No Edge: '+(predProb?.NO_EDGE!=null?(predProb.NO_EDGE*100).toFixed(1)+'%':'—')+'</div>' +
+    '<div style="color:#6f8499;font-size:10px;margin-top:4px">Calibration: isotonic-v1 • Dataset: phase9-approved</div>' +
+    '</div></div>';
+
+  // Append Screen Intelligence Visual Evidence if present
+  const screenObs = snapshot.metadata?.screen_observation || snapshot.screen_observation;
+  if(screenObs){
+    const scrStatus = screenObs.status || "OBSERVED";
+    const scrDisc = Boolean(screenObs.discrepancy_detected);
+    blocks += '<div style="margin:10px 0"><b style="font-size:12px;color:#ffffff">Screen Intelligence (Non-Authoritative Visual Evidence)</b>' +
+      '<div style="margin:7px 0;padding:6px 8px;background:#0d141e;border-radius:6px;border:1px solid #1c2738">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--cyan)">screen_observer</b><span class="badge '+(scrDisc?'yellow':'green')+'" style="font-size:9px">'+(scrDisc?'DISCREPANCY DETECTED':esc(scrStatus))+'</span></div>' +
+      '<div style="margin-top:4px;color:#d5e1ee">Visual verification: '+(screenObs.observation_summary||('Observed on screen. Discrepancy: '+(scrDisc?'YES':'NONE')))+'</div>' +
+      '<div style="color:#eab308;font-size:10px;margin-top:4px">⚠️ Strict Boundary: Visual observation only; does not override canonical market data.</div>' +
+      '</div></div>';
+  }
+
   setHtml("evidenceView",blocks||"No decision evidence recorded.");
   set("marketState","● NSE Cash Market: "+(snapshot.market?.status||"—"));
   set("benchmark",(snapshot.market?.benchmark_symbol||"NIFTY 50")+" —");
@@ -1645,7 +1707,6 @@ function render(){
   }
 
   // Screen Observation Badge and Discrepancy Banner
-  const screenObs = snapshot.metadata?.screen_observation || snapshot.screen_observation;
   const sBadge = $("chartScreenBadge");
   const screenDiscBanner = $("chartScreenDiscrepancyWarning");
   if(sBadge){
