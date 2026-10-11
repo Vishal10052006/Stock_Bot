@@ -171,3 +171,53 @@ def test_manual_review_journal_has_no_broker_order_surface() -> None:
     source = open("journal/manual_review.py", encoding="utf-8").read()
     forbidden = ("place_order", "modify_order", "cancel_order", "submit_order")
     assert not any(name in source for name in forbidden)
+
+
+def test_manual_outcome_result_classification_round_trip(tmp_path) -> None:
+    """Target/stop-loss/sideways results persist independently of execution status."""
+    store = ManualReviewStore(tmp_path / "manual_review.jsonl")
+    journal = ManualReviewJournal(store)
+    review = journal.record_review(
+        _signal(),
+        action=ManualReviewAction.ACCEPT,
+        reviewed_at=datetime(2026, 10, 3, 9, 16, tzinfo=timezone.utc),
+    )
+    outcome = ManualOutcomeRecord(
+        outcome_id="OUT-RESULT-001",
+        review_id=review.review_id,
+        signal_id=review.signal_id,
+        observed_at=datetime(2026, 10, 3, 12, 0, tzinfo=timezone.utc),
+        status=ManualOutcomeStatus.CLOSED,
+        execution_timestamp=datetime(2026, 10, 3, 9, 17, tzinfo=timezone.utc),
+        entry_price=2501.0,
+        exit_timestamp=datetime(2026, 10, 3, 11, 45, tzinfo=timezone.utc),
+        exit_price=2550.0,
+        quantity=2.0,
+        fees=10.0,
+        slippage_cost=2.0,
+        net_pnl=86.0,
+        note="Target level reached.",
+        result="TARGET_HIT",
+    )
+    journal.record_outcome(outcome)
+    assert journal.outcome_for_review(review.review_id).result == "TARGET_HIT"
+
+
+def test_manual_outcome_rejects_unknown_result() -> None:
+    with pytest.raises(ValueError, match="result must be one of"):
+        ManualOutcomeRecord(
+            outcome_id="OUT-RESULT-002",
+            review_id="REV-TEST",
+            signal_id="V1-TEST-001",
+            observed_at=datetime(2026, 10, 3, 12, tzinfo=timezone.utc),
+            status=ManualOutcomeStatus.NOT_EXECUTED,
+            execution_timestamp=None,
+            entry_price=None,
+            exit_timestamp=None,
+            exit_price=None,
+            quantity=None,
+            fees=None,
+            slippage_cost=None,
+            net_pnl=None,
+            result="NOT_A_RESULT",
+        )
