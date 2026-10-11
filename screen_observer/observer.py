@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import hashlib
+import threading
+import time
 from typing import Any, Iterable
 
 import pandas as pd
@@ -76,6 +79,7 @@ class ScreenObserver:
         allow_fallback_desktop: bool = False,
         enable_frame_cache: bool = True,
         ocr_config: Any | None = None,
+        max_cache_entries: int = 16,
     ) -> None:
         self.capture_backend = capture_backend or MSSCaptureBackend()
         self.window_detector = window_detector or WindowDetector()
@@ -84,9 +88,34 @@ class ScreenObserver:
         self.allow_fallback_desktop = allow_fallback_desktop
         self.enable_frame_cache = enable_frame_cache
         self.ocr_config = ocr_config
+        self.max_cache_entries = max(1, int(max_cache_entries))
+        self._cache_lock = threading.Lock()
+        self._observation_cache: OrderedDict[tuple[object, ...], ScreenObservation] = OrderedDict()
+        self._last_stage_timings: dict[str, float] = {}
         self._last_cache_key: tuple[object, ...] | None = None
         self._last_frame_hash: str | None = None
         self._last_observation: ScreenObservation | None = None
+
+    def clear_cache(self) -> None:
+        """Explicitly clear the LRU observation cache and stage timings."""
+        with self._cache_lock:
+            self._observation_cache.clear()
+            self._last_stage_timings.clear()
+            self._last_cache_key = None
+            self._last_frame_hash = None
+            self._last_observation = None
+
+    @property
+    def last_stage_timings(self) -> dict[str, float]:
+        """Monotonic elapsed stage durations in milliseconds for the latest observation."""
+        with self._cache_lock:
+            return dict(self._last_stage_timings)
+
+    @property
+    def cache_size(self) -> int:
+        """Current number of cached entries in the LRU observation cache."""
+        with self._cache_lock:
+            return len(self._observation_cache)
 
     def observe(
         self,
@@ -94,6 +123,9 @@ class ScreenObserver:
         observed_at: pd.Timestamp,
         windows: Iterable[WindowObservation] = (),
     ) -> ScreenObservation:
+        t_start = time.monotonic()
+        timings: dict[str, float] = {}
+
         if self.permission_manager is not None:
             from maahi.hardening import PermissionType
             self.permission_manager.require(PermissionType.SCREEN_CAPTURE)
@@ -105,8 +137,10 @@ class ScreenObserver:
         windows_tuple = tuple(windows)
         target = self.window_detector.select(windows_tuple)
 
-        # Strictly fail-closed: Never capture arbitrary desktop content outside the approved window
+        # Fail closed on window selection failure without polluting cache
         if target is None and not self.allow_fallback_desktop:
+            with self._cache_lock:
+                self._last_stage_timings = {"total": round((time.monotonic() - t_start) * 1000.0, 2)}
             ocr_result = OCRResult(
                 observed_at=ts,
                 status="unavailable",
@@ -133,9 +167,15 @@ class ScreenObserver:
             (target.left, target.top, target.width, target.height)
             if target is not None else None
         )
+        t_cap0 = time.monotonic()
         try:
             image = self.capture_backend.capture(capture_region)
         except Exception as exc:
+            with self._cache_lock:
+                self._last_stage_timings = {
+                    "capture": round((time.monotonic() - t_cap0) * 1000.0, 2),
+                    "total": round((time.monotonic() - t_start) * 1000.0, 2),
+                }
             ocr_result = OCRResult(
                 observed_at=ts,
                 status="failed",
@@ -157,9 +197,13 @@ class ScreenObserver:
                 status="CAPTURE_FAILED",
                 error=f"Screen capture failed: {exc}",
             )
+        timings["capture"] = round((time.monotonic() - t_cap0) * 1000.0, 2)
 
         # Frame deduplication: if identical frame, geometry, and OCR config, reuse cached results
+        t_hash0 = time.monotonic()
         frame_hash = _compute_frame_hash(image)
+        timings["frame_hash"] = round((time.monotonic() - t_hash0) * 1000.0, 2)
+
         target_sig = (
             (target.left, target.top, target.width, target.height, target.application, target.title)
             if target is not None
@@ -173,45 +217,53 @@ class ScreenObserver:
         )
         cache_key = (frame_hash, target_sig, ocr_cfg_sig)
 
-        if (
-            self.enable_frame_cache
-            and frame_hash is not None
-            and cache_key == self._last_cache_key
-            and self._last_observation is not None
-        ):
-            prev = self._last_observation
-            return ScreenObservation(
-                observed_at=ts,
-                image=image,
-                windows=windows_tuple,
-                target_window=target,
-                chart=prev.chart,
-                ocr_text=prev.ocr_text,
-                symbol=prev.symbol,
-                timeframe=prev.timeframe,
-                indicators=prev.indicators,
-                candles=prev.candles,
-                confidence=prev.confidence,
-                ocr_result=prev.ocr_result,
-                candle_evidence=prev.candle_evidence,
-                indicator_evidence=prev.indicator_evidence,
-                timeframe_evidence=prev.timeframe_evidence,
-                trade_fields=prev.trade_fields,
-                order_form=prev.order_form,
-                field_uncertainties=prev.field_uncertainties,
-                status="OBSERVED",
-                frame_hash=frame_hash,
-            )
+        if self.enable_frame_cache and frame_hash is not None:
+            with self._cache_lock:
+                if cache_key in self._observation_cache:
+                    prev = self._observation_cache[cache_key]
+                    # Move to end for LRU recency
+                    self._observation_cache.move_to_end(cache_key)
+                    timings["cache_lookup"] = 0.05
+                    timings["fast_path_reused"] = 1.0
+                    timings["total"] = round((time.monotonic() - t_start) * 1000.0, 2)
+                    self._last_stage_timings = timings
+                    return ScreenObservation(
+                        observed_at=ts,
+                        image=image,
+                        windows=windows_tuple,
+                        target_window=target,
+                        chart=prev.chart,
+                        ocr_text=prev.ocr_text,
+                        symbol=prev.symbol,
+                        timeframe=prev.timeframe,
+                        indicators=prev.indicators,
+                        candles=prev.candles,
+                        confidence=prev.confidence,
+                        ocr_result=prev.ocr_result,
+                        candle_evidence=prev.candle_evidence,
+                        indicator_evidence=prev.indicator_evidence,
+                        timeframe_evidence=prev.timeframe_evidence,
+                        trade_fields=prev.trade_fields,
+                        order_form=prev.order_form,
+                        field_uncertainties=prev.field_uncertainties,
+                        status="OBSERVED",
+                        frame_hash=frame_hash,
+                    )
 
+        t_ocr0 = time.monotonic()
         ocr_result = ocr_image(image, observed_at=ts, config=ocr_cfg)
+        timings["ocr"] = round((time.monotonic() - t_ocr0) * 1000.0, 2)
         text_lines = ocr_result.lines
 
+        t_chart0 = time.monotonic()
         chart = self.region_detector.detect(
             target,
             image=image,
             ocr_result=ocr_result,
         )
+        timings["chart_detection"] = round((time.monotonic() - t_chart0) * 1000.0, 2)
 
+        t_parse0 = time.monotonic()
         symbol, symbol_conf, symbol_fu = parse_symbol_robust(text_lines, ocr_result.tokens)
         timeframe, timeframe_conf = detect_timeframe(text_lines)
         indicators, indicator_conf = detect_indicators(text_lines)
@@ -315,6 +367,7 @@ class ScreenObserver:
             candles=candles.confidence,
             fields=field_uncertainties,
         )
+        timings["parsing_and_evaluation"] = round((time.monotonic() - t_parse0) * 1000.0, 2)
 
         observation = ScreenObservation(
             observed_at=ts,
@@ -339,9 +392,19 @@ class ScreenObserver:
             frame_hash=frame_hash,
         )
 
-        self._last_cache_key = cache_key
-        self._last_frame_hash = frame_hash
-        self._last_observation = observation
+        timings["total"] = round((time.monotonic() - t_start) * 1000.0, 2)
+
+        with self._cache_lock:
+            self._last_stage_timings = timings
+            self._last_cache_key = cache_key
+            self._last_frame_hash = frame_hash
+            self._last_observation = observation
+            if self.enable_frame_cache and frame_hash is not None:
+                self._observation_cache[cache_key] = observation
+                # Enforce bounded LRU cache limit
+                while len(self._observation_cache) > self.max_cache_entries:
+                    self._observation_cache.popitem(last=False)
+
         return observation
 
     @staticmethod

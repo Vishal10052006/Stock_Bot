@@ -188,13 +188,22 @@ class ScreenObserverRuntime:
             target_signature = self._target_signature(target)
 
             with self._lock:
-                self._latest_observation = observation
-                self._latest_context = context
-                self._last_error = None
-                previous_signature = self._last_signature
-                previous_target_signature = self._last_target_signature
-                self._last_signature = signature
-                self._last_target_signature = target_signature
+                # Monotonic timestamp ordering: older completions cannot overwrite newer state
+                is_newer_or_equal = (
+                    self._latest_observation is None
+                    or observation.observed_at >= self._latest_observation.observed_at
+                )
+                if is_newer_or_equal:
+                    self._latest_observation = observation
+                    self._latest_context = context
+                    self._last_error = None
+                    previous_signature = self._last_signature
+                    previous_target_signature = self._last_target_signature
+                    self._last_signature = signature
+                    self._last_target_signature = target_signature
+                else:
+                    previous_signature = self._last_signature
+                    previous_target_signature = self._last_target_signature
         finally:
             with self._lock:
                 self._in_flight_capture = False

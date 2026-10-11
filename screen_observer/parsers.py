@@ -7,6 +7,7 @@ All observations remain non-authoritative.
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -54,6 +55,7 @@ _OCR_NUMERIC_SUBSTITUTIONS = {
 }
 
 
+@functools.lru_cache(maxsize=1024)
 def clean_ocr_numeric_text(raw_text: str) -> str:
     """Normalize common OCR misrecognitions in price strings when surrounded by digits."""
     s = raw_text.strip()
