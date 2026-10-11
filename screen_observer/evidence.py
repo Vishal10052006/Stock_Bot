@@ -133,7 +133,7 @@ class ScreenAnalysisContext:
                 "total": self.candles.total,
                 "confidence": self.candles.confidence,
             },
-            "confidence": self.confidence,
+            "confidence": self.confidence.as_dict() if hasattr(self.confidence, "as_dict") else self.confidence,
             "reconciliation_status": self.reconciliation_status,
             "reconciliation_reasons": list(self.reconciliation_reasons),
             "usable": self.usable,

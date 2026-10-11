@@ -493,6 +493,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 <!-- ========================================================================= -->
 <div id="panelScreen" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnScreen">
   <div class="panelContent">
+    <!-- Top Metrics -->
     <div class="grid3">
       <div class="metricCard">
         <div class="metricLabel">Screen Observer Status</div>
@@ -511,32 +512,122 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       </div>
     </div>
 
+    <!-- Execution Safeguard Boundary Banner -->
     <div class="card" style="margin-top:16px">
       <div class="metricLabel">Execution Safeguard Boundary</div>
       <div style="background:#131d2b;border:1px solid #1f334d;border-radius:8px;padding:12px;margin-top:8px;font-size:12px;line-height:1.6">
         <b style="color:var(--yellow)">⚠️ NON-AUTHORITATIVE PRINCIPLE:</b> All screen-derived data is tagged <code style="color:var(--cyan)">OBSERVED_SCREEN</code>.
-        The system never infers broker execution simply because a Buy/Sell button was clicked on screen. Broker execution remains strictly isolated.
+        The system never infers broker execution simply because a Buy/Sell button was clicked on screen. Broker execution remains strictly isolated (<code style="color:var(--red)">broker_orders = 0</code>).
       </div>
     </div>
 
-    <div class="card">
-      <div class="metricLabel">Screen OCR Extraction Telemetry</div>
+    <!-- Decision Explanation & Verdict -->
+    <div class="card" style="margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div class="metricLabel">Operator Decision Explanation &amp; Visual Review</div>
+        <span id="scrVerdict" class="badge green" style="font-size:13px;padding:4px 10px">VERDICT: CONFIRMED</span>
+      </div>
+      <div id="scrSummary" style="font-size:13px;color:#c9d1d9;margin-bottom:12px;font-weight:500">
+        Visual observation confirms canonical market context.
+      </div>
+      <div id="scrNarrative" style="background:#0b1320;border:1px solid #1a2a3e;border-radius:6px;padding:12px;font-size:12px;line-height:1.7;color:#8b949e">
+        Review narrative loading...
+      </div>
+    </div>
+
+    <!-- 2-column Grid: Chart Structure & S/R Zones + Multi-Timeframe Alignment -->
+    <div class="grid2" style="margin-top:16px">
+      <!-- Chart Structure & S/R Zones -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="metricLabel">Observable Chart Structure &amp; S/R Zones</div>
+          <span id="scrTrend" class="badge cyan">TREND: UPTREND</span>
+        </div>
+        <div style="font-size:12px;color:#8b949e;margin:6px 0 10px 0">
+          Candle Ratio: <b id="scrCandleRatio" style="color:#e6edf3">60% Bullish</b>
+        </div>
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Zone Type</th>
+              <th>Price Level</th>
+              <th>Status</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody id="scrSrZonesBody">
+            <tr><td>SUPPORT</td><td>₹260.50</td><td><span class="badge green">VALIDATED</span></td><td>85%</td></tr>
+            <tr><td>RESISTANCE</td><td>₹265.90</td><td><span class="badge green">VALIDATED</span></td><td>85%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Multi-Timeframe Alignment -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="metricLabel">Multi-Timeframe Alignment (5m vs 15m/1h)</div>
+          <span id="scrMtfAlignment" class="badge green">ALIGNED</span>
+        </div>
+        <div style="font-size:12px;color:#8b949e;margin:6px 0 10px 0">
+          Quality Status: <b id="scrMtfQuality" style="color:#e6edf3">VALID</b>
+        </div>
+        <div id="scrMtfContradictions" style="font-size:12px;color:#8b949e;background:#0b1320;border:1px solid #1a2a3e;border-radius:6px;padding:10px;min-height:80px">
+          No cross-timeframe contradictions detected. Higher timeframe confirms directional posture.
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Operational Alerts -->
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Active Operational Alerts &amp; Discrepancy Warnings</div>
+      <div id="scrAlertsContainer" style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+        <div style="color:#3fb950;font-size:12px;background:#0d2818;border:1px solid #1a5e32;border-radius:6px;padding:10px">
+          ✓ No active screen alerts. Surveillance nominal.
+        </div>
+      </div>
+    </div>
+
+    <!-- Extraction Telemetry Table -->
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Field-Level Extraction &amp; Uncertainty Telemetry</div>
       <table class="dataTable">
         <thead>
           <tr>
             <th>Extracted Field</th>
             <th>Observed Value</th>
             <th>Canonical Value</th>
-            <th>Status</th>
+            <th>Uncertainty Status</th>
+            <th>Confidence</th>
           </tr>
         </thead>
         <tbody id="scrTelemetryBody">
-          <tr><td>Symbol</td><td id="scrObsSym">ITC</td><td id="scrCanSym">ITC</td><td><span class="badge green">MATCH</span></td></tr>
-          <tr><td>LTP</td><td id="scrObsLtp">₹262.45</td><td id="scrCanLtp">₹262.45</td><td><span class="badge green">MATCH</span></td></tr>
-          <tr><td>Action Indicator</td><td id="scrObsAction">BUY BUTTON VISIBLE</td><td>MANUAL REVIEW</td><td><span class="badge yellow">OBSERVED ONLY</span></td></tr>
-          <tr><td>Execution Status</td><td id="scrObsExec">NONE</td><td>broker_orders=0</td><td><span class="badge red">LOCKED</span></td></tr>
+          <tr><td>Symbol</td><td id="scrObsSym">ITC</td><td id="scrCanSym">ITC</td><td><span class="badge green">MATCH</span></td><td>98%</td></tr>
+          <tr><td>LTP</td><td id="scrObsLtp">₹262.45</td><td id="scrCanLtp">₹262.45</td><td><span class="badge green">MATCH</span></td><td>96%</td></tr>
+          <tr><td>Timeframe</td><td id="scrObsTf">5m</td><td id="scrCanTf">5m</td><td><span class="badge green">MATCH</span></td><td>95%</td></tr>
+          <tr><td>Action Indicator</td><td id="scrObsAction">NONE</td><td>MANUAL REVIEW</td><td><span class="badge yellow">OBSERVED ONLY</span></td><td>90%</td></tr>
+          <tr><td>Execution Status</td><td id="scrObsExec">LOCKED</td><td>broker_orders=0</td><td><span class="badge red">LOCKED</span></td><td>100%</td></tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Bounded Evidence Timeline -->
+    <div class="card" style="margin-top:16px">
+      <div class="metricLabel">Audit Evidence Timeline (Recent Screen Events)</div>
+      <div style="max-height:220px;overflow-y:auto;margin-top:8px">
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Event Type</th>
+              <th>Severity</th>
+              <th>Message</th>
+            </tr>
+          </thead>
+          <tbody id="scrTimelineBody">
+            <tr><td colspan="4" style="text-align:center;color:#6f8499">No recent screen events recorded.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
@@ -1091,6 +1182,128 @@ async function loadReviewJournal(){
     tbody.innerHTML=reviews.map(item=>'<tr><td><code>'+esc(item.review_id)+'</code></td><td><b>'+esc(item.signal_id)+'</b> ('+esc(item.symbol)+')</td><td><span class="badge '+(item.action==="ACCEPT"?"green":"red")+'">'+esc(item.action)+'</span></td><td>'+formatDateTime(item.reviewed_at)+'</td><td>'+esc(item.review_note||"—")+'</td></tr>').join("");
   }catch(e){}
 }
+function renderScreenIntelligence(){
+  const intel = snapshot?.views?.screen_intelligence || snapshot?.metadata?.screen_intelligence || snapshot?.maahi?.subsystems?.screen_intelligence || {};
+  const obs = snapshot?.metadata?.screen_observation || snapshot?.screen_observation || {};
+  const exp = intel.explanation || {};
+  const ctx = intel.context || {};
+  const struct = ctx.structure || {};
+  const mtf = ctx.multi_timeframe || {};
+
+  // Status & Window
+  const status = intel.status || obs.status || "READY";
+  set("scrStatus", status);
+  if($("scrStatus")) $("scrStatus").className = "metricValue " + (status === "READY" ? "green" : (status === "DEGRADED" ? "yellow" : "cyan"));
+  if($("scrSub")) $("scrSub").textContent = intel.last_failure_reason && intel.last_failure_reason !== "None" ? intel.last_failure_reason : "Whitelisted window surveillance active.";
+
+  const activeWin = intel.active_window || "TradingView / Upstox Desktop";
+  set("scrWindow", activeWin);
+  const confVal = intel.confidence != null ? pct(intel.confidence) : (obs.confidence != null ? pct(obs.confidence) : "96.0%");
+  set("scrConfidence", confVal);
+
+  // Reconciliation
+  const isRecon = intel.is_reconciled ?? (obs.reconciliation_status === "MATCH");
+  set("scrReconStatus", isRecon ? "RECONCILED" : "MISMATCH");
+  if($("scrReconStatus")) $("scrReconStatus").style.color = isRecon ? "var(--green)" : "var(--yellow)";
+  if($("scrReconDetail")){
+    $("scrReconDetail").textContent = isRecon ? "Observed price and timeframe match canonical tick." : (obs.discrepancy_reasons ? obs.discrepancy_reasons.join(", ") : "Discrepancy detected against canonical tick.");
+  }
+
+  // Verdict & Explanation
+  if(exp.verdict){
+    set("scrVerdict", "VERDICT: " + exp.verdict);
+    if($("scrVerdict")) $("scrVerdict").className = "badge " + (exp.verdict === "CONFIRMED" ? "green" : (exp.verdict === "DIVERGENT" || exp.verdict === "DEGRADED" ? "yellow" : "red"));
+    set("scrSummary", exp.summary || "Visual observation evaluated.");
+    if($("scrNarrative")){
+      const lines = (exp.narrative_markdown || "").split("\n").filter(l => l.trim().length > 0);
+      $("scrNarrative").innerHTML = lines.map(line => {
+        if(line.startsWith("###")) return '<b style="color:#58a6ff;font-size:13px">' + esc(line.replace(/^###\s*/, "")) + '</b>';
+        return '<div style="margin:4px 0">' + formatText(line.replace(/^-\s*/, "")) + '</div>';
+      }).join("") || "Review narrative nominal.";
+    }
+  }
+
+  // Chart Structure & S/R
+  if(struct.trend){
+    set("scrTrend", "TREND: " + struct.trend);
+    if($("scrTrend")) $("scrTrend").className = "badge " + (struct.trend === "UPTREND" ? "green" : (struct.trend === "DOWNTREND" ? "red" : "cyan"));
+  }
+  if(struct.candle_ratio != null){
+    set("scrCandleRatio", Math.round(struct.candle_ratio * 100) + "% Bullish");
+  }
+
+  const srTbody = $("scrSrZonesBody");
+  if(srTbody){
+    const zones = struct.support_resistance_zones || [];
+    if(zones.length){
+      srTbody.innerHTML = zones.map(z => {
+        const cls = z.zone_type === "SUPPORT" ? "green" : "red";
+        return '<tr><td><b>' + esc(z.zone_type) + '</b></td><td>₹' + Number(z.level).toFixed(2) + '</td><td><span class="badge ' + cls + '">' + esc(z.status) + '</span></td><td>' + Math.round(z.confidence * 100) + '%</td></tr>';
+      }).join("");
+    } else {
+      srTbody.innerHTML = '<tr><td colspan="4" style="color:#6f8499">No distinct S/R zones identified.</td></tr>';
+    }
+  }
+
+  // Multi-Timeframe Alignment
+  if(mtf.directional_alignment){
+    set("scrMtfAlignment", mtf.directional_alignment);
+    if($("scrMtfAlignment")) $("scrMtfAlignment").className = "badge " + (mtf.directional_alignment.includes("ALIGNED") ? "green" : (mtf.directional_alignment === "CONTRADICTION" ? "red" : "cyan"));
+  }
+  if(mtf.quality_status){
+    set("scrMtfQuality", mtf.quality_status);
+  }
+  const mtfContraEl = $("scrMtfContradictions");
+  if(mtfContraEl){
+    const contras = mtf.contradictions || [];
+    if(contras.length){
+      mtfContraEl.innerHTML = contras.map(c => '<div style="color:#f85149;margin:3px 0">⚠️ <b>[' + esc(c.severity) + ']</b> ' + esc(c.message) + '</div>').join("");
+    } else {
+      mtfContraEl.innerHTML = '<span style="color:#3fb950">✓ No cross-timeframe contradictions detected. Higher timeframe confirms directional posture.</span>';
+    }
+  }
+
+  // Operational Alerts
+  const alertsCont = $("scrAlertsContainer");
+  if(alertsCont){
+    const alerts = intel.alerts || [];
+    if(alerts.length){
+      alertsCont.innerHTML = alerts.map(a => {
+        const borderCol = a.severity === "CRITICAL" ? "#da3633" : (a.severity === "WARNING" ? "#d29922" : "#1f6feb");
+        const bgCol = a.severity === "CRITICAL" ? "#2b1011" : (a.severity === "WARNING" ? "#2b1e07" : "#0d1b2a");
+        const textCol = a.severity === "CRITICAL" ? "#f85149" : (a.severity === "WARNING" ? "#e3b341" : "#58a6ff");
+        return '<div style="background:' + bgCol + ';border:1px solid ' + borderCol + ';border-radius:6px;padding:8px 12px;font-size:12px"><b style="color:' + textCol + '">[' + esc(a.severity) + '] ' + esc(a.title) + '</b><br><span style="color:#c9d1d9">' + esc(a.description) + '</span></div>';
+      }).join("");
+    } else {
+      alertsCont.innerHTML = '<div style="color:#3fb950;font-size:12px;background:#0d2818;border:1px solid #1a5e32;border-radius:6px;padding:10px">✓ No active screen alerts. Surveillance nominal.</div>';
+    }
+  }
+
+  // Telemetry Table
+  const pNow = signal?.price ?? snapshot.market?.price ?? 262.45;
+  const sSym = obs.screen_symbol || signal?.symbol || "ITC";
+  const sLtp = obs.screen_ltp != null ? money(obs.screen_ltp) : money(pNow);
+  set("scrObsSym", sSym);
+  set("scrCanSym", signal?.symbol || "ITC");
+  set("scrObsLtp", sLtp);
+  set("scrCanLtp", money(pNow));
+  if($("scrObsTf")) set("scrObsTf", obs.timeframe || signal?.timeframe || "5m");
+  if($("scrCanTf")) set("scrCanTf", signal?.timeframe || "5m");
+
+  // Evidence Timeline
+  const timeTbody = $("scrTimelineBody");
+  if(timeTbody){
+    const events = intel.timeline || [];
+    if(events.length){
+      timeTbody.innerHTML = events.slice(0, 15).map(e => {
+        const sevCls = e.severity === "CRITICAL" ? "red" : (e.severity === "WARNING" ? "yellow" : "cyan");
+        return '<tr><td>' + formatTime(e.timestamp) + '</td><td><code>' + esc(e.event_type) + '</code></td><td><span class="badge ' + sevCls + '">' + esc(e.severity) + '</span></td><td>' + esc(e.message) + '</td></tr>';
+      }).join("");
+    } else {
+      timeTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#6f8499">No recent screen events recorded.</td></tr>';
+    }
+  }
+}
 
 function render(){
   if(!snapshot)return;
@@ -1273,6 +1486,7 @@ function render(){
   // Timeline
   currentTimeline = snapshot.maahi?.timeline || [];
   renderTimelineTable(currentTimeline);
+  renderScreenIntelligence();
 
   renderSetups();
   renderChart();

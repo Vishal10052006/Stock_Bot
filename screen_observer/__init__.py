@@ -63,6 +63,23 @@ from .multi_timeframe import (
     MultiTimeframeAnalysisContext,
     evaluate_multi_timeframe_context,
 )
+from .integration import (
+    ScreenIntelligenceContext,
+    get_screen_intelligence_context,
+    screen_context_for_analysis,
+)
+from .timeline import (
+    ScreenEvidenceTimeline,
+    ScreenTimelineEvent,
+)
+from .alerts import (
+    ScreenAlert,
+    ScreenAlertManager,
+)
+from .explanation import (
+    ScreenDecisionExplanation,
+    explain_screen_decision,
+)
 
 __all__ = [
     "CandleObservation",
@@ -117,4 +134,13 @@ __all__ = [
     "CrossTimeframeContradiction",
     "MultiTimeframeAnalysisContext",
     "evaluate_multi_timeframe_context",
+    "ScreenIntelligenceContext",
+    "get_screen_intelligence_context",
+    "screen_context_for_analysis",
+    "ScreenTimelineEvent",
+    "ScreenEvidenceTimeline",
+    "ScreenAlert",
+    "ScreenAlertManager",
+    "ScreenDecisionExplanation",
+    "explain_screen_decision",
 ]

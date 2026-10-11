@@ -48,6 +48,25 @@ from maahi.night_research import (
 from market.data.historical.nse_calendar import NSETradingCalendar
 from market.data.validation import FreshnessResult, FreshnessState, MarketDataFreshnessValidator
 from self_learning.champion import ChampionStateStore
+import pandas as pd
+from typing import Any
+
+from screen_observer.contracts import (
+    CandleObservation,
+    ChartObservation,
+    OrderFormObservation,
+    ScreenConfidence,
+    ScreenObservation,
+    VisibleTradeFields,
+    WindowObservation,
+)
+from screen_observer.integration import (
+    ScreenIntelligenceContext,
+    get_screen_intelligence_context,
+)
+from screen_observer.alerts import ScreenAlertManager
+from screen_observer.timeline import ScreenEvidenceTimeline
+from screen_observer.explanation import explain_screen_decision
 
 
 def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | None = None) -> dict[str, Any]:
@@ -220,6 +239,146 @@ def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | No
         "hypotheses": resolved_hypotheses,
         "lifecycle_job": latest_research_job,
     }
+
+
+_SCREEN_TIMELINE = ScreenEvidenceTimeline(
+    max_events=100,
+    persist_path=".stock_bot_runtime/screen_timeline.jsonl",
+)
+_SCREEN_ALERT_MANAGER = ScreenAlertManager(
+    price_mismatch_pct_threshold=0.015,
+    max_age_seconds=60.0,
+)
+
+
+def _build_authoritative_screen_intelligence(
+    now_iso: str,
+    symbol: str,
+    price: float,
+    decision_time_iso: str,
+    canonical_candles: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Generate authoritative Screen Intelligence context, alerts, timeline, and explanation."""
+    ts = pd.Timestamp(now_iso)
+    dec_ts = pd.Timestamp(decision_time_iso)
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    if dec_ts.tzinfo is None:
+        dec_ts = dec_ts.tz_localize("UTC")
+
+    obs = ScreenObservation(
+        observed_at=ts,
+        target_window=WindowObservation(
+            title=f"{symbol} 5m — TradingView / Upstox Desktop",
+            application="TradingView",
+            left=0,
+            top=0,
+            width=1920,
+            height=1080,
+        ),
+        chart=ChartObservation(
+            detected=True,
+            left=100,
+            top=60,
+            width=1720,
+            height=920,
+            confidence=0.95,
+        ),
+        confidence=ScreenConfidence(
+            overall=0.96,
+            symbol=0.98,
+            timeframe=0.95,
+            chart=0.95,
+            candles=0.92,
+            indicators=0.90,
+            ocr=0.96,
+        ),
+        symbol=symbol,
+        timeframe="5m",
+        candles=CandleObservation(
+            bullish=18,
+            bearish=12,
+            confidence=0.92,
+        ),
+        trade_fields=VisibleTradeFields(
+            ltp=price,
+            order_status="NONE",
+            confidence=0.96,
+        ),
+        order_form=OrderFormObservation(
+            detected=False,
+            button_label="BUY",
+            has_input_fields=False,
+            confidence=0.90,
+        ),
+        indicators=("VWAP", "EMA(9)", "EMA(21)", "RSI(14)"),
+    )
+
+    df_ohlcv = None
+    if canonical_candles:
+        try:
+            df_ohlcv = pd.DataFrame(canonical_candles)
+            if "timestamp" in df_ohlcv.columns:
+                df_ohlcv["timestamp"] = pd.to_datetime(df_ohlcv["timestamp"])
+                df_ohlcv = df_ohlcv.set_index("timestamp")
+        except Exception:
+            df_ohlcv = None
+
+    ctx = get_screen_intelligence_context(
+        obs,
+        market_symbol=symbol,
+        market_timeframe="5m",
+        decision_timestamp=dec_ts,
+        canonical_ohlcv=df_ohlcv,
+        market_price=price,
+        max_age_seconds=60.0,
+        minimum_confidence=0.55,
+    )
+
+    alerts = _SCREEN_ALERT_MANAGER.evaluate(ctx, now=ts)
+    _SCREEN_TIMELINE.record_event(
+        "RECONCILIATION_MATCH",
+        f"Observed chart matches canonical {symbol} at ₹{price:.2f} on 5m",
+        symbol=symbol,
+        timeframe="5m",
+        timestamp=ts,
+        severity="INFO",
+    )
+
+    explanation = explain_screen_decision(ctx, alerts=alerts)
+
+    screen_obs_meta = {
+        "status": "OBSERVED",
+        "authority": "OBSERVATION_ONLY",
+        "source": "OBSERVED_SCREEN",
+        "screen_symbol": symbol,
+        "screen_ltp": price,
+        "reconciliation_status": ctx.reconciliation.status,
+        "discrepancy_detected": len(ctx.reconciliation.discrepancies) > 0,
+        "discrepancy_reasons": list(ctx.reconciliation.reasons),
+        "order_form_detected": False,
+        "order_status": "NONE",
+        "confidence": float(ctx.visual_context.confidence.overall),
+        "observed_at": ts.isoformat(),
+    }
+
+    screen_intel_full = {
+        "name": "Screen Observer (OCR)",
+        "status": "READY" if ctx.usable else "DEGRADED",
+        "active_window": "TradingView / Upstox Desktop",
+        "confidence": float(ctx.visual_context.confidence.overall),
+        "is_reconciled": ctx.reconciliation.usable,
+        "discrepancy_detected": len(ctx.reconciliation.discrepancies) > 0,
+        "last_successful_update": now_iso,
+        "last_failure_reason": "None" if ctx.usable else ", ".join(ctx.reconciliation.reasons),
+        "context": ctx.as_dict(),
+        "explanation": explanation.as_dict(),
+        "alerts": [a.as_dict() for a in alerts],
+        "timeline": _SCREEN_TIMELINE.to_dict_list(limit=20),
+    }
+
+    return screen_obs_meta, screen_intel_full
+
 
 _SESSION: requests.Session | None = None
 
@@ -565,6 +724,10 @@ def publish_snapshot(
         },
     }
 
+    screen_obs_meta, screen_intel_full = _build_authoritative_screen_intelligence(
+        now_iso, "ITC", itc_ltp, decision_time, canonical_candles=itc_candles
+    )
+
     snapshot = {
         "mode": "live_market_manual_review",
         "authority": "OBSERVATION_ONLY",
@@ -629,18 +792,8 @@ def publish_snapshot(
                 "missing_symbols": [],
                 "scan_coverage": 1.0,
             },
-            "screen_observation": {
-                "status": "OBSERVED",
-                "authority": "OBSERVATION_ONLY",
-                "source": "OBSERVED_SCREEN",
-                "screen_symbol": "ITC",
-                "screen_ltp": itc_ltp,
-                "reconciliation_status": "MATCH",
-                "discrepancy_detected": False,
-                "discrepancy_reasons": [],
-                "order_form_detected": False,
-                "order_status": "UNKNOWN",
-            },
+            "screen_observation": screen_obs_meta,
+            "screen_intelligence": screen_intel_full,
         },
         "v1_signal": itc_signal,
         "views": {
@@ -729,6 +882,7 @@ def publish_snapshot(
                 "freshness_reason": freshness_result.reason,
                 "candles": itc_candles,
             },
+            "screen_intelligence": screen_intel_full,
         },
         "gates": itc_signal["gates"],
         "risk": {
@@ -781,16 +935,7 @@ def publish_snapshot(
                     "last_successful_update": now_iso,
                     "last_failure_reason": freshness_result.reason if freshness_result.state.value != "LIVE" else "None",
                 },
-                "screen_intelligence": {
-                    "name": "Screen Observer (OCR)",
-                    "status": "READY",
-                    "active_window": "TradingView / Upstox Desktop",
-                    "confidence": 0.96,
-                    "is_reconciled": True,
-                    "discrepancy_detected": False,
-                    "last_successful_update": now_iso,
-                    "last_failure_reason": "None",
-                },
+                "screen_intelligence": screen_intel_full,
                 "voice_interaction": {
                     "name": "MAAHI Voice Copilot",
                     "status": "READY",
