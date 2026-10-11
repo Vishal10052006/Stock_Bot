@@ -30,7 +30,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .finalTradeCard{background:#0b1d2d;border:1px solid #2a4f6c;border-radius:10px;padding:13px;margin-bottom:14px}.finalTradeHead{display:flex;justify-content:space-between;align-items:center;gap:12px}.finalTradeTitle{font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}.finalTradeStatus{font:9px ui-monospace,monospace;padding:5px 8px;border-radius:999px;border:1px solid #35536c;color:#9fb4c6}.finalTradeStatus.valid{color:#6ee7b7;border-color:#286c55}.finalTradeStatus.wait{color:#f0c56a}.finalTradeGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}.finalMetric{background:#081624;border:1px solid var(--line);border-radius:7px;padding:8px}.finalMetric .label{font-size:8px;color:var(--muted);text-transform:uppercase}.finalMetric .value{font-size:12px;font-weight:850;margin-top:4px}.finalMetric .value.buy{color:#55d6a3}.finalMetric .value.sell{color:#ff7c84}@media(max-width:760px){.finalTradeGrid{grid-template-columns:repeat(2,1fr)}}
 .card{background:linear-gradient(180deg,#10243a,#0b1a2a);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
 .hero{display:grid;grid-template-columns:1fr auto;gap:16px}.symbol{font-size:27px;font-weight:900}.company{color:var(--muted);font-size:12px}.ltp{margin-top:7px;font-size:13px;color:#aebfd0}.ltp strong{font-size:18px;color:#f2f7fb}.signalBig{font-size:20px;font-weight:900;padding:10px 15px;border-radius:8px;align-self:start}.signalBig.buy{color:var(--green);border:1px solid #206b58;background:#0e302b}.signalBig.sell{color:var(--red);border:1px solid #73313c;background:#32151c}.signalBig.wait{color:var(--yellow);border:1px solid #6e5721;background:#30250d}
-.actionRow{display:flex;gap:8px;margin-top:12px}.btn{border:1px solid var(--line);background:#11283d;color:#dbe8f4;border-radius:7px;padding:9px 13px;font-size:11px;font-weight:800}.btn:hover{filter:brightness(1.15)}.btn:disabled{cursor:not-allowed;opacity:.42;filter:none}.btn.accept:disabled,.btn.reject:disabled{background:#11283d;border-color:var(--line);color:#8195aa}.btn.accept{background:#10382f;border-color:#21705d;color:var(--green)}.btn.reject{background:#371820;border-color:#75323e;color:#ff8790}
+.actionRow{display:flex;gap:8px;margin-top:12px}.btn{border:1px solid var(--line);background:#11283d;color:#dbe8f4;border-radius:7px;padding:9px 13px;font-size:11px;font-weight:800}.btn:hover{filter:brightness(1.15)}.btn:disabled{cursor:not-allowed;opacity:.42;filter:none}.btn.accept:disabled,.btn.reject:disabled{background:#11283d;border-color:var(--line);color:#8195aa}.btn.accept{background:#10382f;border-color:#21705d;color:var(--green)}.btn.accept.taken,.btn.accept:disabled.taken{background:#28313b;border-color:#596574;color:#b6c0ca;opacity:1}.btn.reject{background:#371820;border-color:#75323e;color:#ff8790}
+.journalWrap{overflow:auto;border:1px solid var(--line);border-radius:8px}.journalTable{border-collapse:collapse;width:100%;min-width:1900px;font-size:11px}.journalTable th,.journalTable td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top;white-space:nowrap}.journalTable th{position:sticky;top:0;background:#10243a;color:#9db8d0;text-transform:uppercase;font-size:9px;letter-spacing:.05em}.journalTable td.noteCell{white-space:normal;min-width:180px;max-width:260px}.journalTable .accepted{color:var(--green)}.journalTable .rejected{color:var(--red)}.journalTable .result{color:var(--yellow)}
 .metaRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.chip{background:#0a1828;border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:10px;color:#c5d3df}.chip b{color:#f1f7fb}.chip.accent{border-color:#685225;color:var(--yellow)}
 .levels{margin-top:15px}.levelBar{position:relative;height:30px;background:#10283a;border:1px solid #29445c;border-radius:999px;overflow:visible}.range{position:absolute;left:22%;right:10%;top:8px;height:12px;background:linear-gradient(90deg,#b75c61 0 42%,#2cb18f 42%);border-radius:999px;opacity:.9}.marker{position:absolute;top:3px;width:4px;height:24px;border-radius:4px}.marker.stop{left:4%;background:var(--red)}.marker.entry{left:45%;background:#75a8ff}.marker.target{right:3%;background:var(--green)}.priceLabels{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:8px;font-size:10px;color:var(--muted)}.priceLabels span:nth-child(2){text-align:center}.priceLabels span:last-child{text-align:right}.priceLabels b{display:block;color:#dfeaf4;font-size:11px;margin-top:2px}.priceLabels .stop b{color:#ff7c84}.priceLabels .target b{color:var(--green)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.metricCard{background:#0a1828;border:1px solid var(--line);border-radius:10px;padding:13px}.metricLabel{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.metricValue{font-size:18px;font-weight:850;margin-top:5px}.probRow{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}.prob{background:#0b1b2b;border:1px solid var(--line);border-radius:7px;padding:8px}.prob .v{font-weight:800;font-size:14px}.prob .l{font-size:9px;color:var(--muted);margin-top:2px}
@@ -170,8 +171,14 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <div id="reviewStatus" class="note">No review recorded.</div>
       <div class="metricLabel" style="margin-top:18px">Manual outcome</div>
       <div class="reviewGrid">
-        <div class="field"><label>Status</label><select id="outcomeStatus"><option>NOT_EXECUTED</option><option>EXECUTED</option><option>CLOSED</option></select></div>
-        <div class="field"><label>Observed at</label><input id="observedAt" placeholder="2026-10-04T10:30:00+05:30"></div>
+        <div class="field"><label>Stock / symbol</label><input id="outcomeSymbol" readonly></div>
+        <div class="field"><label>Side</label><input id="outcomeSide" readonly></div>
+        <div class="field"><label>Planned entry</label><input id="plannedEntry" readonly></div>
+        <div class="field"><label>Planned stop loss</label><input id="plannedStop" readonly></div>
+        <div class="field"><label>Planned target</label><input id="plannedTarget" readonly></div>
+        <div class="field"><label>Execution status</label><select id="outcomeStatus"><option>NOT_EXECUTED</option><option>EXECUTED</option><option>CLOSED</option></select></div>
+        <div class="field"><label>Result / level hit</label><select id="outcomeResult"><option value="PENDING">Pending / not known</option><option value="TARGET_HIT">Target hit</option><option value="STOP_LOSS_HIT">Stop-loss hit</option><option value="SIDEWAYS">Sideways / neither hit</option><option value="OTHER">Other / unresolved</option></select></div>
+        <div class="field"><label>Observed at</label><input id="observedAt" placeholder="ISO timestamp"></div>
         <div class="field"><label>Execution timestamp</label><input id="executionTimestamp"></div>
         <div class="field"><label>Entry price</label><input id="entryPrice" type="number" step="any"></div>
         <div class="field"><label>Exit timestamp</label><input id="exitTimestamp"></div>
@@ -184,6 +191,23 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <div class="field"><label>Outcome note</label><textarea id="outcomeNote"></textarea></div>
       <div class="actionRow"><button class="btn" onclick="submitOutcome()">Record outcome</button></div>
       <div id="outcomeStatusMessage" class="note"></div>
+    </section>
+
+    <section class="card" id="decisionJournal">
+      <div class="metricLabel">Decision Journal — review + recorded trade details</div>
+      <div class="note">Each row links the original signal and human review to the operator-entered outcome. ACCEPT never submits a broker order.</div>
+      <div class="journalWrap">
+        <table class="journalTable">
+          <thead><tr>
+            <th>Review ID</th><th>Signal ID</th><th>Symbol</th><th>Side</th><th>Review action</th><th>Reviewed at</th><th>Review note</th>
+            <th>Planned entry</th><th>Planned stop</th><th>Planned target</th><th>R:R</th><th>Confidence</th>
+            <th>Execution status</th><th>Result / level hit</th><th>Observed at</th><th>Execution timestamp</th><th>Actual entry</th>
+            <th>Exit timestamp</th><th>Exit price</th><th>Quantity</th><th>Fees</th><th>Slippage cost</th><th>Net P&amp;L</th><th>Outcome note</th>
+          </tr></thead>
+          <tbody id="journalRows"><tr><td colspan="24">Loading decision journal…</td></tr></tbody>
+        </table>
+      </div>
+      <div id="journalMessage" class="note"></div>
     </section>
   </main>
 
@@ -221,7 +245,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
 <script>
 "use strict";
-let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
+let snapshot=null, signal=null, currentReviewId="", selectedSymbol="", journalReviews=[], journalOutcomes=[];
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct=v=>v==null?"—":(Number(v)*100).toFixed(0)+"%";
@@ -270,9 +294,12 @@ function analysisDisplaySignal(r){return r.display_signal==="SELL"?"SHORT":(r.di
 function factors(list){return Array.isArray(list)&&list.length?list.map(x=>"• "+esc(x)).join("<br>"):"No recorded factors."}
 function set(id,value){$(id).textContent=value}
 function setReviewControls(enabled, message=""){
-  $("acceptBtn").disabled=!enabled;
-  $("rejectBtn").disabled=!enabled;
-  $("acceptBtn").title=enabled?"Accept the current canonical V1 setup":"No canonical V1 setup is currently available";
+  const alreadyAccepted=Boolean(signal&&journalReviews.some(r=>r.signal_id===signal.signal_id&&r.action==="ACCEPT"));
+  $("acceptBtn").disabled=!enabled||alreadyAccepted;
+  $("acceptBtn").classList.toggle("taken",alreadyAccepted);
+  $("acceptBtn").textContent=alreadyAccepted?"✓ Taken for trade • Review recorded":"✓ Accept setup";
+  $("acceptBtn").title=alreadyAccepted?"This signal has already been accepted and journaled":enabled?"Accept the current canonical V1 setup":"No canonical V1 setup is currently available";
+  $("rejectBtn").disabled=!enabled||alreadyAccepted;
   $("rejectBtn").title=enabled?"Reject the current canonical V1 setup":"No canonical V1 setup is currently available";
   if(message) set("reviewStatus",message);
 }
@@ -414,6 +441,43 @@ function answerRisk(){ $("copilotText").innerHTML="<b>Risk gate</b><br>"+esc(sna
 function answerLevels(){ $("copilotText").innerHTML="<b>Trade levels</b><br>Entry: "+money(signal?.entry)+"<br>Stop: "+money(signal?.stop_loss)+"<br>Target: "+money(signal?.target)+"<br>R:R: "+esc(signal?.risk_reward); }
 function answerEvidence(){ $("copilotText").innerHTML="<b>Evidence chain</b><br>News/Research: "+(signal?.news_research_evidence?.length||0)+" items<br>Technical: "+(signal?.technical_evidence?.length||0)+" items<br>Fundamental: "+(signal?.fundamental_evidence?.length||0)+" items<br>Market/Sector: "+(signal?.market_sector_evidence?.length||0)+" items"; }
 function askCopilot(){const q=text($("copilotInput").value).toLowerCase();if(q.includes("risk")||q.includes("stop"))answerRisk();else if(q.includes("level")||q.includes("target")||q.includes("entry"))answerLevels();else if(q.includes("evidence")||q.includes("news"))answerEvidence();else answerWhy();}
+function prefillOutcomeForm(reviewId, reviewAction){
+  currentReviewId=reviewId;
+  const now=new Date().toISOString();
+  $("outcomeSymbol").value=signal?.symbol||"";
+  $("outcomeSide").value=signal?.signal||"";
+  $("plannedEntry").value=signal?.entry??"";
+  $("plannedStop").value=signal?.stop_loss??"";
+  $("plannedTarget").value=signal?.target??"";
+  $("observedAt").value=now;
+  $("executionTimestamp").value=""; $("entryPrice").value=signal?.entry??"";
+  $("exitTimestamp").value=""; $("exitPrice").value=""; $("quantity").value="";
+  $("fees").value=""; $("slippageCost").value=""; $("netPnl").value=""; $("outcomeNote").value="";
+  $("outcomeStatus").value=reviewAction==="ACCEPT"?"EXECUTED":"NOT_EXECUTED";
+  $("outcomeResult").value="PENDING";
+}
+async function loadJournal(){
+  try{
+    const r=await fetch("/api/reviews",{cache:"no-store"});if(!r.ok)throw new Error("journal unavailable");
+    const d=await r.json();journalReviews=Array.isArray(d.reviews)?d.reviews:[];journalOutcomes=Array.isArray(d.outcomes)?d.outcomes:[];
+    renderJournal();
+  }catch(e){set("journalMessage","Could not load journal: "+e.message)}
+}
+function fmtDate(v){return v?new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—"}
+function fmtNumber(v){return v==null||v===""?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:4})}
+function renderJournal(){
+  const rows=[...journalReviews].sort((a,b)=>String(b.reviewed_at).localeCompare(String(a.reviewed_at)));
+  if(!rows.length){$("journalRows").innerHTML='<tr><td colspan="24">No manual review records yet.</td></tr>';return}
+  $("journalRows").innerHTML=rows.map(review=>{
+    const outcome=journalOutcomes.find(item=>item.review_id===review.review_id)||{};
+    const actionClass=review.action==="ACCEPT"?"accepted":"rejected";
+    const vals=[review.review_id,review.signal_id,review.symbol,review.signal,review.action,fmtDate(review.reviewed_at),review.review_note,
+      fmtNumber(review.entry),fmtNumber(review.stop_loss),fmtNumber(review.target),fmtNumber(review.risk_reward),review.confidence==null?"—":pct(review.confidence),
+      outcome.status||"—",outcome.result||"PENDING",fmtDate(outcome.observed_at),fmtDate(outcome.execution_timestamp),fmtNumber(outcome.entry_price),
+      fmtDate(outcome.exit_timestamp),fmtNumber(outcome.exit_price),fmtNumber(outcome.quantity),fmtNumber(outcome.fees),fmtNumber(outcome.slippage_cost),fmtNumber(outcome.net_pnl),outcome.note||"—"];
+    return "<tr>"+vals.map((v,i)=>'<td class="'+(i===4?actionClass:i===13?"result":i===6||i===23?"noteCell":"")+'">'+esc(v)+'</td>').join("")+"</tr>";
+  }).join("");
+}
 async function submitReview(action){
   if(!signal || !finalReviewReady() || (selectedSymbol && selectedSymbol!==finalSelectedSymbol())){
     setReviewControls(false,"Review blocked — only the canonical final trade setup can be reviewed.");
@@ -423,22 +487,35 @@ async function submitReview(action){
     const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
     currentReviewId=d.review_id;$("reviewPanel").classList.add("open");set("reviewStatus",action+" recorded • "+d.review_id);
+    if(action==="ACCEPT"){
+      prefillOutcomeForm(d.review_id,action);
+      set("reviewStatus","ACCEPT recorded • Taken for trade & review • "+d.review_id);
+      $("acceptBtn").disabled=true;$("acceptBtn").classList.add("taken");$("acceptBtn").textContent="✓ Taken for trade • Review recorded";
+      $("rejectBtn").disabled=true;
+      $("outcomeStatusMessage").textContent="Trade record opened. Confirm or edit the prefilled values, then record the observed outcome.";
+      $("reviewPanel").scrollIntoView({behavior:"smooth",block:"start"});
+    }
+    await loadJournal();
   }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
 }
 function outcomePayload(){
   const val=id=>$(id).value;
-  return {review_id:currentReviewId,observed_at:val("observedAt"),status:val("outcomeStatus"),execution_timestamp:val("executionTimestamp")||null,entry_price:val("entryPrice")||null,exit_timestamp:val("exitTimestamp")||null,exit_price:val("exitPrice")||null,quantity:val("quantity")||null,fees:val("fees")||null,slippage_cost:val("slippageCost")||null,net_pnl:val("netPnl")||null,note:val("outcomeNote")};
+  return {review_id:currentReviewId,observed_at:val("observedAt"),status:val("outcomeStatus"),result:val("outcomeResult"),execution_timestamp:val("executionTimestamp")||null,entry_price:val("entryPrice")||null,exit_timestamp:val("exitTimestamp")||null,exit_price:val("exitPrice")||null,quantity:val("quantity")||null,fees:val("fees")||null,slippage_cost:val("slippageCost")||null,net_pnl:val("netPnl")||null,note:val("outcomeNote")};
 }
 async function submitOutcome(){
-  try{const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(outcomePayload())});const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id)}
-  catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
+  try{
+    const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(outcomePayload())});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");
+    set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id);
+    await loadJournal();
+  }catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
 }
 async function poll(){
   try{const r=await fetch("/api/snapshot",{cache:"no-store"});if(!r.ok)throw new Error("snapshot unavailable");snapshot=await r.json();render()}
   catch(e){set("engineStatus","ENGINE: OFFLINE");$("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.")}
 }
 $("filter").addEventListener("input",renderSetups);
-poll();setInterval(poll,2000);
+poll();loadJournal();setInterval(poll,2000);setInterval(loadJournal,5000);
 </script>
 </body>
 </html>
