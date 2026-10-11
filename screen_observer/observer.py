@@ -25,6 +25,11 @@ from .context import build_visual_context
 from .detection import TradingViewRegionDetector, WindowDetector
 from .indicators import detect_indicator_evidence
 from .ocr import OCRResult, ocr_image
+from .parsers import (
+    parse_indicator_evidence_robust,
+    parse_symbol_robust,
+    parse_trade_fields_robust,
+)
 from .reconciliation import ReconciliationResult
 from .timeframe import detect_timeframe_evidence
 from .vision import (
@@ -207,7 +212,7 @@ class ScreenObserver:
             ocr_result=ocr_result,
         )
 
-        symbol, symbol_conf = detect_symbol(text_lines)
+        symbol, symbol_conf, symbol_fu = parse_symbol_robust(text_lines, ocr_result.tokens)
         timeframe, timeframe_conf = detect_timeframe(text_lines)
         indicators, indicator_conf = detect_indicators(text_lines)
 
@@ -218,7 +223,9 @@ class ScreenObserver:
             timeframe = timeframe_evidence.value
             timeframe_conf = timeframe_evidence.confidence
 
-        indicator_evidence = detect_indicator_evidence(ocr_result.tokens, panels=chart.panels)
+        indicator_evidence, indicator_uncertainties = parse_indicator_evidence_robust(
+            ocr_result.tokens, panels=chart.panels
+        )
         if indicator_evidence:
             indicators = tuple(item.name for item in indicator_evidence)
             indicator_conf = max(item.confidence for item in indicator_evidence)
@@ -245,15 +252,7 @@ class ScreenObserver:
         ocr_conf = ocr_result.confidence / 100.0 if ocr_result.available else 0.0
         chart_conf = chart.confidence
 
-        ltp, order_status, quantity, order_type, trade_conf = detect_trade_fields(text_lines)
-        trade_fields = VisibleTradeFields(
-            ltp=ltp,
-            order_status=order_status,
-            quantity=quantity,
-            order_type=order_type,
-            confidence=trade_conf,
-            provenance="OBSERVED_SCREEN",
-        )
+        trade_fields, trade_uncertainties = parse_trade_fields_robust(text_lines, ocr_result.tokens)
 
         form_detected, btn_label, has_inputs, form_conf = detect_order_form(text_lines)
         order_form = OrderFormObservation(
@@ -265,14 +264,7 @@ class ScreenObserver:
         )
 
         field_uncertainties = {
-            "symbol": FieldUncertainty(
-                field_name="symbol",
-                value=symbol,
-                confidence=symbol_conf,
-                status="OK" if symbol else "UNAVAILABLE",
-                source="ocr",
-                is_authoritative=False,
-            ),
+            "symbol": symbol_fu,
             "timeframe": FieldUncertainty(
                 field_name="timeframe",
                 value=timeframe,
@@ -280,6 +272,10 @@ class ScreenObserver:
                 status="OK" if timeframe else "UNAVAILABLE",
                 source="ocr",
                 is_authoritative=False,
+                diagnostics={
+                    "raw_text": timeframe_evidence.raw_text if timeframe_evidence else "",
+                    "unit": timeframe_evidence.unit if timeframe_evidence else "",
+                },
             ),
             "chart": FieldUncertainty(
                 field_name="chart",
@@ -306,14 +302,8 @@ class ScreenObserver:
                 source="visual_detector",
                 is_authoritative=False,
             ),
-            "ltp": FieldUncertainty(
-                field_name="ltp",
-                value=ltp,
-                confidence=trade_conf,
-                status="OK" if ltp is not None else "UNAVAILABLE",
-                source="ocr",
-                is_authoritative=False,
-            ),
+            **trade_uncertainties,
+            **indicator_uncertainties,
         }
 
         confidence = calculate_screen_confidence(

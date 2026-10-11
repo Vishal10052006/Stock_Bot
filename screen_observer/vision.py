@@ -83,91 +83,21 @@ def detect_indicators(text: Iterable[str]) -> tuple[tuple[str, ...], float]:
 
 
 def detect_symbol(text: Iterable[str]) -> tuple[str | None, float]:
-    """Conservative ticker extraction with common TradingView prefixes."""
-    for line in text:
-        normalized = line.strip().upper()
-
-        # TradingView commonly renders NSE symbols as "NSE:RELIANCE".
-        prefixed = re.search(
-            r"\b(?:NSE|BSE)\s*:\s*([A-Z][A-Z0-9.-]{1,19})\b",
-            normalized,
-        )
-        if prefixed:
-            ticker = prefixed.group(1)
-            suffix = ".NS" if normalized[prefixed.start():].startswith("NSE") else ".BO"
-            return f"{ticker}{suffix}", 0.80
-
-        candidate = re.sub(r"[^A-Za-z0-9._-]", "", normalized)
-        if re.fullmatch(r"[A-Z][A-Z0-9.-]{1,19}(?:\.NS|\.BO)?", candidate):
-            # Avoid interpreting common exchange/index words as equity tickers.
-            if candidate not in {"NSE", "BSE", "NIFTY", "SENSEX"}:
-                return candidate, 0.65
-
-    return None, 0.0
+    """Conservative ticker extraction with common TradingView prefixes and UI control rejection."""
+    from .parsers import parse_symbol_robust
+    sym, conf, _ = parse_symbol_robust(text)
+    return sym, conf
 
 
 def detect_trade_fields(text: Iterable[str]) -> tuple[float | None, str, float | None, str | None, float]:
     """Extract visible LTP, order status, quantity, and order type from UI text.
-    
+
     Returns (ltp, order_status, quantity, order_type, confidence).
     All extracted values are OBSERVED_SCREEN data. If ambiguous, returns UNKNOWN/None.
     """
-    ltp: float | None = None
-    order_status: str = "UNKNOWN"
-    quantity: float | None = None
-    order_type: str | None = None
-    confidences: list[float] = []
-
-    # Status detection patterns
-    status_patterns = [
-        (re.compile(r"\b(FILLED|EXECUTED|COMPLETED)\b", re.I), "FILLED", 0.85),
-        (re.compile(r"\b(PENDING|OPEN|TRIGGER PENDING)\b", re.I), "PENDING", 0.85),
-        (re.compile(r"\b(CANCELLED|CANCELED)\b", re.I), "CANCELLED", 0.85),
-        (re.compile(r"\b(REJECTED)\b", re.I), "REJECTED", 0.85),
-    ]
-
-    for line in text:
-        line_clean = line.strip()
-
-        # Check for order status
-        for pattern, status_val, conf in status_patterns:
-            if pattern.search(line_clean):
-                order_status = status_val
-                confidences.append(conf)
-                break
-
-        # Check for order type (BUY/SELL)
-        if re.search(r"\bBUY\b", line_clean, re.I) and not re.search(r"\bSELL\b", line_clean, re.I):
-            order_type = "BUY"
-            confidences.append(0.75)
-        elif re.search(r"\bSELL\b", line_clean, re.I) and not re.search(r"\bBUY\b", line_clean, re.I):
-            order_type = "SELL"
-            confidences.append(0.75)
-
-        # Check for quantity: e.g. "Qty: 100", "Quantity: 50", "Shares: 25"
-        qty_match = re.search(r"\b(?:QTY|QUANTITY|SHARES|LOTS?)\s*[:=]?\s*(\d+(?:\.\d+)?)\b", line_clean, re.I)
-        if qty_match:
-            try:
-                quantity = float(qty_match.group(1))
-                confidences.append(0.80)
-            except ValueError:
-                pass
-
-        # Check for LTP: explicitly require prefix such as "LTP: 262.45", "LAST: 262.45", "PRICE: 262.45", "₹262.45", "RS. 262.45"
-        ltp_match = re.search(r"\b(?:LTP|LAST|PRICE|RS\.?)\s*[:=]?\s*(\d{1,6}(?:\.\d{1,4})?)\b|₹\s*(\d{1,6}(?:\.\d{1,4})?)\b", line_clean, re.I)
-        if ltp_match:
-            try:
-                raw_val = ltp_match.group(1) or ltp_match.group(2)
-                if raw_val:
-                    val = float(raw_val)
-                    if val > 0:
-                        ltp = val
-                        confidences.append(0.80)
-            except ValueError:
-                pass
-
-    overall_conf = round(sum(confidences) / len(confidences), 4) if confidences else 0.0
-    return ltp, order_status, quantity, order_type, overall_conf
+    from .parsers import parse_trade_fields_robust
+    fields, _ = parse_trade_fields_robust(text)
+    return fields.ltp, fields.order_status, fields.quantity, fields.order_type, fields.confidence
 
 
 def detect_order_form(text: Iterable[str]) -> tuple[bool, str | None, bool, float]:

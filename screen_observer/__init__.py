@@ -42,6 +42,27 @@ from .evidence import CandleVisualEvidence, IndicatorEvidence, ScreenAnalysisCon
 from .layout import detect_chart_layout, to_normalized_bbox
 from .reconciliation import ReconciliationResult, reconcile
 from .timeframe import normalize_timeframe
+from .parsers import (
+    clean_ocr_numeric_text,
+    parse_currency_amount,
+    parse_indicator_evidence_robust,
+    parse_symbol_robust,
+    parse_trade_fields_robust,
+)
+from .structure import (
+    ChartStructureInterpretation,
+    PriceExtremum,
+    SupportResistanceZone,
+    TrendStructure,
+    interpret_chart_structure,
+)
+from .multi_timeframe import (
+    ContradictionSeverity,
+    CrossTimeframeContradiction,
+    CrossTimeframeContradictionCode,
+    MultiTimeframeAnalysisContext,
+    evaluate_multi_timeframe_context,
+)
 
 __all__ = [
     "CandleObservation",
@@ -81,4 +102,19 @@ __all__ = [
     "evaluate_confidence_calibration",
     "reconcile",
     "ReconciliationResult",
+    "clean_ocr_numeric_text",
+    "parse_currency_amount",
+    "parse_indicator_evidence_robust",
+    "parse_symbol_robust",
+    "parse_trade_fields_robust",
+    "TrendStructure",
+    "SupportResistanceZone",
+    "PriceExtremum",
+    "ChartStructureInterpretation",
+    "interpret_chart_structure",
+    "CrossTimeframeContradictionCode",
+    "ContradictionSeverity",
+    "CrossTimeframeContradiction",
+    "MultiTimeframeAnalysisContext",
+    "evaluate_multi_timeframe_context",
 ]

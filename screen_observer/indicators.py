@@ -92,13 +92,20 @@ def detect_indicator_evidence(
                 panel_id = _find_panel_for_token(token, panels)
 
                 # Look for a numerical value following the indicator on the same line
-                # e.g., "RSI (14) 58.42" -> numerical_value = 58.42 (explicitly marked non-authoritative)
+                # e.g., "RSI (14) 58.42" -> params=("14",), numerical_value=58.42
+                remainder = line_str
+                remainder = re.sub(rf"\b{re.escape(matched_alias)}\b", "", remainder, flags=re.I)
+                remainder = re.sub(r"[\(\[]\s*[\d,.\s]+\s*[\)\]]", "", remainder)
+
                 num_val: float | None = None
-                num_match = re.search(rf"\b{re.escape(matched_alias)}[^\d]*(\d+(?:\.\d+)?)\b", line_str, re.I)
-                if num_match and not params:
+                num_match = re.search(r"\b(\d+(?:\.\d+)?)\b", remainder)
+                if num_match:
                     try:
                         val = float(num_match.group(1))
-                        if 0 <= val <= 1000000:
+                        if indicator in ("RSI", "STOCHASTIC"):
+                            if 0.0 <= val <= 100.0:
+                                num_val = val
+                        elif 0.0 <= val <= 1000000.0:
                             num_val = val
                     except ValueError:
                         pass
