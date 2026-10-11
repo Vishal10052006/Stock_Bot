@@ -241,6 +241,37 @@ def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | No
     }
 
 
+def _build_authoritative_daily_lifecycle(
+    now_iso: str,
+    session_state: Any,
+    now_dt: datetime,
+) -> dict[str, Any]:
+    """Derive Daily Lifecycle telemetry and data-driven schedule info from authoritative orchestrator."""
+    from maahi.lifecycle import MaahiLifecycleOrchestrator
+    try:
+        orch = MaahiLifecycleOrchestrator(dry_run=True)
+        schedule_info = orch.get_schedule_info(now_ist=orch.current_time_ist())
+        current_stage = schedule_info.get("current_stage") or ("ACTIVE_MARKET" if session_state.is_open else "MARKET_CLOSE")
+        degraded = list(schedule_info.get("degraded_reasons") or [])
+    except Exception as exc:
+        current_stage = "ACTIVE_MARKET" if session_state.is_open else "MARKET_CLOSE"
+        degraded = [f"Orchestrator inspect failed: {exc}"]
+        schedule_info = {}
+
+    return {
+        "name": "M20.6 Daily Lifecycle Orchestrator",
+        "status": current_stage,
+        "stage": current_stage,
+        "session_date": str(session_state.session_date),
+        "latest_job": f"SESSION_{session_state.session_date}",
+        "latest_job_outcome": "SUCCESS" if not degraded else "DEGRADED",
+        "degraded_reasons": degraded,
+        "schedule_info": schedule_info,
+        "last_successful_update": now_iso,
+        "last_failure_reason": "; ".join(degraded) if degraded else "None",
+    }
+
+
 _SCREEN_TIMELINE = ScreenEvidenceTimeline(
     max_events=100,
     persist_path=".stock_bot_runtime/screen_timeline.jsonl",
@@ -946,17 +977,11 @@ def publish_snapshot(
                     "last_successful_update": now_iso,
                     "last_failure_reason": "None",
                 },
-                "daily_lifecycle": {
-                    "name": "M20.6 Daily Lifecycle Orchestrator",
-                    "status": "ACTIVE_MARKET" if session_state.is_open else "MARKET_CLOSE",
-                    "stage": "ACTIVE_MARKET" if session_state.is_open else "MARKET_CLOSE",
-                    "session_date": str(session_state.session_date),
-                    "latest_job": f"SESSION_{session_state.session_date}",
-                    "latest_job_outcome": "SUCCESS",
-                    "degraded_reasons": [],
-                    "last_successful_update": now_iso,
-                    "last_failure_reason": "None",
-                },
+                "daily_lifecycle": _build_authoritative_daily_lifecycle(
+                    now_iso=now_iso,
+                    session_state=session_state,
+                    now_dt=now_dt,
+                ),
                 "decision_journal": {
                     "name": "Empirical Outcome Journal",
                     "status": "HEALTHY",

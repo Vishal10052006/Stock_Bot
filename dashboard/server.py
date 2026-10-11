@@ -318,6 +318,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 subsystems = snapshot.get("maahi", {}).get("subsystems") or snapshot.get("subsystems") or {}
                 self._send_json(200, {"subsystems": subsystems})
                 return
+            if route == "/api/lifecycle/history":
+                parsed = urlparse(self.path)
+                from urllib.parse import parse_qs
+                params = parse_qs(parsed.query)
+                date_param = params.get("date", [None])[0]
+                if not date_param:
+                    from zoneinfo import ZoneInfo
+                    date_param = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+                from maahi.lifecycle import MaahiLifecycleOrchestrator
+                orch = MaahiLifecycleOrchestrator(dry_run=True)
+                history_data = orch.get_history_by_date(date_param)
+                self._send_json(200, history_data)
+                return
             self._send_json(404, {"error": "not_found"})
         except DashboardConfigurationError as exc:
             self._send_json(503, {"error": str(exc)})

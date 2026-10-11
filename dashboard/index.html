@@ -702,45 +702,71 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     </div>
 
     <div class="card" style="margin-top:16px">
-      <div class="metricLabel">Asia/Kolkata Daily Session Timing Schedule</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div>
+          <div class="metricLabel">M20.6 Time Schedule &amp; Live Stage Indicator</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-top:2px">Asia/Kolkata session timings, canonical operations, and independent schedule/execution states.</div>
+        </div>
+        <span id="lcScheduleBadge" class="badge cyan">CALENDAR: NSE CASH</span>
+      </div>
       <table class="dataTable">
         <thead>
           <tr>
             <th>Stage</th>
-            <th>Configured Schedule (IST)</th>
-            <th>Primary Operations</th>
-            <th>State</th>
+            <th>Configured Schedule</th>
+            <th>Primary Operation</th>
+            <th>Current State</th>
+            <th>Schedule Status / Live Indicator</th>
           </tr>
         </thead>
-        <tbody>
-          <tr><td><b>A. PRE_OPEN</b></td><td>09:00 — 09:15 IST</td><td>Credentials verify, universe membership, clock sync, overnight research inputs</td><td><span class="badge green">COMPLETED</span></td></tr>
-          <tr><td><b>B. ACTIVE_MARKET</b></td><td>09:15 — 15:30 IST</td><td>Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish</td><td><span class="badge yellow">IDLE (WEEKEND)</span></td></tr>
-          <tr><td><b>C. MARKET_CLOSE</b></td><td>15:30 — 17:00 IST</td><td>Stop treating candles as live, session data finalize, reconcile journals</td><td><span class="badge cyan">ACTIVE</span></td></tr>
-          <tr><td><b>D. NIGHT_RESEARCH</b></td><td>17:00 — 23:59 IST</td><td>Error analysis, hypothesis testing, walk-forward splits, model evaluation</td><td><span class="badge cyan">SCHEDULED</span></td></tr>
-          <tr><td><b>E. DEGRADED</b></td><td>Fail-Closed Trigger</td><td>Stops live trading, issues operator alert, enters safe standby</td><td><span class="badge gray">STANDBY</span></td></tr>
-          <tr><td><b>F. STOPPED</b></td><td>Controlled Shutdown</td><td>Unsubscribes feeds, flushes buffers, terminates supervised workers</td><td><span class="badge gray">STANDBY</span></td></tr>
+        <tbody id="lcScheduleTableBody">
+          <tr><td colspan="5" style="text-align:center;color:var(--muted-light)">Loading authoritative schedule...</td></tr>
         </tbody>
       </table>
     </div>
 
-    <div class="card">
-      <div class="metricLabel">Session Job Execution History (Idempotent Run Ledger)</div>
-      <table class="dataTable">
-        <thead>
-          <tr>
-            <th>Run ID</th>
-            <th>Job Name</th>
-            <th>Session Date</th>
-            <th>Outcome</th>
-            <th>Retries</th>
-            <th>Start / End Time</th>
-          </tr>
-        </thead>
-        <tbody id="lcJobHistoryBody">
-          <tr><td>RUN-PRE_OPEN-89A1</td><td>PRE_OPEN_2026-10-10</td><td>2026-10-10</td><td><span class="badge green">SUCCESS</span></td><td>0</td><td>09:00:00 → 09:00:03 IST</td></tr>
-          <tr><td>RUN-SESSION-4E12</td><td>SESSION_2026-10-10</td><td>2026-10-10</td><td><span class="badge green">SUCCESS</span></td><td>0</td><td>09:15:00 → 15:30:00 IST</td></tr>
-        </tbody>
-      </table>
+    <!-- Section 2: Historical Execution Ledger with Date Selection -->
+    <div class="card" style="margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <div>
+          <div class="metricLabel">Historical Execution Ledger by Date</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-top:2px">Auditable query of real persisted jobs in Asia/Kolkata timezone. Select any date to view all stages A–F.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <label for="lcHistoryDateInput" style="font-size:11px;color:var(--muted-light);font-weight:700">Date (IST):</label>
+          <input type="date" id="lcHistoryDateInput" style="background:#070a0f;border:1px solid var(--line);color:#eaf2fb;border-radius:6px;padding:6px 10px;font-size:11px">
+          <button class="btn" style="padding:6px 12px;font-size:11px" onclick="loadLifecycleHistory()">Load History</button>
+          <button class="btn" style="padding:6px 10px;font-size:11px;background:#17283c;color:#a2b8cc" onclick="resetLifecycleHistoryToToday()">Today</button>
+        </div>
+      </div>
+      <div id="lcHistoryNotice" style="display:none;font-size:11px;padding:6px 10px;border-radius:6px;margin-bottom:10px"></div>
+      <div style="overflow-x:auto">
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Primary Operation</th>
+              <th>Started</th>
+              <th>Start / End Time (IST)</th>
+              <th>Duration</th>
+              <th>Final Status</th>
+              <th>Retries</th>
+              <th>Job ID / Details</th>
+            </tr>
+          </thead>
+          <tbody id="lcHistoryTableBody">
+            <tr><td colspan="8" style="text-align:center;color:var(--muted-light)">Select a date to query historical records...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- Stage Detail Modal / Expanded View -->
+      <div id="lcStageDetailBox" style="display:none;margin-top:14px;background:#060d16;border:1px solid var(--line);border-radius:8px;padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b style="color:var(--cyan);font-size:12px" id="lcDetailTitle">Stage Execution Audit Detail</b>
+          <button class="btn" style="padding:2px 8px;font-size:10px" onclick="$('lcStageDetailBox').style.display='none'">✕ Close</button>
+        </div>
+        <div id="lcDetailContent" style="font-size:11px;color:#c9d8e8;line-height:1.6;font-family:ui-monospace,monospace;white-space:pre-wrap"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -1305,6 +1331,209 @@ function renderScreenIntelligence(){
   }
 }
 
+let currentLifecycleHistoryData = null;
+let currentHistoryRequestId = 0;
+
+function renderDailyLifecycle(){
+  const sub = snapshot?.maahi?.subsystems?.daily_lifecycle || {};
+  const sched = sub.schedule_info || {};
+  const stages = sched.stages || [];
+  const curStage = sched.current_stage || sub.stage || "STOPPED";
+  const sessDate = sched.session_date || sub.session_date || "—";
+  const degraded = sched.degraded_reasons || sub.degraded_reasons || [];
+
+  set("lcStage", curStage);
+  if($("lcStage")){
+    const stageColor = curStage === "DEGRADED" ? "var(--red)" : (curStage === "ACTIVE_MARKET" ? "var(--green)" : "var(--cyan)");
+    $("lcStage").style.color = stageColor;
+  }
+  set("lcSessionDate", sessDate);
+
+  const isDegraded = degraded && degraded.length > 0;
+  set("lcDegradedStatus", isDegraded ? "DEGRADED" : "NORMAL");
+  if($("lcDegradedStatus")) $("lcDegradedStatus").style.color = isDegraded ? "var(--red)" : "var(--green)";
+  if($("lcDegradedDetail")){
+    $("lcDegradedDetail").textContent = isDegraded ? (degraded.length + " degraded safety blocks active: " + degraded.join("; ")) : "0 degraded safety blocks active. Normal operating boundary.";
+  }
+
+  // Render Time Schedule Table (5 required columns)
+  const schedTbody = $("lcScheduleTableBody");
+  if(schedTbody){
+    if(stages.length){
+      schedTbody.innerHTML = stages.map(s => {
+        let stateBadgeCls = "gray";
+        if(s.current_state === "SUCCESS") stateBadgeCls = "green";
+        else if(s.current_state === "RUNNING") stateBadgeCls = "cyan";
+        else if(s.current_state === "FAILED" || s.current_state === "DEGRADED") stateBadgeCls = "red";
+        else if(s.current_state === "WAITING") stateBadgeCls = "yellow";
+
+        let schedBadgeCls = "cyan";
+        if(s.schedule_status === "CONFIGURED") schedBadgeCls = "green";
+        else if(s.schedule_status === "EVENT_TRIGGERED") schedBadgeCls = "yellow";
+        else if(s.schedule_status === "MANUAL_CONTROLLED") schedBadgeCls = "gray";
+
+        return '<tr>' +
+          '<td><b>' + esc(s.letter) + '. ' + esc(s.name) + '</b></td>' +
+          '<td><div style="font-weight:600">' + esc(s.schedule_expression) + '</div><div style="font-size:10px;color:var(--muted-light)">Next: ' + esc(s.next_scheduled_execution) + '</div></td>' +
+          '<td style="font-size:11px;color:#cbd5e1">' + esc(s.primary_operation) + '</td>' +
+          '<td><span class="badge ' + stateBadgeCls + '">' + esc(s.current_state) + '</span>' + (s.last_job_id ? '<br><code style="font-size:9px;color:var(--muted)">' + esc(s.last_job_id) + '</code>' : '') + '</td>' +
+          '<td><span class="badge ' + schedBadgeCls + '">' + esc(s.schedule_status) + '</span></td>' +
+          '</tr>';
+      }).join("");
+    } else {
+      schedTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted)">Waiting for authoritative scheduler telemetry...</td></tr>';
+    }
+  }
+
+  // Set default date input if empty
+  const dateInput = $("lcHistoryDateInput");
+  if(dateInput && !dateInput.value && sessDate && sessDate !== "—"){
+    dateInput.value = sessDate;
+    loadLifecycleHistory();
+  }
+}
+
+async function loadLifecycleHistory(){
+  const dateInput = $("lcHistoryDateInput");
+  const targetDate = (dateInput && dateInput.value) ? dateInput.value : "";
+  if(!targetDate) return;
+
+  const notice = $("lcHistoryNotice");
+  const tbody = $("lcHistoryTableBody");
+  if(tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--cyan)">Querying persisted lifecycle records for ' + esc(targetDate) + '...</td></tr>';
+  if(notice) notice.style.display = "none";
+
+  const reqId = ++currentHistoryRequestId;
+  try{
+    const resp = await fetch("/api/lifecycle/history?date=" + encodeURIComponent(targetDate));
+    if(!resp.ok){
+      const errJson = await resp.json().catch(()=>({}));
+      throw new Error(errJson.error || ("HTTP " + resp.status));
+    }
+    const data = await resp.json();
+    if(reqId !== currentHistoryRequestId) return; // Discard outdated response
+    currentLifecycleHistoryData = data;
+    renderLifecycleHistoryTable(data);
+  }catch(err){
+    if(reqId !== currentHistoryRequestId) return;
+    if(tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--red)">Failed to load historical records: ' + esc(err.message) + '</td></tr>';
+    if(notice){
+      notice.style.display = "block";
+      notice.style.background = "#2b1011";
+      notice.style.border = "1px solid #da3633";
+      notice.style.color = "#f85149";
+      notice.textContent = "Error loading history for " + targetDate + ": " + err.message;
+    }
+  }
+}
+
+function resetLifecycleHistoryToToday(){
+  const dateInput = $("lcHistoryDateInput");
+  const sub = snapshot?.maahi?.subsystems?.daily_lifecycle || {};
+  const today = sub.session_date || new Date().toISOString().slice(0, 10);
+  if(dateInput) dateInput.value = today;
+  loadLifecycleHistory();
+}
+
+function renderLifecycleHistoryTable(data){
+  const tbody = $("lcHistoryTableBody");
+  const notice = $("lcHistoryNotice");
+  if(!tbody) return;
+
+  const stages = data.stages || [];
+  const recCount = data.records_found ?? 0;
+  const targetDate = data.query_date || "—";
+  const coveredCount = data.evidence_coverage_count ?? (stages.filter(s => s.started).length);
+  const missingCount = data.missing_stages_count ?? (stages.length - coveredCount);
+  const totalStages = data.total_stages_count ?? stages.length;
+
+  if(notice){
+    notice.style.display = "block";
+    if(recCount > 0){
+      notice.style.background = "#0d2818";
+      notice.style.border = "1px solid #1a5e32";
+      notice.style.color = "#3fb950";
+      const recLabel = recCount === 1 ? "1 persisted job record" : (recCount + " persisted job records");
+      const covLabel = "Execution evidence is available for " + coveredCount + " of " + totalStages + " stages; " +
+        (missingCount > 0 ? (missingCount + " stage" + (missingCount === 1 ? "" : "s") + " have no recorded history.") : "all stages recorded.");
+      notice.textContent = recLabel + " found for " + targetDate + ". " + covLabel;
+    } else {
+      notice.style.background = "#1b2432";
+      notice.style.border = "1px solid var(--line)";
+      notice.style.color = "var(--muted-light)";
+      notice.textContent = "0 persisted job records found for " + targetDate + ". Execution evidence is available for 0 of " + totalStages + " stages; " + totalStages + " stages have no recorded history (all stages UNKNOWN).";
+    }
+  }
+
+  tbody.innerHTML = stages.map((st, idx) => {
+    let statBadgeCls = "gray";
+    if(st.final_status === "SUCCESS") statBadgeCls = "green";
+    else if(st.final_status === "FAILED") statBadgeCls = "red";
+    else if(st.final_status === "DEGRADED") statBadgeCls = "yellow";
+    else if(st.final_status === "RUNNING") statBadgeCls = "cyan";
+    else if(st.final_status === "SKIPPED") statBadgeCls = "gray";
+
+    let durHtml = "—";
+    if(st.duration_text && st.duration_text !== "—"){
+      if(st.duration_provenance === "SIMULATED_CLOCK"){
+        durHtml = '<span style="color:var(--muted-light);font-style:italic" title="Simulated static clock; wall-clock duration not measured">' + esc(st.duration_text) + '</span>';
+      } else if(st.duration_provenance === "MEASURED"){
+        durHtml = '<b style="color:var(--text)">' + esc(st.duration_text) + '</b>';
+      } else {
+        durHtml = '<span style="color:var(--muted)">' + esc(st.duration_text) + '</span>';
+      }
+    }
+
+    const timeRange = st.started ? (formatTime(st.start_time) + " → " + formatTime(st.end_time)) : "—";
+    const startedBadge = st.started ? '<span class="badge green">YES</span>' : '<span class="badge gray">NO</span>';
+
+    const detailBtn = st.started
+      ? '<button class="btn" style="padding:2px 8px;font-size:10px" onclick="showStageDetail(' + idx + ')">Inspect</button>'
+      : '<span style="color:var(--muted);font-size:10px">No record</span>';
+
+    return '<tr>' +
+      '<td><b>' + esc(st.letter) + '. ' + esc(st.stage) + '</b></td>' +
+      '<td style="font-size:11px;color:#cbd5e1">' + esc(st.primary_operation) + '</td>' +
+      '<td>' + startedBadge + '</td>' +
+      '<td style="font-size:11px">' + esc(timeRange) + '</td>' +
+      '<td style="font-size:11px">' + durHtml + '</td>' +
+      '<td><span class="badge ' + statBadgeCls + '">' + esc(st.final_status) + '</span></td>' +
+      '<td>' + Number(st.retries || 0) + '</td>' +
+      '<td><div style="display:flex;align-items:center;gap:6px">' + (st.job_id ? '<code style="font-size:10px">' + esc(st.job_id) + '</code>' : '') + detailBtn + '</div></td>' +
+      '</tr>';
+  }).join("");
+}
+
+function showStageDetail(idx){
+  if(!currentLifecycleHistoryData || !currentLifecycleHistoryData.stages) return;
+  const st = currentLifecycleHistoryData.stages[idx];
+  if(!st) return;
+
+  const box = $("lcStageDetailBox");
+  const title = $("lcDetailTitle");
+  const content = $("lcDetailContent");
+  if(!box || !content) return;
+
+  title.textContent = "Stage " + st.letter + " (" + st.stage + ") Execution Audit Detail";
+  const detailObj = {
+    job_id: st.job_id,
+    job_name: st.job_name,
+    stage: st.stage,
+    execution_mode: st.execution_mode,
+    is_simulated: st.is_simulated,
+    started: st.started,
+    start_time: st.start_time,
+    end_time: st.end_time,
+    duration_seconds: st.duration_seconds,
+    final_status: st.final_status,
+    retries_used: st.retries,
+    failure_reason: st.failure_reason,
+    experiments: st.experiments || []
+  };
+  content.textContent = JSON.stringify(detailObj, null, 2);
+  box.style.display = "block";
+}
+
 function render(){
   if(!snapshot)return;
   renderSystemOverview();
@@ -1487,6 +1716,7 @@ function render(){
   currentTimeline = snapshot.maahi?.timeline || [];
   renderTimelineTable(currentTimeline);
   renderScreenIntelligence();
+  renderDailyLifecycle();
 
   renderSetups();
   renderChart();

@@ -1041,6 +1041,319 @@ class MaahiLifecycleOrchestrator:
             self._transition_to(LifecycleStage.STOPPED)
             self._save_state()
 
+    def get_schedule_info(self, now_ist: datetime | None = None) -> dict[str, Any]:
+        """Return truthful, data-driven schedule information for stages A-F."""
+        if now_ist is None:
+            now_ist = self.current_time_ist()
+
+        current_date = now_ist.date()
+        is_trading_day = self.calendar.is_trading_day(current_date)
+        session = self.calendar.get_session(current_date) if is_trading_day else None
+
+        open_str = session.open_time.strftime("%H:%M") if session else "09:15"
+        close_str = session.close_time.strftime("%H:%M") if session else "15:30"
+
+        stage_specs = [
+            {
+                "letter": "A",
+                "stage": LifecycleStage.PRE_OPEN.value,
+                "name": "PRE_OPEN",
+                "schedule_expression": f"08:30 — {open_str} IST (Trading Days)",
+                "primary_operation": "Credentials verify, universe membership, clock sync, overnight research inputs",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "CONFIGURED",
+                "target_time_start": time(8, 30),
+                "target_time_end": session.open_time if session else time(9, 15),
+                "trading_day_only": True,
+            },
+            {
+                "letter": "B",
+                "stage": LifecycleStage.ACTIVE_MARKET.value,
+                "name": "ACTIVE_MARKET",
+                "schedule_expression": f"{open_str} — {close_str} IST (Trading Days)",
+                "primary_operation": "Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "CONFIGURED",
+                "target_time_start": session.open_time if session else time(9, 15),
+                "target_time_end": session.close_time if session else time(15, 30),
+                "trading_day_only": True,
+            },
+            {
+                "letter": "C",
+                "stage": LifecycleStage.MARKET_CLOSE.value,
+                "name": "MARKET_CLOSE",
+                "schedule_expression": f"{close_str} — 16:30 IST (Trading Days)",
+                "primary_operation": "Stop treating candles as live, session data finalize, reconcile journals",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "CONFIGURED",
+                "target_time_start": session.close_time if session else time(15, 30),
+                "target_time_end": time(16, 30),
+                "trading_day_only": True,
+            },
+            {
+                "letter": "D",
+                "stage": LifecycleStage.NIGHT_RESEARCH.value,
+                "name": "NIGHT_RESEARCH",
+                "schedule_expression": "16:30 — 08:30 IST (Daily & Weekends/Holidays)",
+                "primary_operation": "Error analysis, hypothesis testing, walk-forward splits, model evaluation",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "CONFIGURED",
+                "target_time_start": time(16, 30),
+                "target_time_end": time(8, 30),
+                "trading_day_only": False,
+            },
+            {
+                "letter": "E",
+                "stage": LifecycleStage.DEGRADED.value,
+                "name": "DEGRADED",
+                "schedule_expression": "Event-Triggered (Fail-Closed)",
+                "primary_operation": "Stops live trading, issues operator alert, enters safe standby",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "EVENT_TRIGGERED",
+                "target_time_start": None,
+                "target_time_end": None,
+                "trading_day_only": False,
+            },
+            {
+                "letter": "F",
+                "stage": LifecycleStage.STOPPED.value,
+                "name": "STOPPED",
+                "schedule_expression": "Operator / Controlled Shutdown",
+                "primary_operation": "Unsubscribes feeds, flushes buffers, terminates supervised workers",
+                "timezone": "Asia/Kolkata",
+                "enabled": True,
+                "schedule_status": "MANUAL_CONTROLLED",
+                "target_time_start": None,
+                "target_time_end": None,
+                "trading_day_only": False,
+            },
+        ]
+
+        target_stage = self.determine_target_stage(now_ist)
+        stages_output = []
+
+        for spec in stage_specs:
+            st_name = spec["stage"]
+            # Look up last execution record for this stage in job history
+            last_job = None
+            for j in reversed(self._job_history):
+                if j.stage == st_name:
+                    last_job = j
+                    break
+
+            # Calculate next scheduled execution
+            next_run_str = "Unavailable"
+            if spec["target_time_start"] is not None:
+                st_time = spec["target_time_start"]
+                if spec["trading_day_only"]:
+                    # Find next trading day
+                    candidate_date = current_date
+                    if not is_trading_day or now_ist.time() >= spec["target_time_end"]:
+                        candidate_date = current_date + timedelta(days=1)
+                        while not self.calendar.is_trading_day(candidate_date):
+                            candidate_date += timedelta(days=1)
+                    next_dt = datetime.combine(candidate_date, st_time, tzinfo=IST)
+                    next_run_str = next_dt.strftime("%Y-%m-%d %H:%M IST")
+                else:
+                    # Daily (e.g. NIGHT_RESEARCH)
+                    candidate_date = current_date
+                    if is_trading_day and now_ist.time() < st_time:
+                        candidate_date = current_date
+                    elif now_ist.time() >= st_time:
+                        # Today is already night research or active
+                        next_dt = datetime.combine(current_date, st_time, tzinfo=IST)
+                    else:
+                        candidate_date = current_date
+                    next_dt = datetime.combine(candidate_date, st_time, tzinfo=IST)
+                    next_run_str = next_dt.strftime("%Y-%m-%d %H:%M IST")
+            elif spec["schedule_status"] in ("EVENT_TRIGGERED", "MANUAL_CONTROLLED"):
+                next_run_str = "On Demand / Event Triggered"
+
+            # Determine current execution state
+            if st_name == LifecycleStage.STOPPED.value:
+                current_state = "STOPPED" if self._stage == LifecycleStage.STOPPED else "STANDBY"
+            elif st_name == LifecycleStage.DEGRADED.value:
+                current_state = "DEGRADED" if self._stage == LifecycleStage.DEGRADED else "STANDBY"
+            elif self._stage.value == st_name:
+                current_state = "RUNNING"
+            elif last_job is not None and last_job.outcome == "SUCCESS":
+                current_state = "SUCCESS" if (self._stage.value != st_name and now_ist.date().isoformat() == last_job.session_date) else "WAITING"
+            elif last_job is not None and last_job.outcome == "FAILED":
+                current_state = "FAILED"
+            else:
+                current_state = "WAITING"
+
+            stages_output.append({
+                "letter": spec["letter"],
+                "stage": spec["stage"],
+                "name": spec["name"],
+                "schedule_expression": spec["schedule_expression"],
+                "primary_operation": spec["primary_operation"],
+                "timezone": spec["timezone"],
+                "enabled": spec["enabled"],
+                "schedule_status": spec["schedule_status"],
+                "current_state": current_state,
+                "next_scheduled_execution": next_run_str,
+                "last_execution_time": last_job.end_time if last_job else None,
+                "last_execution_result": last_job.outcome if last_job else "NOT_RUN",
+                "last_job_id": last_job.run_id if last_job else None,
+            })
+
+        return {
+            "current_stage": self._stage.value,
+            "target_stage": target_stage.value,
+            "current_time_ist": now_ist.isoformat(),
+            "session_date": str(current_date),
+            "is_trading_day": is_trading_day,
+            "degraded_reasons": self._degraded_reasons,
+            "stages": stages_output,
+        }
+
+    def get_history_by_date(self, target_date_str: str) -> dict[str, Any]:
+        """Query real persisted lifecycle records for a specific date (YYYY-MM-DD)."""
+        try:
+            target_date = date.fromisoformat(target_date_str)
+        except ValueError as exc:
+            raise ValueError(f"Invalid date format '{target_date_str}'. Expected YYYY-MM-DD.") from exc
+
+        # Read directly from jobs_file to ensure complete persisted history
+        jobs_file = self.state_dir / "lifecycle_jobs.jsonl"
+        persisted_records: list[JobRecord] = []
+        corrupted_lines_count = 0
+
+        if jobs_file.exists():
+            try:
+                for line in jobs_file.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                        rec = JobRecord.from_dict(d)
+                        persisted_records.append(rec)
+                    except Exception:
+                        corrupted_lines_count += 1
+            except Exception as read_err:
+                raise RuntimeError(f"Storage read failure reading {jobs_file}: {read_err}") from read_err
+
+        # Combine with in-memory records
+        seen_runs = {r.run_id for r in persisted_records}
+        for j in self._job_history:
+            if j.run_id not in seen_runs:
+                persisted_records.append(j)
+                seen_runs.add(j.run_id)
+
+        # Filter by target date
+        day_records = [r for r in persisted_records if r.session_date == target_date_str]
+
+        # Stage canonical definitions
+        stage_canonical = [
+            ("A", LifecycleStage.PRE_OPEN.value, "Credentials verify, universe membership, clock sync, overnight research inputs"),
+            ("B", LifecycleStage.ACTIVE_MARKET.value, "Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish"),
+            ("C", LifecycleStage.MARKET_CLOSE.value, "Stop treating candles as live, session data finalize, reconcile journals"),
+            ("D", LifecycleStage.NIGHT_RESEARCH.value, "Error analysis, hypothesis testing, walk-forward splits, model evaluation"),
+            ("E", LifecycleStage.DEGRADED.value, "Stops live trading, issues operator alert, enters safe standby"),
+            ("F", LifecycleStage.STOPPED.value, "Unsubscribes feeds, flushes buffers, terminates supervised workers"),
+        ]
+
+        stage_histories = []
+        for letter, st_name, primary_op in stage_canonical:
+            matching = [r for r in day_records if r.stage == st_name]
+            if matching:
+                latest = matching[-1]
+                # Determine duration and timing provenance
+                duration_sec: float | None = None
+                duration_provenance = "NOT_MEASURED"
+                duration_text = "Not measured"
+
+                try:
+                    if latest.start_time and latest.end_time:
+                        st_dt = datetime.fromisoformat(latest.start_time)
+                        en_dt = datetime.fromisoformat(latest.end_time)
+                        raw_delta = (en_dt - st_dt).total_seconds()
+                        if latest.is_simulated or latest.execution_mode == "SIMULATED_TEST" or (st_dt == en_dt and latest.stage == "NIGHT_RESEARCH"):
+                            # Simulated / static clock timestamps: duration is not a measured wall-clock value
+                            duration_provenance = "SIMULATED_CLOCK"
+                            duration_text = "Not measured (simulated clock)"
+                            duration_sec = None
+                        elif raw_delta >= 0:
+                            duration_sec = round(raw_delta, 2)
+                            duration_provenance = "MEASURED"
+                            duration_text = f"{duration_sec}s"
+                except Exception:
+                    pass
+
+                experiments_summary = []
+                for exp in latest.experiments:
+                    experiments_summary.append({
+                        "hypothesis_id": exp.hypothesis_id,
+                        "challenger_version": exp.challenger_version,
+                        "outcome": exp.outcome,
+                        "decision": exp.decision,
+                        "artifact_path": exp.artifact_path,
+                        "artifact_sha256": exp.artifact_sha256,
+                        "sample_size": exp.sample_size,
+                    })
+
+                stage_histories.append({
+                    "letter": letter,
+                    "stage": st_name,
+                    "primary_operation": primary_op,
+                    "started": True,
+                    "start_time": latest.start_time or "Not recorded",
+                    "end_time": latest.end_time or "Not recorded",
+                    "duration_seconds": duration_sec,
+                    "duration_provenance": duration_provenance,
+                    "duration_text": duration_text,
+                    "final_status": latest.outcome,
+                    "retries": latest.retries_used,
+                    "failure_reason": latest.failure_reason,
+                    "job_id": latest.run_id,
+                    "job_name": latest.job_name,
+                    "execution_mode": latest.execution_mode,
+                    "is_simulated": latest.is_simulated,
+                    "experiments": experiments_summary,
+                })
+            else:
+                stage_histories.append({
+                    "letter": letter,
+                    "stage": st_name,
+                    "primary_operation": primary_op,
+                    "started": False,
+                    "start_time": "Not recorded",
+                    "end_time": "Not recorded",
+                    "duration_seconds": None,
+                    "duration_provenance": "NOT_MEASURED",
+                    "duration_text": "—",
+                    "final_status": "UNKNOWN",
+                    "retries": 0,
+                    "failure_reason": None,
+                    "job_id": None,
+                    "job_name": None,
+                    "execution_mode": "UNKNOWN",
+                    "is_simulated": False,
+                    "experiments": [],
+                })
+
+        covered_count = sum(1 for s in stage_histories if s["started"])
+        missing_count = len(stage_histories) - covered_count
+
+        return {
+            "query_date": target_date_str,
+            "timezone": "Asia/Kolkata",
+            "records_found": len(day_records),
+            "evidence_coverage_count": covered_count,
+            "missing_stages_count": missing_count,
+            "total_stages_count": len(stage_histories),
+            "corrupted_records_count": corrupted_lines_count,
+            "stages": stage_histories,
+        }
+
     def health_report(self) -> dict[str, Any]:
         """Observability health report for M20.6."""
         return {
@@ -1055,4 +1368,5 @@ class MaahiLifecycleOrchestrator:
             "jobs_executed": len(self._job_history),
             "processed_sessions": list(self._processed_sessions),
         }
+
 
