@@ -123,6 +123,97 @@ class ChartObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class FieldUncertainty:
+    """Field-level uncertainty contract for screen-derived observations.
+
+    Distinguishes extraction confidence from semantic interpretation and canonical reconciliation.
+    States: OK, UNKNOWN, UNAVAILABLE, AMBIGUOUS, INVALID.
+    """
+
+    field_name: str
+    value: Any
+    confidence: float
+    status: str = "OK"  # "OK", "UNKNOWN", "UNAVAILABLE", "AMBIGUOUS", "INVALID"
+    source: str = "ocr"  # "ocr", "layout", "visual_detector", "derived"
+    is_authoritative: bool = False
+    error: str | None = None
+    diagnostics: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= float(self.confidence) <= 1.0:
+            raise ValueError(f"{self.field_name} confidence must be in [0, 1]")
+        if self.is_authoritative:
+            raise ValueError("screen observation fields cannot be authoritative")
+        object.__setattr__(self, "diagnostics", dict(self.diagnostics))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "field_name": self.field_name,
+            "value": self.value,
+            "confidence": self.confidence,
+            "status": self.status,
+            "source": self.source,
+            "is_authoritative": self.is_authoritative,
+            "error": self.error,
+            "diagnostics": dict(self.diagnostics),
+        }
+
+
+class ReconciliationReasonCode(str, Enum):
+    """Machine-readable discrepancy codes for screen-to-market reconciliation."""
+
+    SYMBOL_MISMATCH = "SYMBOL_MISMATCH"
+    TIMEFRAME_MISMATCH = "TIMEFRAME_MISMATCH"
+    STALE_OBSERVATION = "STALE_OBSERVATION"
+    AMBIGUOUS_CHART = "AMBIGUOUS_CHART"
+    PRICE_MISMATCH = "PRICE_MISMATCH"
+    MISSING_CANONICAL_DATA = "MISSING_CANONICAL_DATA"
+    LOW_EXTRACTION_CONFIDENCE = "LOW_EXTRACTION_CONFIDENCE"
+    REGION_OCCLUDED = "REGION_OCCLUDED"
+    REGION_CLIPPED = "REGION_CLIPPED"
+    TIMESTAMP_UNAVAILABLE = "TIMESTAMP_UNAVAILABLE"
+    INVALID_FIELD_VALUE = "INVALID_FIELD_VALUE"
+    FUTURE_TIMESTAMP = "FUTURE_TIMESTAMP"
+
+
+class ReconciliationSeverity(str, Enum):
+    """Severity classification for reconciliation discrepancies."""
+
+    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    INFO = "INFO"
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationDiscrepancy:
+    """Structured machine-readable discrepancy for reconciliation failures."""
+
+    code: ReconciliationReasonCode
+    field_name: str
+    severity: ReconciliationSeverity
+    message: str
+    screen_value: Any = None
+    canonical_value: Any = None
+    diagnostics: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "diagnostics", dict(self.diagnostics))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code.value if hasattr(self.code, "value") else str(self.code),
+            "field": self.field_name,
+            "severity": self.severity.value if hasattr(self.severity, "value") else str(self.severity),
+            "message": self.message,
+            "screen_value": self.screen_value,
+            "canonical_value": self.canonical_value,
+            "diagnostics": dict(self.diagnostics),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class CandleObservation:
     bullish: int = 0
     bearish: int = 0
@@ -144,6 +235,8 @@ class ScreenConfidence:
     candles: float = 0.0
     indicators: float = 0.0
     ocr: float = 0.0
+    fields: Mapping[str, FieldUncertainty] = field(default_factory=dict)
+    calibration_status: str = "NOT_ESTABLISHED"  # NOT_ESTABLISHED, CALIBRATED, UNCALIBRATED
 
     def __post_init__(self) -> None:
         for value in (
@@ -157,6 +250,20 @@ class ScreenConfidence:
         ):
             if not 0.0 <= float(value) <= 1.0:
                 raise ValueError("screen confidence values must be in [0, 1]")
+        object.__setattr__(self, "fields", dict(self.fields))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "overall": self.overall,
+            "symbol": self.symbol,
+            "timeframe": self.timeframe,
+            "chart": self.chart,
+            "candles": self.candles,
+            "indicators": self.indicators,
+            "ocr": self.ocr,
+            "calibration_status": self.calibration_status,
+            "fields": {k: v.as_dict() for k, v in self.fields.items()},
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +331,7 @@ class ScreenObservation:
     timeframe_evidence: TimeframeEvidence | None = None
     trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
     order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
+    field_uncertainties: Mapping[str, FieldUncertainty] = field(default_factory=dict)
     status: str = "OBSERVED"  # OBSERVED, NO_TARGET_WINDOW, CAPTURE_FAILED, PERMISSION_DENIED, DUPLICATE_FRAME
     error: str | None = None
     frame_hash: str | None = None
@@ -235,6 +343,7 @@ class ScreenObservation:
         object.__setattr__(self, "ocr_text", tuple(self.ocr_text))
         object.__setattr__(self, "indicators", tuple(self.indicators))
         object.__setattr__(self, "indicator_evidence", tuple(self.indicator_evidence))
+        object.__setattr__(self, "field_uncertainties", dict(self.field_uncertainties))
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,6 +359,7 @@ class VisualContext:
     confidence: ScreenConfidence
     trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
     order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
+    field_uncertainties: Mapping[str, FieldUncertainty] = field(default_factory=dict)
     provenance: Mapping[str, str] = field(default_factory=dict)
     status: str = "OBSERVED"
     error: str | None = None
@@ -264,6 +374,7 @@ class VisualContext:
         object.__setattr__(self, "indicators", tuple(self.indicators))
         object.__setattr__(self, "panels", tuple(self.panels))
         object.__setattr__(self, "provenance", dict(self.provenance))
+        object.__setattr__(self, "field_uncertainties", dict(self.field_uncertainties))
 
     def as_dict(self) -> dict[str, Any]:
         result = {
@@ -274,15 +385,8 @@ class VisualContext:
             "chart_detected": self.chart_detected,
             "candle_bullish": self.candle_observation.bullish,
             "candle_bearish": self.candle_observation.bearish,
-            "confidence": {
-                "overall": self.confidence.overall,
-                "symbol": self.confidence.symbol,
-                "timeframe": self.confidence.timeframe,
-                "chart": self.confidence.chart,
-                "candles": self.confidence.candles,
-                "indicators": self.confidence.indicators,
-                "ocr": self.confidence.ocr,
-            },
+            "confidence": self.confidence.as_dict(),
+            "field_uncertainties": {k: v.as_dict() for k, v in self.field_uncertainties.items()},
             "trade_fields": {
                 "ltp": self.trade_fields.ltp,
                 "order_status": self.trade_fields.order_status,

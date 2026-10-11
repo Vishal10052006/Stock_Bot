@@ -13,6 +13,7 @@ from .confidence import calculate_screen_confidence
 from .contracts import (
     CandleObservation,
     ChartObservation,
+    FieldUncertainty,
     OrderFormObservation,
     ScreenConfidence,
     ScreenObservation,
@@ -192,6 +193,7 @@ class ScreenObserver:
                 timeframe_evidence=prev.timeframe_evidence,
                 trade_fields=prev.trade_fields,
                 order_form=prev.order_form,
+                field_uncertainties=prev.field_uncertainties,
                 status="OBSERVED",
                 frame_hash=frame_hash,
             )
@@ -242,14 +244,6 @@ class ScreenObserver:
 
         ocr_conf = ocr_result.confidence / 100.0 if ocr_result.available else 0.0
         chart_conf = chart.confidence
-        confidence = calculate_screen_confidence(
-            chart=chart_conf,
-            ocr=ocr_conf,
-            symbol=symbol_conf,
-            timeframe=timeframe_conf,
-            indicators=indicator_conf,
-            candles=candles.confidence,
-        )
 
         ltp, order_status, quantity, order_type, trade_conf = detect_trade_fields(text_lines)
         trade_fields = VisibleTradeFields(
@@ -270,6 +264,68 @@ class ScreenObserver:
             is_executed_trade=False,  # Enforced: UI controls never imply execution
         )
 
+        field_uncertainties = {
+            "symbol": FieldUncertainty(
+                field_name="symbol",
+                value=symbol,
+                confidence=symbol_conf,
+                status="OK" if symbol else "UNAVAILABLE",
+                source="ocr",
+                is_authoritative=False,
+            ),
+            "timeframe": FieldUncertainty(
+                field_name="timeframe",
+                value=timeframe,
+                confidence=timeframe_conf,
+                status="OK" if timeframe else "UNAVAILABLE",
+                source="ocr",
+                is_authoritative=False,
+            ),
+            "chart": FieldUncertainty(
+                field_name="chart",
+                value=chart.detected,
+                confidence=chart_conf,
+                status="OK" if chart.detected else "UNAVAILABLE",
+                source="visual_detector",
+                is_authoritative=False,
+                diagnostics={"layout_type": chart.layout.layout_type if chart.layout else "unknown"},
+            ),
+            "indicators": FieldUncertainty(
+                field_name="indicators",
+                value=indicators,
+                confidence=indicator_conf,
+                status="OK" if indicators else "UNAVAILABLE",
+                source="ocr",
+                is_authoritative=False,
+            ),
+            "candles": FieldUncertainty(
+                field_name="candles",
+                value={"bullish": candles.bullish, "bearish": candles.bearish},
+                confidence=candles.confidence,
+                status="OK" if candles.confidence > 0 else "UNAVAILABLE",
+                source="visual_detector",
+                is_authoritative=False,
+            ),
+            "ltp": FieldUncertainty(
+                field_name="ltp",
+                value=ltp,
+                confidence=trade_conf,
+                status="OK" if ltp is not None else "UNAVAILABLE",
+                source="ocr",
+                is_authoritative=False,
+            ),
+        }
+
+        confidence = calculate_screen_confidence(
+            chart=chart_conf,
+            ocr=ocr_conf,
+            symbol=symbol_conf,
+            timeframe=timeframe_conf,
+            indicators=indicator_conf,
+            candles=candles.confidence,
+            fields=field_uncertainties,
+        )
+
         observation = ScreenObservation(
             observed_at=ts,
             image=image,
@@ -288,6 +344,7 @@ class ScreenObserver:
             timeframe_evidence=timeframe_evidence,
             trade_fields=trade_fields,
             order_form=order_form,
+            field_uncertainties=field_uncertainties,
             status="OBSERVED",
             frame_hash=frame_hash,
         )

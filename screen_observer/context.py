@@ -33,6 +33,7 @@ def build_visual_context(observation: ScreenObservation) -> VisualContext:
         confidence=observation.confidence,
         trade_fields=observation.trade_fields,
         order_form=observation.order_form,
+        field_uncertainties=observation.field_uncertainties,
         provenance=prov,
         status=observation.status,
         error=observation.error,
