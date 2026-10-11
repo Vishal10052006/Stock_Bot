@@ -252,6 +252,8 @@ class ManualOutcomeRecord:
     slippage_cost: float | None
     net_pnl: float | None
     note: str = ""
+    # Result classification is separate from execution lifecycle status.
+    result: str = "PENDING"
 
     def __post_init__(self) -> None:
         if self.observed_at.tzinfo is None:
@@ -272,6 +274,9 @@ class ManualOutcomeRecord:
         ):
             if value is not None and not math.isfinite(float(value)):
                 raise ValueError(f"{name} must be finite")
+        allowed_results = {"PENDING", "TARGET_HIT", "STOP_LOSS_HIT", "SIDEWAYS", "OTHER"}
+        if self.result not in allowed_results:
+            raise ValueError(f"result must be one of {sorted(allowed_results)}")
         if self.quantity is not None and self.quantity <= 0:
             raise ValueError("quantity must be positive")
         if self.fees is not None and self.fees < 0:
@@ -321,6 +326,8 @@ class ManualOutcomeRecord:
             slippage_cost=None if data["slippage_cost"] is None else float(data["slippage_cost"]),
             net_pnl=None if data["net_pnl"] is None else float(data["net_pnl"]),
             note=str(data.get("note", "")),
+            # Older journal lines have no result field; preserve their readability.
+            result=str(data.get("result", "PENDING")),
         )
 
 
