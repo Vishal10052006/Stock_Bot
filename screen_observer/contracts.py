@@ -11,12 +11,26 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Mapping, Sequence
 
 from .ocr import OCRResult
 from .evidence import CandleVisualEvidence, IndicatorEvidence, TimeframeEvidence
 
 import pandas as pd
+
+
+class ObserverState(str, Enum):
+    """Observable lifecycle states for Screen Observer."""
+    STOPPED = "STOPPED"
+    READY = "READY"
+    CAPTURING = "CAPTURING"
+    DEGRADED = "DEGRADED"
+    STALE = "STALE"
+    NO_WINDOW = "NO_WINDOW"
+    PAUSED = "PAUSED"
+    ERROR = "ERROR"
+
 
 
 def _timestamp(value: pd.Timestamp) -> pd.Timestamp:
@@ -43,6 +57,49 @@ class WindowObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class IndicatorPanel:
+    """Localized indicator sub-panel or main price panel on a chart."""
+
+    panel_id: str                      # e.g. "main_price", "subpanel_1"
+    panel_type: str                    # "price" or "indicator"
+    bbox: tuple[int, int, int, int]    # (left, top, width, height) in pixels
+    normalized_bbox: tuple[float, float, float, float]  # (norm_left, norm_top, norm_width, norm_height)
+    indicators: tuple[str, ...] = ()
+    raw_labels: tuple[str, ...] = ()
+    params: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    confidence: float = 0.0
+    status: str = "ok"                 # "ok", "occluded", "ambiguous", "unavailable"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "indicators", tuple(self.indicators))
+        object.__setattr__(self, "raw_labels", tuple(self.raw_labels))
+        object.__setattr__(self, "params", dict(self.params))
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("panel confidence must be in [0, 1]")
+        if len(self.bbox) != 4 or any(x < 0 for x in self.bbox[:2]) or any(x <= 0 for x in self.bbox[2:]):
+            raise ValueError("panel bbox must contain non-negative coordinates and positive dimensions")
+
+
+@dataclass(frozen=True, slots=True)
+class ChartLayout:
+    """Overall chart window layout and panel arrangement."""
+
+    layout_type: str = "single"        # "single", "split_horizontal", "split_vertical", "upstox_dock", "unknown"
+    panels: tuple[IndicatorPanel, ...] = ()
+    main_chart_bbox: tuple[int, int, int, int] | None = None
+    normalized_main_bbox: tuple[float, float, float, float] | None = None
+    confidence: float = 0.0
+    status: str = "ok"                 # "ok", "clipped", "occluded", "ambiguous", "unavailable"
+    provenance: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "panels", tuple(self.panels))
+        object.__setattr__(self, "provenance", dict(self.provenance))
+        if not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("layout confidence must be in [0, 1]")
+
+
+@dataclass(frozen=True, slots=True)
 class ChartObservation:
     detected: bool
     left: int | None = None
@@ -50,6 +107,10 @@ class ChartObservation:
     width: int | None = None
     height: int | None = None
     confidence: float = 0.0
+    status: str = "ok"                 # "ok", "clipped", "occluded", "ambiguous", "not_detected"
+    normalized_bbox: tuple[float, float, float, float] | None = None
+    layout: ChartLayout | None = None
+    panels: tuple[IndicatorPanel, ...] = ()
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.confidence <= 1.0:
@@ -58,6 +119,7 @@ class ChartObservation:
             value is None for value in (self.left, self.top, self.width, self.height)
         ):
             raise ValueError("detected chart requires a complete region")
+        object.__setattr__(self, "panels", tuple(self.panels))
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +206,7 @@ class OrderFormObservation:
 @dataclass(frozen=True, slots=True)
 class ScreenObservation:
     observed_at: pd.Timestamp
-    image: Any
+    image: Any = None
     windows: tuple[WindowObservation, ...] = ()
     target_window: WindowObservation | None = None
     chart: ChartObservation = field(default_factory=lambda: ChartObservation(False))
@@ -162,6 +224,9 @@ class ScreenObservation:
     timeframe_evidence: TimeframeEvidence | None = None
     trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
     order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
+    status: str = "OBSERVED"  # OBSERVED, NO_TARGET_WINDOW, CAPTURE_FAILED, PERMISSION_DENIED, DUPLICATE_FRAME
+    error: str | None = None
+    frame_hash: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "observed_at", _timestamp(self.observed_at))
@@ -186,16 +251,22 @@ class VisualContext:
     trade_fields: VisibleTradeFields = field(default_factory=VisibleTradeFields)
     order_form: OrderFormObservation = field(default_factory=OrderFormObservation)
     provenance: Mapping[str, str] = field(default_factory=dict)
+    status: str = "OBSERVED"
+    error: str | None = None
+    frame_hash: str | None = None
+    layout: ChartLayout | None = None
+    panels: tuple[IndicatorPanel, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "observed_at", _timestamp(self.observed_at))
         if self.symbol is not None:
             object.__setattr__(self, "symbol", self.symbol.strip().upper())
         object.__setattr__(self, "indicators", tuple(self.indicators))
+        object.__setattr__(self, "panels", tuple(self.panels))
         object.__setattr__(self, "provenance", dict(self.provenance))
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "observed_at": self.observed_at.isoformat(),
             "symbol": self.symbol,
             "timeframe": self.timeframe,
@@ -227,5 +298,11 @@ class VisualContext:
                 "confidence": self.order_form.confidence,
                 "is_executed_trade": False,
             },
+            "status": self.status,
+            "error": self.error,
+            "frame_hash": self.frame_hash,
+            "layout_type": self.layout.layout_type if self.layout else "unknown",
+            "panels": [p.panel_id for p in self.panels],
             "provenance": dict(self.provenance),
         }
+        return result

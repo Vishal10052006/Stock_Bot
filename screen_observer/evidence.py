@@ -29,12 +29,18 @@ class IndicatorEvidence:
     confidence: float
     source: str = "ocr"
     bbox: tuple[int, int, int, int] | None = None
+    params: tuple[str, ...] = ()
+    raw_label: str | None = None
+    panel_id: str | None = None
+    numerical_value: float | None = None
+    is_authoritative: bool = False
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("indicator name must not be empty")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("indicator confidence must be in [0, 1]")
+        object.__setattr__(self, "params", tuple(self.params))
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +49,9 @@ class TimeframeEvidence:
     confidence: float
     source: str = "ocr"
     bbox: tuple[int, int, int, int] | None = None
+    raw_text: str | None = None
+    unit: str = "m"
+    normalized_bbox: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         if not self.value.strip():
