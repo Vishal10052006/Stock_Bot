@@ -461,6 +461,8 @@ async function loadJournal(){
     const r=await fetch("/api/reviews",{cache:"no-store"});if(!r.ok)throw new Error("journal unavailable");
     const d=await r.json();journalReviews=Array.isArray(d.reviews)?d.reviews:[];journalOutcomes=Array.isArray(d.outcomes)?d.outcomes:[];
     renderJournal();
+    // Re-render review controls so accepted signals stay gray after reloads.
+    if(snapshot) render();
   }catch(e){set("journalMessage","Could not load journal: "+e.message)}
 }
 function fmtDate(v){return v?new Date(v).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"—"}
