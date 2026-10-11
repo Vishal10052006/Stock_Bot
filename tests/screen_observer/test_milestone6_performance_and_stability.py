@@ -233,3 +233,93 @@ def test_concurrent_observations_are_thread_safe():
     assert len(errors) == 0
     assert observer.cache_size == 1
 
+
+def test_frozen_app_unchanged_frame_fails_reconciliation_when_decision_advances():
+    """Frozen application displays static image; as decision time advances past max_age, reconciliation flags stale."""
+    from screen_observer.reconciliation import reconcile
+    from screen_observer.context import build_visual_context
+
+    backend = SyntheticBackend(color=10)
+    # Observer without cache TTL (mimicking a frozen app repeatedly returning the same screen)
+    observer = ScreenObserver(capture_backend=backend, enable_frame_cache=True)
+    win = WindowObservation(title="TradingView — Chart", application="TradingView", left=0, top=0, width=800, height=600)
+
+    t0 = pd.Timestamp("2026-10-10 10:00:00+05:30")
+    obs1 = observer.observe(observed_at=t0, windows=[win])
+    ctx1 = build_visual_context(obs1)
+
+    # Initial decision at t0: matches
+    rec1 = reconcile(
+        ctx1,
+        market_symbol="TRADINGVIEW",
+        market_timeframe="5m",
+        decision_timestamp=t0,
+        max_age_seconds=10.0,
+    )
+    assert rec1.age_seconds == 0.0
+
+    # Decision time advances by 15s (past max_age_seconds of 10s)
+    t_later = t0 + pd.Timedelta(seconds=15)
+    rec_stale = reconcile(
+        ctx1,
+        market_symbol="TRADINGVIEW",
+        market_timeframe="5m",
+        decision_timestamp=t_later,
+        max_age_seconds=10.0,
+    )
+    assert not rec_stale.usable
+    assert "SCREEN_OBSERVATION_STALE" in rec_stale.reasons
+    assert rec_stale.age_seconds == 15.0
+
+
+def test_max_cache_age_seconds_eviction_forces_fresh_observation():
+    """When max_cache_age_seconds is configured, observations older than the limit are evicted."""
+    backend = SyntheticBackend(color=10)
+    observer = ScreenObserver(
+        capture_backend=backend,
+        enable_frame_cache=True,
+        max_cache_age_seconds=5.0,
+    )
+    win = WindowObservation(title="TradingView — Chart", application="TradingView", left=0, top=0, width=800, height=600)
+
+    t0 = pd.Timestamp("2026-10-10 10:00:00+05:30")
+    obs1 = observer.observe(observed_at=t0, windows=[win])
+    assert "fast_path_reused" not in observer.last_stage_timings
+
+    # Call within TTL (3s later): reused via fast path
+    t_hit = t0 + pd.Timedelta(seconds=3)
+    obs2 = observer.observe(observed_at=t_hit, windows=[win])
+    assert observer.last_stage_timings.get("fast_path_reused") == 1.0
+
+    # Call past TTL (10s later): evicted, full observation recalculated
+    t_expired = t0 + pd.Timedelta(seconds=10)
+    obs3 = observer.observe(observed_at=t_expired, windows=[win])
+    assert "fast_path_reused" not in observer.last_stage_timings
+    assert "ocr" in observer.last_stage_timings
+
+
+def test_stale_canonical_input_with_unchanged_frame():
+    """Unchanged frame cannot mask missing or stale canonical feed data during reconciliation."""
+    from screen_observer.reconciliation import reconcile
+    from screen_observer.context import build_visual_context
+
+    backend = SyntheticBackend(color=10)
+    observer = ScreenObserver(capture_backend=backend, enable_frame_cache=True)
+    win = WindowObservation(title="TradingView — Chart", application="TradingView", left=0, top=0, width=800, height=600)
+
+    t0 = pd.Timestamp("2026-10-10 10:00:00+05:30")
+    obs = observer.observe(observed_at=t0, windows=[win])
+    ctx = build_visual_context(obs)
+
+    # Reconciliation with missing symbol in canonical feed
+    rec_missing = reconcile(
+        ctx,
+        market_symbol="",
+        market_timeframe="5m",
+        decision_timestamp=t0,
+        max_age_seconds=30.0,
+    )
+    assert not rec_missing.usable
+    assert "MARKET_SYMBOL_INVALID" in rec_missing.reasons
+
+

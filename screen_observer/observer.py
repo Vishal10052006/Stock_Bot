@@ -80,6 +80,7 @@ class ScreenObserver:
         enable_frame_cache: bool = True,
         ocr_config: Any | None = None,
         max_cache_entries: int = 16,
+        max_cache_age_seconds: float | None = None,
     ) -> None:
         self.capture_backend = capture_backend or MSSCaptureBackend()
         self.window_detector = window_detector or WindowDetector()
@@ -89,6 +90,9 @@ class ScreenObserver:
         self.enable_frame_cache = enable_frame_cache
         self.ocr_config = ocr_config
         self.max_cache_entries = max(1, int(max_cache_entries))
+        self.max_cache_age_seconds = (
+            float(max_cache_age_seconds) if max_cache_age_seconds is not None else None
+        )
         self._cache_lock = threading.Lock()
         self._observation_cache: OrderedDict[tuple[object, ...], ScreenObservation] = OrderedDict()
         self._last_stage_timings: dict[str, float] = {}
@@ -221,34 +225,42 @@ class ScreenObserver:
             with self._cache_lock:
                 if cache_key in self._observation_cache:
                     prev = self._observation_cache[cache_key]
-                    # Move to end for LRU recency
-                    self._observation_cache.move_to_end(cache_key)
-                    timings["cache_lookup"] = 0.05
-                    timings["fast_path_reused"] = 1.0
-                    timings["total"] = round((time.monotonic() - t_start) * 1000.0, 2)
-                    self._last_stage_timings = timings
-                    return ScreenObservation(
-                        observed_at=ts,
-                        image=image,
-                        windows=windows_tuple,
-                        target_window=target,
-                        chart=prev.chart,
-                        ocr_text=prev.ocr_text,
-                        symbol=prev.symbol,
-                        timeframe=prev.timeframe,
-                        indicators=prev.indicators,
-                        candles=prev.candles,
-                        confidence=prev.confidence,
-                        ocr_result=prev.ocr_result,
-                        candle_evidence=prev.candle_evidence,
-                        indicator_evidence=prev.indicator_evidence,
-                        timeframe_evidence=prev.timeframe_evidence,
-                        trade_fields=prev.trade_fields,
-                        order_form=prev.order_form,
-                        field_uncertainties=prev.field_uncertainties,
-                        status="OBSERVED",
-                        frame_hash=frame_hash,
-                    )
+                    age_seconds = (ts - prev.observed_at).total_seconds()
+                    if (
+                        self.max_cache_age_seconds is not None
+                        and age_seconds > self.max_cache_age_seconds
+                    ):
+                        # Evict stale cache entry so full observation is performed
+                        del self._observation_cache[cache_key]
+                    else:
+                        # Move to end for LRU recency
+                        self._observation_cache.move_to_end(cache_key)
+                        timings["cache_lookup"] = 0.05
+                        timings["fast_path_reused"] = 1.0
+                        timings["total"] = round((time.monotonic() - t_start) * 1000.0, 2)
+                        self._last_stage_timings = timings
+                        return ScreenObservation(
+                            observed_at=ts,
+                            image=image,
+                            windows=windows_tuple,
+                            target_window=target,
+                            chart=prev.chart,
+                            ocr_text=prev.ocr_text,
+                            symbol=prev.symbol,
+                            timeframe=prev.timeframe,
+                            indicators=prev.indicators,
+                            candles=prev.candles,
+                            confidence=prev.confidence,
+                            ocr_result=prev.ocr_result,
+                            candle_evidence=prev.candle_evidence,
+                            indicator_evidence=prev.indicator_evidence,
+                            timeframe_evidence=prev.timeframe_evidence,
+                            trade_fields=prev.trade_fields,
+                            order_form=prev.order_form,
+                            field_uncertainties=prev.field_uncertainties,
+                            status="OBSERVED",
+                            frame_hash=frame_hash,
+                        )
 
         t_ocr0 = time.monotonic()
         ocr_result = ocr_image(image, observed_at=ts, config=ocr_cfg)
