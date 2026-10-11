@@ -235,13 +235,13 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
 <!-- Panel Navigation Tabs -->
 <nav class="panelNav" role="tablist" aria-label="MAAHI Operations Subsystems">
-  <button class="tabBtn active" id="tabBtnV1" role="tab" aria-selected="true" aria-controls="panelV1" onclick="switchTab('v1')">📊 V1 Review Desk &amp; Vision</button>
-  <button class="tabBtn" id="tabBtnScreen" role="tab" aria-selected="false" aria-controls="panelScreen" onclick="switchTab('screen')">👁️ Screen Intelligence</button>
-  <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice')">🎙️ Voice &amp; Copilot</button>
-  <button class="tabBtn" id="tabBtnLifecycle" role="tab" aria-selected="false" aria-controls="panelLifecycle" onclick="switchTab('lifecycle')">⏱️ Daily Lifecycle (M20.6)</button>
-  <button class="tabBtn" id="tabBtnJournal" role="tab" aria-selected="false" aria-controls="panelJournal" onclick="switchTab('journal')">📓 Decision Journal</button>
-  <button class="tabBtn" id="tabBtnResearch" role="tab" aria-selected="false" aria-controls="panelResearch" onclick="switchTab('research')">🔬 Night Research</button>
-  <button class="tabBtn" id="tabBtnTimeline" role="tab" aria-selected="false" aria-controls="panelTimeline" onclick="switchTab('timeline')">📜 Event Timeline</button>
+  <button class="tabBtn active" id="tabBtnV1" role="tab" aria-selected="true" aria-controls="panelV1" onclick="switchTab('v1', true)">📊 V1 Review Desk &amp; Vision</button>
+  <button class="tabBtn" id="tabBtnScreen" role="tab" aria-selected="false" aria-controls="panelScreen" onclick="switchTab('screen', true)">👁️ Screen Intelligence</button>
+  <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice', true)">🎙️ Voice &amp; Copilot</button>
+  <button class="tabBtn" id="tabBtnLifecycle" role="tab" aria-selected="false" aria-controls="panelLifecycle" onclick="switchTab('lifecycle', true)">⏱️ Daily Lifecycle (M20.6)</button>
+  <button class="tabBtn" id="tabBtnJournal" role="tab" aria-selected="false" aria-controls="panelJournal" onclick="switchTab('journal', true)">📓 Decision Journal</button>
+  <button class="tabBtn" id="tabBtnResearch" role="tab" aria-selected="false" aria-controls="panelResearch" onclick="switchTab('research', true)">🔬 Night Research</button>
+  <button class="tabBtn" id="tabBtnTimeline" role="tab" aria-selected="false" aria-controls="panelTimeline" onclick="switchTab('timeline', true)">📜 Event Timeline</button>
 </nav>
 
 <!-- ========================================================================= -->
@@ -739,8 +739,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <label for="lcHistoryDateInput" style="font-size:11px;color:var(--muted-light);font-weight:700">Date (IST):</label>
-          <input type="date" id="lcHistoryDateInput" style="background:#070a0f;border:1px solid var(--line);color:#eaf2fb;border-radius:6px;padding:6px 10px;font-size:11px">
-          <button class="btn" style="padding:6px 12px;font-size:11px" onclick="loadLifecycleHistory()">Load History</button>
+          <input type="date" id="lcHistoryDateInput" style="background:#070a0f;border:1px solid var(--line);color:#eaf2fb;border-radius:6px;padding:6px 10px;font-size:11px" onchange="loadLifecycleHistory(true)">
+          <button class="btn" style="padding:6px 12px;font-size:11px" onclick="loadLifecycleHistory(true)">Load History</button>
           <button class="btn" style="padding:6px 10px;font-size:11px;background:#17283c;color:#a2b8cc" onclick="resetLifecycleHistoryToToday()">Today</button>
         </div>
       </div>
@@ -982,13 +982,45 @@ function formatDateTime(isoStr){
   } catch(e){ return String(isoStr); }
 }
 
+const VALID_TABS = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline"];
+const TAB_ALIASES = {
+  "v1": "v1", "desk": "v1", "review": "v1", "v1_desk": "v1", "v1_review_desk": "v1",
+  "screen": "screen", "screen_intelligence": "screen", "observer": "screen",
+  "voice": "voice", "copilot": "voice", "voice_copilot": "voice",
+  "lifecycle": "lifecycle", "daily_lifecycle": "lifecycle", "m206": "lifecycle", "m20.6": "lifecycle",
+  "journal": "journal", "decision_journal": "journal",
+  "research": "research", "night_research": "research",
+  "timeline": "timeline", "event_timeline": "timeline"
+};
+
+function normalizeTabId(tab){
+  if(!tab) return "v1";
+  const cleaned = String(tab).trim().toLowerCase();
+  return TAB_ALIASES[cleaned] || (VALID_TABS.includes(cleaned) ? cleaned : "v1");
+}
+
+function cleanSymbol(sym){
+  if(!sym) return "";
+  let s = String(sym).trim().toUpperCase();
+  if(s.endsWith(".NS")) s = s.slice(0, -3);
+  return s;
+}
+
+function getActiveTabId(){
+  const activeBtn = document.querySelector('.tabBtn.active');
+  if(!activeBtn) return "v1";
+  const rawId = activeBtn.id.replace('tabBtn', '').toLowerCase();
+  return normalizeTabId(rawId);
+}
+
 function switchTab(tabId){
-  const tabs = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline"];
-  tabs.forEach(t=>{
+  const pushHistory = Boolean(arguments[1]);
+  const targetTab = normalizeTabId(tabId);
+  VALID_TABS.forEach(t=>{
     const btn = $("tabBtn"+t.charAt(0).toUpperCase()+t.slice(1));
     const pnl = $("panel"+t.charAt(0).toUpperCase()+t.slice(1));
     if(btn && pnl){
-      if(t===tabId){
+      if(t===targetTab){
         btn.classList.add("active");
         btn.setAttribute("aria-selected","true");
         pnl.classList.add("active");
@@ -1001,8 +1033,139 @@ function switchTab(tabId){
       }
     }
   });
-  if(tabId==="v1") setTimeout(renderChart, 50);
+  if(targetTab==="v1") setTimeout(renderChart, 50);
+  else if(targetTab==="screen" && typeof renderScreenIntelligence === "function") renderScreenIntelligence();
+  else if(targetTab==="lifecycle" && typeof renderDailyLifecycle === "function"){
+    renderDailyLifecycle();
+    if(typeof loadLifecycleHistory === "function") loadLifecycleHistory();
+  }
+  else if(targetTab==="journal" && typeof loadReviewJournal === "function") loadReviewJournal();
+  else if(targetTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)) renderTimelineTable(currentTimeline);
+  syncUrlState(pushHistory);
 }
+
+// Persistence utilities for dashboard state
+function syncUrlState(pushHistory=false){
+  const activeTab = getActiveTabId();
+  const dateInput = $("lcHistoryDateInput");
+  const currentDate = (dateInput && dateInput.value) ? dateInput.value : "";
+  const filterInput = $("filter");
+  const currentFilter = (filterInput && filterInput.value) ? filterInput.value.trim() : "";
+
+  const state = {};
+  if(selectedSymbol) state.symbol = selectedSymbol;
+  if(activeTab) state.tab = activeTab;
+  if(currentDate) state.date = currentDate;
+  if(currentFilter) state.filter = currentFilter;
+
+  const params = new URLSearchParams();
+  if(selectedSymbol) params.set('symbol', selectedSymbol);
+  if(activeTab && activeTab !== 'v1') params.set('tab', activeTab);
+  if(currentDate) params.set('date', currentDate);
+  if(currentFilter) params.set('filter', currentFilter);
+
+  const queryString = params.toString();
+  const newUrl = window.location.pathname + (queryString ? '?' + queryString : '');
+
+  try {
+    const currentUrl = window.location.pathname + window.location.search;
+    if(currentUrl !== newUrl){
+      if(pushHistory){
+        window.history.pushState({symbol: selectedSymbol, tab: activeTab, date: currentDate, filter: currentFilter}, '', newUrl);
+      } else {
+        window.history.replaceState({symbol: selectedSymbol, tab: activeTab, date: currentDate, filter: currentFilter}, '', newUrl);
+      }
+    }
+  } catch(e) {}
+
+  try {
+    localStorage.setItem('dashboardState', JSON.stringify(state));
+  } catch(e) {}
+}
+
+function loadInitialState(){
+  let urlParams = null;
+  try {
+    urlParams = new URLSearchParams(window.location.search);
+  } catch(e) {}
+
+  const urlSymbol = urlParams ? urlParams.get('symbol') : null;
+  const urlTab = urlParams ? urlParams.get('tab') : null;
+  const urlDate = urlParams ? urlParams.get('date') : null;
+  const urlFilter = urlParams ? urlParams.get('filter') : null;
+
+  let storedState = {};
+  try {
+    const rawStored = localStorage.getItem('dashboardState');
+    if(rawStored) storedState = JSON.parse(rawStored) || {};
+  } catch(e) {}
+
+  const resolvedSymbol = cleanSymbol(urlSymbol) || cleanSymbol(storedState.symbol) || "";
+  const resolvedTab = normalizeTabId(urlTab || storedState.tab || "v1");
+  const resolvedDate = urlDate || storedState.date || "";
+  const resolvedFilter = urlFilter != null ? urlFilter : (storedState.filter || "");
+
+  if(resolvedSymbol){
+    selectedSymbol = resolvedSymbol;
+  }
+  if(resolvedFilter && $("filter")){
+    $("filter").value = resolvedFilter;
+  }
+  if(resolvedDate && $("lcHistoryDateInput")){
+    $("lcHistoryDateInput").value = resolvedDate;
+  }
+
+  // Switch tab immediately without pushing history
+  switchTab(resolvedTab, false);
+}
+
+window.addEventListener('popstate', (e)=>{
+  const params = new URLSearchParams(window.location.search);
+  const popSymbol = cleanSymbol(params.get('symbol'));
+  const popTab = normalizeTabId(params.get('tab') || "v1");
+  const popDate = params.get('date');
+  const popFilter = params.get('filter');
+
+  if(popSymbol && popSymbol !== selectedSymbol){
+    selectedSymbol = popSymbol;
+    render();
+  }
+  if(popFilter != null && $("filter")){
+    $("filter").value = popFilter;
+    renderSetups();
+  }
+  if(popDate && $("lcHistoryDateInput")){
+    $("lcHistoryDateInput").value = popDate;
+    loadLifecycleHistory();
+  }
+
+  // Apply tab visual switch without re-pushing history
+  VALID_TABS.forEach(t=>{
+    const btn = $("tabBtn"+t.charAt(0).toUpperCase()+t.slice(1));
+    const pnl = $("panel"+t.charAt(0).toUpperCase()+t.slice(1));
+    if(btn && pnl){
+      if(t===popTab){
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected","true");
+        pnl.classList.add("active");
+        pnl.style.display="block";
+      } else {
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected","false");
+        pnl.classList.remove("active");
+        pnl.style.display="none";
+      }
+    }
+  });
+  if(popTab==="v1") setTimeout(renderChart, 50);
+  else if(popTab==="screen" && typeof renderScreenIntelligence === "function") renderScreenIntelligence();
+  else if(popTab==="lifecycle" && typeof renderDailyLifecycle === "function"){
+    renderDailyLifecycle();
+    if(typeof loadLifecycleHistory === "function") loadLifecycleHistory();
+  }
+  else if(popTab==="journal" && typeof loadReviewJournal === "function") loadReviewJournal();
+  else if(popTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)) renderTimelineTable(currentTimeline);
+});
 
 function toggleGateTable(){
   const s = $("gateDetailSection");
@@ -1311,7 +1474,7 @@ function renderScreenIntelligence(){
   }
 
   // Telemetry Table
-  const pNow = signal?.price ?? snapshot.market?.price ?? 262.45;
+  const pNow = signal?.price ?? snapshot?.market?.price ?? 262.45;
   const sSym = obs.screen_symbol || signal?.symbol || "ITC";
   const sLtp = obs.screen_ltp != null ? money(obs.screen_ltp) : money(pNow);
   set("scrObsSym", sSym);
@@ -1398,10 +1561,12 @@ function renderDailyLifecycle(){
   }
 }
 
-async function loadLifecycleHistory(){
+async function loadLifecycleHistory(pushHistory=false){
   const dateInput = $("lcHistoryDateInput");
   const targetDate = (dateInput && dateInput.value) ? dateInput.value : "";
   if(!targetDate) return;
+
+  syncUrlState(pushHistory);
 
   const notice = $("lcHistoryNotice");
   const tbody = $("lcHistoryTableBody");
@@ -1437,7 +1602,7 @@ function resetLifecycleHistoryToToday(){
   const sub = snapshot?.maahi?.subsystems?.daily_lifecycle || {};
   const today = sub.session_date || new Date().toISOString().slice(0, 10);
   if(dateInput) dateInput.value = today;
-  loadLifecycleHistory();
+  loadLifecycleHistory(true);
 }
 
 function renderLifecycleHistoryTable(data){
@@ -1544,10 +1709,29 @@ function render(){
   renderSystemOverview();
 
   const signalMap=snapshot?.views?.v1_signals||{};
-  const preferredSymbol=selectedSymbol||finalSelectedSymbol()||snapshot?.v1_signal?.symbol||snapshot?.session?.symbol||(snapshot?.views?.scanner?.rows||[])[0]?.symbol||"";
-  if(!selectedSymbol && preferredSymbol) selectedSymbol=preferredSymbol;
-  signal=(preferredSymbol&&signalMap[preferredSymbol])||snapshot?.v1_signal||snapshot?.views?.v1_signal||null;
-  const row=preferredSymbol ? ((snapshot?.views?.scanner?.rows||[]).find(r=>String(r.symbol).toUpperCase()===preferredSymbol)||(snapshot?.views?.scanner?.rows||[])[0]||null) : ((snapshot?.views?.scanner?.rows||[])[0]||null);
+  const scannerRows=snapshot?.views?.scanner?.rows||[];
+  const nseTopRows=snapshot?.views?.nse_top?.rows||[];
+  const availableSymbols = new Set([
+    ...Object.keys(signalMap).map(s=>cleanSymbol(s)),
+    ...scannerRows.map(r=>cleanSymbol(r.symbol)),
+    ...nseTopRows.map(r=>cleanSymbol(r.symbol))
+  ]);
+  if(snapshot?.v1_signal?.symbol) availableSymbols.add(cleanSymbol(snapshot.v1_signal.symbol));
+
+  let preferredSymbol = cleanSymbol(selectedSymbol);
+  // If selectedSymbol is not in available symbols (and there are available symbols), fallback gracefully
+  if(availableSymbols.size > 0 && (!preferredSymbol || !availableSymbols.has(preferredSymbol))){
+    if(preferredSymbol && !availableSymbols.has(preferredSymbol)){
+      // Stored or URL symbol was invalid or not in current universe - fallback to canonical candidate
+      preferredSymbol = cleanSymbol(finalSelectedSymbol()) || cleanSymbol(snapshot?.v1_signal?.symbol) || cleanSymbol(snapshot?.session?.symbol) || cleanSymbol(scannerRows[0]?.symbol) || "";
+    } else if(!preferredSymbol){
+      preferredSymbol = cleanSymbol(finalSelectedSymbol()) || cleanSymbol(snapshot?.v1_signal?.symbol) || cleanSymbol(snapshot?.session?.symbol) || cleanSymbol(scannerRows[0]?.symbol) || "";
+    }
+  }
+  if(preferredSymbol) selectedSymbol = preferredSymbol;
+
+  signal = (preferredSymbol && signalMap[preferredSymbol]) || (preferredSymbol && signalMap[preferredSymbol + ".NS"]) || snapshot?.v1_signal || snapshot?.views?.v1_signal || null;
+  const row = preferredSymbol ? (scannerRows.find(r=>cleanSymbol(r.symbol)===preferredSymbol) || scannerRows[0] || null) : (scannerRows[0] || null);
 
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
@@ -1788,10 +1972,16 @@ function render(){
   }
 }
 
-function selectSymbol(symbol){
-  selectedSymbol=String(symbol||"").trim().toUpperCase();
+function selectSymbol(symbol, pushHistory=false, silent=false){
+  const cleaned = cleanSymbol(symbol);
+  if(!cleaned) return;
+  const changed = (cleaned !== selectedSymbol);
+  selectedSymbol = cleaned;
   render();
-  speak("Switched asset to "+selectedSymbol);
+  syncUrlState(pushHistory);
+  if(changed && !silent){
+    speak("Switched asset to " + selectedSymbol);
+  }
 }
 
 function renderSetups(){
@@ -1801,14 +1991,14 @@ function renderSetups(){
   $("nseTopList").innerHTML=nseSource.length?nseSource.map((r,i)=>{
     const sig=nseDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
     const active=String(r.symbol).toUpperCase()===selectedSymbol;
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
   }).join(""):'<div class="note">NSE scanner waiting for ranked candidates.</div>';
 
   const analysisSource=analysisRows().filter(r=>String(r.symbol).toUpperCase().includes(filter));
   $("analysisList").innerHTML=analysisSource.length?analysisSource.map((r,i)=>{
     const sig=analysisDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SHORT"?"sigSell":"sigWait";
     const active=String(r.symbol).toUpperCase()===selectedSymbol;
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join(""):'<div class="note">Full STOCK_BOT analysis waiting for completed 5-minute candles.</div>';
 
   const finalSource=(finalResult().eligible||[]).filter(r=>String(r.symbol).toUpperCase().includes(filter));
@@ -1817,7 +2007,7 @@ function renderSetups(){
     const active=String(r.symbol).toUpperCase()===finalSelected;
     const chosen=active?"BUY/SELL":"VALID";
     const cls=active?"sigBuy":"sigWait";
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\')"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
+    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 
@@ -2161,7 +2351,11 @@ async function poll(){
   finally{isPolling=false;}
 }
 
-$("filter").addEventListener("input",renderSetups);
+$("filter").addEventListener("input",()=>{
+  renderSetups();
+  syncUrlState();
+});
+loadInitialState();
 initVoices();
 loadReviewJournal();
 poll();setInterval(poll,1000);
