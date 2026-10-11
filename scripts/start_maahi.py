@@ -52,6 +52,12 @@ def main() -> int:
         help="Real-market feed polling cadence in seconds (default: 1.0)",
     )
     parser.add_argument(
+        "--lifecycle-cadence",
+        type=float,
+        default=60.0,
+        help="Daily lifecycle evaluation cadence in seconds (default: 60.0)",
+    )
+    parser.add_argument(
         "--preflight-only",
         action="store_true",
         help="Run preflight checks and exit without launching services",
@@ -63,6 +69,7 @@ def main() -> int:
         host=args.host,
         port=args.port,
         interval=args.interval,
+        lifecycle_cadence=args.lifecycle_cadence,
     )
 
     print("=" * 68)
