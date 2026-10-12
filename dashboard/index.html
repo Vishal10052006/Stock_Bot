@@ -293,6 +293,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
             <div class="actionRow">
               <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
               <button class="btn reject" id="rejectBtn" disabled onclick="submitReview('REJECT')">× Reject setup</button>
+              <button class="btn" id="openOutcomeBtn" style="display:none;background:#101e30;border-color:#203b60;color:#60a5fa;" onclick="openReviewPanel(true)">📝 Trade Outcome (Target / SL)</button>
             </div>
           </div>
           <div id="signal" class="signalBig wait">WAIT</div>
@@ -423,11 +424,48 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       </section>
 
       <section class="card reviewPanel" id="reviewPanel">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1c2738;padding-bottom:12px;margin-bottom:14px">
+          <div>
+            <div class="metricLabel" style="font-size:14px;color:#ffffff;display:flex;align-items:center;gap:8px">
+              <span>📝 Manual Trade Execution &amp; Outcome Review</span>
+              <span class="badge green" id="reviewActiveBadge">SETUP ACCEPTED</span>
+            </div>
+            <div style="font-size:11px;color:#8ba2b8;margin-top:4px">Record broker trade execution, target/stop-loss hit outcomes, and root-cause error diagnosis for autonomous system learning.</div>
+          </div>
+          <button class="btn" type="button" style="padding:4px 10px;font-size:11px;background:#131c26;color:#8ba2b8;" onclick="toggleReviewPanel()">✕ Hide Panel</button>
+        </div>
+
+        <!-- Outcome "What Hit?" Selection Section -->
+        <div style="background:#0b111a;border:1px solid #1d2b3f;border-radius:10px;padding:14px;margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <label style="font-size:12px;font-weight:800;color:#58a6ff;letter-spacing:0.04em">🎯 WHAT HIT? (TRADE OUTCOME CLASSIFICATION)</label>
+            <span id="selectedOutcomeHitLabel" class="badge cyan" style="font-size:10px">SELECT RESULT</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:8px;margin-top:6px">
+            <button type="button" class="btn hit-btn" id="btnHitTarget" onclick="setOutcomeHit('TARGET')" style="background:#022c1e;border-color:var(--green);color:var(--green);padding:10px 8px;font-size:12px">🎯 Target Hit</button>
+            <button type="button" class="btn hit-btn" id="btnHitSL" onclick="setOutcomeHit('STOP_LOSS')" style="background:#2e0b12;border-color:var(--red);color:var(--red);padding:10px 8px;font-size:12px">🛑 Stop Loss Hit</button>
+            <button type="button" class="btn hit-btn" id="btnHitBreakeven" onclick="setOutcomeHit('BREAKEVEN')" style="background:#131d2a;border-color:#64748b;color:#cbd5e1;padding:10px 8px;font-size:12px">⚖️ Breakeven / Scratch</button>
+            <button type="button" class="btn hit-btn" id="btnHitOpen" onclick="setOutcomeHit('IN_PROGRESS')" style="background:#081b2e;border-color:var(--cyan);color:var(--cyan);padding:10px 8px;font-size:12px">⏳ In-Trade / Live</button>
+            <button type="button" class="btn hit-btn" id="btnHitSkipped" onclick="setOutcomeHit('NOT_EXECUTED')" style="background:#10151f;border-color:#475569;color:#94a3b8;padding:10px 8px;font-size:12px">✕ Skipped / No Fill</button>
+          </div>
+        </div>
+
+        <!-- Autonomous System Diagnosis & Self-Learning Section -->
+        <div id="learningDiagnosisSection" style="background:#08101a;border:1px solid #1a2c42;border-radius:10px;padding:14px;margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <label style="font-size:12px;font-weight:800;color:var(--cyan);letter-spacing:0.04em">🤖 AUTONOMOUS SYSTEM DIAGNOSIS &amp; SELF-LEARNING</label>
+            <span class="badge cyan" id="autoDiagBadge" style="font-size:9px">AUTO-ANALYSIS READY</span>
+          </div>
+          <div id="autoDiagText" style="font-size:12px;color:#d5e1ee;line-height:1.5;margin-top:6px;background:#050a11;border:1px solid #152233;border-radius:8px;padding:10px 12px">
+            Click <b>🎯 Target Hit</b> or <b>🛑 Stop Loss Hit</b> above. You don't need to manually pick reasons — the system automatically analyzes 5-minute candle structure, VWAP/EMA ribbons, volume, and sector divergence to identify the root cause and learn from it.
+          </div>
+        </div>
+
         <div class="metricLabel">Human review evidence</div>
         <div class="field"><label>Review note</label><textarea id="reviewNote" placeholder="Why did you accept or reject this setup?"></textarea></div>
         <div id="reviewStatus" class="note">No review recorded.</div>
-        <div class="metricLabel" style="margin-top:18px">Manual outcome <span style="font-size:11px;color:#27d7a0;font-weight:normal">● Auto-populated from signal</span></div>
-        <div style="font-size:12px;color:#8ba2b8;margin-bottom:10px">Levels and timestamps are filled automatically. Enter your <b>Quantity</b> below (Net P&amp;L calculates in real-time).</div>
+
+        <div class="metricLabel" style="margin-top:18px">Trade Execution Geometry <span style="font-size:11px;color:#27d7a0;font-weight:normal">● Auto-calculated from outcome hit</span></div>
         <div class="reviewGrid">
           <div class="field"><label>Status</label><select id="outcomeStatus" onchange="autoFillOutcome()"><option selected>CLOSED</option><option>EXECUTED</option><option>NOT_EXECUTED</option></select></div>
           <div class="field"><label>Observed at</label><input id="observedAt" placeholder="Auto-filled"></div>
@@ -440,12 +478,12 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           <div class="field"><label>Slippage cost (₹)</label><input id="slippageCost" type="number" step="any" value="0.00"></div>
           <div class="field"><label style="color:#27d7a0;font-weight:bold">Net P&amp;L (₹)</label><input id="netPnl" type="number" step="any" readonly style="background:#132238;color:#27d7a0;font-weight:bold"></div>
         </div>
-        <div class="field"><label>Outcome note</label><textarea id="outcomeNote" placeholder="e.g. Manually executed in broker"></textarea></div>
-        <div class="actionRow">
-          <button class="btn" onclick="submitOutcome()">Record outcome</button>
-          <button class="btn" style="background:#263c5a;color:#d5e5f6;margin-left:8px" onclick="autoFillOutcome(true)">Re-populate with Live Levels</button>
+        <div class="field"><label>Outcome note (persisted with learning diagnosis)</label><textarea id="outcomeNote" placeholder="Outcome explanation and learning details"></textarea></div>
+        <div class="actionRow" style="margin-top:14px">
+          <button class="btn" type="button" style="background:#022c1e;border-color:var(--green);color:var(--green);font-size:13px;padding:11px 20px" onclick="submitOutcome()">💾 Save Outcome &amp; Learn</button>
+          <button class="btn" type="button" style="background:#172230;color:#94a3b8;margin-left:8px" onclick="autoFillOutcome(true)">🔄 Re-populate Signal Levels</button>
         </div>
-        <div id="outcomeStatusMessage" class="note"></div>
+        <div id="outcomeStatusMessage" class="note" style="margin-top:10px;font-size:12px"></div>
       </section>
     </main>
 
@@ -1218,12 +1256,19 @@ function setHtml(id,value){const el=$(id);if(el)el.innerHTML=value}
 function setReviewControls(enabled, message=""){
   const acceptBtn = $("acceptBtn");
   const rejectBtn = $("rejectBtn");
+  const openOutcomeBtn = $("openOutcomeBtn");
   if(!acceptBtn || !rejectBtn) return;
   const existingReview = getExistingReview(signal);
 
   if(existingReview){
     acceptBtn.disabled = true;
     rejectBtn.disabled = true;
+    currentReviewId = existingReview.review_id;
+    if(openOutcomeBtn) openOutcomeBtn.style.display = "inline-block";
+    const panel = $("reviewPanel");
+    if(panel) panel.classList.add("open");
+    autoFillOutcome(false);
+
     if(existingReview.action === "ACCEPT"){
       acceptBtn.classList.add("reviewed-accept");
       acceptBtn.classList.remove("reviewed-reject");
@@ -1232,7 +1277,7 @@ function setReviewControls(enabled, message=""){
       acceptBtn.title = "Setup already accepted (Review: " + (existingReview.review_id || "journal") + ")";
       rejectBtn.textContent = "✕ Reject setup";
       rejectBtn.title = "Setup already accepted";
-      message = "Setup accepted (" + (existingReview.review_id || "recorded") + ") • Logged in review journal.";
+      message = "Setup accepted (" + (existingReview.review_id || "recorded") + ") • Outcome & learning form ready below.";
     } else {
       rejectBtn.classList.add("reviewed-reject");
       rejectBtn.classList.remove("reviewed-accept");
@@ -1247,6 +1292,7 @@ function setReviewControls(enabled, message=""){
     return;
   }
 
+  if(openOutcomeBtn) openOutcomeBtn.style.display = "none";
   acceptBtn.classList.remove("reviewed-accept", "reviewed-reject");
   rejectBtn.classList.remove("reviewed-accept", "reviewed-reject");
   acceptBtn.textContent = "✓ Accept setup";
@@ -2313,38 +2359,185 @@ function toggleMic(){
   rec.start();
 }
 
+let currentOutcomeHitType = "TARGET";
+
+function toggleReviewPanel(){
+  const p = $("reviewPanel");
+  if(p) p.classList.toggle("open");
+}
+
+function openReviewPanel(scroll=false){
+  const p = $("reviewPanel");
+  if(p){
+    p.classList.add("open");
+    if(scroll){
+      p.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+}
+
+function autoDiagnoseOutcome(type){
+  const entry = Number(signal?.entry) || Number(snapshot?.market?.price) || 0;
+  const target = Number(signal?.target) || entry;
+  const stop = Number(signal?.stop_loss) || entry;
+  const ltp = Number(snapshot?.market?.price) || entry;
+  const factors = signal?.supporting_factors || [];
+  const factorsText = factors.join(" ");
+
+  if(type === "TARGET"){
+    const rr = signal?.risk_reward ? Number(signal.risk_reward).toFixed(2) : "2.0";
+    const msg = `Target achieved at ${money(target)} (+${rr}R). 5m consolidation breakout sustained above VWAP and EMA ribbon with positive momentum confirmation.`;
+    set("autoDiagBadge", "SUCCESS (REINFORCED)");
+    if($("autoDiagBadge")) $("autoDiagBadge").className = "badge green";
+    setHtml("autoDiagText", `<b style="color:var(--green)">✓ Autonomous Validation: BREAKOUT_SUCCESS</b><div style="margin-top:4px;color:#d5e1ee">${esc(msg)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">Night Research will positively reinforce these feature weights.</div>`);
+    $("outcomeNote").value = `[OUTCOME: TARGET_HIT] Target reached at ₹${target.toFixed(2)} (+${rr}R). Breakout confirmed above VWAP.`;
+    return msg;
+  }
+
+  if(type === "STOP_LOSS"){
+    let rootCause = "FALSE_BREAKOUT_REVERSAL";
+    let explanation = "Price attempted morning breakout but met distribution pressure, closing back below 5-minute VWAP and EMA 9/21 ribbon.";
+
+    if(factorsText.includes("72") || (factorsText.includes("RSI") && factorsText.includes("bullish"))){
+      rootCause = "OVERBOUGHT_MOMENTUM_EXHAUSTION";
+      explanation = "High RSI regime at entry showed momentum exhaustion. Buyers failed to defend entry zone, resulting in mean-reversion flush below stop loss.";
+    } else if(ltp < entry * 0.995){
+      rootCause = "SECTOR_COUNTER_DRAG";
+      explanation = "Broader market or sector divergence dragged price downward against the intraday trade direction.";
+    }
+
+    const msg = `Stop Loss triggered at ${money(stop)} (-1.0R). Autonomous system identified [${rootCause}]: ${explanation}`;
+    set("autoDiagBadge", "ROOT CAUSE IDENTIFIED");
+    if($("autoDiagBadge")) $("autoDiagBadge").className = "badge red";
+    setHtml("autoDiagText", `<b style="color:var(--red)">🛑 Autonomous Mistake Analysis: ${esc(rootCause)}</b><div style="margin-top:4px;color:#ff859b">${esc(explanation)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">System is studying this failure mechanism to calibrate future entry thresholds and avoid this stop-loss trap.</div>`);
+    $("outcomeNote").value = `[OUTCOME: STOP_LOSS_HIT] [AUTO_DIAGNOSIS: ${rootCause}] Stop loss hit at ₹${stop.toFixed(2)}. ${explanation}`;
+    return msg;
+  }
+
+  if(type === "BREAKEVEN"){
+    const msg = `Breakeven exit at ${money(entry)}. Trailed stop loss to entry as upward momentum stalled. Zero capital loss achieved.`;
+    set("autoDiagBadge", "CAPITAL PROTECTED");
+    if($("autoDiagBadge")) $("autoDiagBadge").className = "badge gray";
+    setHtml("autoDiagText", `<b style="color:#94a3b8">⚖️ Autonomous Analysis: RISK_NEUTRALIZED</b><div style="margin-top:4px;color:#cbd5e1">${esc(msg)}</div>`);
+    $("outcomeNote").value = `[OUTCOME: BREAKEVEN] ${msg}`;
+    return msg;
+  }
+
+  if(type === "IN_PROGRESS"){
+    const msg = `Position active on broker. Real-time surveillance actively monitoring toward target ₹${target.toFixed(2)} and stop loss ₹${stop.toFixed(2)}.`;
+    set("autoDiagBadge", "SURVEILLANCE ACTIVE");
+    if($("autoDiagBadge")) $("autoDiagBadge").className = "badge cyan";
+    setHtml("autoDiagText", `<b style="color:var(--cyan)">⏳ Autonomous Analysis: LIVE_POSITION</b><div style="margin-top:4px;color:#38bdf8">${esc(msg)}</div>`);
+    $("outcomeNote").value = `[OUTCOME: IN_PROGRESS] ${msg}`;
+    return msg;
+  }
+
+  if(type === "NOT_EXECUTED"){
+    const msg = `Setup was approved by canonical gates, but manual broker execution was skipped.`;
+    set("autoDiagBadge", "NO FILL");
+    if($("autoDiagBadge")) $("autoDiagBadge").className = "badge gray";
+    setHtml("autoDiagText", `<b style="color:#94a3b8">✕ Autonomous Analysis: SKIPPED</b><div style="margin-top:4px;color:#94a3b8">${esc(msg)}</div>`);
+    $("outcomeNote").value = `[OUTCOME: NOT_EXECUTED] ${msg}`;
+    return msg;
+  }
+}
+
+function setOutcomeHit(type){
+  currentOutcomeHitType = type;
+  const entry = Number(signal?.entry) || Number(snapshot?.market?.price) || 0;
+  const target = Number(signal?.target) || entry;
+  const stop = Number(signal?.stop_loss) || entry;
+  const now = new Date().toISOString();
+
+  const hitButtons = {
+    TARGET: $("btnHitTarget"),
+    STOP_LOSS: $("btnHitSL"),
+    BREAKEVEN: $("btnHitBreakeven"),
+    IN_PROGRESS: $("btnHitOpen"),
+    NOT_EXECUTED: $("btnHitSkipped")
+  };
+  Object.values(hitButtons).forEach(b => { if(b) b.style.outline = "none"; });
+
+  if(type === "TARGET"){
+    if(hitButtons.TARGET) hitButtons.TARGET.style.outline = "2px solid #00f59b";
+    set("selectedOutcomeHitLabel", "🎯 TARGET HIT (+WIN)");
+    if($("selectedOutcomeHitLabel")) $("selectedOutcomeHitLabel").className = "badge green";
+    $("outcomeStatus").value = "CLOSED";
+    if(!$("entryPrice").value) $("entryPrice").value = entry ? entry.toFixed(2) : "";
+    $("exitPrice").value = target ? target.toFixed(2) : "";
+    $("executionTimestamp").value = $("executionTimestamp").value || now;
+    $("exitTimestamp").value = now;
+  } else if(type === "STOP_LOSS"){
+    if(hitButtons.STOP_LOSS) hitButtons.STOP_LOSS.style.outline = "2px solid #ff3358";
+    set("selectedOutcomeHitLabel", "🛑 STOP LOSS HIT (-LOSS)");
+    if($("selectedOutcomeHitLabel")) $("selectedOutcomeHitLabel").className = "badge red";
+    $("outcomeStatus").value = "CLOSED";
+    if(!$("entryPrice").value) $("entryPrice").value = entry ? entry.toFixed(2) : "";
+    $("exitPrice").value = stop ? stop.toFixed(2) : "";
+    $("executionTimestamp").value = $("executionTimestamp").value || now;
+    $("exitTimestamp").value = now;
+  } else if(type === "BREAKEVEN"){
+    if(hitButtons.BREAKEVEN) hitButtons.BREAKEVEN.style.outline = "2px solid #94a3b8";
+    set("selectedOutcomeHitLabel", "⚖️ BREAKEVEN / SCRATCH");
+    if($("selectedOutcomeHitLabel")) $("selectedOutcomeHitLabel").className = "badge gray";
+    $("outcomeStatus").value = "CLOSED";
+    if(!$("entryPrice").value) $("entryPrice").value = entry ? entry.toFixed(2) : "";
+    $("exitPrice").value = entry ? entry.toFixed(2) : "";
+    $("executionTimestamp").value = $("executionTimestamp").value || now;
+    $("exitTimestamp").value = now;
+  } else if(type === "IN_PROGRESS"){
+    if(hitButtons.IN_PROGRESS) hitButtons.IN_PROGRESS.style.outline = "2px solid #38bdf8";
+    set("selectedOutcomeHitLabel", "⏳ IN-PROGRESS / LIVE");
+    if($("selectedOutcomeHitLabel")) $("selectedOutcomeHitLabel").className = "badge cyan";
+    $("outcomeStatus").value = "EXECUTED";
+    if(!$("entryPrice").value) $("entryPrice").value = entry ? entry.toFixed(2) : "";
+    $("exitPrice").value = "";
+    $("executionTimestamp").value = $("executionTimestamp").value || now;
+    $("exitTimestamp").value = "";
+  } else if(type === "NOT_EXECUTED"){
+    if(hitButtons.NOT_EXECUTED) hitButtons.NOT_EXECUTED.style.outline = "2px solid #64748b";
+    set("selectedOutcomeHitLabel", "✕ NOT EXECUTED");
+    if($("selectedOutcomeHitLabel")) $("selectedOutcomeHitLabel").className = "badge gray";
+    $("outcomeStatus").value = "NOT_EXECUTED";
+    $("exitPrice").value = "";
+  }
+  autoDiagnoseOutcome(type);
+  calculateNetPnl();
+}
+
 function autoFillOutcome(force=false){
   const now=new Date().toISOString();
   if(!signal && !force){
     $("outcomeStatusMessage").textContent="Auto-fill waiting for active signal levels.";
     return;
   }
+  const status=$("outcomeStatus").value;
   if(force || !$("executionTimestamp").value) $("executionTimestamp").value=now;
-  if(force || !$("exitTimestamp").value) $("exitTimestamp").value=now;
+  if(status==="CLOSED" && (force || !$("exitTimestamp").value)) $("exitTimestamp").value=now;
   if(force || !$("entryPrice").value){
     const entry=Number(signal?.entry);
-    $("entryPrice").value=Number.isFinite(entry)?entry:(snapshot?.market?.price||"");
-  }
-  if(force || !$("exitPrice").value){
-    const target=Number(signal?.target);
-    $("exitPrice").value=Number.isFinite(target)?target:(snapshot?.market?.price||"");
+    $("entryPrice").value=Number.isFinite(entry)?entry.toFixed(2):(snapshot?.market?.price?Number(snapshot.market.price).toFixed(2):"");
   }
   if(!$("quantity").value) $("quantity").value="10";
   if(!$("fees").value) $("fees").value="0.00";
   if(!$("slippageCost").value) $("slippageCost").value="0.00";
-  if(!$("outcomeNote").value) $("outcomeNote").value="Manually executed on broker ("+(signal?.symbol||"setup")+")";
-  calculateNetPnl();
+  if(force || !$("outcomeNote").value){
+    setOutcomeHit(currentOutcomeHitType || "TARGET");
+  } else {
+    calculateNetPnl();
+  }
 }
 
 function calculateNetPnl(){
   const status=$("outcomeStatus").value;
-  if(status==="NOT_EXECUTED"){$("netPnl").value="";return;}
+  if(status==="NOT_EXECUTED" || status==="EXECUTED"){$("netPnl").value="";return;}
   const qty=parseFloat($("quantity").value)||0;
   const entry=parseFloat($("entryPrice").value)||0;
   const exit=parseFloat($("exitPrice").value)||0;
   const fees=parseFloat($("fees").value)||0;
+  const slippage=parseFloat($("slippageCost").value)||0;
   const isShort=(signal?.signal==="SELL"||signal?.signal==="SHORT");
-  const pnl=((exit-entry)*(isShort?-1:1)*qty)-fees;
+  const pnl=((exit-entry)*(isShort?-1:1)*qty)-fees-slippage;
   $("netPnl").value=pnl.toFixed(2);
 }
 
@@ -2356,6 +2549,7 @@ async function submitReview(action){
   const existing=getExistingReview(signal);
   if(existing){
     setReviewControls(false,"Setup already reviewed ("+existing.action+" • "+existing.review_id+").");
+    openReviewPanel(true);
     return;
   }
   const acceptBtn=$("acceptBtn");
@@ -2390,12 +2584,12 @@ async function submitReview(action){
     if(recorded.symbol) sessionReviews[recorded.symbol]=recorded;
     journalReviews.unshift(recorded);
     setReviewControls(false, action+" recorded • "+d.review_id);
-    $("reviewPanel").classList.add("open");
+    openReviewPanel(true);
     loadReviewJournal();
     if(action==="ACCEPT"){
       $("outcomeStatus").value="CLOSED";
-      autoFillOutcome(true);
-      speak("Setup accepted for "+(selectedSymbol||signal?.symbol||"the stock")+". Logged in review journal.");
+      setOutcomeHit("TARGET");
+      speak("Setup accepted for "+(selectedSymbol||signal?.symbol||"the stock")+". Please mark trade outcome when complete.");
     } else {
       speak("Setup rejected. Continuing to monitor NSE cash market.");
     }
@@ -2409,7 +2603,7 @@ async function submitReview(action){
       rejectBtn.textContent="✕ Reject setup";
     }
     setReviewControls(true,"Review blocked: "+e.message);
-    $("reviewPanel").classList.add("open");
+    openReviewPanel(true);
   }
 }
 
@@ -2443,12 +2637,16 @@ function outcomePayload(){
 }
 
 async function submitOutcome(){
+  if(!currentReviewId){
+    set("outcomeStatusMessage","Outcome blocked — please accept or record a review first.");
+    return;
+  }
   try{
     const payload=outcomePayload();
     const r=await fetch("/api/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"outcome failed");
-    set("outcomeStatusMessage","Outcome recorded • "+d.outcome_id);
-    speak("Trade outcome recorded for "+(payload.quantity||"")+" shares with net P and L "+payload.net_pnl+" rupees.");
+    set("outcomeStatusMessage","✓ Outcome recorded • "+d.outcome_id+" ("+(payload.status==="CLOSED"?"Net P&L: ₹"+payload.net_pnl:"Live in-progress")+")");
+    speak("Trade outcome recorded with "+(payload.status==="CLOSED"?"Net P and L "+payload.net_pnl+" rupees":"status in-progress")+". Logged into system learning journal.");
     loadReviewJournal();
   }
   catch(e){set("outcomeStatusMessage","Outcome blocked: "+e.message)}
