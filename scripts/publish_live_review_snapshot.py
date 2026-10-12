@@ -250,7 +250,11 @@ def _build_authoritative_daily_lifecycle(
     from maahi.lifecycle import MaahiLifecycleOrchestrator
     try:
         orch = MaahiLifecycleOrchestrator(dry_run=True)
-        schedule_info = orch.get_schedule_info(now_ist=orch.current_time_ist())
+        now_ist = orch.current_time_ist()
+        if session_state.is_open and not orch._is_job_completed(f"PRE_OPEN_{session_state.session_date}"):
+            orch._run_pre_open(now_ist)
+        orch.step()
+        schedule_info = orch.get_schedule_info(now_ist=now_ist)
         current_stage = schedule_info.get("current_stage") or ("ACTIVE_MARKET" if session_state.is_open else "MARKET_CLOSE")
         degraded = list(schedule_info.get("degraded_reasons") or [])
     except Exception as exc:

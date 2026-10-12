@@ -314,7 +314,7 @@ def test_runtime_observer_state_machine_transitions() -> None:
             observer,
             "observe",
             return_value=ScreenObservation(
-                observed_at=pd.Timestamp("2026-10-11T10:00:00Z"),
+                observed_at=pd.Timestamp.now(tz="UTC"),
                 image=np.zeros((10, 10, 3)),
                 windows=(target_window,),
                 target_window=target_window,

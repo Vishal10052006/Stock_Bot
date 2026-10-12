@@ -92,15 +92,20 @@ def load_manifest(path: Path) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("manifest must contain a JSON object")
 
-    if payload.get("schema_version") != "1.0":
+    schema_version = payload.get("schema_version")
+    if schema_version not in ("1.0", "1.1"):
         raise ValueError(
-            "manifest schema_version must be '1.0'"
+            "manifest schema_version must be '1.0' or '1.1'"
         )
 
-    snapshots = payload.get("snapshots")
-
-    if not isinstance(snapshots, list):
-        raise ValueError("manifest snapshots must be a list")
+    if schema_version == "1.0":
+        snapshots = payload.get("snapshots")
+        if not isinstance(snapshots, list):
+            raise ValueError("manifest snapshots must be a list")
+    elif schema_version == "1.1":
+        evidence = payload.get("evidence")
+        if not isinstance(evidence, list):
+            raise ValueError("manifest evidence must be a list")
 
     return payload
 
@@ -110,6 +115,37 @@ def validate_manifest_provenance(
     mapping_file: Path,
 ) -> None:
     """Require provenance before non-empty mappings can be accepted."""
+    schema_version = str(manifest.get("schema_version", "1.0"))
+    if schema_version == "1.1":
+        evidence = manifest.get("evidence", [])
+        if mapping_file.stat().st_size > 0:
+            content = mapping_file.read_text(encoding="utf-8").strip()
+            header_only = (
+                content
+                == "symbol,sector_index_symbol,effective_from,effective_to"
+            )
+            if not header_only and not evidence:
+                raise ValueError(
+                    "sector mappings exist but manifest.evidence is empty"
+                )
+
+        required_fields = ("effective_from", "source", "url")
+        for index, item in enumerate(evidence):
+            if not isinstance(item, dict):
+                raise ValueError(
+                    f"manifest evidence {index} must be an object"
+                )
+            missing = [
+                field
+                for field in required_fields
+                if not str(item.get(field, "")).strip()
+            ]
+            if missing:
+                raise ValueError(
+                    f"manifest evidence {index} missing: {missing}"
+                )
+        return
+
     snapshots = manifest["snapshots"]
 
     if mapping_file.stat().st_size > 0:

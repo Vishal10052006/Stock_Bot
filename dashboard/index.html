@@ -95,8 +95,10 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .actionRow{display:flex;gap:10px;margin-top:16px}
 .btn{border:1px solid var(--line);background:#101722;color:#ffffff;border-radius:8px;padding:10px 16px;font-size:12px;font-weight:800;transition:all .15s}
 .btn:hover{filter:brightness(1.2)}
-.btn:disabled{cursor:not-allowed;opacity:.35;filter:none}
-.btn.accept:disabled,.btn.reject:disabled{background:#101722;border-color:var(--line);color:#556577}
+.btn:disabled{cursor:not-allowed;opacity:.4;filter:none;box-shadow:none !important}
+.btn.accept:disabled,.btn.reject:disabled{background:#101722 !important;border-color:var(--line) !important;color:#6b7d93 !important;box-shadow:none !important}
+.btn.reviewed-accept,.btn.reviewed-accept:disabled{background:#141b24 !important;border-color:#2a384b !important;color:#7e8f9f !important;box-shadow:none !important;opacity:.8 !important;cursor:default !important}
+.btn.reviewed-reject,.btn.reviewed-reject:disabled{background:#141b24 !important;border-color:#2a384b !important;color:#7e8f9f !important;box-shadow:none !important;opacity:.8 !important;cursor:default !important}
 .btn.accept{background:#022c1e;border-color:var(--green);color:var(--green);box-shadow:0 0 16px rgba(0,245,155,0.2)}
 .btn.reject{background:#2e0b12;border-color:var(--red);color:var(--red);box-shadow:0 0 16px rgba(255,51,88,0.2)}
 .metaRow{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
@@ -951,6 +953,31 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 <script>
 "use strict";
 let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
+let journalReviews=[];
+let sessionReviews={};
+
+function getExistingReview(sig){
+  if(!sig) return null;
+  const sigId = sig.signal_id;
+  const sym = String(sig.symbol||"").trim().toUpperCase();
+  if(sigId && sessionReviews[sigId]) return sessionReviews[sigId];
+  if(sym && sessionReviews[sym]) return sessionReviews[sym];
+  if(Array.isArray(journalReviews)){
+    if(sigId){
+      const byId = journalReviews.find(r => r.signal_id === sigId);
+      if(byId) return byId;
+    }
+    const bySym = journalReviews.find(r => {
+      if(String(r.symbol||"").trim().toUpperCase() !== sym) return false;
+      if(sig.valid_until && r.reviewed_at){
+        return new Date(r.reviewed_at) <= new Date(sig.valid_until);
+      }
+      return true;
+    });
+    if(bySym) return bySym;
+  }
+  return null;
+}
 let currentTimeline=[];
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -1189,17 +1216,53 @@ function set(id,value){const el=$(id);if(el)el.textContent=value}
 function setHtml(id,value){const el=$(id);if(el)el.innerHTML=value}
 
 function setReviewControls(enabled, message=""){
+  const acceptBtn = $("acceptBtn");
+  const rejectBtn = $("rejectBtn");
+  if(!acceptBtn || !rejectBtn) return;
+  const existingReview = getExistingReview(signal);
+
+  if(existingReview){
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = true;
+    if(existingReview.action === "ACCEPT"){
+      acceptBtn.classList.add("reviewed-accept");
+      acceptBtn.classList.remove("reviewed-reject");
+      rejectBtn.classList.remove("reviewed-accept", "reviewed-reject");
+      acceptBtn.textContent = "✓ Accepted";
+      acceptBtn.title = "Setup already accepted (Review: " + (existingReview.review_id || "journal") + ")";
+      rejectBtn.textContent = "✕ Reject setup";
+      rejectBtn.title = "Setup already accepted";
+      message = "Setup accepted (" + (existingReview.review_id || "recorded") + ") • Logged in review journal.";
+    } else {
+      rejectBtn.classList.add("reviewed-reject");
+      rejectBtn.classList.remove("reviewed-accept");
+      acceptBtn.classList.remove("reviewed-accept", "reviewed-reject");
+      rejectBtn.textContent = "✕ Rejected";
+      rejectBtn.title = "Setup already rejected (Review: " + (existingReview.review_id || "journal") + ")";
+      acceptBtn.textContent = "✓ Accept setup";
+      acceptBtn.title = "Setup already rejected";
+      message = "Setup rejected (" + (existingReview.review_id || "recorded") + ") • Logged in review journal.";
+    }
+    if(message) set("reviewStatus", message);
+    return;
+  }
+
+  acceptBtn.classList.remove("reviewed-accept", "reviewed-reject");
+  rejectBtn.classList.remove("reviewed-accept", "reviewed-reject");
+  acceptBtn.textContent = "✓ Accept setup";
+  rejectBtn.textContent = "✕ Reject setup";
+
   const gates=signal?.gates||snapshot?.gates||{};
   const gateFresh=gates?.states?.data_fresh!==false;
   const mFresh=String(snapshot?.market?.freshness_state||"").toUpperCase();
   const isFresh=gateFresh && (!mFresh || mFresh==="LIVE");
   const allowAccept=enabled && isFresh;
-  $("acceptBtn").disabled=!allowAccept;
-  $("rejectBtn").disabled=!enabled;
-  $("acceptBtn").title=allowAccept
+  acceptBtn.disabled=!allowAccept;
+  rejectBtn.disabled=!enabled;
+  acceptBtn.title=allowAccept
     ? "Accept the current canonical V1 setup"
     : (!isFresh ? "Accept disabled: Market data is not live ("+(mFresh||"STALE")+")" : "No valid canonical V1 setup available");
-  $("rejectBtn").title=enabled?"Reject the current canonical V1 setup":"No setup available";
+  rejectBtn.title=enabled?"Reject the current canonical V1 setup":"No setup available";
   if(!isFresh && enabled){
     message="Accept disabled: Market data freshness validation failed ("+(mFresh||"STALE")+").";
   }
@@ -1366,9 +1429,21 @@ async function loadReviewJournal(){
     const r=await fetch("/api/reviews");
     if(!r.ok) return;
     const d=await r.json();
+    const reviews=d.reviews||[];
+    journalReviews=reviews;
+    for(const rev of reviews){
+      if(rev.signal_id) sessionReviews[rev.signal_id]=rev;
+      if(rev.symbol) sessionReviews[String(rev.symbol).toUpperCase()]=rev;
+    }
+    if(signal){
+      const gates=signal?.gates||snapshot?.gates||{};
+      const states=(gates&&gates.states)||{};
+      const all11Pass=Object.keys(states).length>=5 && Object.values(states).every(v=>v===true);
+      const gatesApproved=(gates.approved===true) && all11Pass;
+      setReviewControls(gatesApproved);
+    }
     const tbody=$("journalReviewTableBody");
     if(!tbody) return;
-    const reviews=d.reviews||[];
     if(!reviews.length){
       tbody.innerHTML='<tr><td colspan="5">No human reviews recorded in current session.</td></tr>';
       return;
@@ -2278,10 +2353,44 @@ async function submitReview(action){
     setReviewControls(false,"Review blocked — no canonical V1 signal is available.");
     return;
   }
+  const existing=getExistingReview(signal);
+  if(existing){
+    setReviewControls(false,"Setup already reviewed ("+existing.action+" • "+existing.review_id+").");
+    return;
+  }
+  const acceptBtn=$("acceptBtn");
+  const rejectBtn=$("rejectBtn");
+  if(acceptBtn) acceptBtn.disabled=true;
+  if(rejectBtn) rejectBtn.disabled=true;
+  if(action==="ACCEPT"){
+    if(acceptBtn){
+      acceptBtn.textContent="✓ Accepting...";
+      acceptBtn.classList.add("reviewed-accept");
+    }
+  } else {
+    if(rejectBtn){
+      rejectBtn.textContent="✕ Rejecting...";
+      rejectBtn.classList.add("reviewed-reject");
+    }
+  }
+  set("reviewStatus","Recording "+action+" review...");
   try{
     const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
-    currentReviewId=d.review_id;$("reviewPanel").classList.add("open");set("reviewStatus",action+" recorded • "+d.review_id);
+    currentReviewId=d.review_id;
+    const recorded={
+      review_id:d.review_id,
+      signal_id:signal?.signal_id||d.signal_id,
+      symbol:(selectedSymbol||signal?.symbol||"").toUpperCase(),
+      action:action,
+      reviewed_at:new Date().toISOString(),
+      review_note:$("reviewNote").value
+    };
+    if(recorded.signal_id) sessionReviews[recorded.signal_id]=recorded;
+    if(recorded.symbol) sessionReviews[recorded.symbol]=recorded;
+    journalReviews.unshift(recorded);
+    setReviewControls(false, action+" recorded • "+d.review_id);
+    $("reviewPanel").classList.add("open");
     loadReviewJournal();
     if(action==="ACCEPT"){
       $("outcomeStatus").value="CLOSED";
@@ -2290,7 +2399,18 @@ async function submitReview(action){
     } else {
       speak("Setup rejected. Continuing to monitor NSE cash market.");
     }
-  }catch(e){$("reviewPanel").classList.add("open");set("reviewStatus","Review blocked: "+e.message)}
+  }catch(e){
+    if(acceptBtn){
+      acceptBtn.classList.remove("reviewed-accept");
+      acceptBtn.textContent="✓ Accept setup";
+    }
+    if(rejectBtn){
+      rejectBtn.classList.remove("reviewed-reject");
+      rejectBtn.textContent="✕ Reject setup";
+    }
+    setReviewControls(true,"Review blocked: "+e.message);
+    $("reviewPanel").classList.add("open");
+  }
 }
 
 function outcomePayload(){
@@ -2335,6 +2455,7 @@ async function submitOutcome(){
 }
 
 let isPolling=false;
+let pollTicks=0;
 async function poll(){
   if(isPolling)return;
   isPolling=true;
@@ -2343,6 +2464,10 @@ async function poll(){
     if(!r.ok)throw new Error("snapshot unavailable");
     snapshot=await r.json();
     render();
+    pollTicks++;
+    if(pollTicks%5===0){
+      loadReviewJournal();
+    }
   }
   catch(e){
     set("engineStatus","ENGINE: OFFLINE");

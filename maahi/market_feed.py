@@ -260,6 +260,23 @@ class MaahiMarketFeed:
         try:
             resp = self.circuit_breaker.call(_fetch_candles_req)
             raw_candles = resp.json().get("data", {}).get("candles", [])
+            if not raw_candles:
+                intraday_url = (
+                    f"https://api.upstox.com/v3/historical-candle/intraday/"
+                    f"{encoded}/minutes/{timeframe_minutes}"
+                )
+                try:
+                    intraday_resp = self.session.get(
+                        intraday_url, headers=headers, timeout=self.timeout
+                    )
+                    if intraday_resp.status_code == 200:
+                        raw_candles = (
+                            intraday_resp.json()
+                            .get("data", {})
+                            .get("candles", [])
+                        )
+                except Exception:
+                    pass
             session_state = self.get_session_state(now_utc)
             ingestion_time_iso = now_utc.isoformat()
 
