@@ -200,8 +200,13 @@ def build_v1_hard_gate_report(
     # Research may legitimately have an explicit unavailable state only after
     # the Research runtime has produced a causal context. A missing context is
     # not accepted as a valid final-decision research gate.
+    news_risk = getattr(decision, "news_risk_assessment", None) if decision is not None else None
+    if news_risk is not None and getattr(news_risk, "is_blocked", False):
+        research_valid = False
+        reasons["research_valid"] = f"News risk gate BLOCKED: {news_risk.explanation}"
+
     states["research_valid"] = research_valid
-    if not research_valid:
+    if not research_valid and "research_valid" not in reasons:
         reasons["research_valid"] = "Valid decision-time Research context is unavailable."
 
     # The final decision object reaches this gate only after Analysis has

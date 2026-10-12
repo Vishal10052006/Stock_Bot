@@ -211,3 +211,58 @@ def test_missing_ohlcv_column_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="missing required"):
         add_trend_indicators(data)
+
+
+def test_adx_validation() -> None:
+    """ADX should reject invalid periods."""
+    data = make_ohlcv(20)
+    from market.indicators.trend import adx
+    with pytest.raises(ValueError, match="period must be greater than zero"):
+        adx(data, 0)
+    with pytest.raises(ValueError, match="period must be greater than zero"):
+        adx(data, -5)
+
+
+def test_adx_uptrend_behavior() -> None:
+    """Strong uptrend produces +DI > -DI and elevated ADX."""
+    from market.indicators.trend import adx
+    # 60 candles of steady strong uptrend
+    data = make_ohlcv(60)
+    result = adx(data, period=14)
+
+    assert "plus_di_14" in result.columns
+    assert "minus_di_14" in result.columns
+    assert "adx_14" in result.columns
+
+    # Warm-up: early rows should be NaN
+    assert result["plus_di_14"].iloc[:13].isna().all()
+    assert result["minus_di_14"].iloc[:13].isna().all()
+
+    # In a sustained uptrend, +DI should significantly exceed -DI
+    last_row = result.iloc[-1]
+    assert last_row["plus_di_14"] > last_row["minus_di_14"]
+    assert last_row["adx_14"] > 20.0
+
+
+def test_adx_downtrend_behavior() -> None:
+    """Strong downtrend produces -DI > +DI and elevated ADX."""
+    from market.indicators.trend import adx
+    timestamps = [
+        datetime(2026, 9, 1, 9, 15, tzinfo=IST) + timedelta(minutes=5 * index)
+        for index in range(60)
+    ]
+    # Steadily falling prices
+    close = pd.Series([200.0 - index * 1.5 for index in range(60)], dtype=float)
+    data = pd.DataFrame({
+        "timestamp": timestamps,
+        "open": close + 0.5,
+        "high": close + 1.0,
+        "low": close - 1.0,
+        "close": close,
+        "volume": 1000.0,
+    })
+    result = adx(data, period=14)
+    last_row = result.iloc[-1]
+    assert last_row["minus_di_14"] > last_row["plus_di_14"]
+    assert last_row["adx_14"] > 20.0
+

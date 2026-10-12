@@ -84,6 +84,8 @@ class CanonicalLiveReviewOrchestrator:
     research_runtime: LiveResearchRuntime | None = None
     risk_context_provider: Callable[[pd.Timestamp, str], LiveManualRiskContext] | None = None
     risk_engine: RiskEngine | None = None
+    news_risk_gate: Any | None = None
+    decision_pipeline: Any | None = None
 
     def __post_init__(self) -> None:
         """Reject incompatible dependencies before any network activity."""
@@ -321,12 +323,17 @@ class CanonicalLiveReviewOrchestrator:
                     "risk context provider must return LiveManualRiskContext"
                 )
 
+        kwargs: dict[str, Any] = {"risk_context": risk_context}
+        if self.news_risk_gate is not None:
+            kwargs["news_risk_gate"] = self.news_risk_gate
+        if self.decision_pipeline is not None:
+            kwargs["decision_pipeline"] = self.decision_pipeline
         decision = build_live_money_decision(
             prediction,
             result,
             candle,
             self.risk_engine,
-            risk_context=risk_context,
+            **kwargs,
         )
 
         if self.decision_observer is not None and decision is not None:

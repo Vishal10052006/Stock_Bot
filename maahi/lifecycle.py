@@ -1162,13 +1162,11 @@ class MaahiLifecycleOrchestrator:
                 else:
                     # Daily (e.g. NIGHT_RESEARCH)
                     candidate_date = current_date
-                    if is_trading_day and now_ist.time() < st_time:
-                        candidate_date = current_date
-                    elif now_ist.time() >= st_time:
-                        # Today is already night research or active
-                        next_dt = datetime.combine(current_date, st_time, tzinfo=IST)
-                    else:
-                        candidate_date = current_date
+                    # The schedule is the next occurrence of its start time.
+                    # Once today's start has passed, report tomorrow rather than
+                    # showing a stale timestamp from earlier today.
+                    if now_ist.time() > st_time:
+                        candidate_date = current_date + timedelta(days=1)
                     next_dt = datetime.combine(candidate_date, st_time, tzinfo=IST)
                     next_run_str = next_dt.strftime("%Y-%m-%d %H:%M IST")
             elif spec["schedule_status"] in ("EVENT_TRIGGERED", "MANUAL_CONTROLLED"):

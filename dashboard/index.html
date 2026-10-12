@@ -171,6 +171,48 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .dataTable tr:hover td{background:#0f151f}
 .badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:.03em}
 
+/* Multi-Panel Intraday Workstation & Indicators */
+.indicatorToolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#090d15;border:1px solid #1a2535;border-radius:10px;padding:8px 12px;margin:12px 0 10px}
+.toolbarGroup{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.toolbarLabel{font-size:10px;font-weight:800;color:var(--muted-light);text-transform:uppercase;letter-spacing:.05em;margin-right:4px}
+.indPill{background:#0e141e;border:1px solid #233144;color:#8ba2b8;font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;cursor:pointer;user-select:none;transition:all .15s}
+.indPill:hover{background:#151f2e;color:#ffffff}
+.indPill.active{background:#122135;color:#ffffff;border-color:var(--cyan);box-shadow:0 0 8px rgba(56,189,248,0.2)}
+.indPill.active.ema9{border-color:#f59e0b;color:#f59e0b}
+.indPill.active.ema6{border-color:#fb7185;color:#fb7185}.indPill.active.ema21{border-color:#60a5fa;color:#60a5fa}
+.indPill.active.ema100{border-color:#facc15;color:#facc15}.indPill.active.ema200{border-color:#f8fafc;color:#f8fafc}.indPill.active.vpvr{border-color:#d6a63b;color:#f5c451}
+.indPill.active.ema20{border-color:#38bdf8;color:#38bdf8}
+.indPill.active.ema50{border-color:#ec4899;color:#ec4899}
+.indPill.active.vwap{border-color:#a855f7;color:#a855f7}
+.indPill.active.bb{border-color:#818cf8;color:#818cf8}
+.indPill.active.vol{border-color:#10b981;color:#10b981}
+.indPill.active.rsi{border-color:#eab308;color:#eab308}
+.indPill.active.macd{border-color:#06b6d4;color:#06b6d4}
+.indPill.active.atr{border-color:#f97316;color:#f97316}
+.indPill.active.adx{border-color:#8b5cf6;color:#8b5cf6}
+
+.indPanel{position:relative;background:#05070a;border:1px solid #18202c;border-radius:10px;margin-top:6px;overflow:hidden;transition:all .2s}
+.indPanel.collapsed{display:none}
+.indPanel#panelVolume{height:76px}.indPanel#panelRsi,.indPanel#panelAdx{height:78px}.indPanel#panelMacd{height:84px}.indPanel#panelAtr{height:68px}
+.indPanelHeader{position:absolute;top:4px;left:8px;font-size:10px;font-weight:800;color:#94a3b8;background:rgba(6,11,19,0.85);border:1px solid #1a2536;border-radius:4px;padding:2px 6px;z-index:2;display:flex;align-items:center;gap:6px}
+.indPanelHeader .val{color:#ffffff;font-weight:900}
+.indPanelHeader .badge{font-size:9px;padding:1px 5px}
+
+/* Confirmation Profile Evidence Styles */
+.confProfileCard{background:#0b111a;border:1px solid #1e2c3e;border-radius:12px;padding:14px;margin-top:14px}
+.confHeader{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.confBadge{font-size:11px;font-weight:900;padding:4px 10px;border-radius:6px;letter-spacing:.04em}
+.confBadge.CONFIRMED{background:rgba(0,245,155,0.15);color:#00f59b;border:1px solid rgba(0,245,155,0.4)}
+.confBadge.PARTIAL{background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.4)}
+.confBadge.CONFLICTED{background:rgba(255,51,88,0.15);color:#ff3358;border:1px solid rgba(255,51,88,0.4)}
+.confBadge.UNCONFIRMED{background:rgba(251,191,36,0.15);color:#fbbf24;border:1px solid rgba(251,191,36,0.4)}
+.confBadge.NEUTRAL{background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.3)}
+.confGroupsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
+.confGroupItem{background:#070a10;border:1px solid #182230;border-radius:8px;padding:8px 10px}
+.confGroupItem .gName{font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+.confGroupItem .gStatus{font-size:11px;font-weight:900;margin-top:2px}
+.confGroupItem .gDesc{font-size:10px;color:#94a3b8;margin-top:2px;line-height:1.4}
+
 @media(max-width:1100px){.layout{grid-template-columns:220px 1fr}.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.right .card{max-width:none}.grid2{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.layout{display:block}.left,.right{border:0;border-bottom:1px solid var(--line)}.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.topbar{height:auto;min-height:72px;flex-wrap:wrap;padding:12px}.spacer{display:none}.statusRow{margin-left:auto}.main{padding:14px}.probRow{grid-template-columns:1fr 1fr 1fr}.systemRibbon{grid-template-columns:1fr 1fr}}
 </style>
@@ -391,12 +433,99 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           <span id="chartWarningReason">Market data freshness validation failed.</span>
         </div>
 
+        <!-- Intraday Indicator Overlays and Panels Toolbar -->
+        <div class="indicatorToolbar" id="indicatorToolbar">
+          <div class="toolbarGroup">
+            <span class="toolbarLabel">Overlays:</span>
+            <span class="indPill active ema9" id="btnToggleEma9" onclick="toggleIndicator('ema9')">EMA 9</span>
+            <span class="indPill active ema6" id="btnToggleEma6" onclick="toggleIndicator('ema6')">EMA 6</span>
+            <span class="indPill active ema20" id="btnToggleEma20" onclick="toggleIndicator('ema20')">EMA 20</span>
+            <span class="indPill active ema21" id="btnToggleEma21" onclick="toggleIndicator('ema21')">EMA 21</span>
+            <span class="indPill active ema50" id="btnToggleEma50" onclick="toggleIndicator('ema50')">EMA 50</span>
+            <span class="indPill active ema100" id="btnToggleEma100" onclick="toggleIndicator('ema100')">EMA 100</span>
+            <span class="indPill active ema200" id="btnToggleEma200" onclick="toggleIndicator('ema200')">EMA 200</span>
+            <span class="indPill active vwap" id="btnToggleVwap" onclick="toggleIndicator('vwap')">VWAP</span>
+            <span class="indPill active bb" id="btnToggleBb" onclick="toggleIndicator('bb')">BB(20,2)</span>
+            <span class="indPill active vpvr" id="btnToggleVpvr" onclick="toggleIndicator('vpvr')">Volume Profile*</span>
+          </div>
+          <div class="toolbarGroup">
+            <span class="toolbarLabel">Panels:</span>
+            <span class="indPill active vol" id="btnToggleVol" onclick="togglePanel('vol')">Volume</span>
+            <span class="indPill active rsi" id="btnToggleRsi" onclick="togglePanel('rsi')">RSI(14)</span>
+            <span class="indPill active macd" id="btnToggleMacd" onclick="togglePanel('macd')">MACD</span>
+            <span class="indPill active atr" id="btnToggleAtr" onclick="togglePanel('atr')">ATR(14)</span>
+            <span class="indPill active adx" id="btnToggleAdx" onclick="togglePanel('adx')">ADX(14)</span>
+            <button type="button" class="btn" style="padding:3px 8px;font-size:10px;background:#131c26;color:#cbd5e1" onclick="resetChartPanels()">Reset View</button>
+          </div>
+        </div>
+
+        <!-- Primary 5-minute Intraday Price Chart -->
         <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+
+        <!-- Synchronized Indicator Panels -->
+        <!-- 1. Volume Panel -->
+        <div class="indPanel" id="panelVolume">
+          <div class="indPanelHeader">
+            <span>VOLUME</span>
+            <span class="val" id="volHeaderVal">—</span>
+            <span class="badge" id="rvolHeaderBadge" style="background:#0d281e;color:#10b981;border:1px solid #10b981">RVOL —</span>
+          </div>
+          <svg id="chartVolumeSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        </div>
+
+        <!-- 2. RSI Panel -->
+        <div class="indPanel" id="panelRsi">
+          <div class="indPanelHeader">
+            <span>RSI(14)</span>
+            <span class="val" id="rsiHeaderVal">—</span>
+            <span class="badge" id="rsiStateBadge" style="background:#231d05;color:#eab308;border:1px solid #eab308">ZONE —</span>
+          </div>
+          <svg id="chartRsiSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        </div>
+
+        <!-- 3. MACD Panel -->
+        <div class="indPanel" id="panelMacd">
+          <div class="indPanelHeader">
+            <span>MACD(12,26,9)</span>
+            <span class="val" id="macdHeaderVal">—</span>
+          </div>
+          <svg id="chartMacdSvg" viewBox="0 0 900 70" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        </div>
+
+        <!-- 4. ATR Panel (Collapsible) -->
+        <div class="indPanel" id="panelAtr">
+          <div class="indPanelHeader">
+            <span>ATR(14)</span>
+            <span class="val" id="atrHeaderVal">—</span>
+            <span style="color:#64748b;font-size:9px">PRICE UNITS</span>
+          </div>
+          <svg id="chartAtrSvg" viewBox="0 0 900 55" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        </div>
+
+        <!-- 5. ADX Panel (Collapsible) -->
+        <div class="indPanel" id="panelAdx">
+          <div class="indPanelHeader">
+            <span>ADX(14)</span>
+            <span class="val" id="adxHeaderVal">—</span>
+            <span class="badge" id="adxTrendBadge" style="background:#1b1030;color:#8b5cf6;border:1px solid #8b5cf6">TREND —</span>
+          </div>
+          <svg id="chartAdxSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+        </div>
         
         <div class="chartLegend">
           <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
           <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
           <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
+          <span><i class="dot" style="background:#fb7185"></i> EMA 6</span>
+          <span><i class="dot" style="background:#f59e0b"></i> EMA 9</span>
+          <span><i class="dot" style="background:#38bdf8"></i> EMA 20</span>
+          <span><i class="dot" style="background:#60a5fa"></i> EMA 21</span>
+          <span><i class="dot" style="background:#ec4899"></i> EMA 50</span>
+          <span><i class="dot" style="background:#facc15"></i> EMA 100</span>
+          <span><i class="dot" style="background:#f8fafc"></i> EMA 200</span>
+          <span><i class="dot" style="background:#a855f7"></i> VWAP</span>
+          <span><i class="dot" style="background:#818cf8"></i> BB(20,2)</span>
+          <span><i class="dot" style="background:#d6a63b"></i> Approx. Volume Profile</span>
           <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
           <span><i class="dot" style="background:#ff3358"></i> SL</span>
           <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
@@ -427,7 +556,27 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
             <div class="lbl">Candle Age &amp; Freshness Reason</div>
             <div class="val" id="timeCandleAge">—</div>
             <div class="sub" id="timeFreshnessReason">—</div>
+        </div>
+      </section>
+
+      <!-- Structured Indicator Confirmation Profile -->
+      <section class="card confProfileCard" id="confProfileCard" role="region" aria-label="Technical indicator confirmation profile">
+        <div class="confHeader">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12px;font-weight:900;color:#ffffff;text-transform:uppercase;letter-spacing:.05em">📊 Intraday Indicator Confirmation Profile</span>
+            <span class="confBadge NEUTRAL" id="confProfileOverallBadge">NEUTRAL</span>
           </div>
+          <div style="font-size:11px;color:#8ba2b8;font-weight:700">
+            Supports: <span id="confSuppCount" style="color:#00f59b;font-weight:900">0</span> · 
+            Contradicts: <span id="confContraCount" style="color:#ff3358;font-weight:900">0</span> · 
+            Neutral: <span id="confNeutCount" style="color:#94a3b8;font-weight:900">0</span>
+          </div>
+        </div>
+        <div style="font-size:11px;color:#8ba2b8;margin-bottom:8px">
+          Technical indicator evidence grouped by independent market domains (Trend, Momentum, Volume, Volatility, Market Context) to eliminate naive voting inflation. Risk and safety gates remain strictly authoritative.
+        </div>
+        <div class="confGroupsGrid" id="confGroupsGrid">
+          <!-- Populated dynamically: Trend, Momentum, Volume, Volatility, Market Context -->
         </div>
       </section>
 
@@ -1985,19 +2134,24 @@ function render(){
   set("freshness","Decision: "+(snapshot.timestamp?new Date(snapshot.timestamp).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—")+(snapshot.market?.freshness_state?" • Market Data: "+snapshot.market.freshness_state:"")+" • Valid until: "+(signal.valid_until?new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour12:false,timeZone:"Asia/Kolkata"})+" IST":"—"));
 
   // Chart Header and Freshness Metadata
-  const candles=snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
-  set("chartSymbol",signal.symbol||snapshot.market?.symbol||"—");
-  set("chartExchange",snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
-  set("chartTimeframe",signal.timeframe||snapshot.market?.timeframe||snapshot.session?.timeframe||"5m");
-  set("chartProvider",snapshot.market?.data_provider||snapshot.session?.data_provider||"Upstox (V3 API)");
-  set("chartSessionDate",snapshot.market?.session_date||snapshot.session?.session_date||snapshot.metadata?.session_state?.session_date||"—");
+  const chartSymbol=selectedSymbol||snapshot?.chart?.symbol||snapshot.market?.symbol||signal.symbol||"ITC";
+  const chartSeries=snapshot?.views?.charts?.[chartSymbol]||snapshot?.charts?.[chartSymbol];
+  const selectedChartMeta=snapshot?.views?.charts_meta?.[chartSymbol]||snapshot?.charts_meta?.[chartSymbol]||
+    (snapshot?.chart?.symbol===chartSymbol?snapshot.chart:null)||
+    (snapshot?.market?.symbol===chartSymbol?snapshot.market:null)||{};
+  const candles=chartSeries||snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
+  set("chartSymbol",chartSymbol);
+  set("chartExchange",selectedChartMeta.exchange||snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
+  set("chartTimeframe",selectedChartMeta.timeframe||snapshot.market?.timeframe||snapshot.session?.timeframe||"5m");
+  set("chartProvider",selectedChartMeta.data_provider||snapshot.session?.data_provider||"Provider unavailable");
+  set("chartSessionDate",selectedChartMeta.session_date||snapshot.session?.session_date||snapshot.metadata?.session_state?.session_date||"—");
   set("chartSignalId",signal.signal_id||"—");
   set("chartStrategyVersion",signal.provenance?.strategy_version||snapshot.session?.model_version||"STRAT-v1.0");
 
-  const freshnessState=String(snapshot.market?.freshness_state||snapshot.views?.chart?.freshness_state||(signal?.gates?.states?.data_fresh===false?"STALE":"LIVE")).toUpperCase();
-  const freshnessReason=snapshot.market?.freshness_reason||snapshot.views?.chart?.freshness_reason||signal?.gates?.failure_reasons?.data_fresh||signal?.gates?.reasons?.data_fresh||"";
-  const isForming=Boolean(snapshot.market?.is_forming||snapshot.views?.chart?.is_forming||(candles&&candles.length&&candles[candles.length-1].is_forming));
-  const candleAgeSec=snapshot.market?.candle_age_seconds!=null?snapshot.market.candle_age_seconds:(snapshot.views?.chart?.candle_age_seconds!=null?snapshot.views.chart.candle_age_seconds:null);
+  const freshnessState=String(selectedChartMeta.freshness_state||"UNAVAILABLE").toUpperCase();
+  const freshnessReason=selectedChartMeta.freshness_reason||"No per-symbol candle freshness evidence is available.";
+  const isForming=Boolean(selectedChartMeta.is_forming||(candles&&candles.length&&candles[candles.length-1].is_forming));
+  const candleAgeSec=selectedChartMeta.candle_age_seconds??null;
 
   // Freshness Badge Beside Chart
   const fBadge=$("chartFreshnessBadge");
@@ -2066,17 +2220,18 @@ function render(){
   }
 
   // Separate Timestamps Grid
-  const sourceEventTime=snapshot.metadata?.source_event_time||snapshot.market?.candle_time||(candles&&candles.length?candles[candles.length-1].timestamp:"");
-  const candleStartTime=snapshot.metadata?.candle_start_time||(candles&&candles.length?(candles[candles.length-1].start_time||candles[candles.length-1].timestamp):"");
-  const candleEndTime=snapshot.metadata?.candle_end_time||(candles&&candles.length?(candles[candles.length-1].end_time||candles[candles.length-1].timestamp):"");
-  const lastFeedUpdate=snapshot.metadata?.provider_health?.last_success_time||snapshot.metadata?.ingestion_time;
+  const selectedLatestCandle=candles&&candles.length?candles[candles.length-1]:null;
+  const sourceEventTime=selectedLatestCandle?.source_event_time||selectedChartMeta.candle_time||selectedLatestCandle?.timestamp||"";
+  const candleStartTime=selectedLatestCandle?.start_time||selectedLatestCandle?.timestamp||"";
+  const candleEndTime=selectedLatestCandle?.end_time||selectedLatestCandle?.timestamp||"";
+  const lastFeedUpdate=selectedLatestCandle?.ingestion_time||snapshot.metadata?.provider_health?.last_success_time||snapshot.metadata?.ingestion_time;
   const snapshotGenTime=snapshot.metadata?.snapshot_generation_time||snapshot.timestamp;
 
   set("timeSourceEvent",formatDateTime(sourceEventTime));
   set("timeCandleRange",(candleStartTime?formatTime(candleStartTime):"—")+" → "+(candleEndTime?formatTime(candleEndTime):"—"));
   set("timeCandleState",isForming?"Active 5m interval forming":"Completed 5m interval");
   set("timeFeedUpdate",formatDateTime(lastFeedUpdate));
-  set("timeFeedHealth",snapshot.metadata?.provider_health?.healthy?"Feed healthy":("Error: "+(snapshot.metadata?.provider_health?.last_error?String(snapshot.metadata.provider_health.last_error).slice(0,40)+"...":"Disconnected")));
+  set("timeFeedHealth",selectedLatestCandle?(selectedChartMeta.data_provenance||selectedLatestCandle.provenance||"Candle history available"):(selectedChartMeta.freshness_reason||"No candle history available"));
   set("timeSnapshotGen",formatDateTime(snapshotGenTime));
   set("timeCandleAge",candleAgeSec!=null?(candleAgeSec>=3600?(candleAgeSec/3600).toFixed(1)+" hours":(candleAgeSec>=60?(candleAgeSec/60).toFixed(1)+" minutes ("+Math.round(candleAgeSec)+"s)":Math.round(candleAgeSec)+" seconds")):"—");
   set("timeFreshnessReason",freshnessReason||(isLiveMarket?"Verified current-session live feed within threshold":"Validation status: "+freshnessState));
@@ -2190,86 +2345,168 @@ function renderSetups(){
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 
+const chartIndicatorState={ema6:true,ema9:true,ema20:true,ema21:true,ema50:true,ema100:true,ema200:true,vwap:true,bb:true,vpvr:true};
+const chartPanelState={vol:true,rsi:true,macd:true,atr:true,adx:true};
+function toggleIndicator(name){
+  if(!(name in chartIndicatorState)) return;
+  chartIndicatorState[name]=!chartIndicatorState[name];
+  const button=$("btnToggle"+name[0].toUpperCase()+name.slice(1));
+  if(button) button.classList.toggle("active",chartIndicatorState[name]);
+  renderChart();
+}
+function togglePanel(name){
+  if(!(name in chartPanelState)) return;
+  chartPanelState[name]=!chartPanelState[name];
+  const button=$("btnToggle"+name[0].toUpperCase()+name.slice(1));
+  const panel=$(name==="vol"?"panelVolume":"panel"+name[0].toUpperCase()+name.slice(1));
+  if(button) button.classList.toggle("active",chartPanelState[name]);
+  if(panel) panel.classList.toggle("collapsed",!chartPanelState[name]);
+}
+function resetChartPanels(){
+  Object.keys(chartIndicatorState).forEach(k=>chartIndicatorState[k]=true);
+  Object.keys(chartPanelState).forEach(k=>chartPanelState[k]=true);
+  document.querySelectorAll("#indicatorToolbar .indPill").forEach(el=>el.classList.add("active"));
+  document.querySelectorAll(".indPanel").forEach(el=>el.classList.remove("collapsed"));
+  renderChart();
+}
 function renderChart(){
   const svg=$("chartSvg"), w=900, h=275;
   if(!svg) return;
-  svg.innerHTML="";
-  const chartsMap = snapshot?.views?.charts || snapshot?.charts || {};
-  const rawCandles = chartsMap[selectedSymbol] || snapshot?.views?.chart?.candles || snapshot?.chart?.candles || [];
-  if(!rawCandles.length){
-    svg.innerHTML='<text x="450" y="140" fill="#6f8499" font-size="14" text-anchor="middle">Candlestick data waiting for Upstox provider updates...</text>';
+  const chartMeta=snapshot?.views?.charts_meta?.[selectedSymbol]||snapshot?.charts_meta?.[selectedSymbol]||
+    (snapshot?.chart?.symbol===selectedSymbol?snapshot.chart:null)||
+    (snapshot?.market?.symbol===selectedSymbol?snapshot.market:null);
+  const chartsMap=snapshot?.views?.charts||snapshot?.charts||{};
+  const chartData=chartsMap[selectedSymbol]||snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
+  if(!chartMeta||!Number.isFinite(Number(chartMeta.bar_count))){
+    svg.innerHTML='<text x="450" y="132" fill="#fbbf24" font-size="13" font-weight="700" text-anchor="middle">This snapshot has no verified 5-minute history for '+esc(selectedSymbol||"this symbol")+'.</text><text x="450" y="154" fill="#8ba2b8" font-size="11" text-anchor="middle">Refresh the publisher to load provider candles; unverified sample bars are hidden.</text>';
+    ["chartVolumeSvg","chartRsiSvg","chartMacdSvg","chartAtrSvg","chartAdxSvg"].forEach(id=>{if($(id)) $(id).innerHTML="";});
     return;
   }
-  const candles=rawCandles.slice(-32);
-  let min=Infinity, max=-Infinity;
-  candles.forEach(c=>{
-    min=Math.min(min,c.low); max=Math.max(max,c.high);
-  });
-  if(signal&&signal.entry){
-    if(signal.stop_loss) min=Math.min(min,signal.stop_loss);
-    if(signal.target) max=Math.max(max,signal.target);
+  const rawCandles=chartData
+    .filter(c=>[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)))&&Number(c.high)>=Number(c.low));
+  if(!rawCandles.length){
+    svg.innerHTML='<text x="450" y="132" fill="#fbbf24" font-size="13" font-weight="700" text-anchor="middle">No 5-minute candle history is available for '+esc(selectedSymbol||"this symbol")+'.</text><text x="450" y="154" fill="#8ba2b8" font-size="11" text-anchor="middle">Check the Upstox connection, access token, instrument mapping, and chart freshness warning above.</text>';
+    ["chartVolumeSvg","chartRsiSvg","chartMacdSvg","chartAtrSvg","chartAdxSvg"].forEach(id=>{if($(id)) $(id).innerHTML="";});
+    return;
   }
-  const pad=(max-min)*0.08||1;
-  min-=pad; max+=pad;
-  const scaleY=v=>h-((v-min)/(max-min)*(h-40)+20);
-  const padX=w/(candles.length+1);
-  const barW=Math.max(6,Math.min(18,padX*0.65));
-
-  let out="";
+  const sessionKey=c=>{
+    const dt=new Date(c.timestamp||c.start_time||"");
+    return Number.isNaN(dt.getTime())?String(c.timestamp||c.start_time||"").slice(0,10):
+      new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(dt);
+  };
+  rawCandles.sort((a,b)=>new Date(a.timestamp||a.start_time||0)-new Date(b.timestamp||b.start_time||0));
+  const latestSession=sessionKey(rawCandles[rawCandles.length-1]);
+  const candles=rawCandles.filter(c=>sessionKey(c)===latestSession).slice(-75), n=candles.length, x0=24, x1=chartIndicatorState.vpvr?690:875;
+  const candleTimes=candles.map(c=>new Date(c.timestamp||c.start_time||0).getTime());
+  const firstTime=candleTimes[0],lastTime=candleTimes[candleTimes.length-1],timeSpan=lastTime-firstTime;
+  const xAt=i=>n===1?(x0+x1)/2:x0+(timeSpan>0?(candleTimes[i]-firstTime)/timeSpan:i/(n-1))*(x1-x0);
+  const alpha=period=>2/(period+1);
+  const ema=(period)=>{let prev=null;return rawCandles.map(c=>{const v=Number(c.close);prev=prev==null?v:v*alpha(period)+prev*(1-alpha(period));return prev;}).slice(-n);};
+  const closes=rawCandles.map(c=>Number(c.close)), highs=rawCandles.map(c=>Number(c.high)), lows=rawCandles.map(c=>Number(c.low));
+  const volumes=rawCandles.map(c=>Math.max(0,Number(c.volume??c.vol??0)||0));
+  const series={ema6:ema(6),ema9:ema(9),ema20:ema(20),ema21:ema(21),ema50:ema(50),ema100:ema(100),ema200:ema(200)};
+  const colors={ema6:"#fb7185",ema9:"#f59e0b",ema20:"#38bdf8",ema21:"#60a5fa",ema50:"#ec4899",ema100:"#facc15",ema200:"#f8fafc",vwap:"#a855f7",bb:"#818cf8"};
+  let min=Math.min(...candles.map(c=>Number(c.low))), max=Math.max(...candles.map(c=>Number(c.high)));
+  const bbMid=[],bbUpper=[],bbLower=[];
+  for(let i=0;i<n;i++){
+    if(i<19){bbMid.push(null);bbUpper.push(null);bbLower.push(null);continue;}
+    const win=closes.slice(rawCandles.length-n+i-19,rawCandles.length-n+i+1),mean=win.reduce((a,b)=>a+b,0)/20;
+    const sd=Math.sqrt(win.reduce((a,b)=>a+(b-mean)**2,0)/20);
+    bbMid.push(mean);bbUpper.push(mean+2*sd);bbLower.push(mean-2*sd);
+  }
+  let cumPV=0,cumVol=0,lastSession="";const vwaps=[];
   candles.forEach((c,i)=>{
-    const x=(i+1)*padX;
-    const isUp=c.close>=c.open;
-    const color=isUp?"#00f59b":"#ff3358";
-    const yHigh=scaleY(c.high);
-    const yLow=scaleY(c.low);
-    const yOpen=scaleY(c.open);
-    const yClose=scaleY(c.close);
-    const yTop=Math.min(yOpen,yClose);
-    const bodyH=Math.max(2,Math.abs(yClose-yOpen));
-    const isForming=Boolean(c.is_forming);
-    const strokeDash=isForming?' stroke-dasharray="3,3"':"";
-
-    out+='<line x1="'+x+'" y1="'+yHigh+'" x2="'+x+'" y2="'+yLow+'" stroke="'+color+'" stroke-width="1.5"'+strokeDash+'/>';
-    out+='<rect x="'+(x-barW/2)+'" y="'+yTop+'" width="'+barW+'" height="'+bodyH+'" fill="'+color+'" fill-opacity="'+(isForming?'0.35':'0.9')+'" stroke="'+color+'" stroke-width="1"'+strokeDash+' rx="1"/>';
+    const ts=c.timestamp||c.start_time||"",dt=new Date(ts);
+    const sessionKey=Number.isNaN(dt.getTime())?String(ts).slice(0,10):new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(dt);
+    if(sessionKey!==lastSession){cumPV=0;cumVol=0;lastSession=sessionKey;}
+    const ix=rawCandles.length-n+i,v=volumes[ix],tp=(Number(c.high)+Number(c.low)+Number(c.close))/3;
+    cumPV+=tp*v;cumVol+=v;vwaps.push(cumVol?cumPV/cumVol:null);
   });
-
-  if(signal && signal.entry){
-    const yEntry=scaleY(signal.entry);
-    const yStop=signal.stop_loss?scaleY(signal.stop_loss):null;
-    const yTgt=signal.target?scaleY(signal.target):null;
-
-    out+='<line x1="0" y1="'+yEntry+'" x2="'+w+'" y2="'+yEntry+'" stroke="#38bdf8" stroke-dasharray="4,4" stroke-width="1.5"/>';
-    out+='<text x="'+(w-10)+'" y="'+(yEntry-5)+'" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="end">ENTRY ₹'+signal.entry.toFixed(2)+'</text>';
-
-    if(yStop!=null){
-      out+='<line x1="0" y1="'+yStop+'" x2="'+w+'" y2="'+yStop+'" stroke="#ff3358" stroke-dasharray="4,4" stroke-width="1.5"/>';
-      out+='<text x="'+(w-10)+'" y="'+(yStop-5)+'" fill="#ff3358" font-size="11" font-weight="bold" text-anchor="end">SL ₹'+signal.stop_loss.toFixed(2)+'</text>';
-    }
-    if(yTgt!=null){
-      out+='<line x1="0" y1="'+yTgt+'" x2="'+w+'" y2="'+yTgt+'" stroke="#00f59b" stroke-dasharray="4,4" stroke-width="1.5"/>';
-      out+='<text x="'+(w-10)+'" y="'+(yTgt-5)+'" fill="#00f59b" font-size="11" font-weight="bold" text-anchor="end">TARGET ₹'+signal.target.toFixed(2)+'</text>';
-    }
+  ["ema6","ema9","ema20","ema21","ema50","ema100","ema200"].forEach(k=>{if(series[k].length>=Number(k.slice(3))) min=Math.min(min,...series[k].filter(Number.isFinite)),max=Math.max(max,...series[k].filter(Number.isFinite));});
+  if(chartIndicatorState.bb){bbLower.concat(bbUpper).filter(Number.isFinite).forEach(v=>{min=Math.min(min,v);max=Math.max(max,v);});}
+  if(signal?.entry&&Number.isFinite(Number(signal.entry))){min=Math.min(min,Number(signal.entry));max=Math.max(max,Number(signal.entry));}
+  if(signal?.stop_loss&&Number.isFinite(Number(signal.stop_loss)))min=Math.min(min,Number(signal.stop_loss));
+  if(signal?.target&&Number.isFinite(Number(signal.target)))max=Math.max(max,Number(signal.target));
+  const pad=(max-min)*0.07||1;min-=pad;max+=pad;
+  const scaleY=v=>h-((v-min)/(max-min)*(h-38)+19);
+  const slotWidth=timeSpan>0?(x1-x0)*300000/timeSpan:(x1-x0)/Math.max(1,n);
+  const barW=Math.max(3,Math.min(10,slotWidth*0.65));
+  let out="";
+  const pathFor=(vals,color,width=1.6,dash="")=>{
+    let d="",started=false;vals.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return;}d+=(started?" L ":"M ")+xAt(i)+" "+scaleY(v);started=true;});
+    if(d)out+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+' opacity=".9"/>';
+  };
+  // Approximate OHLCV volume profile: volume is distributed evenly across each candle's price range.
+  if(chartIndicatorState.vpvr){
+    const bins=18, binVol=Array(bins).fill(0), span=max-min;
+    candles.forEach((c,i)=>{const ix=rawCandles.length-n+i,lo=Number(c.low),hi=Number(c.high),v=volumes[ix];
+      if(hi===lo){const b=Math.max(0,Math.min(bins-1,Math.floor((lo-min)/span*bins)));binVol[b]+=v;return;}
+      let allocated=0;for(let b=0;b<bins;b++){const a=min+span*b/bins,z=min+span*(b+1)/bins,overlap=Math.max(0,Math.min(hi,z)-Math.max(lo,a));if(overlap){const part=v*overlap/(hi-lo);binVol[b]+=part;allocated+=part;}}
+      if(!allocated){const b=Math.max(0,Math.min(bins-1,Math.floor(((lo+hi)/2-min)/span*bins)));binVol[b]+=v;}
+    });
+    const vmax=Math.max(1,...binVol), bh=(h-40)/bins;
+    binVol.forEach((v,b)=>{const y=h-20-(b+1)*bh,ww=166*v/vmax;out+='<rect x="708" y="'+y+'" width="'+ww+'" height="'+Math.max(1,bh-1)+'" fill="#d6a63b" fill-opacity=".42"><title>Approx. volume profile · bin volume '+Math.round(v)+'</title></rect>';});
+    out+='<text x="710" y="14" fill="#f5c451" font-size="9" font-weight="800">APPROX. VOLUME PROFILE</text>';
   }
-
-  // Stale or Market Closed Watermark Overlay on SVG
-  const fState = String(snapshot.market?.freshness_state||"").toUpperCase();
-  const lastValidTime = snapshot.market?.last_valid_candle_time || "";
+  candles.forEach((c,i)=>{
+    const x=xAt(i),up=Number(c.close)>=Number(c.open),color=up?"#00f59b":"#ff3358",dash=c.is_forming?' stroke-dasharray="3,3"':"";
+    const yh=scaleY(Number(c.high)),yl=scaleY(Number(c.low)),yo=scaleY(Number(c.open)),yc=scaleY(Number(c.close));
+    out+='<line x1="'+x+'" y1="'+yh+'" x2="'+x+'" y2="'+yl+'" stroke="'+color+'" stroke-width="1.2"'+dash+'/>';
+    out+='<rect x="'+(x-barW/2)+'" y="'+Math.min(yo,yc)+'" width="'+barW+'" height="'+Math.max(1.5,Math.abs(yc-yo))+'" fill="'+color+'" fill-opacity="'+(c.is_forming?'.38':'.88')+'" stroke="'+color+'"'+dash+'><title>'+esc(formatDateTime(c.timestamp||c.start_time||""))+' O '+Number(c.open).toFixed(2)+' H '+Number(c.high).toFixed(2)+' L '+Number(c.low).toFixed(2)+' C '+Number(c.close).toFixed(2)+' · Vol '+volumes[rawCandles.length-n+i]+'</title></rect>';
+  });
+  ["ema6","ema9","ema20","ema21","ema50","ema100","ema200"].forEach(k=>{const p=Number(k.slice(3));if(chartIndicatorState[k]&&rawCandles.length>=p)pathFor(series[k],colors[k],p>=100?1.8:1.5);});
+  const longestEnabled=Math.max(...[6,9,20,21,50,100,200].filter(p=>chartIndicatorState["ema"+p]));
+  if(rawCandles.length<longestEnabled)out+='<text x="12" y="14" fill="#94a3b8" font-size="9">EMA '+longestEnabled+' hidden · needs '+longestEnabled+' bars (have '+rawCandles.length+')</text>';
+  if(chartIndicatorState.bb){pathFor(bbUpper,colors.bb,1.2,"3,3");pathFor(bbLower,colors.bb,1.2,"3,3");}
+  if(chartIndicatorState.vwap)pathFor(vwaps,colors.vwap,1.8);
+  const levels=[["entry","ENTRY","#38bdf8"],["stop_loss","SL","#ff3358"],["target","TARGET","#00f59b"]];
+  levels.forEach(([key,label,color])=>{const value=Number(signal?.[key]);if(Number.isFinite(value)&&value>0){const y=scaleY(value);out+='<line x1="0" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="'+color+'" stroke-dasharray="4,4" stroke-width="1.4"/><text x="'+(x1-6)+'" y="'+(y-4)+'" fill="'+color+'" font-size="10" font-weight="bold" text-anchor="end">'+label+' ₹'+value.toFixed(2)+'</text>';}});
+  const timeIndices=[0,Math.floor((n-1)*.25),Math.floor((n-1)*.5),Math.floor((n-1)*.75),n-1];
+  timeIndices.forEach(i=>{const stamp=candles[i].timestamp||candles[i].start_time;if(stamp)out+='<text x="'+xAt(i)+'" y="268" fill="#8193a8" font-size="9" text-anchor="middle">'+esc(formatTime(stamp))+'</text>';});
+  const expectedBars=timeSpan>=0?Math.floor(timeSpan/300000)+1:n;
+  if(expectedBars>n*1.5)out+='<text x="12" y="27" fill="#fbbf24" font-size="9">INCOMPLETE 5m DATA · '+n+' bars received, about '+expectedBars+' expected in this range</text>';
+  const fState=String(chartMeta.freshness_state||"UNAVAILABLE").toUpperCase(),lastValidTime=chartMeta.last_valid_candle_time||"";
   if(fState!=="LIVE"){
-    const isClosed = fState==="MARKET_CLOSED";
-    const isDelayed = fState==="DELAYED";
-    const badgeColor = isClosed ? "#38bdf8" : (isDelayed ? "#fbbf24" : "#ff3358");
-    const labelText = isClosed
-      ? "MARKET CLOSED — LAST SESSION DATA"
-      : (isDelayed ? "DELAYED FEED DATA" : (fState==="UNAVAILABLE" ? "FEED DATA UNAVAILABLE" : "STALE FEED DATA"));
-    const lastValidText = formatDateTime(lastValidTime);
-    out += '<g class="chart-watermark">';
-    out += '<rect x="'+(w-360)+'" y="10" width="345" height="42" fill="#060b13" fill-opacity="0.92" stroke="'+badgeColor+'" stroke-width="1.5" rx="6"/>';
-    out += '<text x="'+(w-346)+'" y="26" fill="'+badgeColor+'" font-size="11" font-weight="900">● '+labelText+'</text>';
-    out += '<text x="'+(w-346)+'" y="42" fill="#8ba2b8" font-size="10" font-weight="700">Last valid candle: '+esc(lastValidText)+'</text>';
-    out += '</g>';
+    const closed=fState==="MARKET_CLOSED",delayed=fState==="DELAYED",color=closed?"#38bdf8":(delayed?"#fbbf24":"#ff3358");
+    const label=closed?"MARKET CLOSED — LAST SESSION DATA":(delayed?"DELAYED FEED DATA":(fState==="UNAVAILABLE"?"FEED DATA UNAVAILABLE":"STALE FEED DATA"));
+    out+='<g class="chart-watermark"><rect x="'+(chartIndicatorState.vpvr?320:520)+'" y="8" width="'+(chartIndicatorState.vpvr?355:355)+'" height="42" fill="#060b13" fill-opacity=".92" stroke="'+color+'" stroke-width="1.5" rx="6"/><text x="'+(chartIndicatorState.vpvr?333:533)+'" y="24" fill="'+color+'" font-size="10" font-weight="900">● '+label+'</text><text x="'+(chartIndicatorState.vpvr?333:533)+'" y="40" fill="#8ba2b8" font-size="9" font-weight="700">Last valid candle: '+esc(formatDateTime(lastValidTime))+'</text></g>';
   }
-
   svg.innerHTML=out;
+  renderIndicatorPanels(rawCandles,candles,n,xAt);
+}
+
+function renderIndicatorPanels(rawCandles,candles,n,xAt){
+  const closes=rawCandles.map(c=>Number(c.close)),highs=rawCandles.map(c=>Number(c.high)),lows=rawCandles.map(c=>Number(c.low)),vols=rawCandles.map(c=>Math.max(0,Number(c.volume??c.vol??0)||0));
+  const tail=a=>a.slice(-n), makePath=(values,w,h,min,max,color)=>{
+    const span=max-min||1;let d="",started=false;
+    values.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return;}const x=xAt(i),y=h-8-(v-min)/(span)*(h-18);d+=(started?" L ":"M ")+x+" "+y;started=true;});
+    return d?'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="1.6"/>':'';
+  };
+  const ema=(arr,p)=>{let v=null;return arr.map(x=>{v=v==null?x:x*2/(p+1)+v*(1-2/(p+1));return v;});};
+  const fmt=v=>Number.isFinite(v)?Number(v).toFixed(2):"—";
+  const volSvg=$("chartVolumeSvg"),maxVol=Math.max(1,...tail(vols));
+  if(volSvg){volSvg.innerHTML=tail(vols).map((v,i)=>{const c=candles[i],x=xAt(i),hh=(v/maxVol)*40,bw=Math.max(2,Math.min(8,(xAt(Math.min(i+1,n-1))-xAt(Math.max(i-1,0)))/2));return '<rect x="'+(x-bw/2)+'" y="'+(65-hh)+'" width="'+bw+'" height="'+hh+'" fill="'+(Number(c.close)>=Number(c.open)?"#10b981":"#fb7185")+'" fill-opacity=".75"><title>Volume '+v+'</title></rect>';}).join("");}
+  const latestVol=vols[vols.length-1]||0,meanVol=vols.slice(-21,-1).reduce((a,b)=>a+b,0)/Math.max(1,vols.slice(-21,-1).length);
+  if($("volHeaderVal"))$("volHeaderVal").textContent="Latest "+Math.round(latestVol).toLocaleString()+" · MA20 "+Math.round(meanVol).toLocaleString();
+  if($("rvolHeaderBadge"))$("rvolHeaderBadge").textContent="RVOL "+(meanVol?(latestVol/meanVol).toFixed(2)+"×":"—");
+  const gains=[],losses=[];for(let i=1;i<closes.length;i++){const d=closes[i]-closes[i-1];gains.push(Math.max(0,d));losses.push(Math.max(0,-d));}
+  let ag=0,al=0;const rsiAll=[];for(let i=0;i<gains.length;i++){if(i<13){ag+=gains[i];al+=losses[i];rsiAll.push(NaN);}else{if(i===13){ag=(ag+gains[i])/14;al=(al+losses[i])/14;}else{ag=(ag*13+gains[i])/14;al=(al*13+losses[i])/14;}rsiAll.push(al===0?100:100-100/(1+ag/al));}}
+  const rsi=tail([NaN,...rsiAll]);
+  if($("rsiHeaderVal"))$("rsiHeaderVal").textContent=fmt(rsi.at(-1));
+  if($("rsiStateBadge")){const v=rsi.at(-1);$("rsiStateBadge").textContent=Number.isFinite(v)?(v>=70?"OVERBOUGHT":v<=30?"OVERSOLD":"NEUTRAL"):"WARMING UP";}
+  const macdFast=ema(closes,12),macdSlow=ema(closes,26),macdLine=closes.map((_,i)=>macdFast[i]-macdSlow[i]),sigLine=ema(macdLine,9),hist=macdLine.map((v,i)=>v-sigLine[i]);
+  const mmin=Math.min(0,...tail(hist)),mmax=Math.max(0,...tail(hist)),mspan=mmax-mmin||1;
+  if($("chartMacdSvg"))$("chartMacdSvg").innerHTML=tail(hist).map((v,i)=>{const x=xAt(i),y0=35,y=35-v/mspan*22,bw=Math.max(2,Math.min(6,(xAt(Math.min(i+1,n-1))-xAt(Math.max(i-1,0)))/2));return '<rect x="'+(x-bw/2)+'" y="'+Math.min(y,y0)+'" width="'+bw+'" height="'+Math.max(1,Math.abs(y-y0))+'" fill="'+(v>=0?"#34d399":"#fb7185")+'"/>';}).join("")+makePath(tail(macdLine),900,70,mmin,mmax,"#38bdf8")+makePath(tail(sigLine),900,70,mmin,mmax,"#f59e0b");
+  if($("macdHeaderVal"))$("macdHeaderVal").textContent="MACD "+fmt(macdLine.at(-1))+" · Signal "+fmt(sigLine.at(-1));
+  const trs=rawCandles.map((c,i)=>i?Math.max(highs[i]-lows[i],Math.abs(highs[i]-closes[i-1]),Math.abs(lows[i]-closes[i-1])):highs[i]-lows[i]);
+  const atr=[];for(let i=0;i<trs.length;i++){atr.push(i===0?trs[i]:i<14?((atr[i-1]*i)+trs[i])/(i+1):(atr[i-1]*13+trs[i])/14);}
+  if($("atrHeaderVal"))$("atrHeaderVal").textContent=fmt(atr.at(-1));
+  const adx=[],plusDm=[],minusDm=[];for(let i=0;i<rawCandles.length;i++){if(!i){plusDm.push(0);minusDm.push(0);continue;}const up=highs[i]-highs[i-1],down=lows[i-1]-lows[i];plusDm.push(up>down&&up>0?up:0);minusDm.push(down>up&&down>0?down:0);}
+  let adxSmooth=0;const dx=[];for(let i=0;i<trs.length;i++){if(i<13){dx.push(NaN);adx.push(NaN);continue;}const start=Math.max(1,i-13),atrN=atr[i]||1,p=plusDm.slice(start,i+1).reduce((a,b)=>a+b,0)/atrN,m=minusDm.slice(start,i+1).reduce((a,b)=>a+b,0)/atrN,d=p+m?100*Math.abs(p-m)/(p+m):0;dx.push(d);adxSmooth=dx.filter(Number.isFinite).slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,dx.filter(Number.isFinite).length);adx.push(adxSmooth);}
+  if($("adxHeaderVal"))$("adxHeaderVal").textContent=fmt(adx.at(-1));
+  if($("adxTrendBadge"))$("adxTrendBadge").textContent=Number.isFinite(adx.at(-1))?(adx.at(-1)>=25?"TRENDING":"WEAK TREND"):"WARMING UP";
+  const plots=[["chartRsiSvg",rsi,0,100,"#eab308"],["chartAtrSvg",tail(atr),Math.min(...tail(atr)),Math.max(...tail(atr)),"#f97316"],["chartAdxSvg",tail(adx),0,50,"#8b5cf6"]];
+  plots.forEach(([id,vals,lo,hi,color])=>{if($(id))$(id).innerHTML=makePath(vals,900,id==="chartAtrSvg"?55:65,lo,hi,color);});
 }
 
 let voiceEnabled=true;

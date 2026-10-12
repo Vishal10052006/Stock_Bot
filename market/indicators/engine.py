@@ -28,6 +28,7 @@ class IndicatorEngine:
         self,
         *,
         trend_sma_period: int = 20,
+        adx_period: int = 14,
         rsi_period: int = 14,
         roc_period: int = 14,
         atr_period: int = 14,
@@ -41,6 +42,7 @@ class IndicatorEngine:
     ) -> None:
         """Configure indicator parameters."""
         self.trend_sma_period = trend_sma_period
+        self.adx_period = adx_period
         self.rsi_period = rsi_period
         self.roc_period = roc_period
 
@@ -108,6 +110,7 @@ class IndicatorEngine:
         result = add_trend_indicators(
             result,
             sma_period=self.trend_sma_period,
+            adx_period=self.adx_period,
         )
 
         # ---------------------------------------------------------

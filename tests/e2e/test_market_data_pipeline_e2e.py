@@ -373,3 +373,39 @@ class TestMarketDataPipelineE2E:
         risk = snapshot["risk"]
         assert "status" in risk
         assert "reason" in risk
+
+    def test_case_11_direction_aware_short_signal_when_market_declines(self, tmp_path: Path, monkeypatch) -> None:
+        """Case 11: When live quotes indicate an intraday selloff / negative change, system publishes SHORT setups."""
+        import scripts.publish_live_review_snapshot as pub
+
+        # Mock live quotes returning negative net change for HDFCBANK & TCS
+        mock_quotes = {
+            "NSE_EQ|INE040A01034": {
+                "last_price": 699.50,
+                "net_change": -6.50,
+                "ohlc": {"open": 707.00, "close": 706.00, "high": 707.50, "low": 698.00},
+            },
+            "NSE_EQ|INE467B01029": {
+                "last_price": 2128.00,
+                "net_change": -30.00,
+                "ohlc": {"open": 2160.00, "close": 2158.00, "high": 2165.00, "low": 2125.00},
+            },
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        snap_file = tmp_path / "snapshot_short.json"
+        now_dt = datetime(2026, 10, 12, 11, 0, 0, tzinfo=UTC)
+        snapshot = pub.publish_snapshot(snap_file, now_dt=now_dt)
+
+        hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
+        assert hdfc_sig["signal"] in ("SELL", "WAIT")
+        # In SHORT setup: stop loss must be ABOVE entry, target must be BELOW entry
+        assert hdfc_sig["stop_loss"] > hdfc_sig["entry"]
+        assert hdfc_sig["target"] < hdfc_sig["entry"]
+        assert hdfc_sig["prediction_evidence"]["class"] in ("SHORT_SUCCESS", "NO_EDGE")
+
+        # Verify nse_top direction hint reflects SHORT
+        hdfc_row = next(r for r in snapshot["views"]["nse_top"]["rows"] if r["symbol"] == "HDFCBANK")
+        assert hdfc_row["direction_hint"] == "SHORT"
+        assert hdfc_row["change_pct"] < 0
+

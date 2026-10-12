@@ -141,13 +141,14 @@ def test_equity_news_integrates_with_live_research_cache():
     def mock_fetcher(url: str, timeout: float) -> bytes:
         return SAMPLE_RSS_XML.encode("utf-8")
 
+    fixed_now = datetime(2026, 10, 12, 9, 15, tzinfo=timezone.utc)
     provider = EquityNewsRssProvider(
         source_id="equity-live-test",
         url="https://mock.example/feed.xml",
         fetcher=mock_fetcher,
+        clock=lambda: fixed_now,
     )
 
-    fixed_now = datetime(2026, 10, 12, 9, 15, tzinfo=timezone.utc)
     cache = LiveResearchCache(
         providers=(provider,),
         clock=lambda: fixed_now,

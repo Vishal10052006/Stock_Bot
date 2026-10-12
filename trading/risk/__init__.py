@@ -15,13 +15,35 @@ from .contracts import (
 from .engine import RiskAssessment, RiskConfig, RiskEngine, RiskInput
 from .gate import RiskDecision, RiskDecisionStatus, evaluate_strategy_risk
 from .kill_switch import KillSwitchState
+from .news_risk_contracts import (
+    CoverageStatus,
+    DataFreshnessStatus,
+    NewsRiskAssessment,
+    NewsRiskGateStatus,
+    NewsRiskLevel,
+    NewsRiskReasonCode,
+    compute_assessment_id,
+)
+from .news_risk_gate import NewsRiskGate
+from .news_risk_policy import NewsRiskPolicyConfig, NewsRiskPolicyEngine
+from .news_risk_store import JsonlNewsRiskStore
 from .pipeline import evaluate_strategy_candidate_risk
 from .position_sizing import PositionSizingResult, calculate_position_size
 from .stop_loss import validate_stop
 from .target import build_target
 
 __all__ = [
+    "CoverageStatus",
+    "DataFreshnessStatus",
+    "JsonlNewsRiskStore",
     "KillSwitchState",
+    "NewsRiskAssessment",
+    "NewsRiskGate",
+    "NewsRiskGateStatus",
+    "NewsRiskLevel",
+    "NewsRiskPolicyConfig",
+    "NewsRiskPolicyEngine",
+    "NewsRiskReasonCode",
     "PositionSizingResult",
     "RiskAction",
     "RiskAssessment",
@@ -37,6 +59,7 @@ __all__ = [
     "RiskReasonCode",
     "build_target",
     "calculate_position_size",
+    "compute_assessment_id",
     "evaluate_strategy_candidate_risk",
     "evaluate_strategy_risk",
     "validate_stop",

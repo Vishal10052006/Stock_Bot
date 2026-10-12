@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import os
 import sys
+from time import monotonic
 from typing import Any, Mapping
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -79,6 +80,7 @@ class MaahiMarketFeed:
             max_future_skew_seconds=2.0,
         )
         self._candle_cache: dict[str, list[dict[str, Any]]] = {}
+        self._candle_query_cache: dict[tuple[str, int, int], tuple[float, list[dict[str, Any]]]] = {}
 
         # Hardened reliability and secret protection
         self.redactor = SecretRedactor([self.access_token] if self.access_token else None)
@@ -230,6 +232,11 @@ class MaahiMarketFeed:
             self.healthy = False
             return self._candle_cache.get(symbol, [])
 
+        cache_key = (symbol, timeframe_minutes, lookback_days)
+        cached_query = self._candle_query_cache.get(cache_key)
+        if cached_query and monotonic() - cached_query[0] < 60.0:
+            return list(cached_query[1])
+
         if self.circuit_breaker.state == CircuitState.OPEN:
             self.healthy = False
             self.last_error = f"Circuit breaker OPEN: {self.circuit_breaker.last_failure_reason}"
@@ -239,8 +246,9 @@ class MaahiMarketFeed:
         encoded = quote(instrument_key, safe="")
 
         now_utc = datetime.now(timezone.utc)
-        to_date = now_utc.strftime("%Y-%m-%d")
-        from_date = (now_utc - timedelta(days=max(lookback_days, 1))).strftime("%Y-%m-%d")
+        now_ist = now_utc.astimezone(IST)
+        to_date = now_ist.date().isoformat()
+        from_date = (now_ist.date() - timedelta(days=max(lookback_days, 1))).isoformat()
 
         url = (
             f"https://api.upstox.com/v3/historical-candle/{encoded}/minutes/"
@@ -328,6 +336,7 @@ class MaahiMarketFeed:
 
             if parsed:
                 self._candle_cache[symbol] = parsed
+                self._candle_query_cache[cache_key] = (monotonic(), parsed)
                 self.healthy = True
                 self.last_error = None
                 self.consecutive_failures = 0
