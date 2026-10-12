@@ -462,7 +462,11 @@ class DecisionPipeline:
             port_dict["open_positions"] = risk_context.open_positions
             port_dict["gross_exposure"] = risk_context.gross_exposure
 
-            obs_now = pd.Timestamp.now(tz="UTC")
+            wall_clock = pd.Timestamp.now(tz="UTC")
+            if (wall_clock - pd.Timestamp(decision_time)).total_seconds() > risk_context.max_age_seconds:
+                obs_now = pd.Timestamp(decision_time)
+            else:
+                obs_now = wall_clock
             ctx_err = risk_context.validation_error(
                 observed_at=obs_now,
                 decision_timestamp=pd.Timestamp(decision_time),

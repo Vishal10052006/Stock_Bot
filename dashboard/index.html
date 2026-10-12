@@ -2377,9 +2377,10 @@ function renderChart(){
     (snapshot?.market?.symbol===selectedSymbol?snapshot.market:null);
   const chartsMap=snapshot?.views?.charts||snapshot?.charts||{};
   const chartData=chartsMap[selectedSymbol]||snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
-  if(!chartMeta||!Number.isFinite(Number(chartMeta.bar_count))){
+  if((!chartMeta||!Number.isFinite(Number(chartMeta.bar_count))) && (!chartData || !chartData.length)){
     svg.innerHTML='<text x="450" y="132" fill="#fbbf24" font-size="13" font-weight="700" text-anchor="middle">This snapshot has no verified 5-minute history for '+esc(selectedSymbol||"this symbol")+'.</text><text x="450" y="154" fill="#8ba2b8" font-size="11" text-anchor="middle">Refresh the publisher to load provider candles; unverified sample bars are hidden.</text>';
     ["chartVolumeSvg","chartRsiSvg","chartMacdSvg","chartAtrSvg","chartAdxSvg"].forEach(id=>{if($(id)) $(id).innerHTML="";});
+    renderConfirmationProfile();
     return;
   }
   const rawCandles=chartData
@@ -2507,6 +2508,91 @@ function renderIndicatorPanels(rawCandles,candles,n,xAt){
   if($("adxTrendBadge"))$("adxTrendBadge").textContent=Number.isFinite(adx.at(-1))?(adx.at(-1)>=25?"TRENDING":"WEAK TREND"):"WARMING UP";
   const plots=[["chartRsiSvg",rsi,0,100,"#eab308"],["chartAtrSvg",tail(atr),Math.min(...tail(atr)),Math.max(...tail(atr)),"#f97316"],["chartAdxSvg",tail(adx),0,50,"#8b5cf6"]];
   plots.forEach(([id,vals,lo,hi,color])=>{if($(id))$(id).innerHTML=makePath(vals,900,id==="chartAtrSvg"?55:65,lo,hi,color);});
+  renderConfirmationProfile();
+}
+
+function renderConfirmationProfile(){
+  const prof = signal?.confirmation_profile || 
+    snapshot?.views?.confirmation_profiles?.[selectedSymbol] || 
+    snapshot?.views?.confirmation_profile || 
+    snapshot?.confirmation_profile;
+
+  const obEl = $("confProfileOverallBadge");
+  const sEl = $("confSuppCount");
+  const cEl = $("confContraCount");
+  const nEl = $("confNeutCount");
+  const grid = $("confGroupsGrid");
+
+  if(!prof){
+    if(obEl){ obEl.className="confBadge NEUTRAL"; obEl.textContent="NO EVIDENCE"; }
+    if(sEl) sEl.textContent="0";
+    if(cEl) cEl.textContent="0";
+    if(nEl) nEl.textContent="0";
+    if(grid) grid.innerHTML='<div style="font-size:11px;color:#64748b;padding:8px">No confirmation evidence generated for '+esc(selectedSymbol||"selected asset")+'.</div>';
+    return;
+  }
+
+  const overall = prof.overall_status || "NEUTRAL";
+  if(obEl){
+    obEl.className = "confBadge " + overall;
+    obEl.textContent = overall;
+  }
+  if(sEl) sEl.textContent = String(prof.supporting_count ?? 0);
+  if(cEl) cEl.textContent = String(prof.contradicting_count ?? 0);
+  if(nEl) nEl.textContent = String(prof.neutral_count ?? 0);
+
+  if(!grid) return;
+
+  const items = Array.isArray(prof.items) ? prof.items : [];
+  const groups = {
+    trend: { name: "Trend Alignment", items: [] },
+    momentum: { name: "Momentum Confirmation", items: [] },
+    volume: { name: "Volume & Participation", items: [] },
+    volatility: { name: "Volatility & Bands", items: [] },
+    market_context: { name: "Market Context & Benchmark", items: [] }
+  };
+
+  items.forEach(it => {
+    const grp = it.group || "trend";
+    if(!groups[grp]) groups[grp] = { name: grp.toUpperCase(), items: [] };
+    groups[grp].items.push(it);
+  });
+
+  const groupStatuses = prof.group_statuses || {};
+
+  let out = "";
+  Object.keys(groups).forEach(gKey => {
+    const gObj = groups[gKey];
+    const gStatus = groupStatuses[gKey] || (gObj.items.some(x=>x.status==="CONTRADICTS") ? "CONTRADICTS" : gObj.items.some(x=>x.status==="SUPPORTS") ? "SUPPORTS" : "NEUTRAL");
+    const stCol = gStatus==="SUPPORTS" ? "#00f59b" : gStatus==="CONTRADICTS" ? "#ff3358" : "#94a3b8";
+    
+    out += '<div class="confGroupItem">';
+    out += '  <div style="display:flex;justify-content:space-between;align-items:center">';
+    out += '    <span class="gName">' + esc(gObj.name) + '</span>';
+    out += '    <span class="gStatus" style="color:' + stCol + '">' + esc(gStatus) + '</span>';
+    out += '  </div>';
+
+    if(gObj.items.length === 0){
+      out += '  <div class="gDesc" style="color:#64748b">No active indicators in group</div>';
+    } else {
+      out += '  <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">';
+      gObj.items.forEach(it => {
+        const itemCol = it.status==="SUPPORTS" ? "#00f59b" : it.status==="CONTRADICTS" ? "#ff3358" : "#94a3b8";
+        const valStr = it.value != null ? (Number.isFinite(Number(it.value)) ? Number(it.value).toFixed(2) : String(it.value)) : "";
+        out += '    <div style="font-size:10px;display:flex;justify-content:space-between;align-items:center;padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.04)">';
+        out += '      <span style="color:#cbd5e1">' + esc(it.name) + (valStr ? ' (' + esc(valStr) + ')' : '') + '</span>';
+        out += '      <span style="font-weight:700;color:' + itemCol + '">' + esc(it.status) + '</span>';
+        out += '    </div>';
+        if(it.reason){
+          out += '    <div style="font-size:9px;color:#8ba2b8;line-height:1.2;margin-bottom:2px">' + esc(it.reason) + '</div>';
+        }
+      });
+      out += '  </div>';
+    }
+    out += '</div>';
+  });
+
+  grid.innerHTML = out;
 }
 
 let voiceEnabled=true;

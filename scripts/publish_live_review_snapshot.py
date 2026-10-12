@@ -909,6 +909,8 @@ def publish_snapshot(
         valid_until = candle_end_iso
         itc_action = "WAIT"
 
+    itc_news_risk = _get_live_news_risk("ITC", now_dt)
+
     itc_signal = {
         "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
         "symbol": "ITC",
