@@ -409,3 +409,126 @@ class TestMarketDataPipelineE2E:
         assert hdfc_row["direction_hint"] == "SHORT"
         assert hdfc_row["change_pct"] < 0
 
+    def test_case_12_opening_range_window_filter_vetoes_execution(self, tmp_path: Path, monkeypatch) -> None:
+        """Case 12: 09:15-09:30 IST opening range establishing window forces WAIT and vetoes breakout execution."""
+        import scripts.publish_live_review_snapshot as pub
+
+        # Mock healthy market feed and Monday 09:20 IST (03:50 UTC)
+        now_dt = datetime(2026, 10, 12, 3, 50, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_opening.json"
+
+        # Mock candles with live provenance and recent timestamp
+        live_candle = {
+            "timestamp": "2026-10-12T03:45:00Z",
+            "open": 260.0,
+            "high": 263.0,
+            "low": 259.0,
+            "close": 262.5,
+            "volume": 100000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="mock_token")
+        feed.healthy = True
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        # Every stock's strategy_approved must fail with opening range reason
+        for sym in ("ITC", "HDFCBANK", "RELIANCE", "TCS"):
+            sig = snapshot["views"]["v1_signals"][sym]
+            assert sig["signal"] == "WAIT"
+            assert sig["gates"]["states"]["strategy_approved"] is False
+            reason = sig["gates"]["reasons"].get("strategy_approved", "")
+            assert "Opening 15-minute range establishing (09:15-09:30 IST)" in reason
+
+        # Final candidate must be blocked
+        assert snapshot["views"]["final_candidate"]["status"] == "NO_FINAL_SETUP"
+        assert snapshot["views"]["final_candidate"]["selected"] is None
+
+    def test_case_13_afternoon_cutoff_blocks_fresh_execution(self, tmp_path: Path, monkeypatch) -> None:
+        """Case 13: Past 14:45 IST intraday cutoff blocks fresh execution to avoid forced auto-square-off."""
+        import scripts.publish_live_review_snapshot as pub
+
+        # Monday 14:50 IST (09:20 UTC)
+        now_dt = datetime(2026, 10, 12, 9, 20, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_cutoff.json"
+
+        live_candle = {
+            "timestamp": "2026-10-12T09:15:00Z",
+            "open": 260.0,
+            "high": 263.0,
+            "low": 259.0,
+            "close": 262.5,
+            "volume": 100000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="mock_token")
+        feed.healthy = True
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        for sym in ("ITC", "HDFCBANK", "RELIANCE", "TCS"):
+            sig = snapshot["views"]["v1_signals"][sym]
+            assert sig["signal"] == "WAIT"
+            assert sig["gates"]["states"]["strategy_approved"] is False
+            reason = sig["gates"]["reasons"].get("strategy_approved", "")
+            assert "Intraday cutoff reached (past 14:45 IST)" in reason
+
+        assert snapshot["views"]["final_candidate"]["status"] == "NO_FINAL_SETUP"
+        assert snapshot["views"]["final_candidate"]["selected"] is None
+
+    def test_case_14_index_trend_vetoes_counter_trend_long_setups_during_market_selloff(self, tmp_path: Path, monkeypatch) -> None:
+        """Case 14: When NIFTY 50 is declining, counter-trend LONG setups are vetoed to protect capital, allowing only SHORT."""
+        import scripts.publish_live_review_snapshot as pub
+
+        # Monday 10:30 IST (05:00 UTC)
+        now_dt = datetime(2026, 10, 12, 5, 0, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_nifty_veto.json"
+
+        # Mock Nifty in selloff (-0.8%)
+        mock_quotes = {
+            "NSE_INDEX|Nifty 50": {
+                "last_price": 24800.0,
+                "net_change": -200.0,
+                "ohlc": {"open": 25050.0, "close": 25000.0, "high": 25060.0, "low": 24780.0},
+            },
+            # HDFCBANK in breakdown (short)
+            "NSE_EQ|INE040A01034": {
+                "last_price": 698.00,
+                "net_change": -7.00,
+                "ohlc": {"open": 706.00, "close": 705.00, "high": 707.00, "low": 697.00},
+            },
+            # TCS in breakout (long)
+            "NSE_EQ|INE467B01029": {
+                "last_price": 2200.00,
+                "net_change": 40.00,
+                "ohlc": {"open": 2160.00, "close": 2160.00, "high": 2205.00, "low": 2155.00},
+            },
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        live_candle = {
+            "timestamp": "2026-10-12T04:55:00Z",
+            "open": 698.0,
+            "high": 699.0,
+            "low": 697.0,
+            "close": 698.0,
+            "volume": 100000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="mock_token")
+        feed.healthy = True
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        # TCS has positive change (Long setup), so Nifty downtrend MUST veto it to WAIT
+        tcs_sig = snapshot["views"]["v1_signals"]["TCS"]
+        assert tcs_sig["signal"] == "WAIT"
+        assert tcs_sig["gates"]["states"]["strategy_approved"] is False
+        assert "Market trend veto: NIFTY 50 is in a downtrend" in tcs_sig["gates"]["reasons"]["strategy_approved"]
+
+        # HDFCBANK is in a breakdown (Short setup), so it aligns with Nifty downtrend and is NOT vetoed by index
+        hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
+        assert hdfc_sig["signal"] == "SELL"
+        assert hdfc_sig["gates"]["states"]["strategy_approved"] is True
+
+

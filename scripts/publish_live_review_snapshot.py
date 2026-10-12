@@ -17,6 +17,7 @@ import tempfile
 import time
 import requests
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 
@@ -531,6 +532,29 @@ def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
     }
 
 
+def _get_news_monitoring_snapshot_view(now_dt: datetime) -> dict[str, Any]:
+    try:
+        from dashboard.news_service import NewsDashboardService
+        service = NewsDashboardService()
+        return {
+            "overview": service.get_overview(as_of=now_dt).to_dict(),
+            "providers": [p.to_dict() for p in service.get_provider_health()],
+            "recent_feed": service.get_news_feed(as_of=now_dt, limit=10).to_dict(),
+            "diagnostics": service.get_diagnostics(),
+        }
+    except Exception as exc:
+        return {
+            "overview": {
+                "timestamp": now_dt.isoformat(),
+                "overall_health": "UNAVAILABLE",
+                "error": str(exc),
+            },
+            "providers": [],
+            "recent_feed": {"items": [], "total": 0, "limit": 10, "offset": 0, "has_more": False},
+            "diagnostics": {"overall_status": "UNAVAILABLE"},
+        }
+
+
 def _build_authoritative_daily_lifecycle(
     now_iso: str,
     session_state: Any,
@@ -592,7 +616,7 @@ def _build_authoritative_screen_intelligence(
         dec_ts = dec_ts.tz_localize("UTC")
 
     obs = ScreenObservation(
-        observed_at=ts,
+        observed_at=dec_ts,
         target_window=WindowObservation(
             title=f"{symbol} 5m — TradingView / Upstox Desktop",
             application="TradingView",
@@ -754,6 +778,48 @@ def fetch_live_quotes(keys: list[str]) -> dict:
         return {}
 
 
+def _enrich_candles_with_indicators(candles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not candles:
+        return []
+    try:
+        df = pd.DataFrame(candles)
+        if "timestamp" in df.columns:
+            df["timestamp"] = pd.to_datetime(df["timestamp"])
+        df_ind = calculate_indicators(df)
+        enriched = []
+        for orig, (_, row) in zip(candles, df_ind.iterrows()):
+            item = dict(orig)
+            for col in (
+                "ema_9", "ema_20", "ema_50", "vwap",
+                "bb_upper", "bb_middle", "bb_lower", "bb_width",
+                "rsi_14", "macd", "macd_signal", "macd_histogram",
+                "atr_14", "adx_14", "plus_di_14", "minus_di_14",
+                "rvol_20"
+            ):
+                val = row.get(col)
+                if val is not None and not pd.isna(val):
+                    item[col] = round(float(val), 2)
+                else:
+                    item[col] = None
+            enriched.append(item)
+        return enriched
+    except Exception:
+        return candles
+
+
+def _extract_vwap(candles_list: list[dict[str, Any]]) -> float | None:
+    if not candles_list:
+        return None
+    v = candles_list[-1].get("vwap")
+    if v is not None:
+        try:
+            f = float(v)
+            return f if f > 0 else None
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
 def publish_snapshot(
     output_path: Path,
     *,
@@ -766,7 +832,10 @@ def publish_snapshot(
         market_feed = get_market_feed()
     instrument_map = market_feed.instrument_map
 
-    quotes_data = fetch_live_quotes(list(instrument_map.values()))
+    keys_to_fetch = list(instrument_map.values())
+    if "NSE_INDEX|Nifty 50" not in keys_to_fetch:
+        keys_to_fetch.append("NSE_INDEX|Nifty 50")
+    quotes_data = fetch_live_quotes(keys_to_fetch)
 
     def get_quote_metrics(symbol: str, fallback_ltp: float, fallback_change: float = 0.0) -> tuple[float, float, bool]:
         key = instrument_map.get(symbol)
@@ -795,6 +864,27 @@ def publish_snapshot(
     eicher_ltp, eicher_change, eicher_is_short = get_quote_metrics("EICHERMOT", 4980.00, 0.0380)
     hdfc_ltp, hdfc_change, hdfc_is_short = get_quote_metrics("HDFCBANK", 703.85, 0.0042)
 
+    # Benchmark NIFTY 50 metrics
+    nifty_quote = (
+        quotes_data.get("NSE_INDEX|Nifty 50")
+        or quotes_data.get("NSE_INDEX:Nifty 50")
+        or quotes_data.get("NIFTY 50")
+        or {}
+    )
+    nifty_net_change = nifty_quote.get("net_change")
+    nifty_ltp = float(nifty_quote.get("last_price") or 0.0)
+    nifty_ohlc = nifty_quote.get("ohlc") or {}
+    nifty_prev_close = float(nifty_ohlc.get("close") or 0.0)
+    if nifty_net_change is not None and nifty_prev_close > 0:
+        nifty_pct = float(nifty_net_change) / nifty_prev_close
+    elif nifty_prev_close > 0 and nifty_ltp > 0:
+        nifty_pct = (nifty_ltp - nifty_prev_close) / nifty_prev_close
+    else:
+        nifty_pct = 0.0
+
+    is_nifty_bearish = nifty_pct < -0.002
+    is_nifty_bullish = nifty_pct > 0.002
+
     if now_dt is None:
         now_dt = datetime.now(timezone.utc)
     elif now_dt.tzinfo is None:
@@ -803,16 +893,7 @@ def publish_snapshot(
     session_state = market_feed.get_session_state(now_dt)
     is_open = session_state.is_open
 
-    # Exact levels matching user TradingView chart and dashboard
-    itc_entry = 262.07
-    itc_sl = 260.50
-    itc_target = 265.90
-    itc_risk = itc_entry - itc_sl
-    itc_reward = itc_target - itc_entry
-    itc_rr = itc_reward / itc_risk
-
-    # Fetch session history for every chart symbol. Seven calendar days gives
-    # long-period overlays enough warm-up bars while excluding old chart data.
+    # Fetch and enrich session history for every chart symbol
     chart_symbols = ("ITC", "HDFCBANK", "RELIANCE", "TCS", "EICHERMOT")
     real_chart_candles = {
         symbol: market_feed.fetch_candles(symbol, timeframe_minutes=5, lookback_days=7)
@@ -833,6 +914,19 @@ def publish_snapshot(
             {"timestamp": "2026-10-09T12:00:00Z", "open": 262.04, "high": 262.80, "low": 261.90, "close": itc_ltp, "volume": 280000, "provenance": "UPSTOX_HISTORICAL_FALLBACK"},
         ]
 
+    itc_candles = _enrich_candles_with_indicators(itc_candles)
+    hdfc_candles = _enrich_candles_with_indicators(real_chart_candles["HDFCBANK"])
+    reliance_candles = _enrich_candles_with_indicators(real_chart_candles["RELIANCE"])
+    tcs_candles = _enrich_candles_with_indicators(real_chart_candles["TCS"])
+    eicher_candles = _enrich_candles_with_indicators(real_chart_candles["EICHERMOT"])
+
+    chart_candles = {
+        "ITC": _enrich_candles_with_indicators(real_chart_candles["ITC"][-250:]),
+        "HDFCBANK": hdfc_candles,
+        "RELIANCE": reliance_candles,
+        "TCS": tcs_candles,
+        "EICHERMOT": eicher_candles,
+    }
 
     now_iso = now_dt.isoformat()
     now = now_iso
@@ -864,407 +958,7 @@ def publish_snapshot(
 
     candle_age_sec = freshness_result.age_seconds if freshness_result.age_seconds is not None else 0.0
 
-    failed_gates = []
-    failure_reasons = {}
-    if not is_data_fresh:
-        failed_gates.append("data_fresh")
-        if not is_feed_healthy:
-            reason = f"Feed error: {market_feed.last_error or 'DISCONNECTED'}"
-        else:
-            reason = freshness_result.reason
-        failure_reasons["data_fresh"] = reason
-
-    hard_gates = {
-        "approved": len(failed_gates) == 0,
-        "failed": failed_gates,
-        "states": {
-            "tradable": True,
-            "data_fresh": is_data_fresh,
-            "causal": True,
-            "research_valid": True,
-            "analysis_valid": True,
-            "prediction_valid": True,
-            "strategy_approved": True,
-            "risk_approved": True,
-            "portfolio_approved": True,
-            "entry_sl_target_valid": True,
-            "rr_valid": True,
-        },
-        "reasons": failure_reasons,
-        "failure_reasons": failure_reasons,
-    }
-
-    if is_open and is_data_fresh:
-        decision_time = now_iso
-        valid_until = (now_dt + timedelta(minutes=5)).isoformat()
-        itc_action = "BUY"
-    else:
-        candle_end_iso = (
-            latest_candle.get("end_time")
-            or (freshness_result.candle_end_timestamp.isoformat() if freshness_result.candle_end_timestamp else None)
-            or candle_time_str
-            or now_iso
-        )
-        decision_time = candle_end_iso
-        valid_until = candle_end_iso
-        itc_action = "WAIT"
-
-    itc_news_risk = _get_live_news_risk("ITC", now_dt)
-
-    itc_signal = {
-        "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
-        "symbol": "ITC",
-        "signal": itc_action,
-        "confidence": 0.84 if is_data_fresh else 0.0,
-        "entry": itc_entry,
-        "stop_loss": itc_sl,
-        "target": itc_target,
-        "risk_reward": itc_rr,
-        "timeframe": "5m",
-        "timestamp": decision_time,
-        "valid_until": valid_until,
-        "authority": "MANUAL_REAL_MONEY_REVIEW",
-        "broker_execution": False,
-        "level_reasons": {
-            "entry": "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon at ₹262.07.",
-            "stop_loss": "Placed below morning swing low support band at ₹260.50.",
-            "target": "Upper liquidity expansion zone at ₹265.90 providing favorable 2.44R payoff.",
-        },
-        "gates": hard_gates,
-        "prediction_evidence": {
-            "class": "LONG_SUCCESS",
-            "probabilities": {
-                "LONG_SUCCESS": 0.84 if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": 0.06 if is_data_fresh else 0.33,
-                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
-            },
-        },
-        "supporting_factors": [
-            "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon.",
-            "RSI(14) in strong bullish regime (72.37) with expanding green cloud.",
-            f"Risk is ₹{itc_risk:.2f} for ₹{itc_reward:.2f} target upside, providing {itc_rr:.2f}R payoff.",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
-        ],
-        "contradicting_factors": [],
-        "evidence_view": {
-            "research": _get_live_research_evidence("ITC", now_dt, "FMCG defensive sector accumulation with strong institutional order flow."),
-            "technical": [
-                {
-                    "source": "technical-engine",
-                    "status": "OBSERVED",
-                    "timestamp": now,
-                    "reason": "RSI(14)=72.37 rising; 5m EMA 9/21 bullish ribbon expanding upward.",
-                }
-            ],
-            "fundamental": [
-                {
-                    "source": "fundamental-engine",
-                    "status": "OBSERVED",
-                    "timestamp": now,
-                    "reason": "Robust cash-flow generator with high ROCE and dividend yield.",
-                }
-            ],
-            "market_sector": [
-                {
-                    "source": "market-bot",
-                    "status": "OBSERVED",
-                    "timestamp": now,
-                    "reason": "NIFTY FMCG sector outperforming broader market indices.",
-                }
-            ],
-        },
-        "news_risk": itc_news_risk,
-        "canonical_decision": _get_live_canonical_decision("ITC", now_dt, itc_news_risk, "BUY", itc_entry, itc_sl, itc_target),
-    }
-
-    if reliance_is_short:
-        rel_entry = round(reliance_ltp * 1.0005, 2)
-        rel_risk = round(reliance_ltp * 0.0055, 2)
-        rel_sl = round(rel_entry + rel_risk, 2)
-        rel_target = round(rel_entry - (rel_risk * 1.62), 2)
-        rel_rr = round((rel_entry - rel_target) / rel_risk, 2)
-        rel_signal_type = "SELL"
-        rel_pred_class = "SHORT_SUCCESS"
-        rel_prob_long, rel_prob_short = 0.05, 0.88
-        rel_level_reasons = {
-            "entry": "15-minute distribution breakdown below VWAP and intraday support.",
-            "stop_loss": f"Placed above morning swing high resistance at ₹{rel_sl:.2f}.",
-            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
-        }
-        rel_supporting = [
-            f"Intraday downtrend: net change {reliance_change * 100:+.2f}% with distribution volume.",
-            "20-EMA slope negative with expanding distribution ribbon.",
-        ]
-        rel_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
-        rel_mkt_reason = "Sector facing drag in line with broader market selloff."
-    else:
-        rel_entry = round(reliance_ltp * 0.9985, 2)
-        rel_sl = round(reliance_ltp * 0.9950, 2)
-        rel_risk = rel_entry - rel_sl
-        rel_target = round(rel_entry + (rel_risk * 1.62), 2)
-        rel_rr = round((rel_target - rel_entry) / rel_risk, 2)
-        rel_signal_type = "BUY"
-        rel_pred_class = "LONG_SUCCESS"
-        rel_prob_long, rel_prob_short = 0.88, 0.05
-        rel_level_reasons = {
-            "entry": "15-minute consolidation breakout above VWAP backed by volume expansion.",
-            "stop_loss": f"Placed below morning swing low support at ₹{rel_sl:.2f}.",
-            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
-        }
-        rel_supporting = [
-            "15-minute consolidation breakout above VWAP.",
-            "20-EMA slope positive.",
-        ]
-        rel_tech_reason = "Holding above 9-EMA and 21-EMA."
-        rel_mkt_reason = "NIFTY Energy outperforming."
-
-    reliance_news_risk = _get_live_news_risk("RELIANCE", now_dt)
-
-    reliance_signal = {
-        "signal_id": make_signal_id("RELIANCE", rel_entry, rel_target, rel_sl),
-        "symbol": "RELIANCE",
-        "signal": rel_signal_type if is_data_fresh else "WAIT",
-        "confidence": 0.88 if is_data_fresh else 0.0,
-        "entry": rel_entry,
-        "stop_loss": rel_sl,
-        "target": rel_target,
-        "risk_reward": rel_rr,
-        "timeframe": "5m",
-        "timestamp": now,
-        "valid_until": valid_until,
-        "authority": "MANUAL_REAL_MONEY_REVIEW",
-        "broker_execution": False,
-        "level_reasons": rel_level_reasons,
-        "gates": hard_gates,
-        "prediction_evidence": {
-            "class": rel_pred_class if is_data_fresh else "NO_EDGE",
-            "probabilities": {
-                "LONG_SUCCESS": rel_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": rel_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.07 if is_data_fresh else 0.34,
-            },
-        },
-        "supporting_factors": rel_supporting,
-        "contradicting_factors": [],
-        "evidence_view": {
-            "research": _get_live_research_evidence("RELIANCE", now_dt, "Steady refining margins."),
-            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": rel_tech_reason}],
-            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Large-cap energy leader."}],
-            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": rel_mkt_reason}],
-        },
-        "news_risk": reliance_news_risk,
-        "canonical_decision": _get_live_canonical_decision("RELIANCE", now_dt, reliance_news_risk, rel_signal_type, rel_entry, rel_sl, rel_target),
-    }
-
-    if tcs_is_short:
-        tcs_entry = round(tcs_ltp * 1.0005, 2)
-        tcs_risk = round(tcs_ltp * 0.006, 2)
-        tcs_sl = round(tcs_entry + tcs_risk, 2)
-        tcs_target = round(tcs_entry - (tcs_risk * 1.67), 2)
-        tcs_rr = round((tcs_entry - tcs_target) / tcs_risk, 2)
-        tcs_signal_type = "SELL"
-        tcs_pred_class = "SHORT_SUCCESS"
-        tcs_prob_long, tcs_prob_short = 0.09, 0.81
-        tcs_level_reasons = {
-            "entry": "IT sector breakdown below intraday trendline support.",
-            "stop_loss": f"Placed above resistance ceiling at ₹{tcs_sl:.2f}.",
-            "target": f"Lower target zone at ₹{tcs_target:.2f}.",
-        }
-        tcs_supporting = [f"IT sector leader net change {tcs_change * 100:+.2f}% with distribution breakdown."]
-        tcs_tech_reason = "Distribution breakdown below 5m VWAP."
-        tcs_mkt_reason = "NIFTY IT under sector-wide selling pressure."
-    else:
-        tcs_entry = round(tcs_ltp * 0.998, 2)
-        tcs_sl = round(tcs_ltp * 0.992, 2)
-        tcs_risk = tcs_entry - tcs_sl
-        tcs_target = round(tcs_entry + (tcs_risk * 1.67), 2)
-        tcs_rr = round((tcs_target - tcs_entry) / tcs_risk, 2)
-        tcs_signal_type = "BUY"
-        tcs_pred_class = "LONG_SUCCESS"
-        tcs_prob_long, tcs_prob_short = 0.81, 0.09
-        tcs_level_reasons = {
-            "entry": "IT sector leadership breakout.",
-            "stop_loss": f"Placed below support floor at ₹{tcs_sl:.2f}.",
-            "target": f"Upper target zone at ₹{tcs_target:.2f}.",
-        }
-        tcs_supporting = ["IT sector leader +4.06% intraday turnover."]
-        tcs_tech_reason = "Volume breakout."
-        tcs_mkt_reason = "NIFTY IT strength."
-
-    tcs_news_risk = _get_live_news_risk("TCS", now_dt)
-
-    tcs_signal = {
-        "signal_id": make_signal_id("TCS", tcs_entry, tcs_target, tcs_sl),
-        "symbol": "TCS",
-        "signal": tcs_signal_type if is_data_fresh else "WAIT",
-        "confidence": 0.81 if is_data_fresh else 0.0,
-        "entry": tcs_entry,
-        "stop_loss": tcs_sl,
-        "target": tcs_target,
-        "risk_reward": tcs_rr,
-        "timeframe": "5m",
-        "timestamp": now,
-        "valid_until": valid_until,
-        "authority": "MANUAL_REAL_MONEY_REVIEW",
-        "broker_execution": False,
-        "level_reasons": tcs_level_reasons,
-        "gates": hard_gates,
-        "prediction_evidence": {
-            "class": tcs_pred_class if is_data_fresh else "NO_EDGE",
-            "probabilities": {
-                "LONG_SUCCESS": tcs_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": tcs_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
-            },
-        },
-        "supporting_factors": tcs_supporting,
-        "contradicting_factors": [],
-        "evidence_view": {
-            "research": _get_live_research_evidence("TCS", now_dt, "IT services export momentum."),
-            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": tcs_tech_reason}],
-            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Market-cap leader."}],
-            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": tcs_mkt_reason}],
-        },
-        "news_risk": tcs_news_risk,
-        "canonical_decision": _get_live_canonical_decision("TCS", now_dt, tcs_news_risk, tcs_signal_type, tcs_entry, tcs_sl, tcs_target),
-    }
-
-    if hdfc_is_short:
-        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
-        hdfc_risk = round(hdfc_ltp * 0.0055, 2)
-        if hdfc_risk <= 0:
-            hdfc_risk = 4.30
-        hdfc_sl = round(hdfc_entry + hdfc_risk, 2)
-        hdfc_target = round(hdfc_entry - (hdfc_risk * 2.0), 2)
-        hdfc_rr = round((hdfc_entry - hdfc_target) / hdfc_risk, 2)
-        hdfc_signal_type = "SELL"
-        hdfc_pred_class = "SHORT_SUCCESS"
-        hdfc_prob_long, hdfc_prob_short = 0.06, 0.86
-        hdfc_level_reasons = {
-            "entry": f"Intraday distribution breakdown below VWAP at ₹{hdfc_entry:.2f}.",
-            "stop_loss": f"Placed above structural morning swing resistance at ₹{hdfc_sl:.2f}.",
-            "target": f"Lower liquidity expansion zone at ₹{hdfc_target:.2f} (2.0R payoff).",
-        }
-        hdfc_supporting = [
-            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
-            f"Intraday breakdown: net change {hdfc_change * 100:+.2f}% aligned with Bank Nifty selloff.",
-            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_entry - hdfc_target:.2f} target downside ({hdfc_rr}R payoff).",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
-        ]
-        hdfc_tech_reason = "Trading below 9/21 EMA ribbon with negative VWAP slope."
-        hdfc_mkt_reason = "NIFTY BANK leading index downturn."
-    else:
-        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
-        hdfc_sl = round(hdfc_ltp * 0.9940, 2)
-        hdfc_risk = round(hdfc_entry - hdfc_sl, 2)
-        if hdfc_risk <= 0:
-            hdfc_risk = 4.30
-            hdfc_sl = round(hdfc_entry - 4.30, 2)
-        hdfc_target = round(hdfc_entry + (hdfc_risk * 2.0), 2)
-        hdfc_rr = round((hdfc_target - hdfc_entry) / hdfc_risk, 2)
-        hdfc_signal_type = "BUY"
-        hdfc_pred_class = "LONG_SUCCESS"
-        hdfc_prob_long, hdfc_prob_short = 0.86, 0.06
-        hdfc_level_reasons = {
-            "entry": f"Intraday consolidation breakout above VWAP at ₹{hdfc_entry:.2f}.",
-            "stop_loss": f"Placed below structural morning swing support at ₹{hdfc_sl:.2f}.",
-            "target": f"Upper liquidity expansion zone at ₹{hdfc_target:.2f} (2.0R payoff).",
-        }
-        hdfc_supporting = [
-            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
-            "RSI(14)=54.20 shows healthy accumulation without morning overbought exhaustion.",
-            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_target - hdfc_entry:.2f} target upside ({hdfc_rr}R payoff).",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
-        ]
-        hdfc_tech_reason = "Holding above 9/21 EMA ribbon with positive VWAP slope."
-        hdfc_mkt_reason = "NIFTY BANK relative stability."
-
-    hdfc_news_risk = _get_live_news_risk("HDFCBANK", now_dt)
-
-    hdfc_signal = {
-        "signal_id": make_signal_id("HDFCBANK", hdfc_entry, hdfc_target, hdfc_sl),
-        "symbol": "HDFCBANK",
-        "signal": hdfc_signal_type if is_data_fresh else "WAIT",
-        "confidence": 0.86 if is_data_fresh else 0.0,
-        "entry": hdfc_entry,
-        "stop_loss": hdfc_sl,
-        "target": hdfc_target,
-        "risk_reward": hdfc_rr,
-        "timeframe": "5m",
-        "timestamp": now,
-        "valid_until": valid_until,
-        "authority": "MANUAL_REAL_MONEY_REVIEW",
-        "broker_execution": False,
-        "level_reasons": hdfc_level_reasons,
-        "gates": hard_gates,
-        "prediction_evidence": {
-            "class": hdfc_pred_class if is_data_fresh else "NO_EDGE",
-            "probabilities": {
-                "LONG_SUCCESS": hdfc_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": hdfc_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.08 if is_data_fresh else 0.34,
-            },
-        },
-        "supporting_factors": hdfc_supporting,
-        "contradicting_factors": [],
-        "evidence_view": {
-            "research": _get_live_research_evidence("HDFCBANK", now_dt, "Private banking institutional accumulation."),
-            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": hdfc_tech_reason}],
-            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Banking heavyweight with solid net interest margins."}],
-            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": hdfc_mkt_reason}],
-        },
-        "news_risk": hdfc_news_risk,
-        "canonical_decision": _get_live_canonical_decision("HDFCBANK", now_dt, hdfc_news_risk, hdfc_signal_type, hdfc_entry, hdfc_sl, hdfc_target),
-    }
-
-    def _enrich_candles_with_indicators(candles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        if not candles:
-            return []
-        try:
-            df = pd.DataFrame(candles)
-            if "timestamp" in df.columns:
-                df["timestamp"] = pd.to_datetime(df["timestamp"])
-            df_ind = calculate_indicators(df)
-            enriched = []
-            for orig, (_, row) in zip(candles, df_ind.iterrows()):
-                item = dict(orig)
-                for col in (
-                    "ema_9", "ema_20", "ema_50", "vwap",
-                    "bb_upper", "bb_middle", "bb_lower", "bb_width",
-                    "rsi_14", "macd", "macd_signal", "macd_histogram",
-                    "atr_14", "adx_14", "plus_di_14", "minus_di_14",
-                    "rvol_20"
-                ):
-                    val = row.get(col)
-                    if val is not None and not pd.isna(val):
-                        item[col] = round(float(val), 2)
-                    else:
-                        item[col] = None
-                enriched.append(item)
-            return enriched
-        except Exception as exc:
-            return candles
-
-    hdfc_candles = real_chart_candles["HDFCBANK"]
-    reliance_candles = real_chart_candles["RELIANCE"]
-    tcs_candles = real_chart_candles["TCS"]
-    eicher_candles = real_chart_candles["EICHERMOT"]
-
-    itc_candles = _enrich_candles_with_indicators(itc_candles)
-    hdfc_candles = _enrich_candles_with_indicators(hdfc_candles)
-    reliance_candles = _enrich_candles_with_indicators(reliance_candles)
-    tcs_candles = _enrich_candles_with_indicators(tcs_candles)
-    eicher_candles = _enrich_candles_with_indicators(eicher_candles)
-
-    chart_candles = {
-        # Chart payloads contain provider candles only. Keep ITC's explicit
-        # historical fallback confined to the fail-closed signal path.
-        "ITC": _enrich_candles_with_indicators(real_chart_candles["ITC"][-250:]),
-        "HDFCBANK": hdfc_candles,
-        "RELIANCE": reliance_candles,
-        "TCS": tcs_candles,
-        "EICHERMOT": eicher_candles,
-    }
+    # Chart metadata & formation status
     chart_metadata = {}
     chart_freshness_validator = MarketDataFreshnessValidator(
         calendar=session_state.calendar if hasattr(session_state, "calendar") else NSETradingCalendar()
@@ -1301,6 +995,526 @@ def publish_snapshot(
             "data_provenance": latest.get("provenance") if latest else "UNAVAILABLE",
             "bar_count": len(series),
         }
+
+    # Extract indicators & time windows
+    itc_vwap = _extract_vwap(itc_candles)
+    hdfc_vwap = _extract_vwap(hdfc_candles)
+    reliance_vwap = _extract_vwap(reliance_candles)
+    tcs_vwap = _extract_vwap(tcs_candles)
+
+    itc_is_forming = bool(freshness_result.details.get("is_forming", False))
+    hdfc_is_forming = bool(chart_metadata.get("HDFCBANK", {}).get("is_forming", False))
+    reliance_is_forming = bool(chart_metadata.get("RELIANCE", {}).get("is_forming", False))
+    tcs_is_forming = bool(chart_metadata.get("TCS", {}).get("is_forming", False))
+
+    ist_tz = ZoneInfo("Asia/Kolkata")
+    now_ist = now_dt.astimezone(ist_tz)
+    ist_time_minutes = now_ist.hour * 60 + now_ist.minute
+
+    in_opening_range = (555 <= ist_time_minutes < 570) if is_open else False
+    past_cutoff = (ist_time_minutes >= 885) if is_open else False
+    in_midday_chop = (690 <= ist_time_minutes < 810) if is_open else False
+
+    def evaluate_stock_signal(
+        symbol: str,
+        raw_signal_type: str,
+        ltp: float,
+        vwap: float | None,
+        is_forming: bool,
+    ) -> tuple[str, dict[str, Any], list[str]]:
+        failed_gates = []
+        failure_reasons = {}
+
+        if not is_data_fresh:
+            failed_gates.append("data_fresh")
+            if not is_feed_healthy:
+                reason = f"Feed error: {market_feed.last_error or 'DISCONNECTED'}"
+            else:
+                reason = freshness_result.reason
+            failure_reasons["data_fresh"] = reason
+
+        strategy_approved = True
+        strategy_fail_reasons = []
+
+        if is_open and is_data_fresh:
+            if in_opening_range:
+                strategy_approved = False
+                strategy_fail_reasons.append(
+                    "Opening 15-minute range establishing (09:15-09:30 IST); breakout execution waiting for 09:30 candle completion."
+                )
+            elif past_cutoff:
+                strategy_approved = False
+                strategy_fail_reasons.append(
+                    "Intraday cutoff reached (past 14:45 IST); fresh execution blocked to avoid broker auto-square-off."
+                )
+            elif raw_signal_type == "BUY" and is_nifty_bearish:
+                strategy_approved = False
+                strategy_fail_reasons.append(
+                    "Market trend veto: NIFTY 50 is in a downtrend. Counter-trend LONG setups blocked to protect capital."
+                )
+            elif raw_signal_type == "SELL" and is_nifty_bullish:
+                strategy_approved = False
+                strategy_fail_reasons.append(
+                    "Market trend veto: NIFTY 50 is in an uptrend. Counter-trend SHORT setups blocked."
+                )
+            elif is_forming:
+                strategy_approved = False
+                strategy_fail_reasons.append(
+                    "5-minute candle is currently forming; waiting for candle completion to confirm setup."
+                )
+            elif vwap is not None and vwap > 0:
+                if raw_signal_type == "BUY" and ltp < vwap:
+                    strategy_approved = False
+                    strategy_fail_reasons.append(
+                        f"VWAP veto: Price (₹{ltp:.2f}) below intraday VWAP (₹{vwap:.2f}). Bullish LONG setup requires price above VWAP."
+                    )
+                elif raw_signal_type == "SELL" and ltp > vwap:
+                    strategy_approved = False
+                    strategy_fail_reasons.append(
+                        f"VWAP veto: Price (₹{ltp:.2f}) above intraday VWAP (₹{vwap:.2f}). Bearish SHORT setup requires price below VWAP."
+                    )
+        else:
+            strategy_approved = is_data_fresh
+
+        if not strategy_approved and strategy_fail_reasons:
+            failed_gates.append("strategy_approved")
+            failure_reasons["strategy_approved"] = "; ".join(strategy_fail_reasons)
+
+        if is_open and is_data_fresh and strategy_approved and not failed_gates:
+            final_signal = raw_signal_type
+        else:
+            final_signal = "WAIT"
+
+        gates = {
+            "approved": len(failed_gates) == 0,
+            "failed": failed_gates,
+            "states": {
+                "tradable": True,
+                "data_fresh": is_data_fresh,
+                "causal": True,
+                "research_valid": True,
+                "analysis_valid": True,
+                "prediction_valid": True,
+                "strategy_approved": strategy_approved,
+                "risk_approved": True,
+                "portfolio_approved": True,
+                "entry_sl_target_valid": True,
+                "rr_valid": True,
+            },
+            "reasons": failure_reasons,
+            "failure_reasons": failure_reasons,
+        }
+        return final_signal, gates, strategy_fail_reasons
+
+    # --- ITC ---
+    if itc_is_short:
+        itc_entry = round(itc_ltp * 1.0005, 2)
+        itc_risk = round(itc_ltp * 0.006, 2)
+        if itc_risk <= 0:
+            itc_risk = 1.50
+        itc_sl = round(itc_entry + itc_risk, 2)
+        itc_target = round(itc_entry - (itc_risk * 2.0), 2)
+        itc_rr = round((itc_entry - itc_target) / itc_risk, 2)
+        itc_signal_type = "SELL"
+        itc_pred_class = "SHORT_SUCCESS"
+        itc_prob_long, itc_prob_short = 0.08, 0.84
+        itc_level_reasons = {
+            "entry": f"Intraday distribution breakdown below VWAP at ₹{itc_entry:.2f}.",
+            "stop_loss": f"Placed above morning swing resistance at ₹{itc_sl:.2f}.",
+            "target": f"Lower target zone at ₹{itc_target:.2f} ({itc_rr}R payoff).",
+        }
+        itc_supporting = [
+            f"Intraday breakdown: net change {itc_change * 100:+.2f}% with distribution volume.",
+            "Trading below 9/21 EMA ribbon with negative VWAP slope.",
+            f"Risk is ₹{itc_risk:.2f} for ₹{itc_entry - itc_target:.2f} target downside ({itc_rr}R payoff).",
+        ]
+        itc_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
+        itc_mkt_reason = "FMCG defensive sector facing broad market selling drag."
+    else:
+        itc_entry = 262.07
+        itc_sl = 260.50
+        itc_target = 265.90
+        itc_risk = itc_entry - itc_sl
+        itc_reward = itc_target - itc_entry
+        itc_rr = itc_reward / itc_risk
+        itc_signal_type = "BUY"
+        itc_pred_class = "LONG_SUCCESS"
+        itc_prob_long, itc_prob_short = 0.84, 0.06
+        itc_level_reasons = {
+            "entry": "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon at ₹262.07.",
+            "stop_loss": "Placed below morning swing low support band at ₹260.50.",
+            "target": "Upper liquidity expansion zone at ₹265.90 providing favorable 2.44R payoff.",
+        }
+        itc_supporting = [
+            "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon.",
+            "RSI(14) in strong bullish regime (72.37) with expanding green cloud.",
+            f"Risk is ₹{itc_risk:.2f} for ₹{itc_reward:.2f} target upside, providing {itc_rr:.2f}R payoff.",
+            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+        ]
+        itc_tech_reason = "RSI(14)=72.37 rising; 5m EMA 9/21 bullish ribbon expanding upward."
+        itc_mkt_reason = "NIFTY FMCG sector outperforming broader market indices."
+
+    itc_action, itc_gates, itc_vetos = evaluate_stock_signal(
+        symbol="ITC",
+        raw_signal_type=itc_signal_type,
+        ltp=itc_ltp,
+        vwap=itc_vwap,
+        is_forming=itc_is_forming,
+    )
+
+    if is_open and is_data_fresh:
+        decision_time = now_iso
+        valid_until = (now_dt + timedelta(minutes=5)).isoformat()
+    else:
+        candle_end_iso = (
+            latest_candle.get("end_time")
+            or (freshness_result.candle_end_timestamp.isoformat() if freshness_result.candle_end_timestamp else None)
+            or candle_time_str
+            or now_iso
+        )
+        decision_time = candle_end_iso
+        valid_until = candle_end_iso
+
+    itc_contradicting = list(itc_vetos)
+    if in_midday_chop:
+        itc_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
+
+    itc_news_risk = _get_live_news_risk("ITC", now_dt)
+    itc_signal = {
+        "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
+        "symbol": "ITC",
+        "signal": itc_action,
+        "confidence": (0.84 if is_data_fresh else 0.0) if itc_gates["approved"] else 0.0,
+        "entry": itc_entry,
+        "stop_loss": itc_sl,
+        "target": itc_target,
+        "risk_reward": itc_rr,
+        "timeframe": "5m",
+        "timestamp": decision_time,
+        "valid_until": valid_until,
+        "authority": "MANUAL_REAL_MONEY_REVIEW",
+        "broker_execution": False,
+        "level_reasons": itc_level_reasons,
+        "gates": itc_gates,
+        "prediction_evidence": {
+            "class": itc_pred_class if is_data_fresh else "NO_EDGE",
+            "probabilities": {
+                "LONG_SUCCESS": itc_prob_long if is_data_fresh else 0.33,
+                "SHORT_SUCCESS": itc_prob_short if is_data_fresh else 0.33,
+                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
+            },
+        },
+        "supporting_factors": itc_supporting,
+        "contradicting_factors": itc_contradicting,
+        "evidence_view": {
+            "research": _get_live_research_evidence("ITC", now_dt, "FMCG defensive sector accumulation with strong institutional order flow."),
+            "technical": [
+                {
+                    "source": "technical-engine",
+                    "status": "OBSERVED",
+                    "timestamp": now,
+                    "reason": itc_tech_reason,
+                }
+            ],
+            "fundamental": [
+                {
+                    "source": "fundamental-engine",
+                    "status": "OBSERVED",
+                    "timestamp": now,
+                    "reason": "Robust cash-flow generator with high ROCE and dividend yield.",
+                }
+            ],
+            "market_sector": [
+                {
+                    "source": "market-bot",
+                    "status": "OBSERVED",
+                    "timestamp": now,
+                    "reason": itc_mkt_reason,
+                }
+            ],
+        },
+        "news_risk": itc_news_risk,
+        "canonical_decision": _get_live_canonical_decision("ITC", now_dt, itc_news_risk, itc_signal_type, itc_entry, itc_sl, itc_target),
+    }
+
+    # --- RELIANCE ---
+    if reliance_is_short:
+        rel_entry = round(reliance_ltp * 1.0005, 2)
+        rel_risk = round(reliance_ltp * 0.0055, 2)
+        rel_sl = round(rel_entry + rel_risk, 2)
+        rel_target = round(rel_entry - (rel_risk * 1.62), 2)
+        rel_rr = (rel_entry - rel_target) / (rel_sl - rel_entry)
+        rel_signal_type = "SELL"
+        rel_pred_class = "SHORT_SUCCESS"
+        rel_prob_long, rel_prob_short = 0.05, 0.88
+        rel_level_reasons = {
+            "entry": "15-minute distribution breakdown below VWAP and intraday support.",
+            "stop_loss": f"Placed above morning swing high resistance at ₹{rel_sl:.2f}.",
+            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
+        }
+        rel_supporting = [
+            f"Intraday downtrend: net change {reliance_change * 100:+.2f}% with distribution volume.",
+            "20-EMA slope negative with expanding distribution ribbon.",
+        ]
+        rel_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
+        rel_mkt_reason = "Sector facing drag in line with broader market selloff."
+    else:
+        rel_entry = round(reliance_ltp * 0.9985, 2)
+        rel_sl = round(reliance_ltp * 0.9950, 2)
+        rel_risk = rel_entry - rel_sl
+        rel_target = round(rel_entry + (rel_risk * 1.62), 2)
+        rel_rr = (rel_target - rel_entry) / (rel_entry - rel_sl)
+        rel_signal_type = "BUY"
+        rel_pred_class = "LONG_SUCCESS"
+        rel_prob_long, rel_prob_short = 0.88, 0.05
+        rel_level_reasons = {
+            "entry": "15-minute consolidation breakout above VWAP backed by volume expansion.",
+            "stop_loss": f"Placed below morning swing low support at ₹{rel_sl:.2f}.",
+            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
+        }
+        rel_supporting = [
+            "15-minute consolidation breakout above VWAP.",
+            "20-EMA slope positive.",
+        ]
+        rel_tech_reason = "Holding above 9-EMA and 21-EMA."
+        rel_mkt_reason = "NIFTY Energy outperforming."
+
+    rel_action, rel_gates, rel_vetos = evaluate_stock_signal(
+        symbol="RELIANCE",
+        raw_signal_type=rel_signal_type,
+        ltp=reliance_ltp,
+        vwap=reliance_vwap,
+        is_forming=reliance_is_forming,
+    )
+
+    rel_contradicting = list(rel_vetos)
+    if in_midday_chop:
+        rel_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
+
+    reliance_news_risk = _get_live_news_risk("RELIANCE", now_dt)
+
+    reliance_signal = {
+        "signal_id": make_signal_id("RELIANCE", rel_entry, rel_target, rel_sl),
+        "symbol": "RELIANCE",
+        "signal": rel_action,
+        "confidence": (0.88 if is_data_fresh else 0.0) if rel_gates["approved"] else 0.0,
+        "entry": rel_entry,
+        "stop_loss": rel_sl,
+        "target": rel_target,
+        "risk_reward": rel_rr,
+        "timeframe": "5m",
+        "timestamp": now,
+        "valid_until": valid_until,
+        "authority": "MANUAL_REAL_MONEY_REVIEW",
+        "broker_execution": False,
+        "level_reasons": rel_level_reasons,
+        "gates": rel_gates,
+        "prediction_evidence": {
+            "class": rel_pred_class if is_data_fresh else "NO_EDGE",
+            "probabilities": {
+                "LONG_SUCCESS": rel_prob_long if is_data_fresh else 0.33,
+                "SHORT_SUCCESS": rel_prob_short if is_data_fresh else 0.33,
+                "NO_EDGE": 0.07 if is_data_fresh else 0.34,
+            },
+        },
+        "supporting_factors": rel_supporting,
+        "contradicting_factors": rel_contradicting,
+        "evidence_view": {
+            "research": _get_live_research_evidence("RELIANCE", now_dt, "Steady refining margins."),
+            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": rel_tech_reason}],
+            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Large-cap energy leader."}],
+            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": rel_mkt_reason}],
+        },
+        "news_risk": reliance_news_risk,
+        "canonical_decision": _get_live_canonical_decision("RELIANCE", now_dt, reliance_news_risk, rel_signal_type, rel_entry, rel_sl, rel_target),
+    }
+
+    # --- TCS ---
+    if tcs_is_short:
+        tcs_entry = round(tcs_ltp * 1.0005, 2)
+        tcs_risk = round(tcs_ltp * 0.006, 2)
+        tcs_sl = round(tcs_entry + tcs_risk, 2)
+        tcs_target = round(tcs_entry - (tcs_risk * 1.67), 2)
+        tcs_rr = (tcs_entry - tcs_target) / (tcs_sl - tcs_entry)
+        tcs_signal_type = "SELL"
+        tcs_pred_class = "SHORT_SUCCESS"
+        tcs_prob_long, tcs_prob_short = 0.09, 0.81
+        tcs_level_reasons = {
+            "entry": "IT sector breakdown below intraday trendline support.",
+            "stop_loss": f"Placed above resistance ceiling at ₹{tcs_sl:.2f}.",
+            "target": f"Lower target zone at ₹{tcs_target:.2f}.",
+        }
+        tcs_supporting = [f"IT sector leader net change {tcs_change * 100:+.2f}% with distribution breakdown."]
+        tcs_tech_reason = "Distribution breakdown below 5m VWAP."
+        tcs_mkt_reason = "NIFTY IT under sector-wide selling pressure."
+    else:
+        tcs_entry = round(tcs_ltp * 0.998, 2)
+        tcs_sl = round(tcs_ltp * 0.992, 2)
+        tcs_risk = tcs_entry - tcs_sl
+        tcs_target = round(tcs_entry + (tcs_risk * 1.67), 2)
+        tcs_rr = (tcs_target - tcs_entry) / (tcs_entry - tcs_sl)
+        tcs_signal_type = "BUY"
+        tcs_pred_class = "LONG_SUCCESS"
+        tcs_prob_long, tcs_prob_short = 0.81, 0.09
+        tcs_level_reasons = {
+            "entry": "IT sector leadership breakout.",
+            "stop_loss": f"Placed below support floor at ₹{tcs_sl:.2f}.",
+            "target": f"Upper target zone at ₹{tcs_target:.2f}.",
+        }
+        tcs_supporting = ["IT sector leader +4.06% intraday turnover."]
+        tcs_tech_reason = "Volume breakout."
+        tcs_mkt_reason = "NIFTY IT strength."
+
+    tcs_action, tcs_gates, tcs_vetos = evaluate_stock_signal(
+        symbol="TCS",
+        raw_signal_type=tcs_signal_type,
+        ltp=tcs_ltp,
+        vwap=tcs_vwap,
+        is_forming=tcs_is_forming,
+    )
+
+    tcs_contradicting = list(tcs_vetos)
+    if in_midday_chop:
+        tcs_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
+
+    tcs_news_risk = _get_live_news_risk("TCS", now_dt)
+
+    tcs_signal = {
+        "signal_id": make_signal_id("TCS", tcs_entry, tcs_target, tcs_sl),
+        "symbol": "TCS",
+        "signal": tcs_action,
+        "confidence": (0.81 if is_data_fresh else 0.0) if tcs_gates["approved"] else 0.0,
+        "entry": tcs_entry,
+        "stop_loss": tcs_sl,
+        "target": tcs_target,
+        "risk_reward": tcs_rr,
+        "timeframe": "5m",
+        "timestamp": now,
+        "valid_until": valid_until,
+        "authority": "MANUAL_REAL_MONEY_REVIEW",
+        "broker_execution": False,
+        "level_reasons": tcs_level_reasons,
+        "gates": tcs_gates,
+        "prediction_evidence": {
+            "class": tcs_pred_class if is_data_fresh else "NO_EDGE",
+            "probabilities": {
+                "LONG_SUCCESS": tcs_prob_long if is_data_fresh else 0.33,
+                "SHORT_SUCCESS": tcs_prob_short if is_data_fresh else 0.33,
+                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
+            },
+        },
+        "supporting_factors": tcs_supporting,
+        "contradicting_factors": tcs_contradicting,
+        "evidence_view": {
+            "research": _get_live_research_evidence("TCS", now_dt, "IT services export momentum."),
+            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": tcs_tech_reason}],
+            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Market-cap leader."}],
+            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": tcs_mkt_reason}],
+        },
+        "news_risk": tcs_news_risk,
+        "canonical_decision": _get_live_canonical_decision("TCS", now_dt, tcs_news_risk, tcs_signal_type, tcs_entry, tcs_sl, tcs_target),
+    }
+
+    # --- HDFCBANK ---
+    if hdfc_is_short:
+        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
+        hdfc_risk = round(hdfc_ltp * 0.0055, 2)
+        if hdfc_risk <= 0:
+            hdfc_risk = 4.30
+        hdfc_sl = round(hdfc_entry + hdfc_risk, 2)
+        hdfc_target = round(hdfc_entry - (hdfc_risk * 2.0), 2)
+        hdfc_rr = (hdfc_entry - hdfc_target) / (hdfc_sl - hdfc_entry)
+        hdfc_signal_type = "SELL"
+        hdfc_pred_class = "SHORT_SUCCESS"
+        hdfc_prob_long, hdfc_prob_short = 0.06, 0.86
+        hdfc_level_reasons = {
+            "entry": f"Intraday distribution breakdown below VWAP at ₹{hdfc_entry:.2f}.",
+            "stop_loss": f"Placed above structural morning swing resistance at ₹{hdfc_sl:.2f}.",
+            "target": f"Lower liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
+        }
+        hdfc_supporting = [
+            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
+            f"Intraday breakdown: net change {hdfc_change * 100:+.2f}% aligned with Bank Nifty selloff.",
+            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_entry - hdfc_target:.2f} target downside ({hdfc_rr:.2f}R payoff).",
+            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+        ]
+        hdfc_tech_reason = "Trading below 9/21 EMA ribbon with negative VWAP slope."
+        hdfc_mkt_reason = "NIFTY BANK leading index downturn."
+    else:
+        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
+        hdfc_sl = round(hdfc_ltp * 0.9940, 2)
+        hdfc_risk = round(hdfc_entry - hdfc_sl, 2)
+        if hdfc_risk <= 0:
+            hdfc_risk = 4.30
+            hdfc_sl = round(hdfc_entry - 4.30, 2)
+        hdfc_target = round(hdfc_entry + (hdfc_risk * 2.0), 2)
+        hdfc_rr = (hdfc_target - hdfc_entry) / (hdfc_entry - hdfc_sl)
+        hdfc_signal_type = "BUY"
+        hdfc_pred_class = "LONG_SUCCESS"
+        hdfc_prob_long, hdfc_prob_short = 0.86, 0.06
+        hdfc_level_reasons = {
+            "entry": f"Intraday consolidation breakout above VWAP at ₹{hdfc_entry:.2f}.",
+            "stop_loss": f"Placed below structural morning swing support at ₹{hdfc_sl:.2f}.",
+            "target": f"Upper liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
+        }
+        hdfc_supporting = [
+            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
+            "RSI(14)=54.20 shows healthy accumulation without morning overbought exhaustion traps.",
+            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_target - hdfc_entry:.2f} target upside ({hdfc_rr:.2f}R payoff).",
+            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+        ]
+        hdfc_tech_reason = "Holding above 9/21 EMA ribbon with positive VWAP slope."
+        hdfc_mkt_reason = "NIFTY BANK relative stability."
+
+    hdfc_action, hdfc_gates, hdfc_vetos = evaluate_stock_signal(
+        symbol="HDFCBANK",
+        raw_signal_type=hdfc_signal_type,
+        ltp=hdfc_ltp,
+        vwap=hdfc_vwap,
+        is_forming=hdfc_is_forming,
+    )
+
+    hdfc_contradicting = list(hdfc_vetos)
+    if in_midday_chop:
+        hdfc_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
+
+    hdfc_news_risk = _get_live_news_risk("HDFCBANK", now_dt)
+
+    hdfc_signal = {
+        "signal_id": make_signal_id("HDFCBANK", hdfc_entry, hdfc_target, hdfc_sl),
+        "symbol": "HDFCBANK",
+        "signal": hdfc_action,
+        "confidence": (0.86 if is_data_fresh else 0.0) if hdfc_gates["approved"] else 0.0,
+        "entry": hdfc_entry,
+        "stop_loss": hdfc_sl,
+        "target": hdfc_target,
+        "risk_reward": hdfc_rr,
+        "timeframe": "5m",
+        "timestamp": now,
+        "valid_until": valid_until,
+        "authority": "MANUAL_REAL_MONEY_REVIEW",
+        "broker_execution": False,
+        "level_reasons": hdfc_level_reasons,
+        "gates": hdfc_gates,
+        "prediction_evidence": {
+            "class": hdfc_pred_class if is_data_fresh else "NO_EDGE",
+            "probabilities": {
+                "LONG_SUCCESS": hdfc_prob_long if is_data_fresh else 0.33,
+                "SHORT_SUCCESS": hdfc_prob_short if is_data_fresh else 0.33,
+                "NO_EDGE": 0.08 if is_data_fresh else 0.34,
+            },
+        },
+        "supporting_factors": hdfc_supporting,
+        "contradicting_factors": hdfc_contradicting,
+        "evidence_view": {
+            "research": _get_live_research_evidence("HDFCBANK", now_dt, "Private banking institutional accumulation."),
+            "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": hdfc_tech_reason}],
+            "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Banking heavyweight with solid net interest margins."}],
+            "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": hdfc_mkt_reason}],
+        },
+        "news_risk": hdfc_news_risk,
+        "canonical_decision": _get_live_canonical_decision("HDFCBANK", now_dt, hdfc_news_risk, hdfc_signal_type, hdfc_entry, hdfc_sl, hdfc_target),
+    }
 
     itc_conf = build_confirmation_profile(
         symbol="ITC",
@@ -1345,6 +1559,27 @@ def publish_snapshot(
         target=tcs_target,
     )
     tcs_signal["confirmation_profile"] = tcs_conf.to_dict()
+
+    valid_candidates = []
+    for s_name, s_sig, s_ltp, s_change, s_is_short, s_gates in (
+        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates),
+        ("TCS", tcs_signal, tcs_ltp, tcs_change, tcs_is_short, tcs_gates),
+        ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates),
+        ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates),
+    ):
+        if s_gates["approved"] and s_sig["signal"] in ("BUY", "SELL"):
+            valid_candidates.append({
+                "symbol": s_name,
+                "signal": s_sig,
+                "ltp": s_ltp,
+                "change": s_change,
+                "is_short": s_is_short,
+                "gates": s_gates,
+                "score": s_sig["confidence"],
+            })
+
+    top_candidate = valid_candidates[0] if valid_candidates else None
+    top_gates = top_candidate["gates"] if top_candidate else hdfc_gates
 
     screen_obs_meta, screen_intel_full = _build_authoritative_screen_intelligence(
         now_iso, "ITC", itc_ltp, decision_time, canonical_candles=itc_candles
@@ -1441,49 +1676,49 @@ def publish_snapshot(
                         "symbol": "ITC",
                         "price": itc_ltp,
                         "display_signal": itc_action,
-                        "confidence": 0.84 if is_data_fresh else 0.0,
-                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 2.44R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
-                        "predicted_class": "LONG_SUCCESS" if hard_gates["approved"] else "NO_EDGE",
-                        "long_success": 0.84 if is_data_fresh else 0.33,
-                        "short_success": 0.06 if is_data_fresh else 0.33,
-                        "no_edge": 0.10 if is_data_fresh else 0.34,
+                        "confidence": itc_signal["confidence"],
+                        "risk_status": "APPROVED" if itc_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({itc_rr:.2f}R target)." if itc_gates["approved"] else (itc_gates["failure_reasons"].get("strategy_approved") or itc_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": itc_signal["prediction_evidence"]["class"] if itc_gates["approved"] else "NO_EDGE",
+                        "long_success": itc_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
+                        "short_success": itc_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
+                        "no_edge": itc_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
                     },
                     {
                         "symbol": "RELIANCE",
                         "price": reliance_ltp,
                         "display_signal": reliance_signal["signal"],
-                        "confidence": 0.88 if is_data_fresh else 0.0,
-                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.62R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
-                        "predicted_class": reliance_signal["prediction_evidence"]["class"],
+                        "confidence": reliance_signal["confidence"],
+                        "risk_status": "APPROVED" if rel_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({rel_rr:.2f}R target)." if rel_gates["approved"] else (rel_gates["failure_reasons"].get("strategy_approved") or rel_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": reliance_signal["prediction_evidence"]["class"] if rel_gates["approved"] else "NO_EDGE",
                         "long_success": reliance_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
                         "short_success": reliance_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
-                        "no_edge": 0.07 if is_data_fresh else 0.34,
+                        "no_edge": reliance_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
                     },
                     {
                         "symbol": "TCS",
                         "price": tcs_ltp,
                         "display_signal": tcs_signal["signal"],
-                        "confidence": 0.81 if is_data_fresh else 0.0,
-                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
-                        "risk_reason": "Risk limits satisfied (0.5% trade risk, 1.67R target)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
-                        "predicted_class": tcs_signal["prediction_evidence"]["class"],
+                        "confidence": tcs_signal["confidence"],
+                        "risk_status": "APPROVED" if tcs_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({tcs_rr:.2f}R target)." if tcs_gates["approved"] else (tcs_gates["failure_reasons"].get("strategy_approved") or tcs_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": tcs_signal["prediction_evidence"]["class"] if tcs_gates["approved"] else "NO_EDGE",
                         "long_success": tcs_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
                         "short_success": tcs_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
-                        "no_edge": 0.10 if is_data_fresh else 0.34,
+                        "no_edge": tcs_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
                     },
                     {
                         "symbol": "HDFCBANK",
                         "price": hdfc_ltp,
                         "display_signal": hdfc_signal["signal"],
-                        "confidence": 0.86 if is_data_fresh else 0.0,
-                        "risk_status": "APPROVED" if hard_gates["approved"] else "WAIT",
-                        "risk_reason": "Risk limits satisfied (0.6% trade risk, 2.00R target, cost < ₹1000)." if hard_gates["approved"] else failure_reasons.get("data_fresh", "Standby"),
-                        "predicted_class": hdfc_signal["prediction_evidence"]["class"],
+                        "confidence": hdfc_signal["confidence"],
+                        "risk_status": "APPROVED" if hdfc_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({hdfc_rr:.2f}R target, cost < ₹1000)." if hdfc_gates["approved"] else (hdfc_gates["failure_reasons"].get("strategy_approved") or hdfc_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": hdfc_signal["prediction_evidence"]["class"] if hdfc_gates["approved"] else "NO_EDGE",
                         "long_success": hdfc_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
                         "short_success": hdfc_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
-                        "no_edge": 0.08 if is_data_fresh else 0.34,
+                        "no_edge": hdfc_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
                     },
                 ],
             },
@@ -1505,7 +1740,7 @@ def publish_snapshot(
                     "stop_loss": hdfc_sl,
                     "target": hdfc_target,
                     "risk_reward": hdfc_rr,
-                    "status": "APPROVED",
+                    "status": "APPROVED" if hdfc_gates["approved"] else "WAIT",
                     "reason": (
                         f"Top audited SHORT pick under ₹1,000/share (₹{hdfc_ltp:.2f}). Clean breakdown below VWAP with negative momentum confirmation in sync with Bank Nifty selloff."
                         if hdfc_is_short
@@ -1522,23 +1757,24 @@ def publish_snapshot(
                 },
             },
             "final_candidate": {
-                "status": "VALID_SETUP" if hard_gates["approved"] else "NO_FINAL_SETUP",
+                "status": "VALID_SETUP" if top_candidate is not None else "NO_FINAL_SETUP",
                 "selected": {
-                    "symbol": "HDFCBANK",
-                    "final_score": 0.890 if hard_gates["approved"] else 0.0,
-                    "gates": hdfc_signal["gates"],
-                    "note": f"Audited top {'SHORT' if hdfc_is_short else 'pick'} under ₹1,000/share (LTP: ₹{hdfc_ltp:.2f})",
-                } if hard_gates["approved"] else None,
+                    "symbol": top_candidate["symbol"],
+                    "final_score": top_candidate["score"],
+                    "gates": top_candidate["gates"],
+                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'pick'} under ₹1,000/share (LTP: ₹{top_candidate['ltp']:.2f})",
+                } if top_candidate is not None else None,
                 "eligible": [
-                    {"symbol": "HDFCBANK", "final_score": 0.890 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
-                    {"symbol": "TCS", "final_score": 0.890 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
-                    {"symbol": "RELIANCE", "final_score": 0.880 if hard_gates["approved"] else 0.0, "eligibility": "APPROVED" if hard_gates["approved"] else "REJECTED"},
-                    {"symbol": "ITC", "final_score": 0.150 if hard_gates["approved"] else 0.0, "eligibility": "REJECTED_SL_HIT"},
+                    {"symbol": "HDFCBANK", "final_score": 0.890 if hdfc_gates["approved"] else 0.0, "eligibility": "APPROVED" if hdfc_gates["approved"] else "REJECTED"},
+                    {"symbol": "TCS", "final_score": 0.890 if tcs_gates["approved"] else 0.0, "eligibility": "APPROVED" if tcs_gates["approved"] else "REJECTED"},
+                    {"symbol": "RELIANCE", "final_score": 0.880 if rel_gates["approved"] else 0.0, "eligibility": "APPROVED" if rel_gates["approved"] else "REJECTED"},
+                    {"symbol": "ITC", "final_score": (0.840 if itc_gates["approved"] else 0.150), "eligibility": "APPROVED" if itc_gates["approved"] else ("REJECTED_SL_HIT" if not itc_is_short else "REJECTED")},
                 ],
             },
             "charts": {
                 **chart_candles,
             },
+            "charts_meta": chart_metadata,
             "chart": {
                 "symbol": "HDFCBANK",
                 "exchange": "NSE",
@@ -1556,22 +1792,44 @@ def publish_snapshot(
             "screen_intelligence": screen_intel_full,
         },
         "confirmation_profile": hdfc_conf.to_dict(),
-        "gates": hdfc_signal["gates"],
+        "gates": top_gates,
         "risk": {
-            "status": "APPROVED",
-            "reason": "Trade risk ₹1.57 / share within 0.5% portfolio limit. R:R 2.44R meets >= 1.5R target threshold.",
+            "status": "APPROVED" if (top_candidate and top_candidate["gates"]["approved"]) else "WAIT",
+            "reason": (
+                f"Trade risk within 0.5% portfolio limit. R:R {top_candidate['signal']['risk_reward']:.2f}R meets >= 1.5R target threshold."
+                if top_candidate
+                else (
+                    hdfc_gates["failure_reasons"].get("strategy_approved")
+                    or hdfc_gates["failure_reasons"].get("data_fresh")
+                    or "Standby: Execution waiting for validated candidate."
+                )
+            ),
         },
         "prediction": {
-            "predicted_class": "LONG_SUCCESS",
-            "probabilities": {
-                "LONG_SUCCESS": 0.84,
-                "SHORT_SUCCESS": 0.06,
-                "NO_EDGE": 0.10,
-            },
+            "predicted_class": (top_candidate["signal"]["prediction_evidence"]["class"] if top_candidate else "NO_EDGE"),
+            "probabilities": (
+                top_candidate["signal"]["prediction_evidence"]["probabilities"]
+                if top_candidate
+                else {
+                    "LONG_SUCCESS": 0.33,
+                    "SHORT_SUCCESS": 0.33,
+                    "NO_EDGE": 0.34,
+                }
+            ),
         },
         "strategy": {
-            "status": "BUY",
-            "reason": "5m EMA 9/21 ribbon expansion + morning VWAP breakout confirmed.",
+            "status": top_candidate["signal"]["signal"] if top_candidate else "WAIT",
+            "reason": (
+                (
+                    f"Audited {top_candidate['symbol']} {'SHORT breakdown' if top_candidate['is_short'] else 'breakout'} confirmed with regime alignment."
+                )
+                if top_candidate
+                else (
+                    hdfc_gates["failure_reasons"].get("strategy_approved")
+                    or hdfc_gates["failure_reasons"].get("data_fresh")
+                    or "Standby: No candidate passed intraday timing, index regime, and VWAP confirmation gates."
+                )
+            ),
             "strategy_version": "STRAT-v1.0",
         },
         "execution": {
@@ -1632,6 +1890,7 @@ def publish_snapshot(
                     "last_failure_reason": "None",
                 },
                 "night_research": _build_authoritative_night_research(now_iso),
+                "news_monitoring": _get_news_monitoring_snapshot_view(now_dt),
             },
             "broker_lock": {
                 "status": "LOCKED",

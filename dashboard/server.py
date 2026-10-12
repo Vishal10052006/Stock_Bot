@@ -12,15 +12,16 @@ It never submits, modifies, cancels, or infers broker orders.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import ipaddress
 import json
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
+from dashboard.news_service import NewsDashboardService
 from journal.manual_review import (
     ManualOutcomeRecord,
     ManualOutcomeStatus,
@@ -33,6 +34,30 @@ from v1_signal.contracts import V1SignalContract
 
 class DashboardConfigurationError(RuntimeError):
     """Raised when a required dashboard runtime path is missing or invalid."""
+
+
+def _parse_datetime_param(params: dict[str, list[str]], key: str) -> datetime | None:
+    val = params.get(key, [None])[0]
+    if not val:
+        return None
+    try:
+        import pandas as pd
+        ts = pd.Timestamp(val)
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        return ts.to_pydatetime().astimezone(timezone.utc)
+    except Exception as exc:
+        raise ValueError(f"query parameter '{key}' must be a valid ISO timestamp") from exc
+
+
+def _parse_int_param(params: dict[str, list[str]], key: str, default: int) -> int:
+    val = params.get(key, [None])[0]
+    if val is None or val == "":
+        return default
+    try:
+        return int(val)
+    except ValueError as exc:
+        raise ValueError(f"query parameter '{key}' must be an integer") from exc
 
 
 def _validate_loopback_host(host: str) -> None:
@@ -262,6 +287,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
     snapshot_path: Path
     journal: ManualReviewJournal
     dashboard_path: Path
+    news_service: NewsDashboardService | None = None
+
+    def get_news_service(self) -> NewsDashboardService:
+        if self.news_service is not None:
+            return self.news_service
+        return NewsDashboardService()
 
     def _send_json(self, status: int, payload: Any) -> None:
         body = _json_bytes(payload)
@@ -320,7 +351,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             if route == "/api/lifecycle/history":
                 parsed = urlparse(self.path)
-                from urllib.parse import parse_qs
                 params = parse_qs(parsed.query)
                 date_param = params.get("date", [None])[0]
                 if not date_param:
@@ -331,7 +361,99 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 history_data = orch.get_history_by_date(date_param)
                 self._send_json(200, history_data)
                 return
+
+            # M6 News Monitoring & Dashboard API routes
+            if route == "/api/news/overview":
+                self._send_json(200, self.get_news_service().get_overview().to_dict())
+                return
+            if route == "/api/news/providers":
+                self._send_json(
+                    200,
+                    [p.to_dict() for p in self.get_news_service().get_provider_health()],
+                )
+                return
+            if route == "/api/news/feed":
+                parsed = urlparse(self.path)
+                params = parse_qs(parsed.query)
+                symbol = params.get("symbol", [None])[0]
+                category = params.get("category", [None])[0]
+                sentiment = params.get("sentiment", [None])[0]
+                query = params.get("q", [None])[0]
+                as_of = _parse_datetime_param(params, "as_of")
+                limit = _parse_int_param(params, "limit", 20)
+                offset = _parse_int_param(params, "offset", 0)
+                res = self.get_news_service().get_news_feed(
+                    symbol=symbol,
+                    category=category,
+                    sentiment=sentiment,
+                    search_query=query,
+                    as_of=as_of,
+                    limit=limit,
+                    offset=offset,
+                )
+                self._send_json(200, res.to_dict())
+                return
+            if route.startswith("/api/news/symbol"):
+                parsed = urlparse(self.path)
+                params = parse_qs(parsed.query)
+                symbol = params.get("symbol", [None])[0]
+                parts = route.strip("/").split("/")
+                if not symbol and len(parts) >= 4:
+                    symbol = parts[3]
+                if not symbol:
+                    raise ValueError("symbol query parameter is required")
+                as_of = _parse_datetime_param(params, "as_of")
+                res = self.get_news_service().get_symbol_news_risk(symbol=symbol, as_of=as_of)
+                self._send_json(200, res.to_dict())
+                return
+            if route == "/api/decisions":
+                parsed = urlparse(self.path)
+                params = parse_qs(parsed.query)
+                symbol = params.get("symbol", [None])[0]
+                status = params.get("status", [None])[0]
+                as_of = _parse_datetime_param(params, "as_of")
+                limit = _parse_int_param(params, "limit", 20)
+                offset = _parse_int_param(params, "offset", 0)
+                res = self.get_news_service().get_decisions(
+                    symbol=symbol,
+                    status=status,
+                    as_of=as_of,
+                    limit=limit,
+                    offset=offset,
+                )
+                self._send_json(200, res.to_dict())
+                return
+            if route.startswith("/api/decisions/"):
+                decision_id = route.strip("/").split("/")[-1]
+                rec = self.get_news_service().get_decision_detail(decision_id)
+                if rec is None:
+                    self._send_json(404, {"error": f"decision not found: {decision_id}"})
+                else:
+                    self._send_json(200, rec.to_dict())
+                return
+            if route == "/api/replay/runs":
+                parsed = urlparse(self.path)
+                params = parse_qs(parsed.query)
+                limit = _parse_int_param(params, "limit", 10)
+                offset = _parse_int_param(params, "offset", 0)
+                res = self.get_news_service().list_replay_runs(limit=limit, offset=offset)
+                self._send_json(200, res.to_dict())
+                return
+            if route.startswith("/api/replay/runs/"):
+                replay_id = route.strip("/").split("/")[-1]
+                detail = self.get_news_service().get_replay_detail(replay_id)
+                if detail is None:
+                    self._send_json(404, {"error": f"replay run not found: {replay_id}"})
+                else:
+                    self._send_json(200, detail)
+                return
+            if route == "/api/diagnostics":
+                self._send_json(200, self.get_news_service().get_diagnostics())
+                return
+
             self._send_json(404, {"error": "not_found"})
+        except (ValueError, KeyError) as exc:
+            self._send_json(400, {"error": str(exc)})
         except DashboardConfigurationError as exc:
             self._send_json(503, {"error": str(exc)})
         except Exception as exc:
@@ -379,6 +501,8 @@ def serve(*, host: str, port: int, snapshot_path: Path, journal_path: Path) -> N
 
     journal = build_journal(snapshot_path=snapshot_path, journal_path=journal_path)
 
+    news_service = NewsDashboardService()
+
     handler = type(
         "ConfiguredDashboardHandler",
         (DashboardHandler,),
@@ -386,6 +510,7 @@ def serve(*, host: str, port: int, snapshot_path: Path, journal_path: Path) -> N
             "snapshot_path": snapshot_path,
             "journal": journal,
             "dashboard_path": dashboard_path,
+            "news_service": news_service,
         },
     )
     server = ThreadingHTTPServer((host, port), handler)

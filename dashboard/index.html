@@ -286,6 +286,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   <button class="tabBtn" id="tabBtnJournal" role="tab" aria-selected="false" aria-controls="panelJournal" onclick="switchTab('journal', true)">📓 Decision Journal</button>
   <button class="tabBtn" id="tabBtnResearch" role="tab" aria-selected="false" aria-controls="panelResearch" onclick="switchTab('research', true)">🔬 Night Research</button>
   <button class="tabBtn" id="tabBtnTimeline" role="tab" aria-selected="false" aria-controls="panelTimeline" onclick="switchTab('timeline', true)">📜 Event Timeline</button>
+  <button class="tabBtn" id="tabBtnNews" role="tab" aria-selected="false" aria-controls="panelNews" onclick="switchTab('news', true)">📰 News &amp; Risk Intelligence (M6)</button>
 </nav>
 
 <!-- ========================================================================= -->
@@ -1146,6 +1147,386 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   </div>
 </div>
 
+<!-- ========================================================================= -->
+<!-- PANEL 8: NEWS & RISK INTELLIGENCE (M6) -->
+<!-- ========================================================================= -->
+<div id="panelNews" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnNews" style="display:none">
+  <div class="panelContent">
+    <!-- Telemetry Ribbon & Controls -->
+    <div class="card" style="margin-bottom:14px;background:#06101e;border:1px solid #1c3654;padding:12px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:16px;font-weight:800;color:var(--cyan);letter-spacing:0.04em">📰 NEWS &amp; RISK INTELLIGENCE OBSERVABILITY</span>
+            <span class="badge green" id="newsSystemOverallHealthBadge">HEALTHY</span>
+            <span class="badge red">BROKER: LOCKED (0 ORDERS)</span>
+          </div>
+          <div style="font-size:11px;color:var(--muted-light);margin-top:4px">
+            Live monitoring for M1 Ingestion, M2 Intelligence, M3 News Risk Gate, M4 Decision Pipeline, and M5 Historical Replay.
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span id="newsRefreshTimestamp" style="font-size:10px;color:var(--muted-light)">Not loaded yet</span>
+          <button class="btn primary" id="btnNewsRefresh" style="padding:6px 12px;font-size:11px" onclick="loadNewsMonitoring()">🔄 Refresh Now</button>
+        </div>
+      </div>
+
+      <!-- Quick Metrics Ribbon -->
+      <div class="grid4" style="margin-top:12px;gap:10px">
+        <div class="timeBox">
+          <div class="lbl">Ingestion Freshness</div>
+          <div class="val" id="newsRibbonIngestion" style="color:var(--green)">—</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Events &amp; Sentiment</div>
+          <div class="val" id="newsRibbonEvents" style="color:var(--cyan)">—</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">M3 Risk Decisions</div>
+          <div class="val" id="newsRibbonRisk" style="color:var(--yellow)">—</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">M5 Replay Validation</div>
+          <div class="val" id="newsRibbonReplay" style="color:#a855f7">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub-View Navigation Tabs -->
+    <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;border-bottom:1px solid #1c3654;padding-bottom:10px">
+      <button class="btn active" id="btnNewsSubOverview" onclick="switchNewsSubView('overview')">📊 Overview</button>
+      <button class="btn" id="btnNewsSubFeed" onclick="switchNewsSubView('feed')">📰 News Feed</button>
+      <button class="btn" id="btnNewsSubSymbol" onclick="switchNewsSubView('symbol')">🏢 Symbol Intelligence &amp; M3 Gate</button>
+      <button class="btn" id="btnNewsSubDecisions" onclick="switchNewsSubView('decisions')">⚖️ Decision Monitor (M4)</button>
+      <button class="btn" id="btnNewsSubReplay" onclick="switchNewsSubView('replay')">🧪 Replay &amp; Validation (M5)</button>
+      <button class="btn" id="btnNewsSubDiagnostics" onclick="switchNewsSubView('diagnostics')">🩺 System Diagnostics</button>
+    </div>
+
+    <!-- SUB-VIEW 1: SYSTEM OVERVIEW -->
+    <div id="newsSubViewOverview">
+      <div class="grid4" style="gap:12px;margin-bottom:16px">
+        <div class="metricCard">
+          <div class="metricLabel">Normalized Documents</div>
+          <div class="metricValue" id="newsOvTotalDocs" style="color:var(--cyan)">0</div>
+          <div class="note" id="newsOvLatestDoc">Latest ingestion: —</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricLabel">Indexed Events</div>
+          <div class="metricValue" id="newsOvTotalEvents" style="color:var(--green)">0</div>
+          <div class="note" id="newsOvLatestEvent">Latest event: —</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricLabel">Canonical Decisions</div>
+          <div class="metricValue" id="newsOvTotalDecisions" style="color:var(--yellow)">0</div>
+          <div class="note" id="newsOvLatestDecision">Latest evaluation: —</div>
+        </div>
+        <div class="metricCard">
+          <div class="metricLabel">Active Research Providers</div>
+          <div class="metricValue" id="newsOvProvidersCount" style="color:#a855f7">0</div>
+          <div class="note" id="newsOvHealthyProviders">0 healthy</div>
+        </div>
+      </div>
+
+      <div class="grid2" style="gap:16px">
+        <div class="card">
+          <div class="metricLabel">M3 News Risk Gate Status Distribution</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-bottom:12px">Fail-safe risk classification breakdown across all candidate evaluations.</div>
+          <div id="newsRiskDistContainer" style="display:flex;flex-direction:column;gap:8px">
+            <div style="color:var(--muted);font-size:11px">Loading risk distribution...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="metricLabel">M4 Decision Pipeline Outcomes</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-bottom:12px">Reconciled decisions following all 8 analytical gate stages.</div>
+          <div id="decisionOutcomesDistContainer" style="display:flex;flex-direction:column;gap:8px">
+            <div style="color:var(--muted);font-size:11px">Loading decision outcomes...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW 2: LIVE NEWS & EVENT FEED -->
+    <div id="newsSubViewFeed" style="display:none">
+      <div class="card" style="margin-bottom:14px;padding:12px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input type="text" id="newsFeedSymbolInput" placeholder="Symbol (e.g. ITC, RELIANCE)" style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px;width:150px">
+          
+          <select id="newsFeedCategorySelect" style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px">
+            <option value="">All Categories</option>
+            <option value="EARNINGS">Earnings &amp; Guidance</option>
+            <option value="REGULATORY">Regulatory &amp; Compliance</option>
+            <option value="LITIGATION">Litigation &amp; Disputes</option>
+            <option value="MACRO">Macro &amp; Interest Rates</option>
+            <option value="MANAGEMENT">Management Changes</option>
+            <option value="OPERATIONAL">Operational Disruption</option>
+          </select>
+
+          <select id="newsFeedSentimentSelect" style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px">
+            <option value="">All Sentiments</option>
+            <option value="BULLISH">Bullish (Positive)</option>
+            <option value="BEARISH">Bearish (Negative)</option>
+            <option value="NEUTRAL">Neutral</option>
+            <option value="UNAVAILABLE">Unavailable</option>
+          </select>
+
+          <input type="text" id="newsFeedQueryInput" placeholder="Search headline or content..." style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px;flex:1;min-width:180px">
+
+          <button class="btn primary" style="padding:6px 12px;font-size:11px" onclick="loadNewsFeed(0)">Search</button>
+          <button class="btn" style="padding:6px 12px;font-size:11px" onclick="resetNewsFeedFilters()">Reset</button>
+        </div>
+      </div>
+
+      <div id="newsFeedCardsContainer" style="display:flex;flex-direction:column;gap:10px">
+        <div style="color:var(--muted);font-size:12px;padding:20px;text-align:center">Loading news feed...</div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:6px 0">
+        <span id="newsFeedPaginationInfo" style="font-size:11px;color:var(--muted-light)">Showing items 0-0 of 0</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn" id="btnNewsFeedPrev" onclick="navigateNewsFeed(-1)" disabled>← Previous</button>
+          <button class="btn" id="btnNewsFeedNext" onclick="navigateNewsFeed(1)" disabled>Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW 3: SYMBOL INTELLIGENCE & M3 RISK -->
+    <div id="newsSubViewSymbol" style="display:none">
+      <div class="card" style="margin-bottom:14px;padding:12px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <label style="font-size:12px;font-weight:700;color:var(--muted-light)">Select Stock Symbol:</label>
+          <input type="text" id="newsSymbolTargetInput" value="ITC" placeholder="e.g. ITC, RELIANCE, TCS" style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:12px;font-weight:800;width:140px;text-transform:uppercase">
+          <button class="btn primary" style="padding:6px 14px;font-size:11px" onclick="loadSymbolRisk()">Evaluate Risk Gate</button>
+          <div style="display:flex;gap:4px;margin-left:10px">
+            <button class="btn" style="padding:4px 8px;font-size:10px" onclick="setAndLoadSymbol('ITC')">ITC</button>
+            <button class="btn" style="padding:4px 8px;font-size:10px" onclick="setAndLoadSymbol('RELIANCE')">RELIANCE</button>
+            <button class="btn" style="padding:4px 8px;font-size:10px" onclick="setAndLoadSymbol('TCS')">TCS</button>
+            <button class="btn" style="padding:4px 8px;font-size:10px" onclick="setAndLoadSymbol('HDFCBANK')">HDFCBANK</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2" style="gap:16px;margin-bottom:16px">
+        <!-- M3 Risk Assessment Card -->
+        <div class="card" style="border-left:4px solid var(--cyan)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div class="metricLabel">M3 News Risk Assessment</div>
+            <span class="badge" id="symRiskGateBadge" style="font-size:12px;padding:4px 10px">UNKNOWN</span>
+          </div>
+
+          <div style="display:flex;gap:20px;align-items:center;margin-bottom:12px">
+            <div>
+              <div style="font-size:10px;color:var(--muted-light)">Risk Level</div>
+              <div id="symRiskLevel" style="font-size:16px;font-weight:800;color:#fff">—</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--muted-light)">Risk Score</div>
+              <div id="symRiskScore" style="font-size:16px;font-weight:800;color:#fff">0.00 / 1.0</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--muted-light)">Data Freshness</div>
+              <div id="symRiskFreshness" style="font-size:12px;font-weight:700;color:var(--yellow)">—</div>
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--muted-light)">Dominant Sentiment</div>
+              <div id="symDominantSentiment" style="font-size:12px;font-weight:700;color:var(--muted)">UNAVAILABLE</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px">
+            <div style="font-size:10px;color:var(--muted-light);margin-bottom:4px">Reason Codes</div>
+            <div id="symRiskReasons" style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="badge" style="background:#1e293b">NONE</span>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:10px;color:var(--muted-light);margin-bottom:4px">Audit Explanation</div>
+            <div id="symRiskExplanation" style="font-size:11px;color:#cbd5e1;background:#050f1d;padding:8px 10px;border-radius:4px;border:1px solid #1c3654;line-height:1.4">
+              Select a symbol to evaluate risk.
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Events for Symbol -->
+        <div class="card">
+          <div class="metricLabel">Recent Events for Symbol</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-bottom:10px">Point-in-time normalized events attributed to this asset.</div>
+          <table class="dataTable">
+            <thead>
+              <tr>
+                <th>Event Type</th>
+                <th>Category</th>
+                <th>Sentiment</th>
+                <th>Available (IST)</th>
+              </tr>
+            </thead>
+            <tbody id="symEventsTableBody">
+              <tr><td colspan="4" style="text-align:center;color:var(--muted)">No events found</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW 4: DECISION MONITOR -->
+    <div id="newsSubViewDecisions" style="display:none">
+      <div class="card" style="margin-bottom:14px;padding:12px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input type="text" id="decFilterSymbolInput" placeholder="Filter symbol..." style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px;width:140px">
+          <select id="decFilterStatusSelect" style="background:#050f1d;border:1px solid #1c3654;color:#fff;padding:6px 10px;border-radius:4px;font-size:11px">
+            <option value="">All Statuses</option>
+            <option value="APPROVED">APPROVED (Pass)</option>
+            <option value="BLOCKED">BLOCKED (Hard Stop)</option>
+            <option value="WAIT">WAIT (Pending)</option>
+            <option value="DATA_UNAVAILABLE">DATA_UNAVAILABLE</option>
+            <option value="MANUAL_REVIEW">MANUAL_REVIEW</option>
+          </select>
+          <button class="btn primary" style="padding:6px 12px;font-size:11px" onclick="loadDecisionMonitor(0)">Filter Decisions</button>
+          <button class="btn" style="padding:6px 12px;font-size:11px" onclick="resetDecisionFilters()">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="metricLabel">Canonical Decisions Ledger (M4 Pipeline)</div>
+        <div style="font-size:11px;color:var(--muted-light);margin-bottom:10px">
+          Immutable point-in-time decision records evaluating candidates through all 8 stages including M3 News Risk Gate.
+        </div>
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Decision ID</th>
+              <th>Time (IST)</th>
+              <th>Symbol</th>
+              <th>Final Outcome</th>
+              <th>M3 News Gate</th>
+              <th>Reconciler Action</th>
+              <th>Inspection</th>
+            </tr>
+          </thead>
+          <tbody id="decisionsTableBody">
+            <tr><td colspan="7" style="text-align:center;color:var(--muted)">Loading decisions...</td></tr>
+          </tbody>
+        </table>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+          <span id="decisionsPaginationInfo" style="font-size:11px;color:var(--muted-light)">Showing decisions 0-0 of 0</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn" id="btnDecPrev" onclick="navigateDecisions(-1)" disabled>← Previous</button>
+            <button class="btn" id="btnDecNext" onclick="navigateDecisions(1)" disabled>Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Decision Detail Modal / Inspection Box -->
+      <div id="decisionInspectionBox" class="card" style="display:none;margin-top:16px;border:1px solid var(--cyan)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div style="font-size:14px;font-weight:800;color:var(--cyan)" id="inspDecisionTitle">Decision Details</div>
+          <button class="btn" style="padding:4px 8px;font-size:10px" onclick="closeDecisionInspection()">Close [✕]</button>
+        </div>
+        <div id="inspDecisionStagesGrid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:10px">
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW 5: HISTORICAL REPLAY & VALIDATION (M5) -->
+    <div id="newsSubViewReplay" style="display:none">
+      <div class="card" style="margin-bottom:14px;background:#1e1035;border:1px solid #7c3aed;padding:12px 16px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:16px">🧪</span>
+          <div>
+            <div style="font-weight:800;color:#c084fc;font-size:12px;letter-spacing:0.04em">SIMULATED HISTORICAL EVALUATION &amp; VALIDATION (M5)</div>
+            <div style="font-size:11px;color:#cbd5e1">All metrics, fills, and trade histories displayed here are simulated backtest outcomes. Zero broker orders were placed.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="metricLabel">Archived Replay Runs</div>
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Replay ID</th>
+              <th>Period &amp; Universe</th>
+              <th>Steps</th>
+              <th>Simulated Return</th>
+              <th>Sharpe Ratio</th>
+              <th>Max Drawdown</th>
+              <th>M3 Gate</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="replayRunsTableBody">
+            <tr><td colspan="9" style="text-align:center;color:var(--muted)">Loading replay runs...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Selected Replay Details & Ablation -->
+      <div id="replayDetailContainer" class="card" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div class="metricLabel" id="replayDetailTitle">Replay Run Inspection</div>
+          <button class="btn" style="padding:4px 8px;font-size:10px" onclick="closeReplayDetail()">Close [✕]</button>
+        </div>
+
+        <div class="grid4" style="gap:10px;margin-bottom:14px">
+          <div class="timeBox"><div class="lbl">Simulated Return</div><div class="val" id="repDetReturn" style="color:var(--green)">—</div></div>
+          <div class="timeBox"><div class="lbl">Sharpe Ratio</div><div class="val" id="repDetSharpe" style="color:var(--cyan)">—</div></div>
+          <div class="timeBox"><div class="lbl">Win Rate</div><div class="val" id="repDetWinRate" style="color:var(--yellow)">—</div></div>
+          <div class="timeBox"><div class="lbl">Max Drawdown</div><div class="val" id="repDetDrawdown" style="color:var(--red)">—</div></div>
+        </div>
+
+        <div class="grid2" style="gap:14px">
+          <div class="card" style="background:#050f1d;padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--yellow);margin-bottom:6px">Causality &amp; Data Quality Audit</div>
+            <div id="repDetCausalityInfo" style="font-size:11px;color:#cbd5e1;line-height:1.4">No causality violations recorded. Point-in-time guarantees satisfied.</div>
+          </div>
+
+          <div class="card" style="background:#050f1d;padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--cyan);margin-bottom:6px">M3 Ablation Impact (News Risk ON vs OFF)</div>
+            <div id="repDetAblationInfo" style="font-size:11px;color:#cbd5e1;line-height:1.4">Comparing run outcomes against news-risk-disabled baseline.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-VIEW 6: SYSTEM DIAGNOSTICS -->
+    <div id="newsSubViewDiagnostics" style="display:none">
+      <div class="card" style="margin-bottom:16px">
+        <div class="metricLabel">Ingestion Providers Health &amp; Telemetry (M1)</div>
+        <div style="font-size:11px;color:var(--muted-light);margin-bottom:10px">
+          Per-provider checkpoints, document counts, latency, and consecutive failures.
+        </div>
+        <table class="dataTable">
+          <thead>
+            <tr>
+              <th>Source ID</th>
+              <th>Status</th>
+              <th>Documents Ingested</th>
+              <th>Consecutive Failures</th>
+              <th>Last Success (IST)</th>
+              <th>Last Attempt (IST)</th>
+              <th>Diagnostic Detail</th>
+            </tr>
+          </thead>
+          <tbody id="diagProvidersTableBody">
+            <tr><td colspan="7" style="text-align:center;color:var(--muted)">Loading provider health...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="metricLabel">Subsystem Health Matrix (M1–M5)</div>
+        <div id="diagSubsystemsGrid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-top:10px">
+          <div style="color:var(--muted);font-size:11px">Loading subsystem diagnostics...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
 <script>
 "use strict";
 let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
@@ -1205,7 +1586,7 @@ function formatDateTime(isoStr){
   } catch(e){ return String(isoStr); }
 }
 
-const VALID_TABS = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline"];
+const VALID_TABS = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline", "news"];
 const TAB_ALIASES = {
   "v1": "v1", "desk": "v1", "review": "v1", "v1_desk": "v1", "v1_review_desk": "v1",
   "screen": "screen", "screen_intelligence": "screen", "observer": "screen",
@@ -1213,7 +1594,8 @@ const TAB_ALIASES = {
   "lifecycle": "lifecycle", "daily_lifecycle": "lifecycle", "m206": "lifecycle", "m20.6": "lifecycle",
   "journal": "journal", "decision_journal": "journal",
   "research": "research", "night_research": "research",
-  "timeline": "timeline", "event_timeline": "timeline"
+  "timeline": "timeline", "event_timeline": "timeline",
+  "news": "news", "news_monitoring": "news", "intelligence": "news", "m6": "news"
 };
 
 function normalizeTabId(tab){
@@ -1264,6 +1646,7 @@ function switchTab(tabId){
   }
   else if(targetTab==="journal" && typeof loadReviewJournal === "function") loadReviewJournal();
   else if(targetTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)) renderTimelineTable(currentTimeline);
+  else if(targetTab==="news" && typeof loadNewsMonitoring === "function") loadNewsMonitoring();
   syncUrlState(pushHistory);
 }
 
@@ -2372,9 +2755,9 @@ function resetChartPanels(){
 function renderChart(){
   const svg=$("chartSvg"), w=900, h=275;
   if(!svg) return;
-  const chartMeta=snapshot?.views?.charts_meta?.[selectedSymbol]||snapshot?.charts_meta?.[selectedSymbol]||
+  const chartMeta=(snapshot?.views?.charts_meta?.[selectedSymbol]||snapshot?.charts_meta?.[selectedSymbol]||
     (snapshot?.chart?.symbol===selectedSymbol?snapshot.chart:null)||
-    (snapshot?.market?.symbol===selectedSymbol?snapshot.market:null);
+    (snapshot?.market?.symbol===selectedSymbol?snapshot.market:null)) || {};
   const chartsMap=snapshot?.views?.charts||snapshot?.charts||{};
   const chartData=chartsMap[selectedSymbol]||snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
   if((!chartMeta||!Number.isFinite(Number(chartMeta.bar_count))) && (!chartData || !chartData.length)){
@@ -3077,6 +3460,515 @@ $("filter").addEventListener("input",()=>{
   renderSetups();
   syncUrlState();
 });
+
+// =========================================================================
+// M6: NEWS MONITORING & DASHBOARD OBSERVABILITY LOGIC
+// =========================================================================
+let currentNewsSubView = "overview";
+let currentNewsFeedOffset = 0;
+const NEWS_FEED_LIMIT = 10;
+let currentDecisionsOffset = 0;
+const DECISIONS_LIMIT = 10;
+let activeSymbolRisk = "ITC";
+
+function switchNewsSubView(subViewId){
+  currentNewsSubView = subViewId;
+  const views = ["overview", "feed", "symbol", "decisions", "replay", "diagnostics"];
+  views.forEach(v => {
+    const btn = $("btnNewsSub" + v.charAt(0).toUpperCase() + v.slice(1));
+    const pnl = $("newsSubView" + v.charAt(0).toUpperCase() + v.slice(1));
+    if(btn) {
+      if(v === subViewId) btn.classList.add("active");
+      else btn.classList.remove("active");
+    }
+    if(pnl) {
+      pnl.style.display = (v === subViewId) ? "block" : "none";
+    }
+  });
+
+  if(subViewId === "overview") loadNewsOverview();
+  else if(subViewId === "feed") loadNewsFeed(currentNewsFeedOffset);
+  else if(subViewId === "symbol") loadSymbolRisk();
+  else if(subViewId === "decisions") loadDecisionMonitor(currentDecisionsOffset);
+  else if(subViewId === "replay") loadReplayRuns();
+  else if(subViewId === "diagnostics") loadDiagnostics();
+}
+
+async function loadNewsMonitoring(){
+  const tsEl = $("newsRefreshTimestamp");
+  if(tsEl) tsEl.textContent = "Refreshing...";
+  try {
+    await Promise.all([
+      loadNewsOverview(),
+      (currentNewsSubView === "feed" ? loadNewsFeed(currentNewsFeedOffset) : Promise.resolve()),
+      (currentNewsSubView === "symbol" ? loadSymbolRisk() : Promise.resolve()),
+      (currentNewsSubView === "decisions" ? loadDecisionMonitor(currentDecisionsOffset) : Promise.resolve()),
+      (currentNewsSubView === "replay" ? loadReplayRuns() : Promise.resolve()),
+      (currentNewsSubView === "diagnostics" ? loadDiagnostics() : Promise.resolve())
+    ]);
+    if(tsEl) tsEl.textContent = "Updated: " + formatDateTime(new Date().toISOString());
+  } catch(e) {
+    if(tsEl) tsEl.textContent = "Update failed: " + esc(e.message);
+  }
+}
+
+async function loadNewsOverview(){
+  try {
+    const res = await fetch("/api/news/overview");
+    if(!res.ok) throw new Error("Overview unavailable");
+    const data = await res.json();
+
+    const badge = $("newsSystemOverallHealthBadge");
+    if(badge){
+      badge.textContent = data.overall_health || "UNKNOWN";
+      badge.className = "badge " + (data.overall_health === "HEALTHY" ? "green" : (data.overall_health === "DEGRADED" ? "yellow" : "red"));
+    }
+
+    if($("newsRibbonIngestion")) $("newsRibbonIngestion").textContent = (data.healthy_providers_count + "/" + data.active_providers_count + " Providers");
+    if($("newsRibbonEvents")) $("newsRibbonEvents").textContent = (data.total_events + " Events");
+    if($("newsRibbonRisk")) $("newsRibbonRisk").textContent = (data.total_decisions + " Decisions");
+    if($("newsRibbonReplay")) $("newsRibbonReplay").textContent = (data.latest_replay_status || "NONE");
+
+    if($("newsOvTotalDocs")) $("newsOvTotalDocs").textContent = String(data.total_documents || 0);
+    if($("newsOvLatestDoc")) $("newsOvLatestDoc").textContent = "Latest ingestion: " + (data.latest_ingestion_timestamp ? formatDateTime(data.latest_ingestion_timestamp) : "—");
+    if($("newsOvTotalEvents")) $("newsOvTotalEvents").textContent = String(data.total_events || 0);
+    if($("newsOvLatestEvent")) $("newsOvLatestEvent").textContent = "Latest event: " + (data.latest_event_timestamp ? formatDateTime(data.latest_event_timestamp) : "—");
+    if($("newsOvTotalDecisions")) $("newsOvTotalDecisions").textContent = String(data.total_decisions || 0);
+    if($("newsOvLatestDecision")) $("newsOvLatestDecision").textContent = "Latest evaluation: " + (data.latest_decision_timestamp ? formatDateTime(data.latest_decision_timestamp) : "—");
+    if($("newsOvProvidersCount")) $("newsOvProvidersCount").textContent = String(data.active_providers_count || 0);
+    if($("newsOvHealthyProviders")) $("newsOvHealthyProviders").textContent = (data.healthy_providers_count || 0) + " healthy";
+
+    const rDistEl = $("newsRiskDistContainer");
+    if(rDistEl){
+      const dist = data.news_risk_distribution || {};
+      const keys = Object.keys(dist);
+      if(keys.length === 0){
+        rDistEl.innerHTML = '<div style="font-size:11px;color:var(--muted)">No risk evaluations recorded yet.</div>';
+      } else {
+        let htmlStr = '';
+        keys.forEach(k => {
+          const col = k === "CLEAR" ? "#00f59b" : (k === "WARN" ? "#fbbf24" : (k === "BLOCK" ? "#ff3358" : "#94a3b8"));
+          htmlStr += '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#050f1d;border-radius:4px;border:1px solid #1c3654">';
+          htmlStr += '  <span style="font-weight:700;color:' + col + '">' + esc(k) + '</span>';
+          htmlStr += '  <span style="font-size:12px;color:#fff;font-weight:800">' + esc(dist[k]) + '</span>';
+          htmlStr += '</div>';
+        });
+        rDistEl.innerHTML = htmlStr;
+      }
+    }
+
+    const dDistEl = $("decisionOutcomesDistContainer");
+    if(dDistEl){
+      const dist = data.decision_outcomes_distribution || {};
+      const keys = Object.keys(dist);
+      if(keys.length === 0){
+        dDistEl.innerHTML = '<div style="font-size:11px;color:var(--muted)">No decisions stored yet.</div>';
+      } else {
+        let htmlStr = '';
+        keys.forEach(k => {
+          const col = k === "APPROVED" ? "#00f59b" : (k === "BLOCKED" ? "#ff3358" : (k === "WAIT" ? "#fbbf24" : "#38bdf8"));
+          htmlStr += '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#050f1d;border-radius:4px;border:1px solid #1c3654">';
+          htmlStr += '  <span style="font-weight:700;color:' + col + '">' + esc(k) + '</span>';
+          htmlStr += '  <span style="font-size:12px;color:#fff;font-weight:800">' + esc(dist[k]) + '</span>';
+          htmlStr += '</div>';
+        });
+        dDistEl.innerHTML = htmlStr;
+      }
+    }
+  } catch(e) {
+    console.error("Overview error", e);
+  }
+}
+
+async function loadNewsFeed(offset = 0){
+  currentNewsFeedOffset = Math.max(0, offset);
+  const container = $("newsFeedCardsContainer");
+  if(container) container.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:20px;text-align:center">Loading feed...</div>';
+
+  const sym = ($("newsFeedSymbolInput") ? $("newsFeedSymbolInput").value.trim() : "");
+  const cat = ($("newsFeedCategorySelect") ? $("newsFeedCategorySelect").value.trim() : "");
+  const sent = ($("newsFeedSentimentSelect") ? $("newsFeedSentimentSelect").value.trim() : "");
+  const q = ($("newsFeedQueryInput") ? $("newsFeedQueryInput").value.trim() : "");
+
+  const queryParams = new URLSearchParams({
+    limit: String(NEWS_FEED_LIMIT),
+    offset: String(currentNewsFeedOffset)
+  });
+  if(sym) queryParams.set("symbol", sym);
+  if(cat) queryParams.set("category", cat);
+  if(sent) queryParams.set("sentiment", sent);
+  if(q) queryParams.set("q", q);
+
+  try {
+    const res = await fetch("/api/news/feed?" + queryParams.toString());
+    if(!res.ok) throw new Error("Feed request failed");
+    const data = await res.json();
+    const items = data.items || [];
+    const total = data.total || 0;
+
+    if($("newsFeedPaginationInfo")){
+      const start = total === 0 ? 0 : currentNewsFeedOffset + 1;
+      const end = Math.min(total, currentNewsFeedOffset + items.length);
+      $("newsFeedPaginationInfo").textContent = "Showing " + start + "–" + end + " of " + total + " items";
+    }
+
+    if($("btnNewsFeedPrev")) $("btnNewsFeedPrev").disabled = (currentNewsFeedOffset <= 0);
+    if($("btnNewsFeedNext")) $("btnNewsFeedNext").disabled = !data.has_more;
+
+    if(!container) return;
+    if(items.length === 0){
+      container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);background:#050f1d;border:1px solid #1c3654;border-radius:6px">No news or events found matching active filters.</div>';
+      return;
+    }
+
+    let out = '';
+    items.forEach(it => {
+      const sentCol = it.sentiment_label === "BULLISH" ? "#00f59b" : (it.sentiment_label === "BEARISH" ? "#ff3358" : "#94a3b8");
+      const symbolsStr = (it.symbols && it.symbols.length) ? it.symbols.map(s => '<span class="badge" style="background:#1e293b;font-size:9px">' + esc(s) + '</span>').join(" ") : '<span style="color:var(--muted);font-size:10px">—</span>';
+
+      out += '<div class="card" style="padding:12px;background:#06101e;border:1px solid #1c3654;display:flex;flex-direction:column;gap:6px">';
+      out += '  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">';
+      out += '    <div>';
+      out += '      <span style="font-size:10px;color:var(--cyan);font-weight:700">[' + esc(it.source_id) + ']</span> ';
+      out += '      <span style="font-size:13px;font-weight:700;color:#f8fafc">' + esc(it.title) + '</span>';
+      out += '    </div>';
+      out += '    <div style="display:flex;gap:6px;align-items:center">';
+      if(it.event_category) out += '<span class="badge" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;font-size:9px">' + esc(it.event_category) + '</span>';
+      out += '      <span class="badge" style="font-size:9px;color:' + sentCol + ';border:1px solid ' + sentCol + '">' + esc(it.sentiment_label || "UNAVAILABLE") + '</span>';
+      out += '    </div>';
+      out += '  </div>';
+
+      if(it.content_snippet){
+        out += '  <div style="font-size:11px;color:#94a3b8;line-height:1.4">' + esc(it.content_snippet) + '</div>';
+      }
+
+      out += '  <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted-light);margin-top:4px;border-top:1px solid rgba(255,255,255,0.04);padding-top:4px">';
+      out += '    <div style="display:flex;gap:6px;align-items:center"><span>Symbols:</span> ' + symbolsStr + '</div>';
+      out += '    <div>Published: ' + formatDateTime(it.published_at) + ' • Available: ' + formatDateTime(it.available_at) + '</div>';
+      out += '  </div>';
+      out += '</div>';
+    });
+
+    container.innerHTML = out;
+  } catch(e) {
+    if(container) container.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Failed to load feed: ' + esc(e.message) + '</div>';
+  }
+}
+
+function resetNewsFeedFilters(){
+  if($("newsFeedSymbolInput")) $("newsFeedSymbolInput").value = "";
+  if($("newsFeedCategorySelect")) $("newsFeedCategorySelect").value = "";
+  if($("newsFeedSentimentSelect")) $("newsFeedSentimentSelect").value = "";
+  if($("newsFeedQueryInput")) $("newsFeedQueryInput").value = "";
+  loadNewsFeed(0);
+}
+
+function navigateNewsFeed(dir){
+  const newOffset = currentNewsFeedOffset + (dir * NEWS_FEED_LIMIT);
+  loadNewsFeed(newOffset);
+}
+
+async function loadSymbolRisk(){
+  const symInput = $("newsSymbolTargetInput");
+  const sym = (symInput ? symInput.value.trim().toUpperCase() : "") || activeSymbolRisk;
+  activeSymbolRisk = sym;
+
+  try {
+    const res = await fetch("/api/news/symbol?symbol=" + encodeURIComponent(sym));
+    if(!res.ok) throw new Error("Failed to evaluate risk for " + sym);
+    const data = await res.json();
+
+    const gateBadge = $("symRiskGateBadge");
+    if(gateBadge){
+      gateBadge.textContent = data.gate_status;
+      const cls = data.gate_status === "CLEAR" ? "green" : (data.gate_status === "WARN" ? "yellow" : (data.gate_status === "BLOCK" ? "red" : "gray"));
+      gateBadge.className = "badge " + cls;
+    }
+
+    if($("symRiskLevel")) $("symRiskLevel").textContent = data.risk_level;
+    if($("symRiskScore")) $("symRiskScore").textContent = Number(data.risk_score || 0).toFixed(2) + " / 1.0";
+    if($("symRiskFreshness")) $("symRiskFreshness").textContent = data.data_freshness;
+    if($("symDominantSentiment")) $("symDominantSentiment").textContent = data.dominant_sentiment || "UNAVAILABLE";
+    if($("symRiskExplanation")) $("symRiskExplanation").textContent = data.explanation || "—";
+
+    const reasonsEl = $("symRiskReasons");
+    if(reasonsEl){
+      const codes = data.reason_codes || [];
+      if(codes.length === 0){
+        reasonsEl.innerHTML = '<span class="badge" style="background:#1e293b">NONE</span>';
+      } else {
+        reasonsEl.innerHTML = codes.map(c => '<span class="badge" style="background:#1e293b;color:#f8fafc">' + esc(c) + '</span>').join(" ");
+      }
+    }
+
+    const evTable = $("symEventsTableBody");
+    if(evTable){
+      const evs = data.recent_events || [];
+      if(evs.length === 0){
+        evTable.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted)">No recent events found for ' + esc(sym) + '</td></tr>';
+      } else {
+        let rows = '';
+        evs.forEach(e => {
+          const sentCol = e.sentiment_label === "BULLISH" ? "#00f59b" : (e.sentiment_label === "BEARISH" ? "#ff3358" : "#94a3b8");
+          rows += '<tr>';
+          rows += '  <td>' + esc(e.event_type) + '</td>';
+          rows += '  <td>' + esc(e.category) + '</td>';
+          rows += '  <td><span style="font-weight:700;color:' + sentCol + '">' + esc(e.sentiment_label) + '</span></td>';
+          rows += '  <td>' + formatDateTime(e.available_at) + '</td>';
+          rows += '</tr>';
+        });
+        evTable.innerHTML = rows;
+      }
+    }
+  } catch(e) {
+    if($("symRiskExplanation")) $("symRiskExplanation").textContent = "Error: " + esc(e.message);
+  }
+}
+
+function setAndLoadSymbol(sym){
+  if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = sym;
+  loadSymbolRisk();
+}
+
+async function loadDecisionMonitor(offset = 0){
+  currentDecisionsOffset = Math.max(0, offset);
+  const table = $("decisionsTableBody");
+  if(table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Loading decisions...</td></tr>';
+
+  const sym = ($("decFilterSymbolInput") ? $("decFilterSymbolInput").value.trim() : "");
+  const st = ($("decFilterStatusSelect") ? $("decFilterStatusSelect").value.trim() : "");
+
+  const queryParams = new URLSearchParams({
+    limit: String(DECISIONS_LIMIT),
+    offset: String(currentDecisionsOffset)
+  });
+  if(sym) queryParams.set("symbol", sym);
+  if(st) queryParams.set("status", st);
+
+  try {
+    const res = await fetch("/api/decisions?" + queryParams.toString());
+    if(!res.ok) throw new Error("Failed to load decisions");
+    const data = await res.json();
+    const items = data.items || [];
+    const total = data.total || 0;
+
+    if($("decisionsPaginationInfo")){
+      const start = total === 0 ? 0 : currentDecisionsOffset + 1;
+      const end = Math.min(total, currentDecisionsOffset + items.length);
+      $("decisionsPaginationInfo").textContent = "Showing " + start + "–" + end + " of " + total + " decisions";
+    }
+
+    if($("btnDecPrev")) $("btnDecPrev").disabled = (currentDecisionsOffset <= 0);
+    if($("btnDecNext")) $("btnDecNext").disabled = !data.has_more;
+
+    if(!table) return;
+    if(items.length === 0){
+      table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No decisions found matching filter criteria.</td></tr>';
+      return;
+    }
+
+    let rows = '';
+    items.forEach(d => {
+      const stCol = d.final_status === "APPROVED" ? "green" : (d.final_status === "BLOCKED" ? "red" : (d.final_status === "WAIT" ? "yellow" : "cyan"));
+      const m3Badge = d.m3_news_risk_status ? '<span class="badge ' + (d.m3_news_risk_status === "CLEAR" ? "green" : (d.m3_news_risk_status === "BLOCK" ? "red" : "yellow")) + '" style="font-size:9px">' + esc(d.m3_news_risk_status) + '</span>' : '<span style="color:var(--muted);font-size:10px">—</span>';
+
+      rows += '<tr>';
+      rows += '  <td style="font-family:monospace;font-size:11px">' + esc(d.decision_id) + '</td>';
+      rows += '  <td>' + formatDateTime(d.decision_time) + '</td>';
+      rows += '  <td><b>' + esc(d.symbol) + '</b></td>';
+      rows += '  <td><span class="badge ' + stCol + '" style="font-size:10px">' + esc(d.final_status) + '</span></td>';
+      rows += '  <td>' + m3Badge + '</td>';
+      rows += '  <td style="font-size:11px;color:#cbd5e1">' + esc(d.reconciliation_reason) + '</td>';
+      rows += '  <td><button class="btn" style="padding:2px 8px;font-size:10px" onclick="inspectDecision(\'' + esc(d.decision_id) + '\')">Inspect</button></td>';
+      rows += '</tr>';
+    });
+    table.innerHTML = rows;
+  } catch(e) {
+    if(table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red)">Failed to load decisions: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+function resetDecisionFilters(){
+  if($("decFilterSymbolInput")) $("decFilterSymbolInput").value = "";
+  if($("decFilterStatusSelect")) $("decFilterStatusSelect").value = "";
+  loadDecisionMonitor(0);
+}
+
+function navigateDecisions(dir){
+  const newOffset = currentDecisionsOffset + (dir * DECISIONS_LIMIT);
+  loadDecisionMonitor(newOffset);
+}
+
+async function inspectDecision(decisionId){
+  const box = $("decisionInspectionBox");
+  const title = $("inspDecisionTitle");
+  const grid = $("inspDecisionStagesGrid");
+  if(box) box.style.display = "block";
+  if(title) title.textContent = "Inspecting Decision: " + esc(decisionId);
+  if(grid) grid.innerHTML = '<div style="color:var(--muted)">Loading gate breakdown...</div>';
+
+  try {
+    const res = await fetch("/api/decisions/" + encodeURIComponent(decisionId));
+    if(!res.ok) throw new Error("Decision not found");
+    const d = await res.json();
+
+    if(!grid) return;
+    const stages = d.stage_breakdown || {};
+    let cards = '';
+    Object.keys(stages).forEach(stageName => {
+      const g = stages[stageName];
+      const pColor = g.passed ? "#00f59b" : (g.blocked ? "#ff3358" : "#fbbf24");
+      cards += '<div style="background:#050f1d;border:1px solid #1c3654;border-radius:4px;padding:8px 10px">';
+      cards += '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">';
+      cards += '    <span style="font-size:11px;font-weight:700;color:#f8fafc">' + esc(stageName) + '</span>';
+      cards += '    <span style="font-size:10px;font-weight:800;color:' + pColor + '">' + (g.passed ? "PASSED" : (g.blocked ? "BLOCKED" : esc(g.status || "WAIT"))) + '</span>';
+      cards += '  </div>';
+      cards += '  <div style="font-size:10px;color:var(--muted-light);line-height:1.3">' + esc(g.reason || "Stage evaluated.") + '</div>';
+      cards += '</div>';
+    });
+    grid.innerHTML = cards;
+  } catch(e) {
+    if(grid) grid.innerHTML = '<div style="color:var(--red)">Failed to inspect decision: ' + esc(e.message) + '</div>';
+  }
+}
+
+function closeDecisionInspection(){
+  const box = $("decisionInspectionBox");
+  if(box) box.style.display = "none";
+}
+
+async function loadReplayRuns(){
+  const table = $("replayRunsTableBody");
+  if(table) table.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted)">Loading replay runs...</td></tr>';
+
+  try {
+    const res = await fetch("/api/replay/runs?limit=20");
+    if(!res.ok) throw new Error("Failed to load replay runs");
+    const data = await res.json();
+    const items = data.items || [];
+
+    if(!table) return;
+    if(items.length === 0){
+      table.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted)">No historical replay runs archived yet.</td></tr>';
+      return;
+    }
+
+    let rows = '';
+    items.forEach(r => {
+      const retStr = r.total_return_pct != null ? (Number(r.total_return_pct) >= 0 ? "+" : "") + Number(r.total_return_pct).toFixed(2) + "%" : "—";
+      const retCol = (Number(r.total_return_pct) >= 0) ? "var(--green)" : "var(--red)";
+      const sharpeStr = r.sharpe_ratio != null ? Number(r.sharpe_ratio).toFixed(2) : "—";
+      const ddStr = r.max_drawdown_pct != null ? Number(r.max_drawdown_pct).toFixed(2) + "%" : "—";
+      const m3Badge = r.news_risk_gate_enabled ? '<span class="badge green" style="font-size:9px">ON</span>' : '<span class="badge gray" style="font-size:9px">OFF</span>';
+
+      rows += '<tr>';
+      rows += '  <td style="font-family:monospace;font-size:11px"><b>' + esc(r.replay_id) + '</b></td>';
+      rows += '  <td style="font-size:11px">' + esc(r.symbols.join(", ")) + '</td>';
+      rows += '  <td>' + esc(r.total_steps) + '</td>';
+      rows += '  <td style="font-weight:700;color:' + retCol + '">' + esc(retStr) + '</td>';
+      rows += '  <td>' + esc(sharpeStr) + '</td>';
+      rows += '  <td>' + esc(ddStr) + '</td>';
+      rows += '  <td>' + m3Badge + '</td>';
+      rows += '  <td><span class="badge ' + (r.status === "COMPLETED" ? "green" : "yellow") + '" style="font-size:9px">' + esc(r.status) + '</span></td>';
+      rows += '  <td><button class="btn" style="padding:2px 8px;font-size:10px" onclick="inspectReplay(\'' + esc(r.replay_id) + '\')">Details</button></td>';
+      rows += '</tr>';
+    });
+    table.innerHTML = rows;
+  } catch(e) {
+    if(table) table.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--red)">Failed to load replay runs: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function inspectReplay(replayId){
+  const panel = $("replayDetailContainer");
+  const title = $("replayDetailTitle");
+  if(panel) panel.style.display = "block";
+  if(title) title.textContent = "Replay Run Inspection: " + esc(replayId) + " (SIMULATED)";
+
+  try {
+    const res = await fetch("/api/replay/runs/" + encodeURIComponent(replayId));
+    if(!res.ok) throw new Error("Replay details unavailable");
+    const d = await res.json();
+    const met = d.metrics || {};
+
+    if($("repDetReturn")) $("repDetReturn").textContent = met.total_return_pct != null ? Number(met.total_return_pct).toFixed(2) + "%" : "—";
+    if($("repDetSharpe")) $("repDetSharpe").textContent = met.sharpe_ratio != null ? Number(met.sharpe_ratio).toFixed(2) : "—";
+    if($("repDetWinRate")) $("repDetWinRate").textContent = met.win_rate != null ? (Number(met.win_rate) * 100).toFixed(1) + "%" : "—";
+    if($("repDetDrawdown")) $("repDetDrawdown").textContent = met.max_drawdown_pct != null ? Number(met.max_drawdown_pct).toFixed(2) + "%" : "—";
+
+    const vCount = (d.causality_violations || []).length;
+    const qCount = (d.data_quality_issues || []).length;
+    if($("repDetCausalityInfo")){
+      $("repDetCausalityInfo").innerHTML = '<b>' + vCount + '</b> causality violations recorded.<br><b>' + qCount + '</b> data quality anomalies flagged.<br>Point-in-time boundaries verified.';
+    }
+
+    if($("repDetAblationInfo")){
+      const gateEnabled = d.config ? d.config.enable_news_risk_gate : true;
+      $("repDetAblationInfo").innerHTML = 'News Risk Gate: <b>' + (gateEnabled ? 'ENABLED (M3 Protection Active)' : 'DISABLED (Baseline)') + '</b>.<br>Blocked Candidates: <b>' + (met.blocked_decisions || 0) + '</b>.<br>Approved Candidates: <b>' + (met.approved_decisions || 0) + '</b>.';
+    }
+  } catch(e) {
+    console.error("Replay detail error", e);
+  }
+}
+
+function closeReplayDetail(){
+  const panel = $("replayDetailContainer");
+  if(panel) panel.style.display = "none";
+}
+
+async function loadDiagnostics(){
+  const table = $("diagProvidersTableBody");
+  const grid = $("diagSubsystemsGrid");
+  if(table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">Loading diagnostics...</td></tr>';
+
+  try {
+    const res = await fetch("/api/diagnostics");
+    if(!res.ok) throw new Error("Diagnostics unavailable");
+    const d = await res.json();
+
+    const providers = d.providers || [];
+    if(table){
+      if(providers.length === 0){
+        table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No ingestion providers registered.</td></tr>';
+      } else {
+        let rows = '';
+        providers.forEach(p => {
+          const stCol = p.status === "HEALTHY" ? "green" : (p.status === "DEGRADED" ? "yellow" : "red");
+          rows += '<tr>';
+          rows += '  <td><b>' + esc(p.source_id) + '</b></td>';
+          rows += '  <td><span class="badge ' + stCol + '" style="font-size:9px">' + esc(p.status) + '</span></td>';
+          rows += '  <td>' + esc(p.total_documents_ingested) + '</td>';
+          rows += '  <td>' + esc(p.consecutive_failures) + '</td>';
+          rows += '  <td>' + (p.last_success_timestamp ? formatDateTime(p.last_success_timestamp) : "—") + '</td>';
+          rows += '  <td>' + (p.last_attempt_timestamp ? formatDateTime(p.last_attempt_timestamp) : "—") + '</td>';
+          rows += '  <td style="font-size:11px;color:var(--muted-light)">' + (p.last_error ? esc(p.last_error) : 'Checkpoints verified.') + '</td>';
+          rows += '</tr>';
+        });
+        table.innerHTML = rows;
+      }
+    }
+
+    const subs = d.subsystems || {};
+    if(grid){
+      let cards = '';
+      Object.keys(subs).forEach(sKey => {
+        const s = subs[sKey];
+        const col = s.status === "HEALTHY" ? "#00f59b" : (s.status === "DEGRADED" ? "#fbbf24" : "#94a3b8");
+        cards += '<div class="card" style="background:#050f1d;border:1px solid #1c3654;padding:10px">';
+        cards += '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">';
+        cards += '    <span style="font-size:11px;font-weight:700;color:#f8fafc">' + esc(s.name) + '</span>';
+        cards += '    <span style="font-size:10px;font-weight:800;color:' + col + '">' + esc(s.status) + '</span>';
+        cards += '  </div>';
+        cards += '  <div style="font-size:10px;color:var(--muted-light)">' + esc(s.message || "Active.") + '</div>';
+        cards += '</div>';
+      });
+      grid.innerHTML = cards;
+    }
+  } catch(e) {
+    if(table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red)">Diagnostics failed: ' + esc(e.message) + '</td></tr>';
+  }
+}
+
 loadInitialState();
 initVoices();
 loadReviewJournal();
