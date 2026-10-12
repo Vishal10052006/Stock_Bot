@@ -2135,11 +2135,11 @@ function renderSetups(){
       reason: "Morning breakout failed; breached VWAP & SL at ₹260.50 down to ₹259.05. Model overweighted RSI 72 overbought exhaustion. Avoid."
     };
 
-    const isTopActive = selectedSymbol === String(topPick.symbol).toUpperCase();
-    const isPmActive = selectedSymbol === String(postMortem.symbol).toUpperCase();
+    const isTopActive = selectedSymbol === cleanSymbol(topPick.symbol);
+    const isPmActive = selectedSymbol === cleanSymbol(postMortem.symbol);
 
     auditedBox.innerHTML = `
-      <div class="setup ${isTopActive ? 'active' : ''}" style="border:1px solid #164e63;background:#031d28;padding:8px;border-radius:6px;cursor:pointer" onclick="selectSymbol('${esc(topPick.symbol)}', true)">
+      <div class="setup ${isTopActive ? 'active' : ''}" style="${isTopActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #164e63;background:#031d28;'}padding:8px;border-radius:6px;cursor:pointer" onclick="selectSymbol('${esc(topPick.symbol)}', true)">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-weight:800;color:#38bdf8;font-size:12px">★ ${esc(topPick.symbol)}</span>
           <span class="badge green" style="font-size:9px">TOP PICK (&lt; ₹1k)</span>
@@ -2151,7 +2151,7 @@ function renderSetups(){
         <div style="font-size:10px;color:#94a3b8;margin-top:4px;line-height:1.25">${esc(topPick.reason)}</div>
       </div>
 
-      <div class="setup ${isPmActive ? 'active' : ''}" style="border:1px solid #3f151e;background:#18080c;padding:7px;border-radius:6px;cursor:pointer;margin-top:4px" onclick="selectSymbol('${esc(postMortem.symbol)}', true)">
+      <div class="setup ${isPmActive ? 'active' : ''}" style="${isPmActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #3f151e;background:#18080c;'}padding:7px;border-radius:6px;cursor:pointer;margin-top:4px" onclick="selectSymbol('${esc(postMortem.symbol)}', true)">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-weight:700;color:#ff859b;font-size:11px">⚠️ ${esc(postMortem.symbol)}</span>
           <span class="badge red" style="font-size:9px">SL HIT • TRAP</span>
@@ -2165,27 +2165,28 @@ function renderSetups(){
     `;
   }
 
-  const nseSource=nseRows().filter(r=>String(r.symbol).toUpperCase().includes(filter));
+  const nseSource=nseRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
   $("nseTopList").innerHTML=nseSource.length?nseSource.map((r,i)=>{
     const sig=nseDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
-    const active=String(r.symbol).toUpperCase()===selectedSymbol;
+    const active=cleanSymbol(r.symbol)===selectedSymbol;
     return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
   }).join(""):'<div class="note">NSE scanner waiting for ranked candidates.</div>';
 
-  const analysisSource=analysisRows().filter(r=>String(r.symbol).toUpperCase().includes(filter));
+  const analysisSource=analysisRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
   $("analysisList").innerHTML=analysisSource.length?analysisSource.map((r,i)=>{
     const sig=analysisDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SHORT"?"sigSell":"sigWait";
-    const active=String(r.symbol).toUpperCase()===selectedSymbol;
+    const active=cleanSymbol(r.symbol)===selectedSymbol;
     return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.confidence||0)+'</span></div>';
   }).join(""):'<div class="note">Full STOCK_BOT analysis waiting for completed 5-minute candles.</div>';
 
-  const finalSource=(finalResult().eligible||[]).filter(r=>String(r.symbol).toUpperCase().includes(filter));
-  const finalSelected=finalSelectedSymbol();
+  const finalSource=(finalResult().eligible||[]).filter(r=>cleanSymbol(r.symbol).includes(filter));
+  const finalSelected=cleanSymbol(finalSelectedSymbol());
   $("finalList").innerHTML=finalSource.length?finalSource.map((r,i)=>{
-    const active=String(r.symbol).toUpperCase()===finalSelected;
-    const chosen=active?"BUY/SELL":"VALID";
-    const cls=active?"sigBuy":"sigWait";
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
+    const isTopPick=cleanSymbol(r.symbol)===finalSelected;
+    const isSelected=cleanSymbol(r.symbol)===selectedSymbol;
+    const chosen=isTopPick?"BUY/SELL":"VALID";
+    const cls=isTopPick?"sigBuy":"sigWait";
+    return '<div class="setup '+(isSelected?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 

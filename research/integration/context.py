@@ -4,14 +4,14 @@ from datetime import datetime
 from research.contracts import ResearchContext, ResearchDocument, ResearchEvent, SentimentResult, ImpactResult
 from research.causal.availability import filter_point_in_time
 from research.events.detector import EventDetector
-from research.sentiment.analyzer import LexiconSentiment
+from research.sentiment.engine import FinancialSentimentEngine
 from research.impact.analyzer import RuleImpactAnalyzer
 
 
 class ResearchContextBuilder:
     def __init__(self, event_detector=None, sentiment=None, impact=None) -> None:
         self.event_detector = event_detector or EventDetector()
-        self.sentiment = sentiment or LexiconSentiment()
+        self.sentiment = sentiment or FinancialSentimentEngine()
         self.impact = impact or RuleImpactAnalyzer()
 
     def build(self, *, symbol: str, as_of: datetime, documents: tuple[ResearchDocument, ...]) -> ResearchContext:

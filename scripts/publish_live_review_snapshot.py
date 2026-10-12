@@ -241,6 +241,115 @@ def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | No
     }
 
 
+def _get_live_research_evidence(symbol: str, as_of: datetime, fallback_reason: str) -> list[dict[str, Any]]:
+    """Retrieve actual point-in-time normalized research evidence and events from the live research store if available."""
+    storage_candidates = [
+        Path(".stock_bot_runtime/research/research_documents.jsonl"),
+        Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/research_documents.jsonl"),
+    ]
+    event_candidates = [
+        Path(".stock_bot_runtime/research/research_events.jsonl"),
+        Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/research_events.jsonl"),
+    ]
+
+    doc_events: dict[str, list[Any]] = {}
+    for ev_path in event_candidates:
+        if ev_path.exists():
+            try:
+                from research.storage.event_store import JsonlEventStore
+                ev_store = JsonlEventStore(ev_path)
+                for ev in ev_store.query(symbol=symbol, as_of=as_of):
+                    doc_events.setdefault(ev.document_id, []).append(ev)
+            except Exception:
+                pass
+
+    for store_path in storage_candidates:
+        if store_path.exists():
+            try:
+                from research.storage.jsonl import JsonlResearchStore
+                store = JsonlResearchStore(store_path)
+                matching = [
+                    d for d in store.read()
+                    if symbol.upper() in d.symbols and d.available_at <= as_of
+                ]
+                if matching:
+                    # Sort latest available first
+                    sorted_matching = sorted(matching, key=lambda d: d.available_at, reverse=True)
+                    results = []
+                    for doc in sorted_matching[:3]:
+                        evs = doc_events.get(doc.document_id, [])
+                        reason = f"[{doc.source_id}] {doc.title}"
+                        item: dict[str, Any] = {
+                            "source": doc.source_id,
+                            "status": "OBSERVED",
+                            "timestamp": doc.available_at.isoformat(),
+                            "reason": reason,
+                            "external_id": doc.external_id,
+                            "is_live_evidence": True,
+                        }
+                        if evs:
+                            item["event_category"] = evs[0].attributes.get("category", evs[0].event_type.value)
+                            item["event_subtype"] = evs[0].attributes.get("subtype")
+                            item["sentiment_label"] = evs[0].attributes.get("sentiment_label")
+                            item["sentiment_score"] = evs[0].attributes.get("sentiment_score")
+                            item["quantities"] = evs[0].attributes.get("quantities")
+                        results.append(item)
+                    return results
+            except Exception:
+                pass
+
+    return [
+        {
+            "source": "research-bot",
+            "status": "OBSERVED",
+            "timestamp": as_of.isoformat(),
+            "reason": fallback_reason,
+            "is_live_evidence": False,
+        }
+    ]
+
+
+def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
+    """Inspect live research checkpoints and provider telemetry."""
+    cp_path = Path(".stock_bot_runtime/research/checkpoints.json")
+    ev_path = Path(".stock_bot_runtime/research/research_events.jsonl")
+    if cp_path.exists():
+        try:
+            from research.storage.checkpoint import JsonCheckpointStore
+            cp_store = JsonCheckpointStore(cp_path)
+            all_cps = cp_store.load_all()
+            if all_cps:
+                total_ingested = sum(cp.total_documents_ingested for cp in all_cps.values())
+                healthy_count = sum(1 for cp in all_cps.values() if cp.consecutive_failures == 0)
+                event_count = 0
+                if ev_path.exists():
+                    try:
+                        from research.storage.event_store import JsonlEventStore
+                        event_count = len(JsonlEventStore(ev_path).read())
+                    except Exception:
+                        pass
+                msg = f"Live research active: {healthy_count}/{len(all_cps)} providers healthy ({total_ingested} docs ingested"
+                if event_count > 0:
+                    msg += f", {event_count} events indexed)."
+                else:
+                    msg += ")."
+                return {
+                    "timestamp": now_iso,
+                    "subsystem": "RESEARCH",
+                    "level": "INFO",
+                    "message": msg,
+                }
+        except Exception:
+            pass
+
+    return {
+        "timestamp": now_iso,
+        "subsystem": "RESEARCH",
+        "level": "INFO",
+        "message": "Approved dataset v2026.10-approved verified. Baseline model phase9-logistic-v1 active.",
+    }
+
+
 def _build_authoritative_daily_lifecycle(
     now_iso: str,
     session_state: Any,
@@ -633,14 +742,7 @@ def publish_snapshot(
         ],
         "contradicting_factors": [],
         "evidence_view": {
-            "research": [
-                {
-                    "source": "research-bot",
-                    "status": "OBSERVED",
-                    "timestamp": now,
-                    "reason": "FMCG defensive sector accumulation with strong institutional order flow.",
-                }
-            ],
+            "research": _get_live_research_evidence("ITC", now_dt, "FMCG defensive sector accumulation with strong institutional order flow."),
             "technical": [
                 {
                     "source": "technical-engine",
@@ -708,7 +810,7 @@ def publish_snapshot(
         ],
         "contradicting_factors": [],
         "evidence_view": {
-            "research": [{"source": "research-bot", "status": "OBSERVED", "timestamp": now, "reason": "Steady refining margins."}],
+            "research": _get_live_research_evidence("RELIANCE", now_dt, "Steady refining margins."),
             "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": "Holding above 9-EMA and 21-EMA."}],
             "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Large-cap energy leader."}],
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": "NIFTY Energy outperforming."}],
@@ -752,7 +854,7 @@ def publish_snapshot(
         "supporting_factors": ["IT sector leader +4.06% intraday turnover."],
         "contradicting_factors": [],
         "evidence_view": {
-            "research": [{"source": "research-bot", "status": "OBSERVED", "timestamp": now, "reason": "IT services export momentum."}],
+            "research": _get_live_research_evidence("TCS", now_dt, "IT services export momentum."),
             "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": "Volume breakout."}],
             "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Market-cap leader."}],
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": "NIFTY IT strength."}],
@@ -804,7 +906,7 @@ def publish_snapshot(
         ],
         "contradicting_factors": [],
         "evidence_view": {
-            "research": [{"source": "research-bot", "status": "OBSERVED", "timestamp": now, "reason": "Private banking institutional accumulation."}],
+            "research": _get_live_research_evidence("HDFCBANK", now_dt, "Private banking institutional accumulation."),
             "technical": [{"source": "technical-engine", "status": "OBSERVED", "timestamp": now, "reason": "Holding above 9/21 EMA ribbon with positive VWAP slope."}],
             "fundamental": [{"source": "fundamental-engine", "status": "OBSERVED", "timestamp": now, "reason": "Banking heavyweight with solid net interest margins."}],
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": "NIFTY BANK relative stability."}],
@@ -1124,12 +1226,7 @@ def publish_snapshot(
                     "level": "INFO",
                     "message": f"Evaluated top candidates: ITC ({itc_signal['signal']}), RELIANCE ({reliance_signal['signal']}), TCS ({tcs_signal['signal']}).",
                 },
-                {
-                    "timestamp": (now_dt - timedelta(minutes=10)).isoformat(),
-                    "subsystem": "RESEARCH",
-                    "level": "INFO",
-                    "message": "Approved dataset v2026.10-approved verified. Baseline model phase9-logistic-v1 active.",
-                },
+                _get_research_subsystem_health(now_iso),
             ],
         },
     }

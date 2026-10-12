@@ -18,3 +18,11 @@ def test_dashboard_exposes_final_valid_setup_segment():
     assert "finalSelectedSymbol()" in html
     assert "final_candidate" in html
     assert "No candidate survived final Strategy/Risk/Portfolio gates." in html
+
+
+def test_dashboard_setup_active_tracks_selected_symbol():
+    html = Path("dashboard/index.html").read_text(encoding="utf-8")
+    assert "cleanSymbol(r.symbol)===selectedSymbol" in html
+    assert "cleanSymbol(r.symbol)===finalSelected" in html
+    assert "(isSelected?\"active\":\"\")" in html
+
