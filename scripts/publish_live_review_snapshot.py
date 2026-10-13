@@ -1063,7 +1063,25 @@ def publish_snapshot(
     symbol_candles: dict[str, list[dict[str, Any]]] = {}
     for sym in chart_symbols:
         series = real_chart_candles.get(sym) or []
-        if len(series) >= 5:
+        if not is_open:
+            # When closed, only reuse provider bars from the expected last trading session.
+            # A stale/malformed response must not suppress the deterministic historical fallback.
+            session_bars: list[dict[str, Any]] = []
+            for bar in series:
+                raw_stamp = bar.get("timestamp") or bar.get("start_time")
+                try:
+                    parsed_stamp = pd.Timestamp(raw_stamp)
+                    if parsed_stamp.tzinfo is None:
+                        continue
+                    if parsed_stamp.tz_convert("Asia/Kolkata").date().isoformat() == fallback_date_str:
+                        session_bars.append(bar)
+                except (TypeError, ValueError, OverflowError):
+                    continue
+            if len(session_bars) >= 5:
+                base_series = session_bars[-250:]
+            else:
+                base_series = _get_fallback_candle_series(sym, ltp_map[sym], fallback_date_str)
+        elif len(series) >= 5:
             base_series = series[-250:]
         else:
             base_series = _get_fallback_candle_series(sym, ltp_map[sym], fallback_date_str)
