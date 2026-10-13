@@ -197,6 +197,7 @@ def record_outcome(
         "slippage_cost": _parse_optional_float(payload, "slippage_cost"),
         "net_pnl": _parse_optional_float(payload, "net_pnl"),
         "note": str(payload.get("note", "")),
+        "result": str(payload.get("result", "PENDING")).strip().upper(),
     }
     outcome = ManualOutcomeRecord(
         outcome_id=_outcome_id(outcome_payload),
@@ -213,6 +214,7 @@ def record_outcome(
         slippage_cost=_parse_optional_float(payload, "slippage_cost"),
         net_pnl=_parse_optional_float(payload, "net_pnl"),
         note=str(payload.get("note", "")),
+        result=str(payload.get("result", "PENDING")).strip().upper(),
     )
     journal.record_outcome(outcome)
     return outcome
