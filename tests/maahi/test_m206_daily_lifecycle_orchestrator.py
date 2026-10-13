@@ -21,7 +21,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from maahi.lifecycle import (
@@ -31,6 +31,7 @@ from maahi.lifecycle import (
 )
 from market.data.historical.calendar import TradingSession
 from market.data.historical.nse_calendar import NSETradingCalendar
+from tests.fixtures.night_research_dataset import create_approved_test_dataset
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -39,8 +40,19 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.state_dir = Path(self.temp_dir.name)
+        self.repo_root = self.state_dir / "repo"
+        self.research_registry, _ = create_approved_test_dataset(
+            self.repo_root / "data" / "research"
+        )
+        # Tests receive an explicitly approved synthetic fixture; production stays fail-closed.
+        self._dataset_registry_patch = patch(
+            "maahi.lifecycle.create_default_dataset_registry",
+            return_value=self.research_registry,
+        )
+        self._dataset_registry_patch.start()
 
     def tearDown(self) -> None:
+        self._dataset_registry_patch.stop()
         self.temp_dir.cleanup()
 
     # =========================================================================
@@ -310,7 +322,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         stage = orchestrator.step()
         self.assertEqual(stage, LifecycleStage.NIGHT_RESEARCH)
