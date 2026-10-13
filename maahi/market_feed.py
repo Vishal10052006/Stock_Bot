@@ -32,7 +32,7 @@ DEFAULT_INSTRUMENT_MAP = {
     "ITC": "NSE_EQ|INE154A01025",
     "RELIANCE": "NSE_EQ|INE002A01018",
     "TCS": "NSE_EQ|INE467B01029",
-    "EICHERMOT": "NSE_EQ|INE066A01013",
+    "EICHERMOT": "NSE_EQ|INE066A01021",
     "HDFCBANK": "NSE_EQ|INE040A01034",
 }
 
@@ -268,23 +268,26 @@ class MaahiMarketFeed:
         try:
             resp = self.circuit_breaker.call(_fetch_candles_req)
             raw_candles = resp.json().get("data", {}).get("candles", [])
-            if not raw_candles:
-                intraday_url = (
-                    f"https://api.upstox.com/v3/historical-candle/intraday/"
-                    f"{encoded}/minutes/{timeframe_minutes}"
+            intraday_url = (
+                f"https://api.upstox.com/v3/historical-candle/intraday/"
+                f"{encoded}/minutes/{timeframe_minutes}"
+            )
+            try:
+                intraday_resp = self.session.get(
+                    intraday_url, headers=headers, timeout=self.timeout
                 )
-                try:
-                    intraday_resp = self.session.get(
-                        intraday_url, headers=headers, timeout=self.timeout
+                if intraday_resp.status_code == 200:
+                    intraday_candles = (
+                        intraday_resp.json()
+                        .get("data", {})
+                        .get("candles", [])
                     )
-                    if intraday_resp.status_code == 200:
-                        raw_candles = (
-                            intraday_resp.json()
-                            .get("data", {})
-                            .get("candles", [])
-                        )
-                except Exception:
-                    pass
+                    if intraday_candles:
+                        existing_ts = {str(b[0]) for b in raw_candles if b}
+                        new_intra = [b for b in intraday_candles if str(b[0]) not in existing_ts]
+                        raw_candles = new_intra + raw_candles
+            except Exception:
+                pass
             session_state = self.get_session_state(now_utc)
             ingestion_time_iso = now_utc.isoformat()
 

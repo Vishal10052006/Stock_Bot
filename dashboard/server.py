@@ -522,8 +522,10 @@ def serve(*, host: str, port: int, snapshot_path: Path, journal_path: Path) -> N
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Serve the local STOCK_BOT V1 manual-review dashboard.")
-    parser.add_argument("--snapshot-path", required=True, type=Path)
-    parser.add_argument("--journal-path", required=True, type=Path)
+    default_snapshot = Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json")
+    default_journal = Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/manual_review.jsonl")
+    parser.add_argument("--snapshot-path", default=default_snapshot, type=Path, help="Path to operator snapshot JSON (default: LOCAL-REVIEW/operator_snapshot.json)")
+    parser.add_argument("--journal-path", default=default_journal, type=Path, help="Path to manual review journal JSONL (default: LOCAL-REVIEW/manual_review.jsonl)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8765, type=int)
     args = parser.parse_args()

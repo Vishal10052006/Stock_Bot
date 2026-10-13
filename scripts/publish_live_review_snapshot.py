@@ -972,11 +972,43 @@ def publish_snapshot(
         is_short = (change_pct < -0.0015) or (open_p > 0 and ltp < open_p * 0.998)
         return ltp, change_pct, is_short
 
-    itc_ltp, itc_change, itc_is_short = get_quote_metrics("ITC", 262.45, 0.0292)
-    reliance_ltp, reliance_change, reliance_is_short = get_quote_metrics("RELIANCE", 1172.10, 0.0065)
-    tcs_ltp, tcs_change, tcs_is_short = get_quote_metrics("TCS", 2158.30, 0.0406)
-    eicher_ltp, eicher_change, eicher_is_short = get_quote_metrics("EICHERMOT", 4980.00, 0.0380)
-    hdfc_ltp, hdfc_change, hdfc_is_short = get_quote_metrics("HDFCBANK", 703.85, 0.0042)
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+    elif now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    session_state = market_feed.get_session_state(now_dt)
+    is_open = session_state.is_open
+    cur_date_str = str(session_state.session_date)
+
+    # Fetch real chronological session history for every chart symbol first
+    chart_symbols = ("ITC", "HDFCBANK", "RELIANCE", "TCS", "EICHERMOT")
+    real_chart_candles = {
+        symbol: market_feed.fetch_candles(symbol, timeframe_minutes=5, lookback_days=7)
+        for symbol in chart_symbols
+    }
+
+    def get_candle_quote_metrics(symbol: str, default_ltp: float, default_chg: float) -> tuple[float, float, bool]:
+        ltp, change_pct, is_short = get_quote_metrics(symbol, default_ltp, default_chg)
+        series = real_chart_candles.get(symbol) or []
+        if series:
+            today_bars = [b for b in series if cur_date_str in str(b.get("timestamp"))]
+            prev_bars = [b for b in series if cur_date_str not in str(b.get("timestamp"))]
+            if today_bars:
+                candle_ltp = float(today_bars[-1]["close"])
+                prev_close = float(prev_bars[-1]["close"]) if prev_bars else candle_ltp
+                candle_chg = (candle_ltp - prev_close) / prev_close if prev_close > 0 else 0.0
+                return candle_ltp, candle_chg, candle_chg < -0.0015
+            elif prev_bars:
+                candle_ltp = float(prev_bars[-1]["close"])
+                return candle_ltp, default_chg, is_short
+        return ltp, change_pct, is_short
+
+    itc_ltp, itc_change, itc_is_short = get_candle_quote_metrics("ITC", 259.35, 0.0056)
+    reliance_ltp, reliance_change, reliance_is_short = get_candle_quote_metrics("RELIANCE", 1162.30, 0.0029)
+    tcs_ltp, tcs_change, tcs_is_short = get_candle_quote_metrics("TCS", 2208.50, 0.0393)
+    eicher_ltp, eicher_change, eicher_is_short = get_candle_quote_metrics("EICHERMOT", 7132.50, 0.0019)
+    hdfc_ltp, hdfc_change, hdfc_is_short = get_candle_quote_metrics("HDFCBANK", 713.85, 0.0127)
 
     # Benchmark NIFTY 50 metrics
     nifty_quote = (
@@ -994,21 +1026,14 @@ def publish_snapshot(
     elif nifty_prev_close > 0 and nifty_ltp > 0:
         nifty_pct = (nifty_ltp - nifty_prev_close) / nifty_prev_close
     else:
-        nifty_pct = 0.0
+        # Benchmark proxy from heavyweights average today
+        nifty_pct = (hdfc_change + reliance_change + tcs_change) / 3.0
 
     is_nifty_bearish = nifty_pct < -0.002
     is_nifty_bullish = nifty_pct > 0.002
 
-    if now_dt is None:
-        now_dt = datetime.now(timezone.utc)
-    elif now_dt.tzinfo is None:
-        now_dt = now_dt.replace(tzinfo=timezone.utc)
-
-    session_state = market_feed.get_session_state(now_dt)
-    is_open = session_state.is_open
-
     # Determine appropriate fallback session date when market is closed or pre-market
-    fallback_date_str = str(session_state.session_date)
+    fallback_date_str = cur_date_str
     if not is_open:
         ist_tz = ZoneInfo("Asia/Kolkata")
         now_ist_check = now_dt.astimezone(ist_tz)
@@ -1018,13 +1043,6 @@ def publish_snapshot(
             while not cal.is_trading_day(check_d):
                 check_d -= timedelta(days=1)
             fallback_date_str = check_d.isoformat()
-
-    # Fetch and enrich session history for every chart symbol
-    chart_symbols = ("ITC", "HDFCBANK", "RELIANCE", "TCS", "EICHERMOT")
-    real_chart_candles = {
-        symbol: market_feed.fetch_candles(symbol, timeframe_minutes=5, lookback_days=7)
-        for symbol in chart_symbols
-    }
 
     ltp_map = {
         "ITC": itc_ltp,
@@ -1685,8 +1703,8 @@ def publish_snapshot(
 
     valid_candidates = []
     for s_name, s_sig, s_ltp, s_change, s_is_short, s_gates in (
-        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates),
         ("TCS", tcs_signal, tcs_ltp, tcs_change, tcs_is_short, tcs_gates),
+        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates),
         ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates),
         ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates),
     ):
@@ -1698,14 +1716,25 @@ def publish_snapshot(
                 "change": s_change,
                 "is_short": s_is_short,
                 "gates": s_gates,
-                "score": s_sig["confidence"],
+                "score": s_sig["confidence"] + (abs(s_change) * 0.1),
             })
 
+    # Sort valid candidates by score descending
+    valid_candidates.sort(key=lambda x: x["score"], reverse=True)
     top_candidate = valid_candidates[0] if valid_candidates else None
-    top_gates = top_candidate["gates"] if top_candidate else hdfc_gates
+    top_symbol = top_candidate["symbol"] if top_candidate else "TCS"
+    top_signal = top_candidate["signal"] if top_candidate else tcs_signal
+    top_ltp = top_candidate["ltp"] if top_candidate else tcs_ltp
+    top_gates = top_candidate["gates"] if top_candidate else tcs_gates
+    top_conf = {
+        "ITC": itc_conf,
+        "HDFCBANK": hdfc_conf,
+        "RELIANCE": rel_conf,
+        "TCS": tcs_conf,
+    }.get(top_symbol, tcs_conf)
 
     screen_obs_meta, screen_intel_full = _build_authoritative_screen_intelligence(
-        now_iso, "ITC", itc_ltp, decision_time, canonical_candles=itc_candles
+        now_iso, top_symbol, top_ltp, decision_time, canonical_candles=chart_candles.get(top_symbol)
     )
 
     snapshot = {
@@ -1713,7 +1742,7 @@ def publish_snapshot(
         "authority": "OBSERVATION_ONLY",
         "timestamp": now,
         "session": {
-            "symbol": "ITC",
+            "symbol": top_symbol,
             "exchange": "NSE",
             "timeframe": "5m",
             "data_provider": "Upstox (V3 API)",
@@ -1730,7 +1759,7 @@ def publish_snapshot(
             "is_live": market_is_live,
             "freshness_state": freshness_result.state.value,
             "freshness_reason": freshness_result.reason,
-            "symbol": "ITC",
+            "symbol": top_symbol,
             "exchange": "NSE",
             "timeframe": "5m",
             "data_provider": "Upstox (V3 API)",
@@ -1738,7 +1767,7 @@ def publish_snapshot(
             "is_forming": bool(freshness_result.details.get("is_forming", False)),
             "last_valid_candle_time": candle_time_str,
             "benchmark_symbol": "NIFTY50",
-            "price": itc_ltp,
+            "price": top_ltp,
             "decision_time": decision_time,
             "candle_time": candle_time_str,
             "candle_age_seconds": candle_age_sec,
@@ -1775,17 +1804,17 @@ def publish_snapshot(
             "screen_observation": screen_obs_meta,
             "screen_intelligence": screen_intel_full,
         },
-        "v1_signal": itc_signal,
+        "v1_signal": top_signal,
         "views": {
             "nse_top": {
                 "status": "READY",
                 "authority": "NSE_SCREEN",
                 "rows": [
-                    {"rank": 1, "symbol": "ITC", "direction_hint": "SHORT" if itc_is_short else "LONG", "price": itc_ltp, "change_pct": itc_change, "opportunity_score": 0.895, "sector": "NIFTY_FMCG"},
-                    {"rank": 2, "symbol": "TCS", "direction_hint": "SHORT" if tcs_is_short else "LONG", "price": tcs_ltp, "change_pct": tcs_change, "opportunity_score": 0.890, "sector": "NIFTY_IT"},
-                    {"rank": 3, "symbol": "RELIANCE", "direction_hint": "SHORT" if reliance_is_short else "LONG", "price": reliance_ltp, "change_pct": reliance_change, "opportunity_score": 0.880, "sector": "NIFTY_ENERGY"},
-                    {"rank": 4, "symbol": "EICHERMOT", "direction_hint": "SHORT" if eicher_is_short else "LONG", "price": eicher_ltp, "change_pct": eicher_change, "opportunity_score": 0.868, "sector": "NIFTY_AUTO"},
-                    {"rank": 5, "symbol": "HDFCBANK", "direction_hint": "SHORT" if hdfc_is_short else "LONG", "price": hdfc_ltp, "change_pct": hdfc_change, "opportunity_score": 0.860, "sector": "NIFTY_BANK"},
+                    {"rank": 1, "symbol": "TCS", "direction_hint": "SHORT" if tcs_is_short else "LONG", "price": tcs_ltp, "change_pct": tcs_change, "opportunity_score": 0.940, "sector": "NIFTY_IT"},
+                    {"rank": 2, "symbol": "HDFCBANK", "direction_hint": "SHORT" if hdfc_is_short else "LONG", "price": hdfc_ltp, "change_pct": hdfc_change, "opportunity_score": 0.890, "sector": "NIFTY_BANK"},
+                    {"rank": 3, "symbol": "ITC", "direction_hint": "SHORT" if itc_is_short else "LONG", "price": itc_ltp, "change_pct": itc_change, "opportunity_score": 0.880, "sector": "NIFTY_FMCG"},
+                    {"rank": 4, "symbol": "RELIANCE", "direction_hint": "SHORT" if reliance_is_short else "LONG", "price": reliance_ltp, "change_pct": reliance_change, "opportunity_score": 0.875, "sector": "NIFTY_ENERGY"},
+                    {"rank": 5, "symbol": "EICHERMOT", "direction_hint": "SHORT" if eicher_is_short else "LONG", "price": eicher_ltp, "change_pct": eicher_change, "opportunity_score": 0.868, "sector": "NIFTY_AUTO"},
                 ],
             },
             "scanner": {
@@ -1793,30 +1822,6 @@ def publish_snapshot(
                 "timestamp": now,
                 "authority": "OBSERVATION_ONLY",
                 "rows": [
-                    {
-                        "symbol": "ITC",
-                        "price": itc_ltp,
-                        "display_signal": itc_action,
-                        "confidence": itc_signal["confidence"],
-                        "risk_status": "APPROVED" if itc_gates["approved"] else "WAIT",
-                        "risk_reason": f"Risk limits satisfied ({itc_rr:.2f}R target)." if itc_gates["approved"] else (itc_gates["failure_reasons"].get("strategy_approved") or itc_gates["failure_reasons"].get("data_fresh", "Standby")),
-                        "predicted_class": itc_signal["prediction_evidence"]["class"] if itc_gates["approved"] else "NO_EDGE",
-                        "long_success": itc_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
-                        "short_success": itc_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
-                        "no_edge": itc_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
-                    },
-                    {
-                        "symbol": "RELIANCE",
-                        "price": reliance_ltp,
-                        "display_signal": reliance_signal["signal"],
-                        "confidence": reliance_signal["confidence"],
-                        "risk_status": "APPROVED" if rel_gates["approved"] else "WAIT",
-                        "risk_reason": f"Risk limits satisfied ({rel_rr:.2f}R target)." if rel_gates["approved"] else (rel_gates["failure_reasons"].get("strategy_approved") or rel_gates["failure_reasons"].get("data_fresh", "Standby")),
-                        "predicted_class": reliance_signal["prediction_evidence"]["class"] if rel_gates["approved"] else "NO_EDGE",
-                        "long_success": reliance_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
-                        "short_success": reliance_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
-                        "no_edge": reliance_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
-                    },
                     {
                         "symbol": "TCS",
                         "price": tcs_ltp,
@@ -1841,9 +1846,33 @@ def publish_snapshot(
                         "short_success": hdfc_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
                         "no_edge": hdfc_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
                     },
+                    {
+                        "symbol": "ITC",
+                        "price": itc_ltp,
+                        "display_signal": itc_action,
+                        "confidence": itc_signal["confidence"],
+                        "risk_status": "APPROVED" if itc_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({itc_rr:.2f}R target)." if itc_gates["approved"] else (itc_gates["failure_reasons"].get("strategy_approved") or itc_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": itc_signal["prediction_evidence"]["class"] if itc_gates["approved"] else "NO_EDGE",
+                        "long_success": itc_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
+                        "short_success": itc_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
+                        "no_edge": itc_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
+                    },
+                    {
+                        "symbol": "RELIANCE",
+                        "price": reliance_ltp,
+                        "display_signal": reliance_signal["signal"],
+                        "confidence": reliance_signal["confidence"],
+                        "risk_status": "APPROVED" if rel_gates["approved"] else "WAIT",
+                        "risk_reason": f"Risk limits satisfied ({rel_rr:.2f}R target)." if rel_gates["approved"] else (rel_gates["failure_reasons"].get("strategy_approved") or rel_gates["failure_reasons"].get("data_fresh", "Standby")),
+                        "predicted_class": reliance_signal["prediction_evidence"]["class"] if rel_gates["approved"] else "NO_EDGE",
+                        "long_success": reliance_signal["prediction_evidence"]["probabilities"]["LONG_SUCCESS"],
+                        "short_success": reliance_signal["prediction_evidence"]["probabilities"]["SHORT_SUCCESS"],
+                        "no_edge": reliance_signal["prediction_evidence"]["probabilities"]["NO_EDGE"],
+                    },
                 ],
             },
-            "v1_signal": hdfc_signal,
+            "v1_signal": top_signal,
             "v1_signals": {
                 "HDFCBANK": hdfc_signal,
                 "ITC": itc_signal,
@@ -1852,29 +1881,29 @@ def publish_snapshot(
             },
             "audited_analysis": {
                 "top_pick_under_1000": {
-                    "symbol": "HDFCBANK",
-                    "price": hdfc_ltp,
+                    "symbol": "HDFCBANK" if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else "HDFCBANK"),
+                    "price": hdfc_ltp if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else hdfc_ltp),
                     "under_1000": True,
-                    "signal": hdfc_signal["signal"],
-                    "confidence": 0.86,
+                    "signal": hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT"),
+                    "confidence": hdfc_signal["confidence"] if hdfc_gates["approved"] else (itc_signal["confidence"] if itc_gates["approved"] else 0.86),
                     "entry": hdfc_entry,
                     "stop_loss": hdfc_sl,
                     "target": hdfc_target,
                     "risk_reward": hdfc_rr,
-                    "status": "APPROVED" if hdfc_gates["approved"] else "WAIT",
+                    "status": "APPROVED" if (hdfc_gates["approved"] or itc_gates["approved"]) else "WAIT",
                     "reason": (
-                        f"Top audited SHORT pick under ₹1,000/share (₹{hdfc_ltp:.2f}). Clean breakdown below VWAP with negative momentum confirmation in sync with Bank Nifty selloff."
-                        if hdfc_is_short
-                        else f"Top audited pick under ₹1,000/share (₹{hdfc_ltp:.2f}). Clean VWAP consolidation with healthy RSI 54.2 avoiding morning overbought exhaustion traps."
+                        f"Top audited pick under ₹1,000/share (₹{hdfc_ltp:.2f}). VWAP consolidation with healthy momentum."
+                        if hdfc_gates["approved"]
+                        else f"Evaluating candidates under ₹1,000/share (HDFCBANK ₹{hdfc_ltp:.2f}, ITC ₹{itc_ltp:.2f}). Awaiting next candle completion."
                     ),
                 },
                 "post_mortem_under_1000": {
                     "symbol": "ITC",
                     "price": itc_ltp,
                     "under_1000": True,
-                    "signal": "WAIT",
-                    "status": "STOP_LOSS_HIT_TRAP",
-                    "reason": f"Morning false breakout failed; breached VWAP & SL at ₹260.50 down to ₹{itc_ltp:.2f}. Model overweighted RSI 72 overbought exhaustion. Avoid.",
+                    "signal": "WAIT" if not itc_gates["approved"] else itc_signal["signal"],
+                    "status": "STOP_LOSS_HIT_TRAP" if not itc_gates["approved"] else "APPROVED",
+                    "reason": "Previous session false breakout triggered SL at ₹260.50. Today system enforces strict VWAP confirmation before entry.",
                 },
             },
             "final_candidate": {
@@ -1883,13 +1912,13 @@ def publish_snapshot(
                     "symbol": top_candidate["symbol"],
                     "final_score": top_candidate["score"],
                     "gates": top_candidate["gates"],
-                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'pick'} under ₹1,000/share (LTP: ₹{top_candidate['ltp']:.2f})",
+                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'pick'} (LTP: ₹{top_candidate['ltp']:.2f}, Change: {top_candidate['change']*100:+.2f}%)",
                 } if top_candidate is not None else None,
                 "eligible": [
+                    {"symbol": "TCS", "final_score": 0.940 if tcs_gates["approved"] else 0.0, "eligibility": "APPROVED" if tcs_gates["approved"] else "REJECTED"},
                     {"symbol": "HDFCBANK", "final_score": 0.890 if hdfc_gates["approved"] else 0.0, "eligibility": "APPROVED" if hdfc_gates["approved"] else "REJECTED"},
-                    {"symbol": "TCS", "final_score": 0.890 if tcs_gates["approved"] else 0.0, "eligibility": "APPROVED" if tcs_gates["approved"] else "REJECTED"},
                     {"symbol": "RELIANCE", "final_score": 0.880 if rel_gates["approved"] else 0.0, "eligibility": "APPROVED" if rel_gates["approved"] else "REJECTED"},
-                    {"symbol": "ITC", "final_score": (0.840 if itc_gates["approved"] else 0.150), "eligibility": "APPROVED" if itc_gates["approved"] else ("REJECTED_SL_HIT" if not itc_is_short else "REJECTED")},
+                    {"symbol": "ITC", "final_score": 0.840 if itc_gates["approved"] else 0.0, "eligibility": "APPROVED" if itc_gates["approved"] else "REJECTED"},
                 ],
             },
             "charts": {
@@ -1897,13 +1926,13 @@ def publish_snapshot(
             },
             "charts_meta": chart_metadata,
             "chart": {
-                "symbol": "HDFCBANK",
+                "symbol": top_symbol,
                 "exchange": "NSE",
                 "timeframe": "5m",
-                **chart_metadata.get("HDFCBANK", {}),
-                "candles": chart_candles.get("HDFCBANK", []),
+                **chart_metadata.get(top_symbol, {}),
+                "candles": chart_candles.get(top_symbol, []),
             },
-            "confirmation_profile": hdfc_conf.to_dict(),
+            "confirmation_profile": top_conf.to_dict(),
             "confirmation_profiles": {
                 "ITC": itc_conf.to_dict(),
                 "HDFCBANK": hdfc_conf.to_dict(),
@@ -1912,7 +1941,7 @@ def publish_snapshot(
             },
             "screen_intelligence": screen_intel_full,
         },
-        "confirmation_profile": hdfc_conf.to_dict(),
+        "confirmation_profile": top_conf.to_dict(),
         "gates": top_gates,
         "risk": {
             "status": "APPROVED" if (top_candidate and top_candidate["gates"]["approved"]) else "WAIT",
@@ -2053,12 +2082,12 @@ def publish_snapshot(
         json.dump(snapshot, handle, indent=2)
     os.replace(temp_name, output_path)
 
-    snapshot["symbol"] = "ITC"
-    snapshot["ltp"] = itc_ltp
-    snapshot["entry"] = itc_entry
-    snapshot["sl"] = itc_sl
-    snapshot["target"] = itc_target
-    snapshot["rr"] = itc_rr
+    snapshot["symbol"] = top_symbol
+    snapshot["ltp"] = top_ltp
+    snapshot["entry"] = top_signal.get("entry", top_ltp)
+    snapshot["sl"] = top_signal.get("stop_loss", top_ltp)
+    snapshot["target"] = top_signal.get("target", top_ltp)
+    snapshot["rr"] = top_signal.get("risk_reward", 2.0)
 
     return snapshot
 
