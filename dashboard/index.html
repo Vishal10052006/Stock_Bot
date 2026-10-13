@@ -620,12 +620,12 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         <div class="toolbarGroup">
           <span class="toolbarLabel">Overlays:</span>
           <span class="indPill active ema9" id="btnToggleEma9" onclick="toggleIndicator('ema9')">EMA 9</span>
-class="indPill ema6"
+          <span class="indPill ema6" id="btnToggleEma6" onclick="toggleIndicator('ema6')">EMA 6</span>
           <span class="indPill active ema20" id="btnToggleEma20" onclick="toggleIndicator('ema20')">EMA 20</span>
-class="indPill ema21"
+          <span class="indPill ema21" id="btnToggleEma21" onclick="toggleIndicator('ema21')">EMA 21</span>
           <span class="indPill active ema50" id="btnToggleEma50" onclick="toggleIndicator('ema50')">EMA 50</span>
-class="indPill ema100"
-class="indPill ema200"
+          <span class="indPill ema100" id="btnToggleEma100" onclick="toggleIndicator('ema100')">EMA 100</span>
+          <span class="indPill ema200" id="btnToggleEma200" onclick="toggleIndicator('ema200')">EMA 200</span>
           <span class="indPill active vwap" id="btnToggleVwap" onclick="toggleIndicator('vwap')">VWAP</span>
           <span class="indPill active bb" id="btnToggleBb" onclick="toggleIndicator('bb')">BB(20,2)</span>
           <span class="indPill active vpvr" id="btnToggleVpvr" onclick="toggleIndicator('vpvr')">Volume Profile*</span>
@@ -642,7 +642,7 @@ class="indPill ema200"
       </div>
 
       <!-- Primary 5-minute Intraday Price Chart -->
-viewBox="0 0 900 360"
+      <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 360" preserveAspectRatio="none"></svg></div>
 
       <!-- Synchronized Indicator Panels -->
       <!-- 1. Volume Panel -->
