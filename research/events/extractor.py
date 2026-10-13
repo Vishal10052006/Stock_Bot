@@ -26,7 +26,7 @@ _RULES = [
     (
         EventCategory.REGULATORY_POLICY,
         EventSubtype.SEBI_ORDER,
-        re.compile(r"\b(sebi\s+(?:order|notice|ban|action|bar)|barred\s+by\s+sebi)\b", re.I),
+        re.compile(r"\b(sebi\s+(?:orders?|notice|ban|action|bar)|barred\s+by\s+sebi)\b", re.I),
         0.90,
     ),
     (
@@ -217,6 +217,18 @@ _RULES = [
         EventCategory.MACRO_ECONOMICS,
         EventSubtype.INFLATION_CPI,
         re.compile(r"\b(cpi\s+inflation|retail\s+inflation|wpi\s+inflation)\b", re.I),
+        0.70,
+    ),
+    (
+        EventCategory.MACRO_ECONOMICS,
+        EventSubtype.CRUDE_OIL,
+        re.compile(r"\b(crude\s+oil|brent\s+crude|oil\s+prices?|energy\s+shock)\b", re.I),
+        0.75,
+    ),
+    (
+        EventCategory.MACRO_ECONOMICS,
+        EventSubtype.CURRENCY_INR,
+        re.compile(r"\b(rupee|usd[\s/-]?inr|inr\s+depreciation|currency\s+volatility)\b", re.I),
         0.70,
     ),
     (

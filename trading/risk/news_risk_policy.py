@@ -213,6 +213,23 @@ class NewsRiskPolicyEngine:
                     warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
                     max_adverse_importance = max(max_adverse_importance, 0.35)
 
+            # H. Propagated Sector, Macro & Commodity Effects
+            prop_channel = ev.attributes.get("transmission_channel")
+            if prop_channel:
+                if "SECTOR" in prop_channel or "INDUSTRY" in prop_channel:
+                    if NewsRiskReasonCode.SECTOR_CONTAGION_WARN.value not in warning_reasons:
+                        warning_reasons.append(NewsRiskReasonCode.SECTOR_CONTAGION_WARN.value)
+                    max_adverse_importance = max(max_adverse_importance, importance * 0.6)
+                elif "RATES" in prop_channel or "POLICY" in prop_channel or "MONETARY" in prop_channel:
+                    if NewsRiskReasonCode.MACRO_HEADWIND_WARN.value not in warning_reasons:
+                        warning_reasons.append(NewsRiskReasonCode.MACRO_HEADWIND_WARN.value)
+                    max_adverse_importance = max(max_adverse_importance, importance * 0.6)
+                elif "COMMODITY" in prop_channel or "CRUDE" in prop_channel:
+                    if NewsRiskReasonCode.COMMODITY_PRICE_SHOCK_WARN.value not in warning_reasons:
+                        warning_reasons.append(NewsRiskReasonCode.COMMODITY_PRICE_SHOCK_WARN.value)
+                    max_adverse_importance = max(max_adverse_importance, importance * 0.6)
+
+
         # 5. Outcome Resolution
         all_reasons = []
         for r in blocking_reasons:
@@ -236,7 +253,9 @@ class NewsRiskPolicyEngine:
             risk_score = round(min(0.75, max(0.40, max_adverse_importance)), 3)
             risk_level = NewsRiskLevel.MEDIUM if risk_score < self.config.high_risk_threshold else NewsRiskLevel.HIGH
             gate_status = NewsRiskGateStatus.WARN
-            explanation = f"News risk WARN triggered: {', '.join(warning_reasons)}. Candidate requires caution."
+            prop_notes = [str(ev.attributes.get("propagation_explanation", "")) for ev in eval_events if ev.attributes.get("propagation_explanation")]
+            detail = f" Context: {'; '.join(prop_notes)}." if prop_notes else ""
+            explanation = f"News risk WARN triggered: {', '.join(warning_reasons)}.{detail} Candidate requires caution."
 
         else:
             risk_score = 0.05 if eval_events else 0.0

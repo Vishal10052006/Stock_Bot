@@ -51,3 +51,81 @@ def pib_financial_announcements_provider() -> EquityNewsRssProvider:
         url=url,
         client=client,
     )
+
+
+def rbi_press_releases_provider() -> EquityNewsRssProvider:
+    """Configures Reserve Bank of India official press releases RSS feed."""
+    url = "https://rbi.org.in/pressreleases_rss.xml"
+    client = HttpFetchClient(
+        timeout_seconds=10.0,
+        max_retries=3,
+        min_interval_seconds=3.0,
+    )
+    return EquityNewsRssProvider(
+        source_id="rbi-press-releases",
+        url=url,
+        client=client,
+    )
+
+
+def sebi_regulatory_announcements_provider() -> EquityNewsRssProvider:
+    """Configures SEBI orders and circulars announcement feed."""
+    url = "https://www.sebi.gov.in/sebirss.xml"
+    client = HttpFetchClient(
+        timeout_seconds=10.0,
+        max_retries=3,
+        min_interval_seconds=3.0,
+    )
+    return EquityNewsRssProvider(
+        source_id="sebi-announcements",
+        url=url,
+        client=client,
+    )
+
+
+def mint_market_news_provider() -> EquityNewsRssProvider:
+    """Configures Livemint market and corporate news RSS feed."""
+    url = "https://www.livemint.com/rss/markets"
+    client = HttpFetchClient(
+        timeout_seconds=8.0,
+        max_retries=3,
+        min_interval_seconds=2.0,
+    )
+    return EquityNewsRssProvider(
+        source_id="livemint-markets",
+        url=url,
+        client=client,
+    )
+
+
+def bse_corporate_announcements_provider() -> EquityNewsRssProvider:
+    """Configures BSE corporate announcements public feed."""
+    url = "https://www.bseindia.com/data/xml/Corporate_Actions.xml"
+    client = HttpFetchClient(
+        timeout_seconds=10.0,
+        max_retries=3,
+        min_interval_seconds=3.0,
+    )
+    return EquityNewsRssProvider(
+        source_id="bse-corporate-announcements",
+        url=url,
+        client=client,
+    )
+
+
+def get_default_indian_news_providers(
+    symbols: tuple[str, ...] = ("ITC", "RELIANCE", "TCS", "HDFCBANK", "EICHERMOT"),
+) -> tuple[EquityNewsRssProvider, ...]:
+    """Returns canonical multi-tier Indian equity news and announcement providers."""
+    providers: list[EquityNewsRssProvider] = [
+        nse_corporate_announcements_provider(),
+        pib_financial_announcements_provider(),
+        rbi_press_releases_provider(),
+        sebi_regulatory_announcements_provider(),
+        mint_market_news_provider(),
+        bse_corporate_announcements_provider(),
+    ]
+    for sym in symbols:
+        providers.append(google_news_equity_provider(sym))
+    return tuple(providers)
+

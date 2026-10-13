@@ -42,6 +42,9 @@ def _require_aware(dt: datetime | pd.Timestamp, name: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+from research.sectors.propagation import SectorPropagationEngine
+
+
 class NewsRiskGate:
     """Pre-trade risk gate evaluating factual event intelligence against risk policies."""
 
@@ -52,12 +55,15 @@ class NewsRiskGate:
         event_store: JsonlEventStore | None = None,
         clusterer: EventClusterer | None = None,
         event_extractor: FinancialEventExtractor | None = None,
+        sector_engine: SectorPropagationEngine | None = None,
     ) -> None:
         self.policy_engine = policy_engine or NewsRiskPolicyEngine()
         self.store = store
         self.event_store = event_store
         self.clusterer = clusterer or EventClusterer()
         self.event_extractor = event_extractor or FinancialEventExtractor()
+        self.sector_engine = sector_engine or SectorPropagationEngine()
+
 
     def evaluate(
         self,
@@ -85,8 +91,32 @@ class NewsRiskGate:
             for ev in events:
                 ev_sym = ev.symbol.strip().upper() if ev.symbol else None
                 ev_avail = _require_aware(ev.available_at, "available_at")
-                if ev_sym == norm_sym and ev_avail <= dec_utc:
-                    eligible_events.append(ev)
+                if ev_avail <= dec_utc:
+                    if ev_sym == norm_sym:
+                        eligible_events.append(ev)
+                    else:
+                        prop = self.sector_engine.evaluate_cross_stock_impact(ev, norm_sym)
+                        if prop is not None and prop.derived_importance >= 0.30:
+                            # Create an explainable propagated event
+                            prop_ev = ResearchEvent(
+                                event_id=f"PROP-{ev.event_id[:16]}-{norm_sym}",
+                                document_id=ev.document_id,
+                                event_type=ev.event_type,
+                                symbol=norm_sym,
+                                event_time=ev.event_time,
+                                available_at=ev.available_at,
+                                importance=prop.derived_importance,
+                                confidence=ev.confidence * 0.9,
+                                evidence=f"[Propagated from {ev.symbol or 'MACRO'}] {ev.evidence}",
+                                attributes={
+                                    **dict(ev.attributes),
+                                    "transmission_channel": prop.transmission_channel,
+                                    "propagated_from": ev.symbol or "MACRO",
+                                    "attenuation_factor": prop.attenuation_factor,
+                                    "propagation_explanation": prop.explanation,
+                                },
+                            )
+                            eligible_events.append(prop_ev)
 
         elif research_context is not None:
             # Extract from ResearchContext or ResearchAnalysisContext
@@ -95,22 +125,96 @@ class NewsRiskGate:
                 if isinstance(ev, ResearchEvent):
                     ev_sym = ev.symbol.strip().upper() if ev.symbol else None
                     ev_avail = _require_aware(ev.available_at, "available_at")
-                    if ev_sym == norm_sym and ev_avail <= dec_utc:
-                        eligible_events.append(ev)
+                    if ev_avail <= dec_utc:
+                        if ev_sym == norm_sym:
+                            eligible_events.append(ev)
+                        else:
+                            prop = self.sector_engine.evaluate_cross_stock_impact(ev, norm_sym)
+                            if prop is not None and prop.derived_importance >= 0.30:
+                                prop_ev = ResearchEvent(
+                                    event_id=f"PROP-{ev.event_id[:16]}-{norm_sym}",
+                                    document_id=ev.document_id,
+                                    event_type=ev.event_type,
+                                    symbol=norm_sym,
+                                    event_time=ev.event_time,
+                                    available_at=ev.available_at,
+                                    importance=prop.derived_importance,
+                                    confidence=ev.confidence * 0.9,
+                                    evidence=f"[Propagated from {ev.symbol or 'MACRO'}] {ev.evidence}",
+                                    attributes={
+                                        **dict(ev.attributes),
+                                        "transmission_channel": prop.transmission_channel,
+                                        "propagated_from": ev.symbol or "MACRO",
+                                        "attenuation_factor": prop.attenuation_factor,
+                                        "propagation_explanation": prop.explanation,
+                                    },
+                                )
+                                eligible_events.append(prop_ev)
 
         elif self.event_store is not None:
             # Query point-in-time from persistent event store
             eligible_events = list(self.event_store.query(symbol=norm_sym, as_of=dec_utc))
+            # Also check macro and peer events from event store
+            all_recent = list(self.event_store.query(symbol=None, as_of=dec_utc))
+            for ev in all_recent:
+                ev_sym = ev.symbol.strip().upper() if ev.symbol else None
+                if ev_sym != norm_sym and _require_aware(ev.available_at, "available_at") <= dec_utc:
+                    prop = self.sector_engine.evaluate_cross_stock_impact(ev, norm_sym)
+                    if prop is not None and prop.derived_importance >= 0.30:
+                        prop_ev = ResearchEvent(
+                            event_id=f"PROP-{ev.event_id[:16]}-{norm_sym}",
+                            document_id=ev.document_id,
+                            event_type=ev.event_type,
+                            symbol=norm_sym,
+                            event_time=ev.event_time,
+                            available_at=ev.available_at,
+                            importance=prop.derived_importance,
+                            confidence=ev.confidence * 0.9,
+                            evidence=f"[Propagated from {ev.symbol or 'MACRO'}] {ev.evidence}",
+                            attributes={
+                                **dict(ev.attributes),
+                                "transmission_channel": prop.transmission_channel,
+                                "propagated_from": ev.symbol or "MACRO",
+                                "attenuation_factor": prop.attenuation_factor,
+                                "propagation_explanation": prop.explanation,
+                            },
+                        )
+                        eligible_events.append(prop_ev)
 
         elif documents is not None:
             # Extract from provided causal documents
             for doc in documents:
                 doc_avail = _require_aware(doc.available_at, "available_at")
-                if doc_avail <= dec_utc and norm_sym in {s.upper() for s in doc.symbols}:
+                if doc_avail <= dec_utc:
                     doc_events = self.event_extractor.extract(doc)
                     for ev in doc_events:
                         if _require_aware(ev.available_at, "available_at") <= dec_utc:
-                            eligible_events.append(ev)
+                            ev_sym = ev.symbol.strip().upper() if ev.symbol else None
+                            if ev_sym == norm_sym:
+                                eligible_events.append(ev)
+                            else:
+                                prop = self.sector_engine.evaluate_cross_stock_impact(ev, norm_sym)
+                                if prop is not None and prop.derived_importance >= 0.30:
+                                    prop_ev = ResearchEvent(
+                                        event_id=f"PROP-{ev.event_id[:16]}-{norm_sym}",
+                                        document_id=ev.document_id,
+                                        event_type=ev.event_type,
+                                        symbol=norm_sym,
+                                        event_time=ev.event_time,
+                                        available_at=ev.available_at,
+                                        importance=prop.derived_importance,
+                                        confidence=ev.confidence * 0.9,
+                                        evidence=f"[Propagated from {ev.symbol or 'MACRO'}] {ev.evidence}",
+                                        attributes={
+                                            **dict(ev.attributes),
+                                            "transmission_channel": prop.transmission_channel,
+                                            "propagated_from": ev.symbol or "MACRO",
+                                            "attenuation_factor": prop.attenuation_factor,
+                                            "propagation_explanation": prop.explanation,
+                                        },
+                                    )
+                                    eligible_events.append(prop_ev)
+
 
         # 2. Evaluate Freshness and Coverage Status
         data_freshness = DataFreshnessStatus.FRESH

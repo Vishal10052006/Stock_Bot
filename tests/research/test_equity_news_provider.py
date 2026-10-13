@@ -181,3 +181,98 @@ def test_preconfigured_equity_sources_instantiate():
     assert p_corp.source_id == "nse-corporate-announcements"
     assert "nseindia.com" in p_corp.url
 
+
+def test_indian_news_sources_registry_and_coverage():
+    from research.providers.equity_sources import (
+        bse_corporate_announcements_provider,
+        get_default_indian_news_providers,
+        mint_market_news_provider,
+        pib_financial_announcements_provider,
+        rbi_press_releases_provider,
+        sebi_regulatory_announcements_provider,
+    )
+
+    p_rbi = rbi_press_releases_provider()
+    assert p_rbi.source_id == "rbi-press-releases"
+    assert "rbi.org.in" in p_rbi.url
+
+    p_sebi = sebi_regulatory_announcements_provider()
+    assert p_sebi.source_id == "sebi-announcements"
+    assert "sebi.gov.in" in p_sebi.url
+
+    p_mint = mint_market_news_provider()
+    assert p_mint.source_id == "livemint-markets"
+    assert "livemint.com" in p_mint.url
+
+    p_bse = bse_corporate_announcements_provider()
+    assert p_bse.source_id == "bse-corporate-announcements"
+    assert "bseindia.com" in p_bse.url
+
+    p_pib = pib_financial_announcements_provider()
+    assert p_pib.source_id == "pib-financial-announcements"
+    assert "pib.gov.in" in p_pib.url
+
+    # Multi-tier default suite
+    suite = get_default_indian_news_providers(symbols=("ITC", "RELIANCE"))
+    source_ids = {p.source_id for p in suite}
+    assert "nse-corporate-announcements" in source_ids
+    assert "bse-corporate-announcements" in source_ids
+    assert "rbi-press-releases" in source_ids
+    assert "sebi-announcements" in source_ids
+    assert "pib-financial-announcements" in source_ids
+    assert "livemint-markets" in source_ids
+    assert "google-news-itc" in source_ids
+    assert "google-news-reliance" in source_ids
+
+
+def test_http_client_304_not_modified_and_etag_caching():
+    from research.providers.http_client import HttpFetchClient, HttpResponse
+
+    calls = []
+
+    def mock_transport(req):
+        calls.append(req)
+        if req.headers.get("If-none-match") == '"hash123"' or req.headers.get("If-None-Match") == '"hash123"':
+            return HttpResponse(status_code=304, body=b"", headers={"etag": '"hash123"'})
+        return HttpResponse(status_code=200, body=b"<xml>Fresh content</xml>", headers={"etag": '"hash123"'})
+
+    client = HttpFetchClient(min_interval_seconds=0.0, transport=mock_transport)
+
+    resp1 = client.fetch("https://mock.example/feed.xml")
+    assert resp1.status_code == 200
+    assert resp1.body == b"<xml>Fresh content</xml>"
+
+    resp2 = client.fetch("https://mock.example/feed.xml", etag='"hash123"')
+    assert resp2.status_code == 304
+    assert resp2.body == b""
+    assert len(calls) == 2
+
+
+def test_http_client_429_rate_limit_backoff_and_recovery():
+    from research.providers.http_client import HttpFetchClient, HttpResponse
+
+    attempts = 0
+    sleeps = []
+
+    def mock_transport(req):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            return HttpResponse(status_code=429, body=b"Too Many Requests", headers={})
+        return HttpResponse(status_code=200, body=b"<xml>Success after retry</xml>", headers={})
+
+    client = HttpFetchClient(
+        max_retries=3,
+        backoff_factor=1.5,
+        min_interval_seconds=0.0,
+        transport=mock_transport,
+        sleeper=lambda d: sleeps.append(d),
+    )
+
+    resp = client.fetch("https://mock.example/feed.xml")
+    assert resp.status_code == 200
+    assert attempts == 3
+    assert len(sleeps) == 2
+    assert sleeps[0] >= 1.0
+
+

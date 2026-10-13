@@ -247,8 +247,16 @@ class MaahiMarketFeed:
 
         now_utc = datetime.now(timezone.utc)
         now_ist = now_utc.astimezone(IST)
-        to_date = now_ist.date().isoformat()
-        from_date = (now_ist.date() - timedelta(days=max(lookback_days, 1))).isoformat()
+        session_state = self.get_session_state(now_utc)
+
+        # Build valid from_date and to_date (never future, from_date <= to_date)
+        to_date_d = now_ist.date()
+        from_date_d = to_date_d - timedelta(days=max(lookback_days, 1))
+        if from_date_d > to_date_d:
+            from_date_d = to_date_d
+
+        to_date = to_date_d.isoformat()
+        from_date = from_date_d.isoformat()
 
         url = (
             f"https://api.upstox.com/v3/historical-candle/{encoded}/minutes/"
@@ -261,12 +269,20 @@ class MaahiMarketFeed:
 
         def _fetch_candles_req():
             resp = self.session.get(url, headers=headers, timeout=self.timeout)
+            if resp.status_code == 400:
+                # Permanent client request error: do not crash or trip circuit breaker with retries
+                return resp
             if resp.status_code != 200:
                 raise RuntimeError(f"Upstox candle HTTP {resp.status_code}")
             return resp
 
         try:
             resp = self.circuit_breaker.call(_fetch_candles_req)
+            if resp.status_code != 200:
+                self.healthy = False
+                self.last_error = f"Upstox candle HTTP {resp.status_code} for {symbol}"
+                return self._candle_cache.get(symbol, [])
+
             raw_candles = resp.json().get("data", {}).get("candles", [])
             intraday_url = (
                 f"https://api.upstox.com/v3/historical-candle/intraday/"
@@ -288,7 +304,6 @@ class MaahiMarketFeed:
                         raw_candles = new_intra + raw_candles
             except Exception:
                 pass
-            session_state = self.get_session_state(now_utc)
             ingestion_time_iso = now_utc.isoformat()
 
             parsed: list[dict[str, Any]] = []
@@ -306,17 +321,21 @@ class MaahiMarketFeed:
                     try:
                         # Upstox returns ISO timestamps like "2026-10-09T15:25:00+05:30"
                         bar_dt = datetime.fromisoformat(bar_time_str)
+                        if bar_dt.tzinfo is None:
+                            bar_dt = bar_dt.replace(tzinfo=IST)
                         end_dt = bar_dt + timedelta(minutes=timeframe_minutes)
                         start_iso = bar_dt.isoformat()
                         end_iso = end_dt.isoformat()
                         age_sec = (now_utc - bar_dt.astimezone(timezone.utc)).total_seconds()
+                        bar_is_today = (bar_dt.astimezone(IST).date() == session_state.session_date)
                     except Exception:
                         start_iso = bar_time_str
                         end_iso = bar_time_str
                         age_sec = 0.0
+                        bar_is_today = False
 
-                    # Provenance determination: only live if session is open and bar is fresh
-                    if session_state.is_open and age_sec <= (timeframe_minutes * 60 + 60):
+                    # Provenance determination: only live if session is open, bar date matches session date, and bar is fresh
+                    if session_state.is_open and bar_is_today and age_sec <= (timeframe_minutes * 60 + 60):
                         provenance = "UPSTOX_LIVE_SESSION"
                     else:
                         provenance = "UPSTOX_HISTORICAL_SESSION"

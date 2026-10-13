@@ -114,3 +114,74 @@ class EventNoveltyScorer:
         else:
             return 0.10
 
+
+class MaterialityScorer:
+    """Computes transparent, testable materiality and decision relevance scores.
+
+    Separates:
+    - source_confidence (from provider metadata)
+    - extraction_confidence (from rule or model precision)
+    - event_importance (from category and scale)
+    - novelty_weight (from historical corroboration)
+    - candidate_relevance (symbol match vs sector/macro propagation)
+
+    Materiality is bounded in [0.0, 1.0]. Hard regulatory vetoes always remain separate.
+    """
+
+    @staticmethod
+    def score_materiality(
+        *,
+        event_importance: float,
+        extraction_confidence: float = 0.8,
+        source_reliability: float = 0.8,
+        novelty_score: float = 1.0,
+        is_direct_symbol: bool = True,
+        attenuation_factor: float = 1.0,
+    ) -> dict[str, float]:
+        relevance_factor = 1.0 if is_direct_symbol else max(0.2, min(1.0, attenuation_factor))
+        
+        # Weighted composition: importance (40%), extraction confidence (20%), source reliability (20%), novelty (10%), relevance (10%)
+        weighted_score = (
+            (event_importance * 0.40)
+            + (extraction_confidence * 0.20)
+            + (source_reliability * 0.20)
+            + (novelty_score * 0.10)
+            + (relevance_factor * 0.10)
+        )
+        materiality = round(max(0.05, min(1.0, weighted_score)), 3)
+        return {
+            "materiality_score": materiality,
+            "event_importance": round(event_importance, 3),
+            "extraction_confidence": round(extraction_confidence, 3),
+            "source_reliability": round(source_reliability, 3),
+            "novelty_score": round(novelty_score, 3),
+            "relevance_factor": round(relevance_factor, 3),
+            "is_material": materiality >= 0.60,
+        }
+
+    @classmethod
+    def compute_materiality(
+        cls,
+        *,
+        event_type: Any = None,
+        source_id: str = "",
+        base_importance: float = 0.5,
+        confidence: float = 0.8,
+        is_novel: bool = True,
+        is_direct_symbol: bool = True,
+        attenuation_factor: float = 1.0,
+    ) -> float:
+        """Scalar helper computing overall materiality float."""
+        source_rel = 0.95 if any(k in source_id.lower() for k in ("nse", "bse", "rbi", "sebi", "pib")) else 0.65
+        novelty = 1.0 if is_novel else 0.5
+        result = cls.score_materiality(
+            event_importance=base_importance,
+            extraction_confidence=confidence,
+            source_reliability=source_rel,
+            novelty_score=novelty,
+            is_direct_symbol=is_direct_symbol,
+            attenuation_factor=attenuation_factor,
+        )
+        return result["materiality_score"]
+
+

@@ -187,23 +187,31 @@ class LiveResearchCache:
     def snapshot_events(
         self,
         *,
-        symbol: str,
+        symbol: str | None = None,
         as_of: datetime,
+        include_macro: bool = False,
     ) -> tuple[ResearchEvent, ...]:
         """Return only research events available at or before as_of."""
         decision_time = _require_aware(as_of, "as_of")
-        normalized_symbol = symbol.strip().upper()
-        if not normalized_symbol:
-            raise ValueError("symbol must not be empty")
+        normalized_symbol = symbol.strip().upper() if symbol is not None else None
 
         with self._lock:
-            events = tuple(
-                ev
-                for ev in self._events.values()
-                if ev.symbol
-                and ev.symbol.strip().upper() == normalized_symbol
-                and ev.available_at <= decision_time
-            )
+            if normalized_symbol is not None:
+                events = tuple(
+                    ev
+                    for ev in self._events.values()
+                    if ev.available_at <= decision_time
+                    and (
+                        (ev.symbol and ev.symbol.strip().upper() == normalized_symbol)
+                        or (include_macro and (not ev.symbol or ev.symbol.strip().upper() == "MACRO"))
+                    )
+                )
+            else:
+                events = tuple(
+                    ev
+                    for ev in self._events.values()
+                    if ev.available_at <= decision_time
+                )
 
         return tuple(
             sorted(
@@ -478,19 +486,11 @@ def create_live_research_runtime(
 ) -> LiveResearchRuntime:
     """Construct an end-to-end LiveResearchRuntime with persistence, checkpoints, and rehydration."""
     from research.providers.equity_sources import (
-        google_news_equity_provider,
-        nse_corporate_announcements_provider,
-        pib_financial_announcements_provider,
+        get_default_indian_news_providers,
     )
 
     if providers is None:
-        configured: list[ResearchProvider] = [
-            nse_corporate_announcements_provider(),
-            pib_financial_announcements_provider(),
-        ]
-        for sym in symbols:
-            configured.append(google_news_equity_provider(sym))
-        providers = tuple(configured)
+        providers = get_default_indian_news_providers(symbols=tuple(symbols))
 
     store = JsonlResearchStore(storage_path)
     cp_store = JsonCheckpointStore(checkpoint_path)

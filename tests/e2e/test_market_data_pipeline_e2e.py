@@ -531,4 +531,70 @@ class TestMarketDataPipelineE2E:
         assert hdfc_sig["signal"] == "SELL"
         assert hdfc_sig["gates"]["states"]["strategy_approved"] is True
 
+        # Candidate selection must designate a valid SHORT setup target for the day
+        final_cand = snapshot["views"]["final_candidate"]
+        assert final_cand["status"] == "VALID_SETUP"
+        assert final_cand["selected"]["symbol"] in ("HDFCBANK", "RELIANCE")
+        assert len(final_cand["top_candidates"]) >= 1
+        assert any(c["symbol"] == "HDFCBANK" and c["direction"] == "SHORT" for c in final_cand["top_candidates"])
+
+        # Audited pick under ₹1,000 must surface HDFCBANK with SELL setup
+        u1000 = snapshot["views"]["audited_analysis"]["top_pick_under_1000"]
+        assert u1000["symbol"] == "HDFCBANK"
+        assert u1000["signal"] == "SELL"
+        assert u1000["status"] == "APPROVED"
+        assert u1000["stop_loss"] > u1000["entry"]
+        assert u1000["target"] < u1000["entry"]
+
+    def test_case_15_completed_candle_confirmation_preserves_setup_during_forming_bar(self, tmp_path: Path, monkeypatch) -> None:
+        """Case 15: When previous completed 5m candle confirms breakout, active forming candle does not veto."""
+        import scripts.publish_live_review_snapshot as pub
+
+        # Active market at 10:37 IST (05:07 UTC) - middle of 10:35-10:40 bar
+        now_dt = datetime(2026, 10, 12, 5, 7, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_forming_bar.json"
+
+        mock_quotes = {
+            "NSE_INDEX|Nifty 50": {
+                "last_price": 25050.0,
+                "net_change": 50.0,
+                "ohlc": {"open": 25000.0, "close": 25000.0, "high": 25060.0, "low": 24980.0},
+            },
+            "NSE_EQ|INE154A01025": {
+                "last_price": 262.80,
+                "net_change": 3.45,
+                "ohlc": {"open": 260.00, "close": 259.35, "high": 263.00, "low": 259.00},
+            },
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        # Series of completed candles ending at 05:05 UTC, with forming bar at 05:05 UTC
+        c1 = {
+            "timestamp": "2026-10-12T05:00:00Z",
+            "open": 260.0,
+            "high": 263.0,
+            "low": 259.0,
+            "close": 262.5,  # bullish close
+            "volume": 100000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        c2 = {
+            "timestamp": "2026-10-12T05:05:00Z",  # active forming bar
+            "open": 262.5,
+            "high": 263.0,
+            "low": 262.0,
+            "close": 262.8,
+            "volume": 20000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [c1] * 5 + [c2])
+        feed = pub.MaahiMarketFeed(access_token="mock_token")
+        feed.healthy = True
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        # Forming bar exists, but completed confirmation from c1 allows strategy to be approved
+        itc_sig = snapshot["views"]["v1_signals"]["ITC"]
+        assert itc_sig["gates"]["states"]["strategy_approved"] is True
+        assert itc_sig["signal"] in ("BUY", "WAIT")
+
 

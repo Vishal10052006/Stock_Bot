@@ -240,28 +240,46 @@ def record_outcome(
     else:
         observed_at = datetime.fromisoformat(str(raw_observed))
     status = ManualOutcomeStatus(str(payload["status"]))
+    # Validate execution and exit timestamp causality
+    exec_dt = _parse_optional_datetime(payload, "execution_timestamp")
+    exit_dt = _parse_optional_datetime(payload, "exit_timestamp")
+    if exec_dt is not None and exit_dt is not None:
+        if exit_dt < exec_dt:
+            raise ValueError("exit_timestamp cannot precede execution_timestamp")
+
+    entry_p = _parse_optional_float(payload, "entry_price")
+    exit_p = _parse_optional_float(payload, "exit_price")
+    if entry_p is not None and entry_p <= 0:
+        raise ValueError("entry_price must be positive")
+    if exit_p is not None and exit_p <= 0:
+        raise ValueError("exit_price must be positive")
+
+    note_text = str(payload.get("note", ""))
+    if "[PROVENANCE: UNVERIFIED_OPERATOR_INPUT]" not in note_text:
+        note_text = f"[PROVENANCE: UNVERIFIED_OPERATOR_INPUT] {note_text}".strip()
+
     outcome_payload = {
         "review_id": review_id,
         "signal_id": review.signal_id,
         "observed_at": observed_at.isoformat(),
         "status": status.value,
         "execution_timestamp": (
-            _parse_optional_datetime(payload, "execution_timestamp").isoformat()
-            if _parse_optional_datetime(payload, "execution_timestamp") is not None
+            exec_dt.isoformat()
+            if exec_dt is not None
             else None
         ),
-        "entry_price": _parse_optional_float(payload, "entry_price"),
+        "entry_price": entry_p,
         "exit_timestamp": (
-            _parse_optional_datetime(payload, "exit_timestamp").isoformat()
-            if _parse_optional_datetime(payload, "exit_timestamp") is not None
+            exit_dt.isoformat()
+            if exit_dt is not None
             else None
         ),
-        "exit_price": _parse_optional_float(payload, "exit_price"),
+        "exit_price": exit_p,
         "quantity": _parse_optional_float(payload, "quantity"),
         "fees": _parse_optional_float(payload, "fees"),
         "slippage_cost": _parse_optional_float(payload, "slippage_cost"),
         "net_pnl": _parse_optional_float(payload, "net_pnl"),
-        "note": str(payload.get("note", "")),
+        "note": note_text,
     }
     outcome = ManualOutcomeRecord(
         outcome_id=_outcome_id(outcome_payload),
@@ -269,15 +287,15 @@ def record_outcome(
         signal_id=review.signal_id,
         observed_at=observed_at,
         status=status,
-        execution_timestamp=_parse_optional_datetime(payload, "execution_timestamp"),
-        entry_price=_parse_optional_float(payload, "entry_price"),
-        exit_timestamp=_parse_optional_datetime(payload, "exit_timestamp"),
-        exit_price=_parse_optional_float(payload, "exit_price"),
+        execution_timestamp=exec_dt,
+        entry_price=entry_p,
+        exit_timestamp=exit_dt,
+        exit_price=exit_p,
         quantity=_parse_optional_float(payload, "quantity"),
         fees=_parse_optional_float(payload, "fees"),
         slippage_cost=_parse_optional_float(payload, "slippage_cost"),
         net_pnl=_parse_optional_float(payload, "net_pnl"),
-        note=str(payload.get("note", "")),
+        note=note_text,
     )
     journal.record_outcome(outcome)
     return outcome

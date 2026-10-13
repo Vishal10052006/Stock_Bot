@@ -996,6 +996,11 @@ def publish_snapshot(
             prev_bars = [b for b in series if cur_date_str not in str(b.get("timestamp"))]
             if today_bars:
                 candle_ltp = float(today_bars[-1]["close"])
+                # If quotes_data provided an explicit net_change or change_pct, prioritize it over intra-day candle diff
+                key = instrument_map.get(symbol)
+                item = (quotes_data.get(key) or quotes_data.get(f"NSE_EQ:{symbol}") or {}) if key else {}
+                if item.get("net_change") is not None or item.get("last_price") is not None:
+                    return ltp, change_pct, is_short
                 prev_close = float(prev_bars[-1]["close"]) if prev_bars else candle_ltp
                 candle_chg = (candle_ltp - prev_close) / prev_close if prev_close > 0 else 0.0
                 return candle_ltp, candle_chg, candle_chg < -0.0015
@@ -1143,6 +1148,36 @@ def publish_snapshot(
     reliance_vwap = _extract_vwap(reliance_candles)
     tcs_vwap = _extract_vwap(tcs_candles)
 
+    # Dynamic directional setup evaluation based on session regime and price vs VWAP:
+    # When broader market (NIFTY 50) is bearish, evaluate stocks below VWAP or with negative momentum
+    # as institutional SHORT breakdown candidates aligned with the market selloff.
+    if is_nifty_bearish:
+        if hdfc_vwap and hdfc_ltp <= hdfc_vwap:
+            hdfc_is_short = True
+        if reliance_vwap and reliance_ltp <= reliance_vwap:
+            reliance_is_short = True
+        if itc_vwap and itc_ltp <= itc_vwap:
+            itc_is_short = True
+        if tcs_vwap and tcs_ltp <= tcs_vwap:
+            tcs_is_short = True
+    elif is_nifty_bullish:
+        if hdfc_vwap and hdfc_ltp >= hdfc_vwap:
+            hdfc_is_short = False
+        if reliance_vwap and reliance_ltp >= reliance_vwap:
+            reliance_is_short = False
+        if itc_vwap and itc_ltp >= itc_vwap:
+            itc_is_short = False
+        if tcs_vwap and tcs_ltp >= tcs_vwap:
+            tcs_is_short = False
+    else:
+        # Neutral market: align with intraday VWAP regime
+        if hdfc_vwap:
+            hdfc_is_short = hdfc_ltp < hdfc_vwap and hdfc_change < 0
+        if reliance_vwap:
+            reliance_is_short = reliance_ltp < reliance_vwap and reliance_change < 0
+        if itc_vwap:
+            itc_is_short = itc_ltp < itc_vwap and itc_change < 0
+
     itc_is_forming = bool(freshness_result.details.get("is_forming", False))
     hdfc_is_forming = bool(chart_metadata.get("HDFCBANK", {}).get("is_forming", False))
     reliance_is_forming = bool(chart_metadata.get("RELIANCE", {}).get("is_forming", False))
@@ -1162,6 +1197,7 @@ def publish_snapshot(
         ltp: float,
         vwap: float | None,
         is_forming: bool,
+        change_pct: float = 0.0,
     ) -> tuple[str, dict[str, Any], list[str]]:
         failed_gates = []
         failure_reasons = {}
@@ -1189,31 +1225,50 @@ def publish_snapshot(
                     "Intraday cutoff reached (past 14:45 IST); fresh execution blocked to avoid broker auto-square-off."
                 )
             elif raw_signal_type == "BUY" and is_nifty_bearish:
-                strategy_approved = False
-                strategy_fail_reasons.append(
-                    "Market trend veto: NIFTY 50 is in a downtrend. Counter-trend LONG setups blocked to protect capital."
-                )
+                # If stock exhibits exceptional sector relative strength decoupling (e.g. change_pct >= 2.5%),
+                # institutional breakout is decoupled from index selloff; otherwise counter-trend BUY is vetoed.
+                if change_pct < 0.025:
+                    strategy_approved = False
+                    strategy_fail_reasons.append(
+                        "Market trend veto: NIFTY 50 is in a downtrend. Counter-trend LONG setups blocked to protect capital."
+                    )
             elif raw_signal_type == "SELL" and is_nifty_bullish:
-                strategy_approved = False
-                strategy_fail_reasons.append(
-                    "Market trend veto: NIFTY 50 is in an uptrend. Counter-trend SHORT setups blocked."
-                )
-            elif is_forming:
-                strategy_approved = False
-                strategy_fail_reasons.append(
-                    "5-minute candle is currently forming; waiting for candle completion to confirm setup."
-                )
-            elif vwap is not None and vwap > 0:
-                if raw_signal_type == "BUY" and ltp < vwap:
+                if change_pct > -0.025:
                     strategy_approved = False
                     strategy_fail_reasons.append(
-                        f"VWAP veto: Price (₹{ltp:.2f}) below intraday VWAP (₹{vwap:.2f}). Bullish LONG setup requires price above VWAP."
+                        "Market trend veto: NIFTY 50 is in an uptrend. Counter-trend SHORT setups blocked."
                     )
-                elif raw_signal_type == "SELL" and ltp > vwap:
+            else:
+                # Check completed candle confirmation for breakout/breakdown
+                sym_series = chart_candles.get(symbol) or []
+                has_completed_confirmation = False
+                if len(sym_series) >= 2:
+                    prev_c = sym_series[-2] if is_forming else sym_series[-1]
+                    p_open = float(prev_c.get("open", 0.0))
+                    p_close = float(prev_c.get("close", 0.0))
+                    if raw_signal_type == "BUY":
+                        has_completed_confirmation = (p_close >= p_open) or (vwap is not None and p_close >= vwap)
+                    elif raw_signal_type == "SELL":
+                        has_completed_confirmation = (p_close <= p_open) or (vwap is not None and p_close <= vwap)
+                elif len(sym_series) == 1 and not is_forming:
+                    has_completed_confirmation = True
+
+                if is_forming and not has_completed_confirmation:
                     strategy_approved = False
                     strategy_fail_reasons.append(
-                        f"VWAP veto: Price (₹{ltp:.2f}) above intraday VWAP (₹{vwap:.2f}). Bearish SHORT setup requires price below VWAP."
+                        "5-minute breakout candle is currently forming; waiting for candle completion to confirm setup."
                     )
+                elif vwap is not None and vwap > 0:
+                    if raw_signal_type == "BUY" and ltp < vwap:
+                        strategy_approved = False
+                        strategy_fail_reasons.append(
+                            f"VWAP veto: Price (₹{ltp:.2f}) below intraday VWAP (₹{vwap:.2f}). Bullish LONG setup requires price above VWAP."
+                        )
+                    elif raw_signal_type == "SELL" and ltp > vwap:
+                        strategy_approved = False
+                        strategy_fail_reasons.append(
+                            f"VWAP veto: Price (₹{ltp:.2f}) above intraday VWAP (₹{vwap:.2f}). Bearish SHORT setup requires price below VWAP."
+                        )
         else:
             strategy_approved = is_data_fresh
 
@@ -1301,6 +1356,7 @@ def publish_snapshot(
         ltp=itc_ltp,
         vwap=itc_vwap,
         is_forming=itc_is_forming,
+        change_pct=itc_change,
     )
 
     if is_open and is_data_fresh:
@@ -1426,6 +1482,7 @@ def publish_snapshot(
         ltp=reliance_ltp,
         vwap=reliance_vwap,
         is_forming=reliance_is_forming,
+        change_pct=reliance_change,
     )
 
     rel_contradicting = list(rel_vetos)
@@ -1444,7 +1501,7 @@ def publish_snapshot(
         "target": rel_target,
         "risk_reward": rel_rr,
         "timeframe": "5m",
-        "timestamp": now,
+        "timestamp": decision_time,
         "valid_until": valid_until,
         "authority": "MANUAL_REAL_MONEY_REVIEW",
         "broker_execution": False,
@@ -1512,6 +1569,7 @@ def publish_snapshot(
         ltp=tcs_ltp,
         vwap=tcs_vwap,
         is_forming=tcs_is_forming,
+        change_pct=tcs_change,
     )
 
     tcs_contradicting = list(tcs_vetos)
@@ -1530,7 +1588,7 @@ def publish_snapshot(
         "target": tcs_target,
         "risk_reward": tcs_rr,
         "timeframe": "5m",
-        "timestamp": now,
+        "timestamp": decision_time,
         "valid_until": valid_until,
         "authority": "MANUAL_REAL_MONEY_REVIEW",
         "broker_execution": False,
@@ -1613,6 +1671,7 @@ def publish_snapshot(
         ltp=hdfc_ltp,
         vwap=hdfc_vwap,
         is_forming=hdfc_is_forming,
+        change_pct=hdfc_change,
     )
 
     hdfc_contradicting = list(hdfc_vetos)
@@ -1631,7 +1690,7 @@ def publish_snapshot(
         "target": hdfc_target,
         "risk_reward": hdfc_rr,
         "timeframe": "5m",
-        "timestamp": now,
+        "timestamp": decision_time,
         "valid_until": valid_until,
         "authority": "MANUAL_REAL_MONEY_REVIEW",
         "broker_execution": False,
@@ -1716,22 +1775,68 @@ def publish_snapshot(
                 "change": s_change,
                 "is_short": s_is_short,
                 "gates": s_gates,
-                "score": s_sig["confidence"] + (abs(s_change) * 0.1),
+                "score": round(s_sig["confidence"] + (0.05 if ((is_nifty_bearish and s_is_short) or (is_nifty_bullish and not s_is_short)) else 0.0) + (abs(s_change) * 0.1), 3),
             })
 
     # Sort valid candidates by score descending
     valid_candidates.sort(key=lambda x: x["score"], reverse=True)
     top_candidate = valid_candidates[0] if valid_candidates else None
-    top_symbol = top_candidate["symbol"] if top_candidate else "TCS"
-    top_signal = top_candidate["signal"] if top_candidate else tcs_signal
-    top_ltp = top_candidate["ltp"] if top_candidate else tcs_ltp
-    top_gates = top_candidate["gates"] if top_candidate else tcs_gates
+    second_candidate = valid_candidates[1] if len(valid_candidates) > 1 else None
+    top_symbol = top_candidate["symbol"] if top_candidate else "ITC"
+    top_signal = top_candidate["signal"] if top_candidate else itc_signal
+    top_ltp = top_candidate["ltp"] if top_candidate else itc_ltp
+    top_gates = top_candidate["gates"] if top_candidate else itc_gates
     top_conf = {
         "ITC": itc_conf,
         "HDFCBANK": hdfc_conf,
         "RELIANCE": rel_conf,
         "TCS": tcs_conf,
     }.get(top_symbol, tcs_conf)
+
+    # Audited pick under ₹1,000 calculation
+    u1000_approved = [c for c in valid_candidates if c["symbol"] in ("HDFCBANK", "ITC")]
+    top_u1000_cand = u1000_approved[0] if u1000_approved else None
+
+    if top_u1000_cand:
+        top_u1000_sym = top_u1000_cand["symbol"]
+        top_u1000_ltp = top_u1000_cand["ltp"]
+        top_u1000_sig = top_u1000_cand["signal"]
+        top_u1000_status = "APPROVED"
+        top_u1000_signal = top_u1000_sig["signal"]
+        top_u1000_entry = top_u1000_sig["entry"]
+        top_u1000_sl = top_u1000_sig["stop_loss"]
+        top_u1000_tgt = top_u1000_sig["target"]
+        top_u1000_rr = top_u1000_sig["risk_reward"]
+        top_u1000_conf = top_u1000_sig["confidence"]
+        if top_u1000_cand["is_short"]:
+            top_u1000_reason = f"Top audited pick under ₹1,000/share (₹{top_u1000_ltp:.2f}). Intraday SHORT breakdown below VWAP aligned with sector selling pressure."
+        else:
+            top_u1000_reason = f"Top audited pick under ₹1,000/share (₹{top_u1000_ltp:.2f}). Intraday BUY consolidation breakout with healthy momentum."
+        pm_sym = "ITC" if top_u1000_sym == "HDFCBANK" else "HDFCBANK"
+        pm_ltp = itc_ltp if top_u1000_sym == "HDFCBANK" else hdfc_ltp
+        pm_status = "STOP_LOSS_HIT_TRAP" if (top_u1000_sym == "HDFCBANK" and not itc_gates["approved"]) else "MONITORING"
+        pm_sig = itc_signal["signal"] if top_u1000_sym == "HDFCBANK" else hdfc_signal["signal"]
+        pm_reason = "Secondary candidate under ₹1,000. Prior false breakout breached VWAP; requiring strict volume confirmation before entry."
+    else:
+        top_u1000_sym = "HDFCBANK" if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else "HDFCBANK")
+        top_u1000_ltp = hdfc_ltp
+        top_u1000_status = "APPROVED" if (hdfc_gates["approved"] or itc_gates["approved"]) else "WAIT"
+        top_u1000_signal = hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT")
+        top_u1000_entry = hdfc_entry
+        top_u1000_sl = hdfc_sl
+        top_u1000_tgt = hdfc_target
+        top_u1000_rr = hdfc_rr
+        top_u1000_conf = hdfc_signal["confidence"] if hdfc_gates["approved"] else 0.0
+        top_u1000_reason = (
+            f"Top audited pick under ₹1,000/share (₹{hdfc_ltp:.2f}). VWAP consolidation with healthy momentum."
+            if hdfc_gates["approved"]
+            else f"Evaluating candidates under ₹1,000/share (HDFCBANK ₹{hdfc_ltp:.2f}, ITC ₹{itc_ltp:.2f}). Setup confirmation pending."
+        )
+        pm_sym = "ITC"
+        pm_ltp = itc_ltp
+        pm_status = "STOP_LOSS_HIT_TRAP" if not itc_gates["approved"] else "APPROVED"
+        pm_sig = "WAIT" if not itc_gates["approved"] else itc_signal["signal"]
+        pm_reason = "Previous session false breakout triggered SL at ₹260.50. Today system enforces strict VWAP confirmation before entry."
 
     screen_obs_meta, screen_intel_full = _build_authoritative_screen_intelligence(
         now_iso, top_symbol, top_ltp, decision_time, canonical_candles=chart_candles.get(top_symbol)
@@ -1881,29 +1986,25 @@ def publish_snapshot(
             },
             "audited_analysis": {
                 "top_pick_under_1000": {
-                    "symbol": "HDFCBANK" if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else "HDFCBANK"),
-                    "price": hdfc_ltp if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else hdfc_ltp),
+                    "symbol": top_u1000_sym,
+                    "price": top_u1000_ltp,
                     "under_1000": True,
-                    "signal": hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT"),
-                    "confidence": hdfc_signal["confidence"] if hdfc_gates["approved"] else (itc_signal["confidence"] if itc_gates["approved"] else 0.86),
-                    "entry": hdfc_entry,
-                    "stop_loss": hdfc_sl,
-                    "target": hdfc_target,
-                    "risk_reward": hdfc_rr,
-                    "status": "APPROVED" if (hdfc_gates["approved"] or itc_gates["approved"]) else "WAIT",
-                    "reason": (
-                        f"Top audited pick under ₹1,000/share (₹{hdfc_ltp:.2f}). VWAP consolidation with healthy momentum."
-                        if hdfc_gates["approved"]
-                        else f"Evaluating candidates under ₹1,000/share (HDFCBANK ₹{hdfc_ltp:.2f}, ITC ₹{itc_ltp:.2f}). Awaiting next candle completion."
-                    ),
+                    "signal": top_u1000_signal,
+                    "confidence": top_u1000_conf,
+                    "entry": top_u1000_entry,
+                    "stop_loss": top_u1000_sl,
+                    "target": top_u1000_tgt,
+                    "risk_reward": top_u1000_rr,
+                    "status": top_u1000_status,
+                    "reason": top_u1000_reason,
                 },
                 "post_mortem_under_1000": {
-                    "symbol": "ITC",
-                    "price": itc_ltp,
+                    "symbol": pm_sym,
+                    "price": pm_ltp,
                     "under_1000": True,
-                    "signal": "WAIT" if not itc_gates["approved"] else itc_signal["signal"],
-                    "status": "STOP_LOSS_HIT_TRAP" if not itc_gates["approved"] else "APPROVED",
-                    "reason": "Previous session false breakout triggered SL at ₹260.50. Today system enforces strict VWAP confirmation before entry.",
+                    "signal": pm_sig,
+                    "status": pm_status,
+                    "reason": pm_reason,
                 },
             },
             "final_candidate": {
@@ -1912,8 +2013,25 @@ def publish_snapshot(
                     "symbol": top_candidate["symbol"],
                     "final_score": top_candidate["score"],
                     "gates": top_candidate["gates"],
-                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'pick'} (LTP: ₹{top_candidate['ltp']:.2f}, Change: {top_candidate['change']*100:+.2f}%)",
+                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'BUY'} target setup (LTP: ₹{top_candidate['ltp']:.2f}, Change: {top_candidate['change']*100:+.2f}%)",
                 } if top_candidate is not None else None,
+                "top_candidates": [
+                    {
+                        "rank": idx + 1,
+                        "symbol": c["symbol"],
+                        "direction": "SHORT" if c["is_short"] else "BUY",
+                        "signal": c["signal"]["signal"],
+                        "score": c["score"],
+                        "ltp": c["ltp"],
+                        "change_pct": c["change"],
+                        "entry": c["signal"]["entry"],
+                        "stop_loss": c["signal"]["stop_loss"],
+                        "target": c["signal"]["target"],
+                        "risk_reward": c["signal"]["risk_reward"],
+                        "note": f"Day Target #{idx+1}: {'SHORT breakdown' if c['is_short'] else 'BUY breakout'}",
+                    }
+                    for idx, c in enumerate(valid_candidates[:2])
+                ],
                 "eligible": [
                     {"symbol": "TCS", "final_score": 0.940 if tcs_gates["approved"] else 0.0, "eligibility": "APPROVED" if tcs_gates["approved"] else "REJECTED"},
                     {"symbol": "HDFCBANK", "final_score": 0.890 if hdfc_gates["approved"] else 0.0, "eligibility": "APPROVED" if hdfc_gates["approved"] else "REJECTED"},

@@ -280,6 +280,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 <!-- Panel Navigation Tabs -->
 <nav class="panelNav" role="tablist" aria-label="MAAHI Operations Subsystems">
   <button class="tabBtn active" id="tabBtnV1" role="tab" aria-selected="true" aria-controls="panelV1" onclick="switchTab('v1', true)">📊 V1 Review Desk &amp; Vision</button>
+  <button class="tabBtn" id="tabBtnChart" role="tab" aria-selected="false" aria-controls="panelChart" onclick="switchTab('chart', true)">📈 Market Chart</button>
   <button class="tabBtn" id="tabBtnScreen" role="tab" aria-selected="false" aria-controls="panelScreen" onclick="switchTab('screen', true)">👁️ Screen Intelligence</button>
   <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice', true)">🎙️ Voice &amp; Copilot</button>
   <button class="tabBtn" id="tabBtnLifecycle" role="tab" aria-selected="false" aria-controls="panelLifecycle" onclick="switchTab('lifecycle', true)">⏱️ Daily Lifecycle (M20.6)</button>
@@ -406,157 +407,21 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         </table>
       </section>
 
-      <section class="card" role="region" aria-label="5-minute candlestick chart view">
-        <div class="chartHeader">
+      <!-- Review Desk -> Market Chart Navigation Card -->
+      <section class="card" role="region" aria-label="Market Chart quick navigation" style="background:#08101a;border:1px solid #1c2b3e;padding:14px;border-radius:10px;margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
-            <div class="metricLabel">5-minute intraday candlestick view</div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
-              <span class="chartMetaPill"><b id="chartSymbol">ITC</b> · <span id="chartExchange">NSE</span> · <span id="chartTimeframe">5m</span></span>
-              <span class="chartMetaPill">Provider: <b id="chartProvider">Upstox (V3 API)</b></span>
-              <span class="chartMetaPill">Session Date: <b id="chartSessionDate">—</b></span>
-              <span class="chartMetaPill">Signal: <b id="chartSignalId">—</b> (<span id="chartStrategyVersion">STRAT-v1.0</span>)</span>
+            <div style="font-size:13px;font-weight:800;color:#38bdf8;display:flex;align-items:center;gap:8px">
+              <span>📈 5-Minute Intraday Candlestick &amp; Indicator Workstation</span>
+              <span class="badge cyan">DEDICATED VIEW</span>
+            </div>
+            <div style="font-size:11px;color:#8ba2b8;margin-top:4px">
+              Dedicated segment containing 5m candlestick chart, Volume Profile, VWAP, Bollinger Bands, EMAs (6/9/20/21/50/100/200), RSI, MACD, ATR, ADX, and live provider freshness telemetry.
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span id="chartCandleStateBadge" class="candleBadge completed">✓ COMPLETED</span>
-            <span id="chartScreenBadge" class="candleBadge" style="background:#0d1829;border-color:#1e3a5f;color:#75a8ff">👁️ SCREEN: READY</span>
-            <span id="chartFreshnessBadge" class="freshnessBadge status-market-closed">● MARKET CLOSED</span>
-          </div>
-        </div>
-
-        <div id="chartScreenDiscrepancyWarning" class="chartWarningBanner" style="display:none;background:#2b1904;border-color:#f59e0b;color:#fde68a" role="alert">
-          <span>⚠️</span>
-          <span id="chartScreenDiscrepancyReason">Visual screen observation discrepancy detected against canonical market data.</span>
-        </div>
-
-        <div id="chartFreshnessWarning" class="chartWarningBanner" style="display:none" role="alert">
-          <span>⚠️</span>
-          <span id="chartWarningReason">Market data freshness validation failed.</span>
-        </div>
-
-        <!-- Intraday Indicator Overlays and Panels Toolbar -->
-        <div class="indicatorToolbar" id="indicatorToolbar">
-          <div class="toolbarGroup">
-            <span class="toolbarLabel">Overlays:</span>
-            <span class="indPill active ema9" id="btnToggleEma9" onclick="toggleIndicator('ema9')">EMA 9</span>
-            <span class="indPill active ema6" id="btnToggleEma6" onclick="toggleIndicator('ema6')">EMA 6</span>
-            <span class="indPill active ema20" id="btnToggleEma20" onclick="toggleIndicator('ema20')">EMA 20</span>
-            <span class="indPill active ema21" id="btnToggleEma21" onclick="toggleIndicator('ema21')">EMA 21</span>
-            <span class="indPill active ema50" id="btnToggleEma50" onclick="toggleIndicator('ema50')">EMA 50</span>
-            <span class="indPill active ema100" id="btnToggleEma100" onclick="toggleIndicator('ema100')">EMA 100</span>
-            <span class="indPill active ema200" id="btnToggleEma200" onclick="toggleIndicator('ema200')">EMA 200</span>
-            <span class="indPill active vwap" id="btnToggleVwap" onclick="toggleIndicator('vwap')">VWAP</span>
-            <span class="indPill active bb" id="btnToggleBb" onclick="toggleIndicator('bb')">BB(20,2)</span>
-            <span class="indPill active vpvr" id="btnToggleVpvr" onclick="toggleIndicator('vpvr')">Volume Profile*</span>
-          </div>
-          <div class="toolbarGroup">
-            <span class="toolbarLabel">Panels:</span>
-            <span class="indPill active vol" id="btnToggleVol" onclick="togglePanel('vol')">Volume</span>
-            <span class="indPill active rsi" id="btnToggleRsi" onclick="togglePanel('rsi')">RSI(14)</span>
-            <span class="indPill active macd" id="btnToggleMacd" onclick="togglePanel('macd')">MACD</span>
-            <span class="indPill active atr" id="btnToggleAtr" onclick="togglePanel('atr')">ATR(14)</span>
-            <span class="indPill active adx" id="btnToggleAdx" onclick="togglePanel('adx')">ADX(14)</span>
-            <button type="button" class="btn" style="padding:3px 8px;font-size:10px;background:#131c26;color:#cbd5e1" onclick="resetChartPanels()">Reset View</button>
-          </div>
-        </div>
-
-        <!-- Primary 5-minute Intraday Price Chart -->
-        <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
-
-        <!-- Synchronized Indicator Panels -->
-        <!-- 1. Volume Panel -->
-        <div class="indPanel" id="panelVolume">
-          <div class="indPanelHeader">
-            <span>VOLUME</span>
-            <span class="val" id="volHeaderVal">—</span>
-            <span class="badge" id="rvolHeaderBadge" style="background:#0d281e;color:#10b981;border:1px solid #10b981">RVOL —</span>
-          </div>
-          <svg id="chartVolumeSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
-        </div>
-
-        <!-- 2. RSI Panel -->
-        <div class="indPanel" id="panelRsi">
-          <div class="indPanelHeader">
-            <span>RSI(14)</span>
-            <span class="val" id="rsiHeaderVal">—</span>
-            <span class="badge" id="rsiStateBadge" style="background:#231d05;color:#eab308;border:1px solid #eab308">ZONE —</span>
-          </div>
-          <svg id="chartRsiSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
-        </div>
-
-        <!-- 3. MACD Panel -->
-        <div class="indPanel" id="panelMacd">
-          <div class="indPanelHeader">
-            <span>MACD(12,26,9)</span>
-            <span class="val" id="macdHeaderVal">—</span>
-          </div>
-          <svg id="chartMacdSvg" viewBox="0 0 900 70" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
-        </div>
-
-        <!-- 4. ATR Panel (Collapsible) -->
-        <div class="indPanel" id="panelAtr">
-          <div class="indPanelHeader">
-            <span>ATR(14)</span>
-            <span class="val" id="atrHeaderVal">—</span>
-            <span style="color:#64748b;font-size:9px">PRICE UNITS</span>
-          </div>
-          <svg id="chartAtrSvg" viewBox="0 0 900 55" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
-        </div>
-
-        <!-- 5. ADX Panel (Collapsible) -->
-        <div class="indPanel" id="panelAdx">
-          <div class="indPanelHeader">
-            <span>ADX(14)</span>
-            <span class="val" id="adxHeaderVal">—</span>
-            <span class="badge" id="adxTrendBadge" style="background:#1b1030;color:#8b5cf6;border:1px solid #8b5cf6">TREND —</span>
-          </div>
-          <svg id="chartAdxSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
-        </div>
-        
-        <div class="chartLegend">
-          <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
-          <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
-          <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
-          <span><i class="dot" style="background:#fb7185"></i> EMA 6</span>
-          <span><i class="dot" style="background:#f59e0b"></i> EMA 9</span>
-          <span><i class="dot" style="background:#38bdf8"></i> EMA 20</span>
-          <span><i class="dot" style="background:#60a5fa"></i> EMA 21</span>
-          <span><i class="dot" style="background:#ec4899"></i> EMA 50</span>
-          <span><i class="dot" style="background:#facc15"></i> EMA 100</span>
-          <span><i class="dot" style="background:#f8fafc"></i> EMA 200</span>
-          <span><i class="dot" style="background:#a855f7"></i> VWAP</span>
-          <span><i class="dot" style="background:#818cf8"></i> BB(20,2)</span>
-          <span><i class="dot" style="background:#d6a63b"></i> Approx. Volume Profile</span>
-          <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
-          <span><i class="dot" style="background:#ff3358"></i> SL</span>
-          <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
-        </div>
-
-        <div class="chartTimestampsGrid">
-          <div class="timeBox">
-            <div class="lbl">Source Event Time</div>
-            <div class="val" id="timeSourceEvent">—</div>
-            <div class="sub">Latest tick from provider feed</div>
-          </div>
-          <div class="timeBox">
-            <div class="lbl">Latest Candle Window</div>
-            <div class="val" id="timeCandleRange">—</div>
-            <div class="sub" id="timeCandleState">5-minute interval</div>
-          </div>
-          <div class="timeBox">
-            <div class="lbl">Last Feed Update</div>
-            <div class="val" id="timeFeedUpdate">—</div>
-            <div class="sub" id="timeFeedHealth">Feed telemetry</div>
-          </div>
-          <div class="timeBox">
-            <div class="lbl">Snapshot Generation Time</div>
-            <div class="val" id="timeSnapshotGen">—</div>
-            <div class="sub">Local review desk timestamp</div>
-          </div>
-          <div class="timeBox" style="grid-column:1/-1">
-            <div class="lbl">Candle Age &amp; Freshness Reason</div>
-            <div class="val" id="timeCandleAge">—</div>
-            <div class="sub" id="timeFreshnessReason">—</div>
+          <button type="button" class="btn" style="background:#0369a1;border-color:#38bdf8;color:#ffffff;font-size:12px;font-weight:800;padding:8px 16px;cursor:pointer" onclick="switchTab('chart', true)">
+            Open Market Chart ↗
+          </button>
         </div>
       </section>
 
@@ -689,6 +554,181 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         </div>
       </section>
     </aside>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- PANEL 1.5: DEDICATED MARKET CHART WORKSTATION -->
+<!-- ========================================================================= -->
+<div id="panelChart" class="maahiPanel" role="tabpanel" aria-labelledby="tabBtnChart">
+  <div class="panelContent">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;background:#060a12;border:1px solid #162436;border-radius:10px;padding:12px 16px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span style="font-size:14px;font-weight:900;color:#ffffff;letter-spacing:0.04em">📈 MARKET CHART WORKSTATION</span>
+        <button type="button" class="btn" style="background:#0f1c2c;border-color:#2a3b50;color:#94a3b8;font-size:11px;padding:4px 12px;cursor:pointer" onclick="switchTab('v1', true)">
+          ← Back to Review Desk
+        </button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:#94a3b8">
+        <span>Active Symbol:</span>
+        <strong id="chartActiveSymbolLabel" style="color:#38bdf8;font-size:13px">ITC</strong>
+      </div>
+    </div>
+
+    <section class="card" role="region" aria-label="5-minute candlestick chart view">
+      <div class="chartHeader">
+        <div>
+          <div class="metricLabel">5-minute intraday candlestick view</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+            <span class="chartMetaPill"><b id="chartSymbol">ITC</b> · <span id="chartExchange">NSE</span> · <span id="chartTimeframe">5m</span></span>
+            <span class="chartMetaPill">Provider: <b id="chartProvider">Upstox (V3 API)</b></span>
+            <span class="chartMetaPill">Session Date: <b id="chartSessionDate">—</b></span>
+            <span class="chartMetaPill">Signal: <b id="chartSignalId">—</b> (<span id="chartStrategyVersion">STRAT-v1.0</span>)</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span id="chartCandleStateBadge" class="candleBadge completed">✓ COMPLETED</span>
+          <span id="chartScreenBadge" class="candleBadge" style="background:#0d1829;border-color:#1e3a5f;color:#75a8ff">👁️ SCREEN: READY</span>
+          <span id="chartFreshnessBadge" class="freshnessBadge status-market-closed">● MARKET CLOSED</span>
+        </div>
+      </div>
+
+      <div id="chartScreenDiscrepancyWarning" class="chartWarningBanner" style="display:none;background:#2b1904;border-color:#f59e0b;color:#fde68a" role="alert">
+        <span>⚠️</span>
+        <span id="chartScreenDiscrepancyReason">Visual screen observation discrepancy detected against canonical market data.</span>
+      </div>
+
+      <div id="chartFreshnessWarning" class="chartWarningBanner" style="display:none" role="alert">
+        <span>⚠️</span>
+        <span id="chartWarningReason">Market data freshness validation failed.</span>
+      </div>
+
+      <!-- Intraday Indicator Overlays and Panels Toolbar -->
+      <div class="indicatorToolbar" id="indicatorToolbar">
+        <div class="toolbarGroup">
+          <span class="toolbarLabel">Overlays:</span>
+          <span class="indPill active ema9" id="btnToggleEma9" onclick="toggleIndicator('ema9')">EMA 9</span>
+          <span class="indPill active ema6" id="btnToggleEma6" onclick="toggleIndicator('ema6')">EMA 6</span>
+          <span class="indPill active ema20" id="btnToggleEma20" onclick="toggleIndicator('ema20')">EMA 20</span>
+          <span class="indPill active ema21" id="btnToggleEma21" onclick="toggleIndicator('ema21')">EMA 21</span>
+          <span class="indPill active ema50" id="btnToggleEma50" onclick="toggleIndicator('ema50')">EMA 50</span>
+          <span class="indPill active ema100" id="btnToggleEma100" onclick="toggleIndicator('ema100')">EMA 100</span>
+          <span class="indPill active ema200" id="btnToggleEma200" onclick="toggleIndicator('ema200')">EMA 200</span>
+          <span class="indPill active vwap" id="btnToggleVwap" onclick="toggleIndicator('vwap')">VWAP</span>
+          <span class="indPill active bb" id="btnToggleBb" onclick="toggleIndicator('bb')">BB(20,2)</span>
+          <span class="indPill active vpvr" id="btnToggleVpvr" onclick="toggleIndicator('vpvr')">Volume Profile*</span>
+        </div>
+        <div class="toolbarGroup">
+          <span class="toolbarLabel">Panels:</span>
+          <span class="indPill active vol" id="btnToggleVol" onclick="togglePanel('vol')">Volume</span>
+          <span class="indPill active rsi" id="btnToggleRsi" onclick="togglePanel('rsi')">RSI(14)</span>
+          <span class="indPill active macd" id="btnToggleMacd" onclick="togglePanel('macd')">MACD</span>
+          <span class="indPill active atr" id="btnToggleAtr" onclick="togglePanel('atr')">ATR(14)</span>
+          <span class="indPill active adx" id="btnToggleAdx" onclick="togglePanel('adx')">ADX(14)</span>
+          <button type="button" class="btn" style="padding:3px 8px;font-size:10px;background:#131c26;color:#cbd5e1" onclick="resetChartPanels()">Reset View</button>
+        </div>
+      </div>
+
+      <!-- Primary 5-minute Intraday Price Chart -->
+      <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+
+      <!-- Synchronized Indicator Panels -->
+      <!-- 1. Volume Panel -->
+      <div class="indPanel" id="panelVolume">
+        <div class="indPanelHeader">
+          <span>VOLUME</span>
+          <span class="val" id="volHeaderVal">—</span>
+          <span class="badge" id="rvolHeaderBadge" style="background:#0d281e;color:#10b981;border:1px solid #10b981">RVOL —</span>
+        </div>
+        <svg id="chartVolumeSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      </div>
+
+      <!-- 2. RSI Panel -->
+      <div class="indPanel" id="panelRsi">
+        <div class="indPanelHeader">
+          <span>RSI(14)</span>
+          <span class="val" id="rsiHeaderVal">—</span>
+          <span class="badge" id="rsiStateBadge" style="background:#231d05;color:#eab308;border:1px solid #eab308">ZONE —</span>
+        </div>
+        <svg id="chartRsiSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      </div>
+
+      <!-- 3. MACD Panel -->
+      <div class="indPanel" id="panelMacd">
+        <div class="indPanelHeader">
+          <span>MACD(12,26,9)</span>
+          <span class="val" id="macdHeaderVal">—</span>
+        </div>
+        <svg id="chartMacdSvg" viewBox="0 0 900 70" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      </div>
+
+      <!-- 4. ATR Panel (Collapsible) -->
+      <div class="indPanel" id="panelAtr">
+        <div class="indPanelHeader">
+          <span>ATR(14)</span>
+          <span class="val" id="atrHeaderVal">—</span>
+          <span style="color:#64748b;font-size:9px">PRICE UNITS</span>
+        </div>
+        <svg id="chartAtrSvg" viewBox="0 0 900 55" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      </div>
+
+      <!-- 5. ADX Panel (Collapsible) -->
+      <div class="indPanel" id="panelAdx">
+        <div class="indPanelHeader">
+          <span>ADX(14)</span>
+          <span class="val" id="adxHeaderVal">—</span>
+          <span class="badge" id="adxTrendBadge" style="background:#1b1030;color:#8b5cf6;border:1px solid #8b5cf6">TREND —</span>
+        </div>
+        <svg id="chartAdxSvg" viewBox="0 0 900 65" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"></svg>
+      </div>
+      
+      <div class="chartLegend">
+        <span><i class="dot" style="background:#00f59b"></i> Bullish Candle</span>
+        <span><i class="dot" style="background:#ff3358"></i> Bearish Candle</span>
+        <span><i class="dot" style="background:#fbbf24"></i> Forming Bar (Dashed)</span>
+        <span><i class="dot" style="background:#fb7185"></i> EMA 6</span>
+        <span><i class="dot" style="background:#f59e0b"></i> EMA 9</span>
+        <span><i class="dot" style="background:#38bdf8"></i> EMA 20</span>
+        <span><i class="dot" style="background:#60a5fa"></i> EMA 21</span>
+        <span><i class="dot" style="background:#ec4899"></i> EMA 50</span>
+        <span><i class="dot" style="background:#facc15"></i> EMA 100</span>
+        <span><i class="dot" style="background:#f8fafc"></i> EMA 200</span>
+        <span><i class="dot" style="background:#a855f7"></i> VWAP</span>
+        <span><i class="dot" style="background:#818cf8"></i> BB(20,2)</span>
+        <span><i class="dot" style="background:#d6a63b"></i> Approx. Volume Profile</span>
+        <span><i class="dot" style="background:#38bdf8"></i> ENTRY</span>
+        <span><i class="dot" style="background:#ff3358"></i> SL</span>
+        <span><i class="dot" style="background:#00f59b"></i> TARGET</span>
+      </div>
+
+      <div class="chartTimestampsGrid">
+        <div class="timeBox">
+          <div class="lbl">Source Event Time</div>
+          <div class="val" id="timeSourceEvent">—</div>
+          <div class="sub">Latest tick from provider feed</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Latest Candle Window</div>
+          <div class="val" id="timeCandleRange">—</div>
+          <div class="sub" id="timeCandleState">5-minute interval</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Last Feed Update</div>
+          <div class="val" id="timeFeedUpdate">—</div>
+          <div class="sub" id="timeFeedHealth">Feed telemetry</div>
+        </div>
+        <div class="timeBox">
+          <div class="lbl">Snapshot Generation Time</div>
+          <div class="val" id="timeSnapshotGen">—</div>
+          <div class="sub">Local review desk timestamp</div>
+        </div>
+        <div class="timeBox" style="grid-column:1/-1">
+          <div class="lbl">Candle Age &amp; Freshness Reason</div>
+          <div class="val" id="timeCandleAge">—</div>
+          <div class="sub" id="timeFreshnessReason">—</div>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -1586,9 +1626,10 @@ function formatDateTime(isoStr){
   } catch(e){ return String(isoStr); }
 }
 
-const VALID_TABS = ["v1", "screen", "voice", "lifecycle", "journal", "research", "timeline", "news"];
+const VALID_TABS = ["v1", "chart", "screen", "voice", "lifecycle", "journal", "research", "timeline", "news"];
 const TAB_ALIASES = {
   "v1": "v1", "desk": "v1", "review": "v1", "v1_desk": "v1", "v1_review_desk": "v1",
+  "chart": "chart", "market_chart": "chart", "candlestick": "chart",
   "screen": "screen", "screen_intelligence": "screen", "observer": "screen",
   "voice": "voice", "copilot": "voice", "voice_copilot": "voice",
   "lifecycle": "lifecycle", "daily_lifecycle": "lifecycle", "m206": "lifecycle", "m20.6": "lifecycle",
@@ -1638,7 +1679,7 @@ function switchTab(tabId){
       }
     }
   });
-  if(targetTab==="v1") setTimeout(renderChart, 50);
+  if(targetTab==="v1" || targetTab==="chart") setTimeout(renderChart, 50);
   else if(targetTab==="screen" && typeof renderScreenIntelligence === "function") renderScreenIntelligence();
   else if(targetTab==="lifecycle" && typeof renderDailyLifecycle === "function"){
     renderDailyLifecycle();
@@ -1783,7 +1824,11 @@ function finalResult(){return snapshot?.views?.final_candidate||{}}
 function finalSelectedSymbol(){return String(finalResult()?.selected?.symbol||"").trim().toUpperCase()}
 function nseRows(){return snapshot?.views?.nse_top?.rows||[]}
 function analysisRows(){return snapshot?.views?.scanner?.rows||[]}
-function nseDisplaySignal(r){return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT"}
+function nseDisplaySignal(r){
+  const authSig=snapshot?.views?.v1_signals?.[r.symbol]?.signal;
+  if(authSig) return authSig;
+  return r.direction_hint==="LONG"?"BUY":r.direction_hint==="SHORT"?"SELL":"WAIT";
+}
 function analysisDisplaySignal(r){return r.display_signal==="SELL"?"SHORT":(r.display_signal||"WAIT")}
 function factors(list){return Array.isArray(list)&&list.length?list.map(x=>'<div class="factor-item">• '+formatText(x)+'</div>').join(""):"No recorded factors."}
 function gateSummary(gates){
@@ -2524,6 +2569,7 @@ function render(){
     (snapshot?.market?.symbol===chartSymbol?snapshot.market:null)||{};
   const candles=chartSeries||snapshot?.views?.chart?.candles||snapshot?.chart?.candles||[];
   set("chartSymbol",chartSymbol);
+  set("chartActiveSymbolLabel",chartSymbol);
   set("chartExchange",selectedChartMeta.exchange||snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
   set("chartTimeframe",selectedChartMeta.timeframe||snapshot.market?.timeframe||snapshot.session?.timeframe||"5m");
   set("chartProvider",selectedChartMeta.data_provider||snapshot.session?.data_provider||"Provider unavailable");
@@ -2677,6 +2723,10 @@ function renderSetups(){
     const isPmActive = selectedSymbol === cleanSymbol(postMortem.symbol);
 
     const topSigCls = (topPick.signal === "BUY") ? "sigBuy" : (topPick.signal === "SELL" ? "sigSell" : "sigWait");
+    const topSigLabel = (topPick.signal === "WAIT") ? "WAIT" : `${esc(topPick.signal)} (${topPick.risk_reward ? Number(topPick.risk_reward).toFixed(1) : "2.0"}R)`;
+    const topBadgeCls = (topPick.status === "APPROVED") ? "green" : "yellow";
+    const topBadgeText = (topPick.status === "APPROVED") ? "TOP PICK (< ₹1k)" : "WAIT • PENDING";
+
     const pmSigCls = (postMortem.signal === "BUY") ? "sigBuy" : (postMortem.signal === "SELL" ? "sigSell" : "sigWait");
     const pmBadgeCls = (postMortem.status === "APPROVED") ? "green" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "red" : "yellow");
     const pmBadgeText = (postMortem.status === "APPROVED") ? "VALIDATED SETUP" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "SL HIT • TRAP" : esc(postMortem.status || "MONITORING"));
@@ -2685,11 +2735,11 @@ function renderSetups(){
       <div class="setup ${isTopActive ? 'active' : ''}" style="${isTopActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #164e63;background:#031d28;'}padding:8px;border-radius:6px;cursor:pointer" onclick="selectSymbol('${esc(topPick.symbol)}', true)">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-weight:800;color:#38bdf8;font-size:12px">★ ${esc(topPick.symbol)}</span>
-          <span class="badge green" style="font-size:9px">TOP PICK (&lt; ₹1k)</span>
+          <span class="badge ${topBadgeCls}" style="font-size:9px">${topBadgeText}</span>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
           <span style="color:#ffffff;font-size:12px;font-weight:bold">${money(topPick.price)}</span>
-          <span class="sig ${topSigCls}" style="font-size:10px">${esc(topPick.signal)} (2.0R)</span>
+          <span class="sig ${topSigCls}" style="font-size:10px">${topSigLabel}</span>
         </div>
         <div style="font-size:10px;color:#94a3b8;margin-top:4px;line-height:1.25">${esc(topPick.reason)}</div>
       </div>
@@ -2724,12 +2774,17 @@ function renderSetups(){
 
   const finalSource=(finalResult().eligible||[]).filter(r=>cleanSymbol(r.symbol).includes(filter));
   const finalSelected=cleanSymbol(finalSelectedSymbol());
+  const topCands = finalResult()?.top_candidates || [];
+  const topCandMap = {};
+  topCands.forEach(tc => { topCandMap[cleanSymbol(tc.symbol)] = tc; });
+
   $("finalList").innerHTML=finalSource.length?finalSource.map((r,i)=>{
     const isTopPick=cleanSymbol(r.symbol)===finalSelected;
     const isSelected=cleanSymbol(r.symbol)===selectedSymbol;
-    const chosen=isTopPick?"BUY/SELL":"VALID";
-    const cls=isTopPick?"sigBuy":"sigWait";
-    return '<div class="setup '+(isSelected?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+chosen+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
+    const candInfo=topCandMap[cleanSymbol(r.symbol)] || snapshot?.views?.v1_signals?.[r.symbol];
+    const candDir=(candInfo?.direction || (candInfo?.signal==="SELL"?"SHORT":candInfo?.signal) || (isTopPick?"TARGET":"VALID"));
+    const cls=(candDir==="BUY")?"sigBuy":(candDir==="SHORT"||candDir==="SELL")?"sigSell":(isTopPick?"sigBuy":"sigWait");
+    return '<div class="setup '+(isSelected?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(i+1)+' '+esc(r.symbol)+'</span><span class="sig '+cls+'">'+esc(candDir)+'</span><span class="price">score '+(r.final_score==null?"—":Number(r.final_score).toFixed(3))+'</span><span class="conf">'+esc(r.eligibility||"—")+'</span></div>';
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 
@@ -3170,11 +3225,11 @@ function autoDiagnoseOutcome(type){
 
   if(type === "TARGET"){
     const rr = signal?.risk_reward ? Number(signal.risk_reward).toFixed(2) : "2.0";
-    const msg = `Target achieved at ${money(target)} (+${rr}R). 5m consolidation breakout sustained above VWAP and EMA ribbon with positive momentum confirmation.`;
-    set("autoDiagBadge", "SUCCESS (REINFORCED)");
+    const msg = `Target reached at ${money(target)} (+${rr}R). Breakout observed above VWAP with momentum.`;
+    set("autoDiagBadge", "OPERATOR LOGGED (UNVERIFIED)");
     if($("autoDiagBadge")) $("autoDiagBadge").className = "badge green";
-    setHtml("autoDiagText", `<b style="color:var(--green)">✓ Autonomous Validation: BREAKOUT_SUCCESS</b><div style="margin-top:4px;color:#d5e1ee">${esc(msg)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">Night Research will positively reinforce these feature weights.</div>`);
-    $("outcomeNote").value = `[OUTCOME: TARGET_HIT] Target reached at ₹${target.toFixed(2)} (+${rr}R). Breakout confirmed above VWAP.`;
+    setHtml("autoDiagText", `<b style="color:var(--green)">📝 Manual Operator Observation: TARGET_REACHED</b><div style="margin-top:4px;color:#d5e1ee">${esc(msg)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">Manual review outcome logged. Requires broker-verified fill record before model weights can be updated.</div>`);
+    $("outcomeNote").value = `[OUTCOME: TARGET_HIT] [PROVENANCE: UNVERIFIED_OPERATOR_INPUT] Target reached at ₹${target.toFixed(2)} (+${rr}R). Breakout observed above VWAP.`;
     return msg;
   }
 
@@ -3190,11 +3245,11 @@ function autoDiagnoseOutcome(type){
       explanation = "Broader market or sector divergence dragged price downward against the intraday trade direction.";
     }
 
-    const msg = `Stop Loss triggered at ${money(stop)} (-1.0R). Autonomous system identified [${rootCause}]: ${explanation}`;
-    set("autoDiagBadge", "ROOT CAUSE IDENTIFIED");
+    const msg = `Stop Loss triggered at ${money(stop)} (-1.0R). Root cause noted [${rootCause}]: ${explanation}`;
+    set("autoDiagBadge", "OPERATOR LOGGED (UNVERIFIED)");
     if($("autoDiagBadge")) $("autoDiagBadge").className = "badge red";
-    setHtml("autoDiagText", `<b style="color:var(--red)">🛑 Autonomous Mistake Analysis: ${esc(rootCause)}</b><div style="margin-top:4px;color:#ff859b">${esc(explanation)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">System is studying this failure mechanism to calibrate future entry thresholds and avoid this stop-loss trap.</div>`);
-    $("outcomeNote").value = `[OUTCOME: STOP_LOSS_HIT] [AUTO_DIAGNOSIS: ${rootCause}] Stop loss hit at ₹${stop.toFixed(2)}. ${explanation}`;
+    setHtml("autoDiagText", `<b style="color:var(--red)">🛑 Manual Operator Observation: STOP_LOSS_HIT [${esc(rootCause)}]</b><div style="margin-top:4px;color:#ff859b">${esc(explanation)}</div><div style="margin-top:6px;font-size:11px;color:#8596a9">Failure mechanism logged for post-session study. Unverified operator input does not mutate model weights directly.</div>`);
+    $("outcomeNote").value = `[OUTCOME: STOP_LOSS_HIT] [PROVENANCE: UNVERIFIED_OPERATOR_INPUT] [DIAGNOSIS: ${rootCause}] Stop loss hit at ₹${stop.toFixed(2)}. ${explanation}`;
     return msg;
   }
 

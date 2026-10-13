@@ -215,7 +215,15 @@ class EquityNewsRssProvider:
         full_content = f"{clean_title}\n{clean_summary}".strip() if clean_summary else clean_title
 
         matched_symbols = self._extract_symbols(full_content, target_symbols)
-        if target_symbols and not matched_symbols:
+        # Preserve market-wide and macroeconomic news even when it has no single-company ticker
+        is_macro_or_policy = any(
+            token in self.source_id.lower()
+            for token in ("pib", "rbi", "sebi", "macro", "announcement", "market")
+        ) or any(
+            kw in full_content.lower()
+            for kw in ("repo rate", "rbi policy", "sebi", "cpi inflation", "crude oil", "rupee", "gdp growth", "nifty", "sensex", "market-wide")
+        )
+        if target_symbols and not matched_symbols and not is_macro_or_policy:
             return None
 
         external_id = (
