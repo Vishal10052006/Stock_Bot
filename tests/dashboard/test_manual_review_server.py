@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 
 import pytest
 
@@ -162,3 +163,15 @@ def test_dashboard_outcome_is_operator_supplied_and_single_per_review(tmp_path):
                 "status": "NOT_EXECUTED",
             },
         )
+
+
+
+def test_outcome_form_uses_persisted_review_and_starts_pending():
+    """Acceptance must not imply execution or read mutable current-signal fields."""
+    dashboard = Path("dashboard/index.html").read_text(encoding="utf-8")
+
+    assert "function prefillOutcomeForm(reviewRecord)" in dashboard
+    assert 'prefillOutcomeForm(d);' in dashboard
+    assert '$("outcomeStatus").value="NOT_EXECUTED";' in dashboard
+    assert '$("outcomeStatus").value=reviewAction==="ACCEPT"?"EXECUTED":"NOT_EXECUTED";' not in dashboard
+    assert 'prefillOutcomeForm(d.review_id,action);' not in dashboard
