@@ -52,6 +52,7 @@ from maahi.night_research import (
     resolve_authoritative_hypothesis_status,
 )
 from self_learning.champion import ChampionState, ChampionStateStore
+from tests.fixtures.night_research_dataset import create_approved_test_dataset
 
 
 class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
@@ -60,6 +61,8 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.temp_path = Path(self.temp_dir.name)
+        self.research_data_dir = self.temp_path / "research"
+        self.research_registry, _ = create_approved_test_dataset(self.research_data_dir)
 
         # Setup champion state store
         self.champion_path = self.temp_path / "champion_state.jsonl"
@@ -633,8 +636,11 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
     # =========================================================================
 
     def test_night_research_pipeline_executes_vwap_hypothesis(self) -> None:
-        repo_data_dir = Path("data/research")
-        pipeline = NightResearchPipeline(data_dir=repo_data_dir)
+        repo_data_dir = self.research_data_dir
+        pipeline = NightResearchPipeline(
+            engine=NightResearchEngine(registry=self.research_registry),
+            data_dir=repo_data_dir,
+        )
 
         # Execute VWAP hypothesis
         result = pipeline.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
@@ -860,7 +866,7 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
 
     def test_runner_executes_momentum_hypothesis_and_persists_artifact(self) -> None:
         """Verify run_momentum_hypothesis executes, evaluates out-of-sample, and registers candidate artifact."""
-        pipeline = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "artifacts")
+        pipeline = NightResearchPipeline(engine=NightResearchEngine(registry=self.research_registry), data_dir=self.research_data_dir, artifact_dir=self.temp_path / "artifacts")
         result = pipeline.run_momentum_hypothesis("HYP-2026-MOMENTUM-V1")
 
         self.assertIsInstance(result, StrategyComparisonResult)
@@ -883,10 +889,10 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
 
     def test_runner_reproducibility_identical_inputs_produce_identical_metrics(self) -> None:
         """Verify repeated runs with identical inputs produce identical comparison metrics and fingerprints."""
-        pipeline1 = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "run1")
+        pipeline1 = NightResearchPipeline(engine=NightResearchEngine(registry=self.research_registry), data_dir=self.research_data_dir, artifact_dir=self.temp_path / "run1")
         res1 = pipeline1.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
 
-        pipeline2 = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "run2")
+        pipeline2 = NightResearchPipeline(engine=NightResearchEngine(registry=self.research_registry), data_dir=self.research_data_dir, artifact_dir=self.temp_path / "run2")
         res2 = pipeline2.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
 
         self.assertEqual(res1.sample_size, res2.sample_size)
