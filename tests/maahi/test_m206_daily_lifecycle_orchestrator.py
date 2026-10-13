@@ -387,7 +387,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         orch1.step()
         initial_jobs_count = len(orch1.job_history)
@@ -398,7 +398,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         self.assertEqual(len(orch2.job_history), initial_jobs_count)
 
@@ -416,7 +416,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
 
         with patch.object(ExperimentRunner, "run_experiment", side_effect=TimeoutError("Evaluation exceeded 60s")):
@@ -442,7 +442,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
 
         original_run = ExperimentRunner.run_experiment
@@ -472,7 +472,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         orch1.step()
         nr_jobs = [j for j in orch1.job_history if j.stage == "NIGHT_RESEARCH"]
@@ -492,7 +492,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
                 clock_fn=lambda: simulated_dt,
                 dry_run=True,
                 state_dir=self.state_dir,
-                repo_root=Path.cwd(),
+                repo_root=self.repo_root,
             )
             # Artifact missing -> _is_job_completed returns False -> runs again
             self.assertFalse(orch2._is_job_completed(job.job_name))
@@ -509,7 +509,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         orchestrator.step()
         nr_jobs = [j for j in orchestrator.job_history if j.stage == "NIGHT_RESEARCH"]
@@ -538,7 +538,7 @@ class TestM206DailyLifecycleOrchestrator(unittest.TestCase):
             clock_fn=lambda: simulated_dt,
             dry_run=True,
             state_dir=self.state_dir,
-            repo_root=Path.cwd(),
+            repo_root=self.repo_root,
         )
         orchestrator.step()
 
