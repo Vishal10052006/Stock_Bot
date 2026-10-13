@@ -1037,13 +1037,16 @@ def publish_snapshot(
     is_nifty_bearish = nifty_pct < -0.002
     is_nifty_bullish = nifty_pct > 0.002
 
-    # Determine appropriate fallback session date when market is closed or pre-market
+    # Resolve fallback candles to a real trading session, never a weekend/holiday date.
     fallback_date_str = cur_date_str
     if not is_open:
         ist_tz = ZoneInfo("Asia/Kolkata")
         now_ist_check = now_dt.astimezone(ist_tz)
-        if now_ist_check.hour < 9 or (now_ist_check.hour == 9 and now_ist_check.minute < 15):
-            cal = session_state.calendar if hasattr(session_state, "calendar") else NSETradingCalendar()
+        before_open = (now_ist_check.hour, now_ist_check.minute) < (9, 15)
+        # On a trading day after the close, today's candles are valid historical data.
+        # Before the open or on a non-trading day, use the previous valid session.
+        if not session_state.is_trading_day or before_open:
+            cal = NSETradingCalendar()
             check_d = now_ist_check.date() - timedelta(days=1)
             while not cal.is_trading_day(check_d):
                 check_d -= timedelta(days=1)
