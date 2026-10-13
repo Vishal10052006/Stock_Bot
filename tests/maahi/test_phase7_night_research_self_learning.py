@@ -902,7 +902,7 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
 
     def test_runner_never_automatically_promotes_model_without_formal_human_approval(self) -> None:
         """Ensure experiment completion leaves candidate unpromoted until explicit human approval is supplied."""
-        pipeline = NightResearchPipeline(data_dir="data/research", artifact_dir=self.temp_path / "artifacts")
+        pipeline = NightResearchPipeline(engine=NightResearchEngine(registry=self.research_registry), data_dir=self.research_data_dir, artifact_dir=self.temp_path / "artifacts")
         pipeline.run_vwap_hypothesis("HYP-2026-VWAP-SLOPE")
 
         cand = pipeline.engine._candidates.get("CAND-HYP-2026-VWAP-SLOPE")
