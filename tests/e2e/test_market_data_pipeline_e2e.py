@@ -534,9 +534,9 @@ class TestMarketDataPipelineE2E:
         assert tcs_sig["gates"]["states"]["strategy_approved"] is False
         assert "Market trend veto: NIFTY 50 is in a downtrend" in tcs_sig["gates"]["reasons"]["strategy_approved"]
 
-        # Strategy-level signal vocabulary is LONG/SHORT/WAIT; SHORT is the aligned direction.
+        # The canonical V1 action is SELL; SHORT remains the strategy/candidate direction hint.
         hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
-        assert hdfc_sig["signal"] == "SHORT"
+        assert hdfc_sig["signal"] == "SELL"
         assert hdfc_sig["gates"]["states"]["strategy_approved"] is True
 
         # Candidate selection must designate a valid SHORT setup target for the day
