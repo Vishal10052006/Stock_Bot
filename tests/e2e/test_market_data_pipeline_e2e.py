@@ -260,13 +260,18 @@ class TestMarketDataPipelineE2E:
         assert r3.valid is False
         assert r3.reason == "out-of-order event"
 
-    def test_case_7_market_closed_weekend_or_holiday_shows_last_session(self, tmp_path: Path) -> None:
+    def test_case_7_market_closed_weekend_or_holiday_shows_last_session(self, tmp_path: Path, monkeypatch) -> None:
         """Case 7: Market is closed, weekend, or holiday: UI/snapshot shows last session without claiming live."""
-        feed = MaahiMarketFeed(access_token="token")
+        import scripts.publish_live_review_snapshot as pub
+
+        # Keep this calendar/fallback test deterministic and independent of Upstox/network state.
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [])
+        feed = pub.MaahiMarketFeed(access_token="token")
         saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
 
         snap_file = tmp_path / "snapshot.json"
-        snapshot = publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
 
         assert snapshot["market"]["freshness_state"] == "MARKET_CLOSED"
         # Weekend fallback must display the prior trading session, not synthetic Saturday candles.
@@ -529,9 +534,9 @@ class TestMarketDataPipelineE2E:
         assert tcs_sig["gates"]["states"]["strategy_approved"] is False
         assert "Market trend veto: NIFTY 50 is in a downtrend" in tcs_sig["gates"]["reasons"]["strategy_approved"]
 
-        # HDFCBANK is in a breakdown (Short setup), so it aligns with Nifty downtrend and is NOT vetoed by index
+        # Strategy-level signal vocabulary is LONG/SHORT/WAIT; SHORT is the aligned direction.
         hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
-        assert hdfc_sig["signal"] == "SELL"
+        assert hdfc_sig["signal"] == "SHORT"
         assert hdfc_sig["gates"]["states"]["strategy_approved"] is True
 
         # Candidate selection must designate a valid SHORT setup target for the day
