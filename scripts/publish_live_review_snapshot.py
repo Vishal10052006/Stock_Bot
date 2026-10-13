@@ -1085,7 +1085,9 @@ def publish_snapshot(
             base_series = series[-250:]
         else:
             base_series = _get_fallback_candle_series(sym, ltp_map[sym], fallback_date_str)
-        symbol_candles[sym] = _enrich_candles_with_indicators(base_series)
+        # Indicator enrichment is presentation-only; never discard valid OHLCV bars if it yields no rows.
+        enriched_series = _enrich_candles_with_indicators(base_series)
+        symbol_candles[sym] = enriched_series or base_series
 
     itc_candles = symbol_candles["ITC"]
     hdfc_candles = symbol_candles["HDFCBANK"]
