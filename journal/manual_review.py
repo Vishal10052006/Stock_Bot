@@ -109,7 +109,7 @@ class ManualReviewRecord:
             raise ValueError("signal_fingerprint must not be empty")
         if not self.symbol.strip():
             raise ValueError("symbol must not be empty")
-        if self.signal not in {"BUY", "SELL", "WAIT"}:
+        if self.signal not in {"BUY", "SELL", "SHORT", "WAIT"}:
             raise ValueError("invalid V1 signal")
         if self.valid_until < self.signal_timestamp:
             raise ValueError("valid_until must not precede signal_timestamp")

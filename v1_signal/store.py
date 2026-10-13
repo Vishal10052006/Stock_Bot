@@ -1,0 +1,196 @@
+"""Persistent storage for ConfirmedSetup lifecycles in STOCK_BOT V1.
+
+Thread-safe, append-only persistent storage that records confirmed setup records,
+transitions, and revisions without modifying past records or enabling broker orders.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import threading
+from typing import Mapping, Sequence
+
+import pandas as pd
+
+from v1_signal.contracts import (
+    ConfirmedSetup,
+    V1SetupStatus,
+    validate_setup_transition,
+)
+
+
+class SetupStore:
+    """Thread-safe append-only persistent storage for confirmed setup lifecycles."""
+
+    def __init__(
+        self,
+        path: str | Path = ".stock_bot_runtime/setups/confirmed_setups.jsonl",
+    ) -> None:
+        self.path = Path(path)
+        self._lock = threading.RLock()
+
+    def append(self, setup: ConfirmedSetup) -> bool:
+        """Append setup to storage idempotently. Returns True if written, False if already present."""
+        if not isinstance(setup, ConfirmedSetup):
+            raise TypeError("setup must be a ConfirmedSetup")
+        with self._lock:
+            all_setups = self.read_all()
+            # Idempotency check: exact same setup_id, version, status, and fingerprint
+            for existing in all_setups:
+                if (
+                    existing.setup_id == setup.setup_id
+                    and existing.version == setup.version
+                    and existing.status == setup.status
+                    and existing.fingerprint == setup.fingerprint
+                ):
+                    return False  # Already written, idempotent return
+
+            # Lineage checks: monotonic revisions and legal lifecycle transitions
+            lineage = [s for s in all_setups if s.setup_id == setup.setup_id]
+            if lineage:
+                latest = lineage[-1]
+                if setup.version < latest.version:
+                    raise ValueError(
+                        f"Non-monotonic revision: incoming version {setup.version} < latest version {latest.version}"
+                    )
+                if setup.version == latest.version and setup.status != latest.status:
+                    validate_setup_transition(latest.status, setup.status)
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(setup.as_dict(), sort_keys=True, separators=(",", ":")))
+                handle.write("\n")
+            return True
+
+    def save_confirmed_setup(self, setup: ConfirmedSetup) -> ConfirmedSetup:
+        """Persist a confirmed setup and return it. Raises on failure."""
+        self.append(setup)
+        return setup
+
+    def read_all(self) -> tuple[ConfirmedSetup, ...]:
+        """Read all confirmed setup records from disk."""
+        if not self.path.exists():
+            return ()
+        results: list[ConfirmedSetup] = []
+        with self._lock:
+            with self.path.open("r", encoding="utf-8") as handle:
+                for line_no, line in enumerate(handle, start=1):
+                    if not line.strip():
+                        continue
+                    try:
+                        data = json.loads(line)
+                        results.append(ConfirmedSetup.from_dict(data))
+                    except Exception as exc:
+                        raise ValueError(
+                            f"Malformed setup record at line {line_no} in {self.path}"
+                        ) from exc
+        return tuple(results)
+
+    def get_setup_lineage(self, setup_id: str) -> tuple[ConfirmedSetup, ...]:
+        """Return all historical records for a setup_id in chronological order."""
+        return tuple(s for s in self.read_all() if s.setup_id == setup_id)
+
+    def get_latest_setup(self, symbol: str) -> ConfirmedSetup | None:
+        """Return the most recently written setup record for symbol."""
+        sym = symbol.strip().upper()
+        matching = [s for s in self.read_all() if s.symbol == sym]
+        return matching[-1] if matching else None
+
+    def get_active_setup(
+        self,
+        symbol: str,
+        *,
+        as_of: pd.Timestamp | datetime | None = None,
+    ) -> ConfirmedSetup | None:
+        """Return currently actionable setup for symbol, handling expiry automatically."""
+        latest = self.get_latest_setup(symbol)
+        if latest is None:
+            return None
+        if latest.status not in (
+            V1SetupStatus.CONFIRMED,
+            V1SetupStatus.WAITING_TRIGGER,
+            V1SetupStatus.TRIGGERED,
+        ):
+            return None
+
+        # Check validity window
+        check_time = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if check_time.tzinfo is None:
+            check_time = check_time.tz_localize("UTC")
+        if check_time > latest.valid_until:
+            # Auto-expire if past validity deadline
+            expired = latest.transition_to(
+                V1SetupStatus.EXPIRED,
+                timestamp=check_time,
+                reason="Validity deadline passed",
+            )
+            self.append(expired)
+            return None
+
+        return latest
+
+    def transition_setup(
+        self,
+        setup: ConfirmedSetup,
+        new_status: V1SetupStatus,
+        *,
+        timestamp: pd.Timestamp | datetime,
+        reason: str = "",
+    ) -> ConfirmedSetup:
+        """Transition setup to a new status and record in persistent store."""
+        transitioned = setup.transition_to(new_status, timestamp=timestamp, reason=reason)
+        self.append(transitioned)
+        return transitioned
+
+    def save(self, setup: ConfirmedSetup) -> ConfirmedSetup:
+        """Alias for save_confirmed_setup."""
+        return self.save_confirmed_setup(setup)
+
+    def get(self, setup_id: str) -> ConfirmedSetup | None:
+        """Return the latest record for setup_id."""
+        lineage = self.get_setup_lineage(setup_id)
+        return lineage[-1] if lineage else None
+
+    def get_lineage(self, setup_id: str) -> tuple[ConfirmedSetup, ...]:
+        """Alias for get_setup_lineage."""
+        return self.get_setup_lineage(setup_id)
+
+    def invalidate(
+        self,
+        setup_id: str,
+        reason: str = "Invalidated",
+        *,
+        as_of: pd.Timestamp | datetime | None = None,
+    ) -> ConfirmedSetup:
+        """Transition latest setup record to INVALIDATED and persist."""
+        latest = self.get(setup_id)
+        if latest is None:
+            raise KeyError(f"No setup found with ID {setup_id}")
+        ts = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        invalidated = latest.transition_to(V1SetupStatus.INVALIDATED, timestamp=ts, reason=reason)
+        self.append(invalidated)
+        return invalidated
+
+    def expire(
+        self,
+        setup_id: str,
+        *,
+        as_of: pd.Timestamp | datetime | None = None,
+    ) -> ConfirmedSetup:
+        """Transition latest setup record to EXPIRED and persist."""
+        latest = self.get(setup_id)
+        if latest is None:
+            raise KeyError(f"No setup found with ID {setup_id}")
+        ts = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        expired = latest.transition_to(V1SetupStatus.EXPIRED, timestamp=ts, reason="Validity window elapsed")
+        self.append(expired)
+        return expired
+
+
+__all__ = ["SetupStore"]

@@ -88,6 +88,9 @@ class MaahiOrchestrator:
         self._lifecycle_worker_error: str | None = None
         self._last_lifecycle_step_time: str | None = None
 
+        # Continuous Research Runtime state
+        self._research_runtime = None
+
     def _lifecycle_worker_loop(self) -> None:
         """Background supervised worker executing lifecycle.step() on cadence."""
         while not self._lifecycle_stop_event.is_set():
@@ -186,6 +189,20 @@ class MaahiOrchestrator:
             self.start_dashboard_server()
             self.start_live_feed()
 
+            # Start Continuous News & Research Runtime worker
+            if self._research_runtime is None:
+                try:
+                    from research.live.runtime import create_live_research_runtime
+                    self._research_runtime = create_live_research_runtime(
+                        symbols=("ITC", "RELIANCE", "TCS", "HDFCBANK", "EICHERMOT"),
+                        storage_path=self.repo_root / ".stock_bot_runtime" / "research" / "research_documents.jsonl",
+                        checkpoint_path=self.repo_root / ".stock_bot_runtime" / "research" / "checkpoints.json",
+                        event_store_path=self.repo_root / ".stock_bot_runtime" / "research" / "research_events.jsonl",
+                    )
+                    self._research_runtime.start(initial_refresh=False)
+                except Exception as exc:
+                    self._research_runtime = None
+
             # Start lifecycle worker thread if not running
             if self._lifecycle_thread is None or not self._lifecycle_thread.is_alive():
                 self._lifecycle_stop_event.clear()
@@ -274,6 +291,21 @@ class MaahiOrchestrator:
             )
         )
 
+        # 5. Continuous News & Risk Intelligence
+        research_alive = (
+            self._research_runtime is not None
+            and getattr(self._research_runtime, "is_running", False)
+        )
+        research_status = "RUNNING" if research_alive else ("STOPPED" if not self._running else "DEGRADED")
+        components.append(
+            ComponentStatus(
+                name="M20.8 News & Risk Intelligence",
+                status=research_status,
+                healthy=research_alive if self._running else True,
+                details="Point-in-time multi-source Indian financial news & M3 risk gate",
+            )
+        )
+
         # Extract last Night Research job info (if any)
         night_jobs = [j for j in self.lifecycle.job_history if j.stage == "NIGHT_RESEARCH"]
         last_night_job = night_jobs[-1] if night_jobs else None
@@ -325,6 +357,14 @@ class MaahiOrchestrator:
     def stop(self) -> None:
         """Safely terminate all supervised processes and workers."""
         with self._lock:
+            # Stop Continuous Research Runtime
+            if self._research_runtime is not None:
+                try:
+                    self._research_runtime.stop()
+                except Exception:
+                    pass
+                self._research_runtime = None
+
             # Signal and join lifecycle background worker thread
             self._lifecycle_stop_event.set()
             if self._lifecycle_thread is not None and self._lifecycle_thread.is_alive():

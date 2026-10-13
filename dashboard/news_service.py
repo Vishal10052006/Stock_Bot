@@ -98,6 +98,7 @@ class NewsDashboardService:
         decisions_path: str | Path = ".stock_bot_runtime/decisions/canonical_decisions.jsonl",
         news_risk_path: str | Path = ".stock_bot_runtime/research/news_risk_assessments.jsonl",
         replay_base_dir: str | Path = ".stock_bot_runtime/replay",
+        providers: Sequence[Any] | None = None,
     ) -> None:
         self.research_docs_path = Path(research_docs_path)
         self.checkpoints_path = Path(checkpoints_path)
@@ -105,6 +106,7 @@ class NewsDashboardService:
         self.decisions_path = Path(decisions_path)
         self.news_risk_path = Path(news_risk_path)
         self.replay_base_dir = Path(replay_base_dir)
+        self.configured_providers = tuple(providers) if providers is not None else None
 
         self.doc_store = JsonlResearchStore(self.research_docs_path)
         self.checkpoint_store = JsonCheckpointStore(self.checkpoints_path)
@@ -153,7 +155,7 @@ class NewsDashboardService:
         # News risk assessments distribution
         all_risks = [
             r for r in self.news_risk_store.read()
-            if as_of is None or r.assessment_time <= now_dt
+            if as_of is None or r.assessment_available_at <= now_dt
         ]
         risk_dist: dict[str, int] = {}
         for r in all_risks:
@@ -198,11 +200,20 @@ class NewsDashboardService:
 
         now_dt = datetime.now(timezone.utc)
 
-        for source_id, cp in checkpoints.items():
-            consecutive_failures = getattr(cp, "consecutive_failures", 0)
-            last_attempt = getattr(cp, "last_attempt_at", None)
-            last_checkpoint = getattr(cp, "last_checkpoint_timestamp", None)
-            total_ingested = getattr(cp, "total_documents_ingested", 0)
+        if self.configured_providers is not None:
+            all_source_ids = set(p.source_id for p in self.configured_providers) | set(checkpoints.keys())
+        elif checkpoints:
+            all_source_ids = set(checkpoints.keys())
+        else:
+            from research.providers.equity_sources import get_default_indian_news_providers
+            all_source_ids = set(p.source_id for p in get_default_indian_news_providers())
+
+        for source_id in sorted(all_source_ids):
+            cp = checkpoints.get(source_id)
+            consecutive_failures = getattr(cp, "consecutive_failures", 0) if cp else 0
+            last_attempt = getattr(cp, "last_attempt_at", None) if cp else None
+            last_checkpoint = getattr(cp, "last_checkpoint_timestamp", None) if cp else None
+            total_ingested = getattr(cp, "total_documents_ingested", 0) if cp else 0
 
             # Determine provider status
             if consecutive_failures >= 3:
@@ -210,13 +221,13 @@ class NewsDashboardService:
             elif consecutive_failures > 0:
                 status = ProviderStatus.DEGRADED
             elif last_checkpoint is not None:
-                # Check for staleness (> 24 hours without new documents)
+                # Check for staleness (> 48 hours without new documents)
                 age_hours = (now_dt - last_checkpoint).total_seconds() / 3600.0
                 if age_hours > 48.0:
                     status = ProviderStatus.STALE
                 else:
                     status = ProviderStatus.HEALTHY
-            elif total_ingested > 0:
+            elif total_ingested > 0 or cp is None:
                 status = ProviderStatus.HEALTHY
             else:
                 status = ProviderStatus.UNCONFIGURED
@@ -384,7 +395,7 @@ class NewsDashboardService:
             data_freshness = assessment.data_freshness
             coverage_status = assessment.coverage_status
             is_blocked = assessment.is_blocked
-            requires_review = assessment.requires_manual_review
+            requires_review = getattr(assessment, "requires_manual_review", True)
         except Exception as exc:
             gate_status = "UNKNOWN"
             risk_level = "NONE"

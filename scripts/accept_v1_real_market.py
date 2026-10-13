@@ -79,7 +79,7 @@ def validate_snapshot(path: Path) -> list[str]:
             failures.append("approved V1 gates with a Strategy-approved setup should not end in WAIT")
 
     final = payload.get("views", {}).get("final_candidate", {})
-    if signal.signal in {V1Signal.BUY, V1Signal.SELL}:
+    if signal.signal in {V1Signal.BUY, V1Signal.SELL, V1Signal.SHORT}:
         if final.get("status") != "VALID_SETUP":
             failures.append("actionable V1 signal requires final_candidate status VALID_SETUP")
         selected = final.get("selected") or {}

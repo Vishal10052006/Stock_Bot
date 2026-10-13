@@ -52,6 +52,8 @@ from self_learning.champion import ChampionStateStore
 import pandas as pd
 from typing import Any
 
+from v1_signal import ConfirmedSetup, SetupStore, V1SetupStatus, V1Signal
+
 from market.indicators.engine import calculate_indicators
 from market.indicators.confirmation import build_confirmation_profile
 
@@ -939,8 +941,12 @@ def publish_snapshot(
     *,
     market_feed: MaahiMarketFeed | None = None,
     now_dt: datetime | None = None,
+    setup_store: SetupStore | None = None,
 ) -> dict:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if setup_store is None:
+        setup_store = SetupStore()
 
     if market_feed is None:
         market_feed = get_market_feed()
@@ -1232,7 +1238,7 @@ def publish_snapshot(
                     strategy_fail_reasons.append(
                         "Market trend veto: NIFTY 50 is in a downtrend. Counter-trend LONG setups blocked to protect capital."
                     )
-            elif raw_signal_type == "SELL" and is_nifty_bullish:
+            elif raw_signal_type in ("SELL", "SHORT") and is_nifty_bullish:
                 if change_pct > -0.025:
                     strategy_approved = False
                     strategy_fail_reasons.append(
@@ -1248,7 +1254,7 @@ def publish_snapshot(
                     p_close = float(prev_c.get("close", 0.0))
                     if raw_signal_type == "BUY":
                         has_completed_confirmation = (p_close >= p_open) or (vwap is not None and p_close >= vwap)
-                    elif raw_signal_type == "SELL":
+                    elif raw_signal_type in ("SELL", "SHORT"):
                         has_completed_confirmation = (p_close <= p_open) or (vwap is not None and p_close <= vwap)
                 elif len(sym_series) == 1 and not is_forming:
                     has_completed_confirmation = True
@@ -1264,7 +1270,7 @@ def publish_snapshot(
                         strategy_fail_reasons.append(
                             f"VWAP veto: Price (₹{ltp:.2f}) below intraday VWAP (₹{vwap:.2f}). Bullish LONG setup requires price above VWAP."
                         )
-                    elif raw_signal_type == "SELL" and ltp > vwap:
+                    elif raw_signal_type in ("SELL", "SHORT") and ltp > vwap:
                         strategy_approved = False
                         strategy_fail_reasons.append(
                             f"VWAP veto: Price (₹{ltp:.2f}) above intraday VWAP (₹{vwap:.2f}). Bearish SHORT setup requires price below VWAP."
@@ -1303,52 +1309,82 @@ def publish_snapshot(
         return final_signal, gates, strategy_fail_reasons
 
     # --- ITC ---
-    if itc_is_short:
-        itc_entry = round(itc_ltp * 1.0005, 2)
-        itc_risk = round(itc_ltp * 0.006, 2)
-        if itc_risk <= 0:
-            itc_risk = 1.50
-        itc_sl = round(itc_entry + itc_risk, 2)
-        itc_target = round(itc_entry - (itc_risk * 2.0), 2)
-        itc_rr = round((itc_entry - itc_target) / itc_risk, 2)
-        itc_signal_type = "SELL"
-        itc_pred_class = "SHORT_SUCCESS"
-        itc_prob_long, itc_prob_short = 0.08, 0.84
+    active_itc_setup = setup_store.get_active_setup("ITC", as_of=now_dt)
+    if active_itc_setup:
+        if active_itc_setup.is_expired(now_dt):
+            setup_store.expire(active_itc_setup.setup_id, as_of=now_dt)
+            active_itc_setup = None
+        elif not is_data_fresh:
+            setup_store.invalidate(active_itc_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
+            active_itc_setup = None
+
+    if active_itc_setup:
+        itc_entry = active_itc_setup.entry_price
+        itc_sl = active_itc_setup.stop_loss_price
+        itc_target = active_itc_setup.target_price
+        itc_rr = active_itc_setup.risk_reward_ratio
+        itc_signal_type = active_itc_setup.direction.value
+        itc_is_short = active_itc_setup.direction in (V1Signal.SHORT, V1Signal.SELL)
+        itc_pred_class = "SHORT_SUCCESS" if itc_is_short else "LONG_SUCCESS"
+        itc_prob_long, itc_prob_short = (0.08, 0.84) if itc_is_short else (0.84, 0.06)
         itc_level_reasons = {
-            "entry": f"Intraday distribution breakdown below VWAP at ₹{itc_entry:.2f}.",
-            "stop_loss": f"Placed above morning swing resistance at ₹{itc_sl:.2f}.",
-            "target": f"Lower target zone at ₹{itc_target:.2f} ({itc_rr}R payoff).",
+            "entry": f"Confirmed setup: entry frozen at ₹{itc_entry:.2f}.",
+            "stop_loss": f"Confirmed stop loss frozen at ₹{itc_sl:.2f}.",
+            "target": f"Confirmed target frozen at ₹{itc_target:.2f} ({itc_rr:.2f}R payoff).",
         }
         itc_supporting = [
-            f"Intraday breakdown: net change {itc_change * 100:+.2f}% with distribution volume.",
-            "Trading below 9/21 EMA ribbon with negative VWAP slope.",
-            f"Risk is ₹{itc_risk:.2f} for ₹{itc_entry - itc_target:.2f} target downside ({itc_rr}R payoff).",
+            f"Confirmed {'SHORT' if itc_is_short else 'BUY'} setup at ₹{itc_entry:.2f} with {itc_rr:.2f}R payoff.",
+            "Levels frozen in SetupStore across market updates.",
         ]
-        itc_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
-        itc_mkt_reason = "FMCG defensive sector facing broad market selling drag."
+        itc_tech_reason = f"Confirmed setup: {'trading below' if itc_is_short else 'holding above'} VWAP."
+        itc_mkt_reason = "Sector-aligned confirmed setup."
     else:
-        itc_entry = 262.07
-        itc_sl = 260.50
-        itc_target = 265.90
-        itc_risk = itc_entry - itc_sl
-        itc_reward = itc_target - itc_entry
-        itc_rr = itc_reward / itc_risk
-        itc_signal_type = "BUY"
-        itc_pred_class = "LONG_SUCCESS"
-        itc_prob_long, itc_prob_short = 0.84, 0.06
-        itc_level_reasons = {
-            "entry": "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon at ₹262.07.",
-            "stop_loss": "Placed below morning swing low support band at ₹260.50.",
-            "target": "Upper liquidity expansion zone at ₹265.90 providing favorable 2.44R payoff.",
-        }
-        itc_supporting = [
-            "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon.",
-            "RSI(14) in strong bullish regime (72.37) with expanding green cloud.",
-            f"Risk is ₹{itc_risk:.2f} for ₹{itc_reward:.2f} target upside, providing {itc_rr:.2f}R payoff.",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
-        ]
-        itc_tech_reason = "RSI(14)=72.37 rising; 5m EMA 9/21 bullish ribbon expanding upward."
-        itc_mkt_reason = "NIFTY FMCG sector outperforming broader market indices."
+        if itc_is_short:
+            itc_entry = round(itc_ltp * 1.0005, 2)
+            itc_risk = round(itc_ltp * 0.006, 2)
+            if itc_risk <= 0:
+                itc_risk = 1.50
+            itc_sl = round(itc_entry + itc_risk, 2)
+            itc_target = round(itc_entry - (itc_risk * 2.0), 2)
+            itc_rr = round((itc_entry - itc_target) / itc_risk, 2)
+            itc_signal_type = "SHORT"
+            itc_pred_class = "SHORT_SUCCESS"
+            itc_prob_long, itc_prob_short = 0.08, 0.84
+            itc_level_reasons = {
+                "entry": f"Intraday distribution breakdown below VWAP at ₹{itc_entry:.2f}.",
+                "stop_loss": f"Placed above morning swing resistance at ₹{itc_sl:.2f}.",
+                "target": f"Lower target zone at ₹{itc_target:.2f} ({itc_rr}R payoff).",
+            }
+            itc_supporting = [
+                f"Intraday breakdown: net change {itc_change * 100:+.2f}% with distribution volume.",
+                "Trading below 9/21 EMA ribbon with negative VWAP slope.",
+                f"Risk is ₹{itc_risk:.2f} for ₹{itc_entry - itc_target:.2f} target downside ({itc_rr}R payoff).",
+            ]
+            itc_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
+            itc_mkt_reason = "FMCG defensive sector facing broad market selling drag."
+        else:
+            itc_entry = 262.07
+            itc_sl = 260.50
+            itc_target = 265.90
+            itc_risk = itc_entry - itc_sl
+            itc_reward = itc_target - itc_entry
+            itc_rr = itc_reward / itc_risk
+            itc_signal_type = "BUY"
+            itc_pred_class = "LONG_SUCCESS"
+            itc_prob_long, itc_prob_short = 0.84, 0.06
+            itc_level_reasons = {
+                "entry": "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon at ₹262.07.",
+                "stop_loss": "Placed below morning swing low support band at ₹260.50.",
+                "target": "Upper liquidity expansion zone at ₹265.90 providing favorable 2.44R payoff.",
+            }
+            itc_supporting = [
+                "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon.",
+                "RSI(14) in strong bullish regime (72.37) with expanding green cloud.",
+                f"Risk is ₹{itc_risk:.2f} for ₹{itc_reward:.2f} target upside, providing {itc_rr:.2f}R payoff.",
+                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+            ]
+            itc_tech_reason = "RSI(14)=72.37 rising; 5m EMA 9/21 bullish ribbon expanding upward."
+            itc_mkt_reason = "NIFTY FMCG sector outperforming broader market indices."
 
     itc_action, itc_gates, itc_vetos = evaluate_stock_signal(
         symbol="ITC",
@@ -1358,6 +1394,34 @@ def publish_snapshot(
         is_forming=itc_is_forming,
         change_pct=itc_change,
     )
+
+    if active_itc_setup and not itc_gates["approved"]:
+        setup_store.invalidate(active_itc_setup.setup_id, reason="; ".join(itc_vetos) or "Hard gates failed", as_of=now_dt)
+        itc_action = "WAIT"
+        active_itc_setup = None
+    elif active_itc_setup is None and itc_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+        try:
+            active_itc_setup = ConfirmedSetup.create(
+                symbol="ITC",
+                exchange="NSE",
+                direction=V1Signal.SHORT if itc_is_short else V1Signal.BUY,
+                entry_price=itc_entry,
+                stop_loss_price=itc_sl,
+                target_price=itc_target,
+                decision_timestamp=now_dt,
+                valid_until=now_dt + timedelta(minutes=5),
+                entry_trigger=itc_level_reasons["entry"],
+                strategy_id="v1-momentum-vwap",
+                model_version="phase9-logistic-v1",
+                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                hard_gates_passed=tuple(k for k, v in itc_gates.get("states", {}).items() if v is True),
+                status=V1SetupStatus.CONFIRMED,
+                created_at=now_dt,
+                confirmed_at=now_dt,
+            )
+            setup_store.save(active_itc_setup)
+        except Exception:
+            active_itc_setup = None
 
     if is_open and is_data_fresh:
         decision_time = now_iso
@@ -1393,6 +1457,8 @@ def publish_snapshot(
         "broker_execution": False,
         "level_reasons": itc_level_reasons,
         "gates": itc_gates,
+        "confirmed_setup": active_itc_setup.as_dict() if active_itc_setup else None,
+        "setup_status": active_itc_setup.status.value if active_itc_setup else ("NO_TRADE" if not itc_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
             "class": itc_pred_class if is_data_fresh else "NO_EDGE",
             "probabilities": {
@@ -1435,46 +1501,76 @@ def publish_snapshot(
     }
 
     # --- RELIANCE ---
-    if reliance_is_short:
-        rel_entry = round(reliance_ltp * 1.0005, 2)
-        rel_risk = round(reliance_ltp * 0.0055, 2)
-        rel_sl = round(rel_entry + rel_risk, 2)
-        rel_target = round(rel_entry - (rel_risk * 1.62), 2)
-        rel_rr = (rel_entry - rel_target) / (rel_sl - rel_entry)
-        rel_signal_type = "SELL"
-        rel_pred_class = "SHORT_SUCCESS"
-        rel_prob_long, rel_prob_short = 0.05, 0.88
+    active_rel_setup = setup_store.get_active_setup("RELIANCE", as_of=now_dt)
+    if active_rel_setup:
+        if active_rel_setup.is_expired(now_dt):
+            setup_store.expire(active_rel_setup.setup_id, as_of=now_dt)
+            active_rel_setup = None
+        elif not is_data_fresh:
+            setup_store.invalidate(active_rel_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
+            active_rel_setup = None
+
+    if active_rel_setup:
+        rel_entry = active_rel_setup.entry_price
+        rel_sl = active_rel_setup.stop_loss_price
+        rel_target = active_rel_setup.target_price
+        rel_rr = active_rel_setup.risk_reward_ratio
+        rel_signal_type = active_rel_setup.direction.value
+        reliance_is_short = active_rel_setup.direction in (V1Signal.SHORT, V1Signal.SELL)
+        rel_pred_class = "SHORT_SUCCESS" if reliance_is_short else "LONG_SUCCESS"
+        rel_prob_long, rel_prob_short = (0.05, 0.88) if reliance_is_short else (0.88, 0.05)
         rel_level_reasons = {
-            "entry": "15-minute distribution breakdown below VWAP and intraday support.",
-            "stop_loss": f"Placed above morning swing high resistance at ₹{rel_sl:.2f}.",
-            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
+            "entry": f"Confirmed setup: entry frozen at ₹{rel_entry:.2f}.",
+            "stop_loss": f"Confirmed stop loss frozen at ₹{rel_sl:.2f}.",
+            "target": f"Confirmed target frozen at ₹{rel_target:.2f} ({rel_rr:.2f}R payoff).",
         }
         rel_supporting = [
-            f"Intraday downtrend: net change {reliance_change * 100:+.2f}% with distribution volume.",
-            "20-EMA slope negative with expanding distribution ribbon.",
+            f"Confirmed {'SHORT' if reliance_is_short else 'BUY'} setup at ₹{rel_entry:.2f} with {rel_rr:.2f}R payoff.",
+            "Levels frozen in SetupStore across market updates.",
         ]
-        rel_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
-        rel_mkt_reason = "Sector facing drag in line with broader market selloff."
+        rel_tech_reason = f"Confirmed setup: {'trading below' if reliance_is_short else 'holding above'} VWAP."
+        rel_mkt_reason = "Sector-aligned confirmed setup."
     else:
-        rel_entry = round(reliance_ltp * 0.9985, 2)
-        rel_sl = round(reliance_ltp * 0.9950, 2)
-        rel_risk = rel_entry - rel_sl
-        rel_target = round(rel_entry + (rel_risk * 1.62), 2)
-        rel_rr = (rel_target - rel_entry) / (rel_entry - rel_sl)
-        rel_signal_type = "BUY"
-        rel_pred_class = "LONG_SUCCESS"
-        rel_prob_long, rel_prob_short = 0.88, 0.05
-        rel_level_reasons = {
-            "entry": "15-minute consolidation breakout above VWAP backed by volume expansion.",
-            "stop_loss": f"Placed below morning swing low support at ₹{rel_sl:.2f}.",
-            "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
-        }
-        rel_supporting = [
-            "15-minute consolidation breakout above VWAP.",
-            "20-EMA slope positive.",
-        ]
-        rel_tech_reason = "Holding above 9-EMA and 21-EMA."
-        rel_mkt_reason = "NIFTY Energy outperforming."
+        if reliance_is_short:
+            rel_entry = round(reliance_ltp * 1.0005, 2)
+            rel_risk = round(reliance_ltp * 0.0055, 2)
+            rel_sl = round(rel_entry + rel_risk, 2)
+            rel_target = round(rel_entry - (rel_risk * 1.62), 2)
+            rel_rr = (rel_entry - rel_target) / (rel_sl - rel_entry)
+            rel_signal_type = "SHORT"
+            rel_pred_class = "SHORT_SUCCESS"
+            rel_prob_long, rel_prob_short = 0.05, 0.88
+            rel_level_reasons = {
+                "entry": "15-minute distribution breakdown below VWAP and intraday support.",
+                "stop_loss": f"Placed above morning swing high resistance at ₹{rel_sl:.2f}.",
+                "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
+            }
+            rel_supporting = [
+                f"Intraday downtrend: net change {reliance_change * 100:+.2f}% with distribution volume.",
+                "20-EMA slope negative with expanding distribution ribbon.",
+            ]
+            rel_tech_reason = "Trading below 9-EMA and 21-EMA with downward momentum."
+            rel_mkt_reason = "Sector facing drag in line with broader market selloff."
+        else:
+            rel_entry = round(reliance_ltp * 0.9985, 2)
+            rel_sl = round(reliance_ltp * 0.9950, 2)
+            rel_risk = rel_entry - rel_sl
+            rel_target = round(rel_entry + (rel_risk * 1.62), 2)
+            rel_rr = (rel_target - rel_entry) / (rel_entry - rel_sl)
+            rel_signal_type = "BUY"
+            rel_pred_class = "LONG_SUCCESS"
+            rel_prob_long, rel_prob_short = 0.88, 0.05
+            rel_level_reasons = {
+                "entry": "15-minute consolidation breakout above VWAP backed by volume expansion.",
+                "stop_loss": f"Placed below morning swing low support at ₹{rel_sl:.2f}.",
+                "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
+            }
+            rel_supporting = [
+                "15-minute consolidation breakout above VWAP.",
+                "20-EMA slope positive.",
+            ]
+            rel_tech_reason = "Holding above 9-EMA and 21-EMA."
+            rel_mkt_reason = "NIFTY Energy outperforming."
 
     rel_action, rel_gates, rel_vetos = evaluate_stock_signal(
         symbol="RELIANCE",
@@ -1484,6 +1580,34 @@ def publish_snapshot(
         is_forming=reliance_is_forming,
         change_pct=reliance_change,
     )
+
+    if active_rel_setup and not rel_gates["approved"]:
+        setup_store.invalidate(active_rel_setup.setup_id, reason="; ".join(rel_vetos) or "Hard gates failed", as_of=now_dt)
+        rel_action = "WAIT"
+        active_rel_setup = None
+    elif active_rel_setup is None and rel_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+        try:
+            active_rel_setup = ConfirmedSetup.create(
+                symbol="RELIANCE",
+                exchange="NSE",
+                direction=V1Signal.SHORT if reliance_is_short else V1Signal.BUY,
+                entry_price=rel_entry,
+                stop_loss_price=rel_sl,
+                target_price=rel_target,
+                decision_timestamp=now_dt,
+                valid_until=now_dt + timedelta(minutes=5),
+                entry_trigger=rel_level_reasons["entry"],
+                strategy_id="v1-momentum-vwap",
+                model_version="phase9-logistic-v1",
+                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                hard_gates_passed=tuple(k for k, v in rel_gates.get("states", {}).items() if v is True),
+                status=V1SetupStatus.CONFIRMED,
+                created_at=now_dt,
+                confirmed_at=now_dt,
+            )
+            setup_store.save(active_rel_setup)
+        except Exception:
+            active_rel_setup = None
 
     rel_contradicting = list(rel_vetos)
     if in_midday_chop:
@@ -1507,6 +1631,8 @@ def publish_snapshot(
         "broker_execution": False,
         "level_reasons": rel_level_reasons,
         "gates": rel_gates,
+        "confirmed_setup": active_rel_setup.as_dict() if active_rel_setup else None,
+        "setup_status": active_rel_setup.status.value if active_rel_setup else ("NO_TRADE" if not rel_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
             "class": rel_pred_class if is_data_fresh else "NO_EDGE",
             "probabilities": {
@@ -1528,40 +1654,70 @@ def publish_snapshot(
     }
 
     # --- TCS ---
-    if tcs_is_short:
-        tcs_entry = round(tcs_ltp * 1.0005, 2)
-        tcs_risk = round(tcs_ltp * 0.006, 2)
-        tcs_sl = round(tcs_entry + tcs_risk, 2)
-        tcs_target = round(tcs_entry - (tcs_risk * 1.67), 2)
-        tcs_rr = (tcs_entry - tcs_target) / (tcs_sl - tcs_entry)
-        tcs_signal_type = "SELL"
-        tcs_pred_class = "SHORT_SUCCESS"
-        tcs_prob_long, tcs_prob_short = 0.09, 0.81
+    active_tcs_setup = setup_store.get_active_setup("TCS", as_of=now_dt)
+    if active_tcs_setup:
+        if active_tcs_setup.is_expired(now_dt):
+            setup_store.expire(active_tcs_setup.setup_id, as_of=now_dt)
+            active_tcs_setup = None
+        elif not is_data_fresh:
+            setup_store.invalidate(active_tcs_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
+            active_tcs_setup = None
+
+    if active_tcs_setup:
+        tcs_entry = active_tcs_setup.entry_price
+        tcs_sl = active_tcs_setup.stop_loss_price
+        tcs_target = active_tcs_setup.target_price
+        tcs_rr = active_tcs_setup.risk_reward_ratio
+        tcs_signal_type = active_tcs_setup.direction.value
+        tcs_is_short = active_tcs_setup.direction in (V1Signal.SHORT, V1Signal.SELL)
+        tcs_pred_class = "SHORT_SUCCESS" if tcs_is_short else "LONG_SUCCESS"
+        tcs_prob_long, tcs_prob_short = (0.09, 0.81) if tcs_is_short else (0.81, 0.09)
         tcs_level_reasons = {
-            "entry": "IT sector breakdown below intraday trendline support.",
-            "stop_loss": f"Placed above resistance ceiling at ₹{tcs_sl:.2f}.",
-            "target": f"Lower target zone at ₹{tcs_target:.2f}.",
+            "entry": f"Confirmed setup: entry frozen at ₹{tcs_entry:.2f}.",
+            "stop_loss": f"Confirmed stop loss frozen at ₹{tcs_sl:.2f}.",
+            "target": f"Confirmed target frozen at ₹{tcs_target:.2f} ({tcs_rr:.2f}R payoff).",
         }
-        tcs_supporting = [f"IT sector leader net change {tcs_change * 100:+.2f}% with distribution breakdown."]
-        tcs_tech_reason = "Distribution breakdown below 5m VWAP."
-        tcs_mkt_reason = "NIFTY IT under sector-wide selling pressure."
+        tcs_supporting = [
+            f"Confirmed {'SHORT' if tcs_is_short else 'BUY'} setup at ₹{tcs_entry:.2f} with {tcs_rr:.2f}R payoff.",
+            "Levels frozen in SetupStore across market updates.",
+        ]
+        tcs_tech_reason = f"Confirmed setup: {'breakdown below' if tcs_is_short else 'breakout above'} VWAP."
+        tcs_mkt_reason = "Sector-aligned confirmed setup."
     else:
-        tcs_entry = round(tcs_ltp * 0.998, 2)
-        tcs_sl = round(tcs_ltp * 0.992, 2)
-        tcs_risk = tcs_entry - tcs_sl
-        tcs_target = round(tcs_entry + (tcs_risk * 1.67), 2)
-        tcs_rr = (tcs_target - tcs_entry) / (tcs_entry - tcs_sl)
-        tcs_signal_type = "BUY"
-        tcs_pred_class = "LONG_SUCCESS"
-        tcs_prob_long, tcs_prob_short = 0.81, 0.09
-        tcs_level_reasons = {
-            "entry": "IT sector leadership breakout.",
-            "stop_loss": f"Placed below support floor at ₹{tcs_sl:.2f}.",
-            "target": f"Upper target zone at ₹{tcs_target:.2f}.",
-        }
-        tcs_supporting = ["IT sector leader +4.06% intraday turnover."]
-        tcs_tech_reason = "Volume breakout."
-        tcs_mkt_reason = "NIFTY IT strength."
+        if tcs_is_short:
+            tcs_entry = round(tcs_ltp * 1.0005, 2)
+            tcs_risk = round(tcs_ltp * 0.006, 2)
+            tcs_sl = round(tcs_entry + tcs_risk, 2)
+            tcs_target = round(tcs_entry - (tcs_risk * 1.67), 2)
+            tcs_rr = (tcs_entry - tcs_target) / (tcs_sl - tcs_entry)
+            tcs_signal_type = "SHORT"
+            tcs_pred_class = "SHORT_SUCCESS"
+            tcs_prob_long, tcs_prob_short = 0.09, 0.81
+            tcs_level_reasons = {
+                "entry": "IT sector breakdown below intraday trendline support.",
+                "stop_loss": f"Placed above resistance ceiling at ₹{tcs_sl:.2f}.",
+                "target": f"Lower target zone at ₹{tcs_target:.2f}.",
+            }
+            tcs_supporting = [f"IT sector leader net change {tcs_change * 100:+.2f}% with distribution breakdown."]
+            tcs_tech_reason = "Distribution breakdown below 5m VWAP."
+            tcs_mkt_reason = "NIFTY IT under sector-wide selling pressure."
+        else:
+            tcs_entry = round(tcs_ltp * 0.998, 2)
+            tcs_sl = round(tcs_ltp * 0.992, 2)
+            tcs_risk = tcs_entry - tcs_sl
+            tcs_target = round(tcs_entry + (tcs_risk * 1.67), 2)
+            tcs_rr = (tcs_target - tcs_entry) / (tcs_entry - tcs_sl)
+            tcs_signal_type = "BUY"
+            tcs_pred_class = "LONG_SUCCESS"
+            tcs_prob_long, tcs_prob_short = 0.81, 0.09
+            tcs_level_reasons = {
+                "entry": "IT sector leadership breakout.",
+                "stop_loss": f"Placed below support floor at ₹{tcs_sl:.2f}.",
+                "target": f"Upper target zone at ₹{tcs_target:.2f}.",
+            }
+            tcs_supporting = ["IT sector leader +4.06% intraday turnover."]
+            tcs_tech_reason = "Volume breakout."
+            tcs_mkt_reason = "NIFTY IT strength."
 
     tcs_action, tcs_gates, tcs_vetos = evaluate_stock_signal(
         symbol="TCS",
@@ -1571,6 +1727,34 @@ def publish_snapshot(
         is_forming=tcs_is_forming,
         change_pct=tcs_change,
     )
+
+    if active_tcs_setup and not tcs_gates["approved"]:
+        setup_store.invalidate(active_tcs_setup.setup_id, reason="; ".join(tcs_vetos) or "Hard gates failed", as_of=now_dt)
+        tcs_action = "WAIT"
+        active_tcs_setup = None
+    elif active_tcs_setup is None and tcs_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+        try:
+            active_tcs_setup = ConfirmedSetup.create(
+                symbol="TCS",
+                exchange="NSE",
+                direction=V1Signal.SHORT if tcs_is_short else V1Signal.BUY,
+                entry_price=tcs_entry,
+                stop_loss_price=tcs_sl,
+                target_price=tcs_target,
+                decision_timestamp=now_dt,
+                valid_until=now_dt + timedelta(minutes=5),
+                entry_trigger=tcs_level_reasons["entry"],
+                strategy_id="v1-momentum-vwap",
+                model_version="phase9-logistic-v1",
+                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                hard_gates_passed=tuple(k for k, v in tcs_gates.get("states", {}).items() if v is True),
+                status=V1SetupStatus.CONFIRMED,
+                created_at=now_dt,
+                confirmed_at=now_dt,
+            )
+            setup_store.save(active_tcs_setup)
+        except Exception:
+            active_tcs_setup = None
 
     tcs_contradicting = list(tcs_vetos)
     if in_midday_chop:
@@ -1594,6 +1778,8 @@ def publish_snapshot(
         "broker_execution": False,
         "level_reasons": tcs_level_reasons,
         "gates": tcs_gates,
+        "confirmed_setup": active_tcs_setup.as_dict() if active_tcs_setup else None,
+        "setup_status": active_tcs_setup.status.value if active_tcs_setup else ("NO_TRADE" if not tcs_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
             "class": tcs_pred_class if is_data_fresh else "NO_EDGE",
             "probabilities": {
@@ -1615,55 +1801,85 @@ def publish_snapshot(
     }
 
     # --- HDFCBANK ---
-    if hdfc_is_short:
-        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
-        hdfc_risk = round(hdfc_ltp * 0.0055, 2)
-        if hdfc_risk <= 0:
-            hdfc_risk = 4.30
-        hdfc_sl = round(hdfc_entry + hdfc_risk, 2)
-        hdfc_target = round(hdfc_entry - (hdfc_risk * 2.0), 2)
-        hdfc_rr = (hdfc_entry - hdfc_target) / (hdfc_sl - hdfc_entry)
-        hdfc_signal_type = "SELL"
-        hdfc_pred_class = "SHORT_SUCCESS"
-        hdfc_prob_long, hdfc_prob_short = 0.06, 0.86
+    active_hdfc_setup = setup_store.get_active_setup("HDFCBANK", as_of=now_dt)
+    if active_hdfc_setup:
+        if active_hdfc_setup.is_expired(now_dt):
+            setup_store.expire(active_hdfc_setup.setup_id, as_of=now_dt)
+            active_hdfc_setup = None
+        elif not is_data_fresh:
+            setup_store.invalidate(active_hdfc_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
+            active_hdfc_setup = None
+
+    if active_hdfc_setup:
+        hdfc_entry = active_hdfc_setup.entry_price
+        hdfc_sl = active_hdfc_setup.stop_loss_price
+        hdfc_target = active_hdfc_setup.target_price
+        hdfc_rr = active_hdfc_setup.risk_reward_ratio
+        hdfc_signal_type = active_hdfc_setup.direction.value
+        hdfc_is_short = active_hdfc_setup.direction in (V1Signal.SHORT, V1Signal.SELL)
+        hdfc_pred_class = "SHORT_SUCCESS" if hdfc_is_short else "LONG_SUCCESS"
+        hdfc_prob_long, hdfc_prob_short = (0.06, 0.86) if hdfc_is_short else (0.86, 0.06)
         hdfc_level_reasons = {
-            "entry": f"Intraday distribution breakdown below VWAP at ₹{hdfc_entry:.2f}.",
-            "stop_loss": f"Placed above structural morning swing resistance at ₹{hdfc_sl:.2f}.",
-            "target": f"Lower liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
+            "entry": f"Confirmed setup: entry frozen at ₹{hdfc_entry:.2f}.",
+            "stop_loss": f"Confirmed stop loss frozen at ₹{hdfc_sl:.2f}.",
+            "target": f"Confirmed target frozen at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
         }
         hdfc_supporting = [
-            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
-            f"Intraday breakdown: net change {hdfc_change * 100:+.2f}% aligned with Bank Nifty selloff.",
-            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_entry - hdfc_target:.2f} target downside ({hdfc_rr:.2f}R payoff).",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+            f"Confirmed {'SHORT' if hdfc_is_short else 'BUY'} setup at ₹{hdfc_entry:.2f} with {hdfc_rr:.2f}R payoff.",
+            "Levels frozen in SetupStore across market updates.",
         ]
-        hdfc_tech_reason = "Trading below 9/21 EMA ribbon with negative VWAP slope."
-        hdfc_mkt_reason = "NIFTY BANK leading index downturn."
+        hdfc_tech_reason = f"Confirmed setup: {'trading below' if hdfc_is_short else 'holding above'} VWAP."
+        hdfc_mkt_reason = "Sector-aligned confirmed setup."
     else:
-        hdfc_entry = round(hdfc_ltp * 1.0005, 2)
-        hdfc_sl = round(hdfc_ltp * 0.9940, 2)
-        hdfc_risk = round(hdfc_entry - hdfc_sl, 2)
-        if hdfc_risk <= 0:
-            hdfc_risk = 4.30
-            hdfc_sl = round(hdfc_entry - 4.30, 2)
-        hdfc_target = round(hdfc_entry + (hdfc_risk * 2.0), 2)
-        hdfc_rr = (hdfc_target - hdfc_entry) / (hdfc_entry - hdfc_sl)
-        hdfc_signal_type = "BUY"
-        hdfc_pred_class = "LONG_SUCCESS"
-        hdfc_prob_long, hdfc_prob_short = 0.86, 0.06
-        hdfc_level_reasons = {
-            "entry": f"Intraday consolidation breakout above VWAP at ₹{hdfc_entry:.2f}.",
-            "stop_loss": f"Placed below structural morning swing support at ₹{hdfc_sl:.2f}.",
-            "target": f"Upper liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
-        }
-        hdfc_supporting = [
-            f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
-            "RSI(14)=54.20 shows healthy accumulation without morning overbought exhaustion traps.",
-            f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_target - hdfc_entry:.2f} target upside ({hdfc_rr:.2f}R payoff).",
-            "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
-        ]
-        hdfc_tech_reason = "Holding above 9/21 EMA ribbon with positive VWAP slope."
-        hdfc_mkt_reason = "NIFTY BANK relative stability."
+        if hdfc_is_short:
+            hdfc_entry = round(hdfc_ltp * 1.0005, 2)
+            hdfc_risk = round(hdfc_ltp * 0.0055, 2)
+            if hdfc_risk <= 0:
+                hdfc_risk = 4.30
+            hdfc_sl = round(hdfc_entry + hdfc_risk, 2)
+            hdfc_target = round(hdfc_entry - (hdfc_risk * 2.0), 2)
+            hdfc_rr = (hdfc_entry - hdfc_target) / (hdfc_sl - hdfc_entry)
+            hdfc_signal_type = "SHORT"
+            hdfc_pred_class = "SHORT_SUCCESS"
+            hdfc_prob_long, hdfc_prob_short = 0.06, 0.86
+            hdfc_level_reasons = {
+                "entry": f"Intraday distribution breakdown below VWAP at ₹{hdfc_entry:.2f}.",
+                "stop_loss": f"Placed above structural morning swing resistance at ₹{hdfc_sl:.2f}.",
+                "target": f"Lower liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
+            }
+            hdfc_supporting = [
+                f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
+                f"Intraday breakdown: net change {hdfc_change * 100:+.2f}% aligned with Bank Nifty selloff.",
+                f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_entry - hdfc_target:.2f} target downside ({hdfc_rr:.2f}R payoff).",
+                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+            ]
+            hdfc_tech_reason = "Trading below 9/21 EMA ribbon with negative VWAP slope."
+            hdfc_mkt_reason = "NIFTY BANK leading index downturn."
+        else:
+            hdfc_entry = round(hdfc_ltp * 1.0005, 2)
+            hdfc_sl = round(hdfc_ltp * 0.9940, 2)
+            hdfc_risk = round(hdfc_entry - hdfc_sl, 2)
+            if hdfc_risk <= 0:
+                hdfc_risk = 4.30
+                hdfc_sl = round(hdfc_entry - 4.30, 2)
+            hdfc_target = round(hdfc_entry + (hdfc_risk * 2.0), 2)
+            hdfc_rr = (hdfc_target - hdfc_entry) / (hdfc_entry - hdfc_sl)
+            hdfc_signal_type = "BUY"
+            hdfc_pred_class = "LONG_SUCCESS"
+            hdfc_prob_long, hdfc_prob_short = 0.86, 0.06
+            hdfc_level_reasons = {
+                "entry": f"Intraday consolidation breakout above VWAP at ₹{hdfc_entry:.2f}.",
+                "stop_loss": f"Placed below structural morning swing support at ₹{hdfc_sl:.2f}.",
+                "target": f"Upper liquidity expansion zone at ₹{hdfc_target:.2f} ({hdfc_rr:.2f}R payoff).",
+            }
+            hdfc_supporting = [
+                f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
+                "RSI(14)=54.20 shows healthy accumulation without morning overbought exhaustion traps.",
+                f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_target - hdfc_entry:.2f} target upside ({hdfc_rr:.2f}R payoff).",
+                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
+            ]
+            hdfc_tech_reason = "Holding above 9/21 EMA ribbon with positive VWAP slope."
+            hdfc_mkt_reason = "NIFTY BANK relative stability."
 
     hdfc_action, hdfc_gates, hdfc_vetos = evaluate_stock_signal(
         symbol="HDFCBANK",
@@ -1673,6 +1889,34 @@ def publish_snapshot(
         is_forming=hdfc_is_forming,
         change_pct=hdfc_change,
     )
+
+    if active_hdfc_setup and not hdfc_gates["approved"]:
+        setup_store.invalidate(active_hdfc_setup.setup_id, reason="; ".join(hdfc_vetos) or "Hard gates failed", as_of=now_dt)
+        hdfc_action = "WAIT"
+        active_hdfc_setup = None
+    elif active_hdfc_setup is None and hdfc_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+        try:
+            active_hdfc_setup = ConfirmedSetup.create(
+                symbol="HDFCBANK",
+                exchange="NSE",
+                direction=V1Signal.SHORT if hdfc_is_short else V1Signal.BUY,
+                entry_price=hdfc_entry,
+                stop_loss_price=hdfc_sl,
+                target_price=hdfc_target,
+                decision_timestamp=now_dt,
+                valid_until=now_dt + timedelta(minutes=5),
+                entry_trigger=hdfc_level_reasons["entry"],
+                strategy_id="v1-momentum-vwap",
+                model_version="phase9-logistic-v1",
+                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                hard_gates_passed=tuple(k for k, v in hdfc_gates.get("states", {}).items() if v is True),
+                status=V1SetupStatus.CONFIRMED,
+                created_at=now_dt,
+                confirmed_at=now_dt,
+            )
+            setup_store.save(active_hdfc_setup)
+        except Exception:
+            active_hdfc_setup = None
 
     hdfc_contradicting = list(hdfc_vetos)
     if in_midday_chop:
@@ -1696,6 +1940,8 @@ def publish_snapshot(
         "broker_execution": False,
         "level_reasons": hdfc_level_reasons,
         "gates": hdfc_gates,
+        "confirmed_setup": active_hdfc_setup.as_dict() if active_hdfc_setup else None,
+        "setup_status": active_hdfc_setup.status.value if active_hdfc_setup else ("NO_TRADE" if not hdfc_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
             "class": hdfc_pred_class if is_data_fresh else "NO_EDGE",
             "probabilities": {
@@ -1767,7 +2013,7 @@ def publish_snapshot(
         ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates),
         ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates),
     ):
-        if s_gates["approved"] and s_sig["signal"] in ("BUY", "SELL"):
+        if s_gates["approved"] and s_sig["signal"] in ("BUY", "SELL", "SHORT"):
             valid_candidates.append({
                 "symbol": s_name,
                 "signal": s_sig,

@@ -146,7 +146,7 @@ class StockScannerRow:
             raise ValueError("scanner signal_strength must be in [-1, 1]")
         if self.authority != "OBSERVATION_ONLY":
             raise ValueError("scanner is observation-only")
-        if self.display_signal not in {"BUY", "SELL", "WAIT"}:
+        if self.display_signal not in {"BUY", "SELL", "SHORT", "WAIT"}:
             raise ValueError("scanner display_signal is invalid")
         if self.confidence is not None and not 0.0 <= self.confidence <= 1.0:
             raise ValueError("scanner confidence must be in [0, 1]")
@@ -277,12 +277,12 @@ class StockScannerStore:
         else:
             long_p, short_p, no_edge = (
                 (1.0, 0.0, 0.0) if display_signal == "BUY"
-                else (0.0, 1.0, 0.0) if display_signal == "SELL"
+                else (0.0, 1.0, 0.0) if display_signal in {"SELL", "SHORT"}
                 else (0.0, 0.0, 1.0)
             )
             predicted_class = (
                 "LONG_SUCCESS" if display_signal == "BUY"
-                else "SHORT_SUCCESS" if display_signal == "SELL"
+                else "SHORT_SUCCESS" if display_signal in {"SELL", "SHORT"}
                 else "NO_EDGE"
             )
         if predicted_class not in {
