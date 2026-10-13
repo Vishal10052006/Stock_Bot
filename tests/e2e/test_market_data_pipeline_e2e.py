@@ -269,6 +269,9 @@ class TestMarketDataPipelineE2E:
         snapshot = publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
 
         assert snapshot["market"]["freshness_state"] == "MARKET_CLOSED"
+        # Weekend fallback must display the prior trading session, not synthetic Saturday candles.
+        candle_time = datetime.fromisoformat(snapshot["market"]["last_valid_candle_time"])
+        assert candle_time.astimezone(IST).date().isoformat() == "2026-10-09"
         assert snapshot["market"]["is_live"] is False
         assert snapshot["gates"]["states"]["data_fresh"] is False
         assert snapshot["gates"]["approved"] is False

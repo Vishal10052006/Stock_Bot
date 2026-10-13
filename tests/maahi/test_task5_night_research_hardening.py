@@ -18,6 +18,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -42,6 +43,7 @@ from maahi.night_research import (
     resolve_authoritative_hypothesis_status,
 )
 from scripts.publish_live_review_snapshot import _build_authoritative_night_research
+from tests.fixtures.night_research_dataset import create_approved_test_dataset
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -49,11 +51,15 @@ IST = ZoneInfo("Asia/Kolkata")
 def _worker_run_orchestrator(state_dir: str, repo_root: str, sim_iso: str) -> dict:
     """Top-level worker function for multi-process concurrency testing."""
     sim_dt = datetime.fromisoformat(sim_iso)
+    # Each worker builds its own explicitly approved deterministic fixture registry.
+    registry, _ = create_approved_test_dataset(Path(repo_root) / "data" / "research")
+    engine = NightResearchEngine(registry=registry)
     orch = MaahiLifecycleOrchestrator(
         clock_fn=lambda: sim_dt,
         dry_run=True,
         state_dir=Path(state_dir),
         repo_root=Path(repo_root),
+        research_engine=engine,
     )
     stage = orch.step()
     return {
@@ -70,9 +76,21 @@ class TestTask5NightResearchHardening(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.state_dir = Path(self.temp_dir.name) / "lifecycle"
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        self.repo_root = Path.cwd()
+        self.repo_root = Path(self.temp_dir.name) / "repo"
+        self.research_registry, _ = create_approved_test_dataset(
+            self.repo_root / "data" / "research"
+        )
+        # Keep test-only approval explicit and isolated from production defaults.
+        self._registry_patches = [
+            patch("maahi.lifecycle.create_default_dataset_registry", return_value=self.research_registry),
+            patch("scripts.publish_live_review_snapshot.create_default_dataset_registry", return_value=self.research_registry),
+        ]
+        for registry_patch in self._registry_patches:
+            registry_patch.start()
 
     def tearDown(self) -> None:
+        for registry_patch in reversed(self._registry_patches):
+            registry_patch.stop()
         self.temp_dir.cleanup()
 
     # =========================================================================
