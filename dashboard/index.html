@@ -2909,9 +2909,12 @@ const candles=rawCandles.filter(c=>sessionKey(c)===latestSession).slice(-75), n=
       let allocated=0;for(let b=0;b<bins;b++){const a=min+span*b/bins,z=min+span*(b+1)/bins,overlap=Math.max(0,Math.min(hi,z)-Math.max(lo,a));if(overlap){const part=v*overlap/(hi-lo);binVol[b]+=part;allocated+=part;}}
       if(!allocated){const b=Math.max(0,Math.min(bins-1,Math.floor(((lo+hi)/2-min)/span*bins)));binVol[b]+=v;}
     });
-    const vmax=Math.max(1,...binVol), bh=(h-40)/bins;
-const y=h-34-(b+1)*bh,ww=150*v/vmax;out+='<rect x="730" y="'+y+'" width="'+ww+'" height="'+Math.max(1,bh-1)+'" fill="#d6a63b" fill-opacity=".42"><title>Approx. volume profile · bin volume '+Math.round(v)+'</title></rect>';
-out+='<text x="730" y="14" fill="#f5c451" font-size="10" font-weight="800">APPROX. VOLUME PROFILE</text>';
+    const vmax=Math.max(1,...binVol), bh=(plotBottom-plotTop)/bins;
+    binVol.forEach((v,b)=>{
+      const y=plotBottom-(b+1)*bh,ww=150*v/vmax;
+      out+='<rect x="730" y="'+y+'" width="'+ww+'" height="'+Math.max(1,bh-1)+'" fill="#d6a63b" fill-opacity=".42"><title>Approx. volume profile · bin volume '+Math.round(v)+'</title></rect>';
+    });
+    out+='<text x="730" y="14" fill="#f5c451" font-size="10" font-weight="800">APPROX. VOLUME PROFILE</text>';
   }
   candles.forEach((c,i)=>{
     const x=xAt(i),up=Number(c.close)>=Number(c.open),color=up?"#00f59b":"#ff3358",dash=c.is_forming?' stroke-dasharray="3,3"':"";
