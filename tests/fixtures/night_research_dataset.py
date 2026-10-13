@@ -70,7 +70,10 @@ def create_approved_test_dataset(data_dir: Path | str) -> tuple[DatasetRegistry,
             }
         )
 
-    pd.DataFrame(rows).to_parquet(dataset_path, index=False)
+    if not dataset_path.exists():
+        pd.DataFrame(rows).to_parquet(dataset_path, index=False)
+    # Read the existing fixture instead of rewriting it in concurrent worker tests.
+    row_count = len(pd.read_parquet(dataset_path))
     digest = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
 
     registry = DatasetRegistry()
@@ -79,7 +82,7 @@ def create_approved_test_dataset(data_dir: Path | str) -> tuple[DatasetRegistry,
         version=DATASET_VERSION,
         file_path=str(dataset_path),
         sha256_hash=digest,
-        row_count=len(rows),
+        row_count=row_count,
         status=DatasetStatus.APPROVED,
         approved_by="AutomatedTestFixture",
         approved_at="2026-10-01T00:00:00Z",
@@ -92,7 +95,7 @@ def create_approved_test_dataset(data_dir: Path | str) -> tuple[DatasetRegistry,
             version="v2026.10-approved",
             file_path=record.file_path,
             sha256_hash=digest,
-            row_count=len(rows),
+            row_count=row_count,
             status=DatasetStatus.APPROVED,
             approved_by=record.approved_by,
             approved_at=record.approved_at,
