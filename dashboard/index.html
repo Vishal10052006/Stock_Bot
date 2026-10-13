@@ -59,6 +59,18 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .maahiPanel{display:none;min-height:calc(100vh - 170px)}
 .maahiPanel.active{display:block}
 .panelContent{padding:22px;max-width:1400px;margin:0 auto}
+/* Give the dedicated chart workstation room for readable price action. */
+#panelChart .panelContent{max-width:1680px;padding:18px}
+#panelChart .card{padding:18px}
+#panelChart .chart{height:430px;min-height:360px}
+#panelChart .chartGrid{background-size:100% 20%,10% 100%;opacity:.5}
+#panelChart .indPanel#panelVolume{height:100px}
+#panelChart .indPanel#panelRsi,#panelChart .indPanel#panelAdx{height:104px}
+#panelChart .indPanel#panelMacd{height:112px}
+#panelChart .indPanel#panelAtr{height:96px}
+#panelChart .indPanelHeader{font-size:11px;padding:3px 7px}
+#panelChart .indPanelHeader .val{font-size:11px}
+@media(max-width:700px){#panelChart .panelContent{padding:8px}#panelChart .card{padding:10px}#panelChart .chart{height:360px}}
 
 .layout{display:grid;grid-template-columns:260px minmax(500px,1fr) 340px;min-height:calc(100vh - 170px)}
 .left,.right{background:#070a0f;border-right:1px solid var(--line)}.right{border-right:0;border-left:1px solid var(--line)}
@@ -608,12 +620,12 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         <div class="toolbarGroup">
           <span class="toolbarLabel">Overlays:</span>
           <span class="indPill active ema9" id="btnToggleEma9" onclick="toggleIndicator('ema9')">EMA 9</span>
-          <span class="indPill active ema6" id="btnToggleEma6" onclick="toggleIndicator('ema6')">EMA 6</span>
+class="indPill ema6"
           <span class="indPill active ema20" id="btnToggleEma20" onclick="toggleIndicator('ema20')">EMA 20</span>
-          <span class="indPill active ema21" id="btnToggleEma21" onclick="toggleIndicator('ema21')">EMA 21</span>
+class="indPill ema21"
           <span class="indPill active ema50" id="btnToggleEma50" onclick="toggleIndicator('ema50')">EMA 50</span>
-          <span class="indPill active ema100" id="btnToggleEma100" onclick="toggleIndicator('ema100')">EMA 100</span>
-          <span class="indPill active ema200" id="btnToggleEma200" onclick="toggleIndicator('ema200')">EMA 200</span>
+class="indPill ema100"
+class="indPill ema200"
           <span class="indPill active vwap" id="btnToggleVwap" onclick="toggleIndicator('vwap')">VWAP</span>
           <span class="indPill active bb" id="btnToggleBb" onclick="toggleIndicator('bb')">BB(20,2)</span>
           <span class="indPill active vpvr" id="btnToggleVpvr" onclick="toggleIndicator('vpvr')">Volume Profile*</span>
@@ -630,7 +642,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       </div>
 
       <!-- Primary 5-minute Intraday Price Chart -->
-      <div class="chart" id="chart" role="img" aria-label="5-minute candlestick chart"><div class="chartGrid"></div><svg id="chartSvg" viewBox="0 0 900 275" preserveAspectRatio="none"></svg></div>
+viewBox="0 0 900 360"
 
       <!-- Synchronized Indicator Panels -->
       <!-- 1. Volume Panel -->
@@ -2788,7 +2800,8 @@ function renderSetups(){
   }).join(""):'<div class="note">'+(finalResult().status==="WAIT"?"No candidate survived final Strategy/Risk/Portfolio gates.":"Waiting for final candidate evidence.")+'</div>';
 }
 
-const chartIndicatorState={ema6:true,ema9:true,ema20:true,ema21:true,ema50:true,ema100:true,ema200:true,vwap:true,bb:true,vpvr:true};
+/* Balanced defaults: EMA 9/20/50, VWAP and Bollinger Bands. */
+const chartIndicatorState={ema6:false,ema9:true,ema20:true,ema21:false,ema50:true,ema100:false,ema200:false,vwap:true,bb:true,vpvr:true};
 const chartPanelState={vol:true,rsi:true,macd:true,atr:true,adx:true};
 function toggleIndicator(name){
   if(!(name in chartIndicatorState)) return;
@@ -2806,14 +2819,15 @@ function togglePanel(name){
   if(panel) panel.classList.toggle("collapsed",!chartPanelState[name]);
 }
 function resetChartPanels(){
-  Object.keys(chartIndicatorState).forEach(k=>chartIndicatorState[k]=true);
+  Object.assign(chartIndicatorState,{ema6:false,ema9:true,ema20:true,ema21:false,ema50:true,ema100:false,ema200:false,vwap:true,bb:true,vpvr:true});
   Object.keys(chartPanelState).forEach(k=>chartPanelState[k]=true);
-  document.querySelectorAll("#indicatorToolbar .indPill").forEach(el=>el.classList.add("active"));
+  Object.keys(chartIndicatorState).forEach(k=>{const btn=$("btnToggle"+k[0].toUpperCase()+k.slice(1));if(btn)btn.classList.toggle("active",chartIndicatorState[k]);});
+  ["vol","rsi","macd","atr","adx"].forEach(k=>{const btn=$("btnToggle"+k[0].toUpperCase()+k.slice(1));if(btn)btn.classList.add("active");});
   document.querySelectorAll(".indPanel").forEach(el=>el.classList.remove("collapsed"));
   renderChart();
 }
 function renderChart(){
-  const svg=$("chartSvg"), w=900, h=275;
+const svg=$("chartSvg"), w=900, h=360;
   if(!svg) return;
   const chartMeta=(snapshot?.views?.charts_meta?.[selectedSymbol]||snapshot?.charts_meta?.[selectedSymbol]||
     (snapshot?.chart?.symbol===selectedSymbol?snapshot.chart:null)||
@@ -2840,7 +2854,7 @@ function renderChart(){
   };
   rawCandles.sort((a,b)=>new Date(a.timestamp||a.start_time||0)-new Date(b.timestamp||b.start_time||0));
   const latestSession=sessionKey(rawCandles[rawCandles.length-1]);
-  const candles=rawCandles.filter(c=>sessionKey(c)===latestSession).slice(-75), n=candles.length, x0=24, x1=chartIndicatorState.vpvr?690:875;
+const candles=rawCandles.filter(c=>sessionKey(c)===latestSession).slice(-75), n=candles.length, x0=76, x1=chartIndicatorState.vpvr?700:810;
   const candleTimes=candles.map(c=>new Date(c.timestamp||c.start_time||0).getTime());
   const firstTime=candleTimes[0],lastTime=candleTimes[candleTimes.length-1],timeSpan=lastTime-firstTime;
   const xAt=i=>n===1?(x0+x1)/2:x0+(timeSpan>0?(candleTimes[i]-firstTime)/timeSpan:i/(n-1))*(x1-x0);
@@ -2866,13 +2880,15 @@ function renderChart(){
     const ix=rawCandles.length-n+i,v=volumes[ix],tp=(Number(c.high)+Number(c.low)+Number(c.close))/3;
     cumPV+=tp*v;cumVol+=v;vwaps.push(cumVol?cumPV/cumVol:null);
   });
-  ["ema6","ema9","ema20","ema21","ema50","ema100","ema200"].forEach(k=>{if(series[k].length>=Number(k.slice(3))) min=Math.min(min,...series[k].filter(Number.isFinite)),max=Math.max(max,...series[k].filter(Number.isFinite));});
+// Only enabled overlays contribute to the price range; hidden long EMAs must not flatten candles.
+  ["ema6","ema9","ema20","ema21","ema50","ema100","ema200"].forEach(k=>{if(chartIndicatorState[k]&&rawCandles.length>=Number(k.slice(3))){const values=series[k].filter(Number.isFinite);if(values.length){min=Math.min(min,...values);max=Math.max(max,...values);}}});
   if(chartIndicatorState.bb){bbLower.concat(bbUpper).filter(Number.isFinite).forEach(v=>{min=Math.min(min,v);max=Math.max(max,v);});}
-  if(signal?.entry&&Number.isFinite(Number(signal.entry))){min=Math.min(min,Number(signal.entry));max=Math.max(max,Number(signal.entry));}
-  if(signal?.stop_loss&&Number.isFinite(Number(signal.stop_loss)))min=Math.min(min,Number(signal.stop_loss));
-  if(signal?.target&&Number.isFinite(Number(signal.target)))max=Math.max(max,Number(signal.target));
+  // Trade levels are annotations, not price-scale inputs; distant levels must not flatten candles.
+
+
   const pad=(max-min)*0.07||1;min-=pad;max+=pad;
-  const scaleY=v=>h-((v-min)/(max-min)*(h-38)+19);
+  const plotTop=26,plotBottom=h-48;
+  const scaleY=v=>plotBottom-((v-min)/(max-min))*(plotBottom-plotTop);
   const slotWidth=timeSpan>0?(x1-x0)*300000/timeSpan:(x1-x0)/Math.max(1,n);
   const barW=Math.max(3,Math.min(10,slotWidth*0.65));
   let out="";
@@ -2880,6 +2896,11 @@ function renderChart(){
     let d="",started=false;vals.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return;}d+=(started?" L ":"M ")+xAt(i)+" "+scaleY(v);started=true;});
     if(d)out+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+' opacity=".9"/>';
   };
+  // Fixed price-axis ticks make the candle scale readable at a glance.
+  for(let tick=0;tick<=5;tick++){
+    const value=max-(max-min)*tick/5,y=scaleY(value);
+    out+='<line x1="58" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="#253142" stroke-width="1" stroke-dasharray="2,4" opacity=".8"/><text x="8" y="'+(y+4)+'" fill="#b8c7d8" font-size="11" font-weight="700">₹'+value.toFixed(2)+'</text>';
+  }
   // Approximate OHLCV volume profile: volume is distributed evenly across each candle's price range.
   if(chartIndicatorState.vpvr){
     const bins=18, binVol=Array(bins).fill(0), span=max-min;
@@ -2889,8 +2910,8 @@ function renderChart(){
       if(!allocated){const b=Math.max(0,Math.min(bins-1,Math.floor(((lo+hi)/2-min)/span*bins)));binVol[b]+=v;}
     });
     const vmax=Math.max(1,...binVol), bh=(h-40)/bins;
-    binVol.forEach((v,b)=>{const y=h-20-(b+1)*bh,ww=166*v/vmax;out+='<rect x="708" y="'+y+'" width="'+ww+'" height="'+Math.max(1,bh-1)+'" fill="#d6a63b" fill-opacity=".42"><title>Approx. volume profile · bin volume '+Math.round(v)+'</title></rect>';});
-    out+='<text x="710" y="14" fill="#f5c451" font-size="9" font-weight="800">APPROX. VOLUME PROFILE</text>';
+const y=h-34-(b+1)*bh,ww=150*v/vmax;out+='<rect x="730" y="'+y+'" width="'+ww+'" height="'+Math.max(1,bh-1)+'" fill="#d6a63b" fill-opacity=".42"><title>Approx. volume profile · bin volume '+Math.round(v)+'</title></rect>';
+out+='<text x="730" y="14" fill="#f5c451" font-size="10" font-weight="800">APPROX. VOLUME PROFILE</text>';
   }
   candles.forEach((c,i)=>{
     const x=xAt(i),up=Number(c.close)>=Number(c.open),color=up?"#00f59b":"#ff3358",dash=c.is_forming?' stroke-dasharray="3,3"':"";
@@ -2899,14 +2920,18 @@ function renderChart(){
     out+='<rect x="'+(x-barW/2)+'" y="'+Math.min(yo,yc)+'" width="'+barW+'" height="'+Math.max(1.5,Math.abs(yc-yo))+'" fill="'+color+'" fill-opacity="'+(c.is_forming?'.38':'.88')+'" stroke="'+color+'"'+dash+'><title>'+esc(formatDateTime(c.timestamp||c.start_time||""))+' O '+Number(c.open).toFixed(2)+' H '+Number(c.high).toFixed(2)+' L '+Number(c.low).toFixed(2)+' C '+Number(c.close).toFixed(2)+' · Vol '+volumes[rawCandles.length-n+i]+'</title></rect>';
   });
   ["ema6","ema9","ema20","ema21","ema50","ema100","ema200"].forEach(k=>{const p=Number(k.slice(3));if(chartIndicatorState[k]&&rawCandles.length>=p)pathFor(series[k],colors[k],p>=100?1.8:1.5);});
-  const longestEnabled=Math.max(...[6,9,20,21,50,100,200].filter(p=>chartIndicatorState["ema"+p]));
-  if(rawCandles.length<longestEnabled)out+='<text x="12" y="14" fill="#94a3b8" font-size="9">EMA '+longestEnabled+' hidden · needs '+longestEnabled+' bars (have '+rawCandles.length+')</text>';
+const enabledPeriods=[6,9,20,21,50,100,200].filter(p=>chartIndicatorState["ema"+p]);
+  const longestEnabled=enabledPeriods.length?Math.max(...enabledPeriods):0;
+if(longestEnabled&&rawCandles.length<longestEnabled)out+='<text x="78" y="17" fill="#94a3b8" font-size="10">EMA '+longestEnabled+' needs '+longestEnabled+' bars (have '+rawCandles.length+')</text>';
   if(chartIndicatorState.bb){pathFor(bbUpper,colors.bb,1.2,"3,3");pathFor(bbLower,colors.bb,1.2,"3,3");}
   if(chartIndicatorState.vwap)pathFor(vwaps,colors.vwap,1.8);
   const levels=[["entry","ENTRY","#38bdf8"],["stop_loss","SL","#ff3358"],["target","TARGET","#00f59b"]];
-  levels.forEach(([key,label,color])=>{const value=Number(signal?.[key]);if(Number.isFinite(value)&&value>0){const y=scaleY(value);out+='<line x1="0" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="'+color+'" stroke-dasharray="4,4" stroke-width="1.4"/><text x="'+(x1-6)+'" y="'+(y-4)+'" fill="'+color+'" font-size="10" font-weight="bold" text-anchor="end">'+label+' ₹'+value.toFixed(2)+'</text>';}});
+if(value>=min&&value<=max){const y=scaleY(value);out+='<line x1="58" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="'+color+'" stroke-dasharray="4,4" stroke-width="1.6"/><text x="'+(x1-8)+'" y="'+(y-5)+'" fill="'+color+'" font-size="11" font-weight="900" text-anchor="end">'+label+' ₹'+value.toFixed(2)+'</text>';}
+// Mark the latest close independently from the scale to make the current candle easier to read.
+  const latestClose=Number(candles[n-1].close),latestY=scaleY(latestClose);
+  out+='<line x1="58" y1="'+latestY+'" x2="'+x1+'" y2="'+latestY+'" stroke="#dbeafe" stroke-width="1" stroke-dasharray="5,4" opacity=".7"/><rect x="'+(chartIndicatorState.vpvr?700:815)+'" y="'+(latestY-9)+'" width="78" height="18" rx="3" fill="#dbeafe"/><text x="'+(chartIndicatorState.vpvr?739:854)+'" y="'+(latestY+4)+'" fill="#0b1220" font-size="10" font-weight="900" text-anchor="middle">'+latestClose.toFixed(2)+'</text>';
   const timeIndices=[0,Math.floor((n-1)*.25),Math.floor((n-1)*.5),Math.floor((n-1)*.75),n-1];
-  timeIndices.forEach(i=>{const stamp=candles[i].timestamp||candles[i].start_time;if(stamp)out+='<text x="'+xAt(i)+'" y="268" fill="#8193a8" font-size="9" text-anchor="middle">'+esc(formatTime(stamp))+'</text>';});
+y="348" fill="#a9b8ca" font-size="11" font-weight="700" text-anchor="middle"
   const expectedBars=timeSpan>=0?Math.floor(timeSpan/300000)+1:n;
   if(expectedBars>n*1.5)out+='<text x="12" y="27" fill="#fbbf24" font-size="9">INCOMPLETE 5m DATA · '+n+' bars received, about '+expectedBars+' expected in this range</text>';
   const fState=String(chartMeta.freshness_state||"UNAVAILABLE").toUpperCase(),lastValidTime=chartMeta.last_valid_candle_time||"";
