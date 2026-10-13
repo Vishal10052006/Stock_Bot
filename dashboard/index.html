@@ -2926,12 +2926,20 @@ if(longestEnabled&&rawCandles.length<longestEnabled)out+='<text x="78" y="17" fi
   if(chartIndicatorState.bb){pathFor(bbUpper,colors.bb,1.2,"3,3");pathFor(bbLower,colors.bb,1.2,"3,3");}
   if(chartIndicatorState.vwap)pathFor(vwaps,colors.vwap,1.8);
   const levels=[["entry","ENTRY","#38bdf8"],["stop_loss","SL","#ff3358"],["target","TARGET","#00f59b"]];
-if(value>=min&&value<=max){const y=scaleY(value);out+='<line x1="58" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="'+color+'" stroke-dasharray="4,4" stroke-width="1.6"/><text x="'+(x1-8)+'" y="'+(y-5)+'" fill="'+color+'" font-size="11" font-weight="900" text-anchor="end">'+label+' ₹'+value.toFixed(2)+'</text>';}
-// Mark the latest close independently from the scale to make the current candle easier to read.
+  levels.forEach(([key,label,color])=>{
+    const value=Number(signal?.[key]);
+    // Keep distant trade levels off the visible price plot instead of distorting the candle scale.
+    if(Number.isFinite(value)&&value>0&&value>=min&&value<=max){
+      const y=scaleY(value);
+      out+='<line x1="58" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="'+color+'" stroke-dasharray="4,4" stroke-width="1.6"/><text x="'+(x1-8)+'" y="'+(y-5)+'" fill="'+color+'" font-size="11" font-weight="900" text-anchor="end">'+label+' ₹'+value.toFixed(2)+'</text>';
+    }
+  });
+  // Mark the latest close independently from the scale to make the current candle easier to read.
   const latestClose=Number(candles[n-1].close),latestY=scaleY(latestClose);
-  out+='<line x1="58" y1="'+latestY+'" x2="'+x1+'" y2="'+latestY+'" stroke="#dbeafe" stroke-width="1" stroke-dasharray="5,4" opacity=".7"/><rect x="'+(chartIndicatorState.vpvr?700:815)+'" y="'+(latestY-9)+'" width="78" height="18" rx="3" fill="#dbeafe"/><text x="'+(chartIndicatorState.vpvr?739:854)+'" y="'+(latestY+4)+'" fill="#0b1220" font-size="10" font-weight="900" text-anchor="middle">'+latestClose.toFixed(2)+'</text>';
+  const priceTagX=chartIndicatorState.vpvr?614:815;
+  out+='<line x1="58" y1="'+latestY+'" x2="'+x1+'" y2="'+latestY+'" stroke="#dbeafe" stroke-width="1" stroke-dasharray="5,4" opacity=".7"/><rect x="'+priceTagX+'" y="'+(latestY-9)+'" width="78" height="18" rx="3" fill="#dbeafe"/><text x="'+(priceTagX+39)+'" y="'+(latestY+4)+'" fill="#0b1220" font-size="10" font-weight="900" text-anchor="middle">'+latestClose.toFixed(2)+'</text>';
   const timeIndices=[0,Math.floor((n-1)*.25),Math.floor((n-1)*.5),Math.floor((n-1)*.75),n-1];
-y="348" fill="#a9b8ca" font-size="11" font-weight="700" text-anchor="middle"
+  timeIndices.forEach(i=>{const stamp=candles[i].timestamp||candles[i].start_time;if(stamp)out+='<text x="'+xAt(i)+'" y="348" fill="#a9b8ca" font-size="11" font-weight="700" text-anchor="middle">'+esc(formatTime(stamp))+'</text>';});
   const expectedBars=timeSpan>=0?Math.floor(timeSpan/300000)+1:n;
   if(expectedBars>n*1.5)out+='<text x="12" y="27" fill="#fbbf24" font-size="9">INCOMPLETE 5m DATA · '+n+' bars received, about '+expectedBars+' expected in this range</text>';
   const fState=String(chartMeta.freshness_state||"UNAVAILABLE").toUpperCase(),lastValidTime=chartMeta.last_valid_candle_time||"";
