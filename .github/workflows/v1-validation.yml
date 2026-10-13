@@ -77,6 +77,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install numpy pandas pytest scipy scikit-learn requests pydantic fastapi sqlalchemy alembic python-dotenv yfinance ta joblib pyarrow
           python -m pip install -r requirements-execution.txt
+          # The full repository regression collects Screen Observer tests too.
+          python -m pip install -r requirements-screen-observer.txt
       - name: V1 implementation audit
         if: steps.v1-scope.outputs.run == 'true'
         run: PYTHONPATH=. python scripts/audit_v1_completion.py
