@@ -72,7 +72,7 @@ def test_certifier_passes_valid_manifest_hash_and_candles(tmp_path: Path) -> Non
         parquet_reader=lambda _path: frame.copy(),
     )
 
-    assert report["status"] == "PASS"
+    assert report["status"] == "PASS", report["errors"]
     assert report["metrics"]["instrument_count"] == 1
     assert report["metrics"]["verified_partition_count"] == 1
     assert report["metrics"]["verified_rows"] == 1
