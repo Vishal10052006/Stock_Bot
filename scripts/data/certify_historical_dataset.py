@@ -163,6 +163,8 @@ def certify_dataset(
     if not isinstance(timeframe, int) or timeframe <= 0:
         fail("manifest timeframe_minutes must be a positive integer")
         timeframe = 5
+    if oos_start > oos_end:
+        fail("OOS quarantine start date must not be after its end date")
 
     excluded_present = sorted(set(symbols).intersection(excluded_symbols))
     if excluded_present:
