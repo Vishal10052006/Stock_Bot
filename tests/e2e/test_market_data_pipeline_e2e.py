@@ -528,7 +528,7 @@ class TestMarketDataPipelineE2E:
 
         # HDFCBANK is in a breakdown (Short setup), so it aligns with Nifty downtrend and is NOT vetoed by index
         hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
-        assert hdfc_sig["signal"] == "SELL"
+        assert hdfc_sig["signal"] == "SHORT"
         assert hdfc_sig["gates"]["states"]["strategy_approved"] is True
 
         # Candidate selection must designate a valid SHORT setup target for the day
@@ -590,7 +590,8 @@ class TestMarketDataPipelineE2E:
         monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [c1] * 5 + [c2])
         feed = pub.MaahiMarketFeed(access_token="mock_token")
         feed.healthy = True
-        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+        isolated_store = pub.SetupStore(tmp_path / "setups_tc15.jsonl")
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt, setup_store=isolated_store)
 
         # Forming bar exists, but completed confirmation from c1 allows strategy to be approved
         itc_sig = snapshot["views"]["v1_signals"]["ITC"]

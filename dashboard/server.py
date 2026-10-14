@@ -140,26 +140,49 @@ def build_journal(
     return ManualReviewJournal(ManualReviewStore(journal_path))
 
 
-def _reviewable_symbol(snapshot: dict[str, Any]) -> str:
-    """Return the only symbol eligible for V1 human review at this boundary."""
+def _reviewable_symbols(snapshot: dict[str, Any]) -> set[str]:
+    """Return the set of symbols eligible for V1 human review at this boundary."""
     final_candidate = snapshot.get("views", {}).get("final_candidate", {})
     if isinstance(final_candidate, dict) and final_candidate:
         selected = final_candidate.get("selected")
-        if not isinstance(selected, dict):
+        selected_candidates = final_candidate.get("selected_candidates")
+        if not isinstance(selected, dict) and not (isinstance(selected_candidates, (list, tuple)) and selected_candidates):
             raise ValueError("no final V1 candidate is currently selected")
         if final_candidate.get("status") != "VALID_SETUP":
             raise ValueError("final V1 candidate status is not a valid setup")
-        symbol = str(selected.get("symbol", "")).strip().upper()
-        if not symbol:
-            raise ValueError("final V1 candidate has no symbol")
-        return symbol
+        symbols = set()
+        if isinstance(selected_candidates, (list, tuple)):
+            for c in selected_candidates:
+                if isinstance(c, dict):
+                    sym = str(c.get("symbol", "")).strip().upper()
+                    if sym:
+                        symbols.add(sym)
+        if not symbols:
+            sym = str(selected.get("symbol", "")).strip().upper()
+            if not sym:
+                raise ValueError("final V1 candidate has no symbol")
+            symbols.add(sym)
+        return symbols
 
     # Single-symbol runtime fallback: there is no multi-candidate final result,
     # so the session symbol is the only reviewable symbol.
     session_symbol = str(snapshot.get("session", {}).get("symbol", "")).split(",")[0].strip().upper()
     if not session_symbol:
         raise ValueError("snapshot has no reviewable session symbol")
-    return session_symbol
+    return {session_symbol}
+
+
+def _reviewable_symbol(snapshot: dict[str, Any]) -> str:
+    """Return the primary symbol eligible for V1 human review (backward compatibility)."""
+    symbols = _reviewable_symbols(snapshot)
+    final_candidate = snapshot.get("views", {}).get("final_candidate", {})
+    if isinstance(final_candidate, dict):
+        selected = final_candidate.get("selected")
+        if isinstance(selected, dict):
+            sym = str(selected.get("symbol", "")).strip().upper()
+            if sym in symbols:
+                return sym
+    return sorted(symbols)[0]
 
 
 def record_review(
@@ -174,10 +197,11 @@ def record_review(
     snapshot = _read_json(snapshot_path)
     signal = _signal_from_snapshot(snapshot, symbol=symbol)
     review_action = ManualReviewAction(action)
-    reviewable_symbol = _reviewable_symbol(snapshot)
-    if signal.symbol.strip().upper() != reviewable_symbol:
+    reviewable_symbols = _reviewable_symbols(snapshot)
+    if signal.symbol.strip().upper() not in reviewable_symbols:
+        primary = _reviewable_symbol(snapshot)
         raise ValueError(
-            f"only the current final V1 candidate may be reviewed: {reviewable_symbol}"
+            f"only the current final V1 candidate may be reviewed: {primary}"
         )
     if review_action is ManualReviewAction.ACCEPT:
         if signal.is_expired:

@@ -289,4 +289,36 @@ def build_v1_hard_gate_report(
     return V1HardGateReport(states=states, reasons=reasons)
 
 
-__all__ = ["V1_HARD_GATE_NAMES", "V1HardGateReport", "build_v1_hard_gate_report"]
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
+DEFAULT_10AM_IST_CUTOFF = time(10, 0, 0)
+IST_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def check_10am_cutoff(
+    timestamp: datetime | pd.Timestamp,
+    cutoff_time: time | None = DEFAULT_10AM_IST_CUTOFF,
+) -> bool:
+    """Return True if timestamp is strictly before the cutoff_time in IST (Asia/Kolkata).
+    
+    Returns False once cutoff_time has been reached or passed (e.g. at or after 10:00:00 AM IST).
+    """
+    if cutoff_time is None:
+        return True
+    ts = pd.Timestamp(timestamp)
+    if ts.tzinfo is None:
+        ts = ts.tz_localize(IST_TZ)
+    else:
+        ts = ts.tz_convert(IST_TZ)
+    return ts.time() < cutoff_time
+
+
+__all__ = [
+    "DEFAULT_10AM_IST_CUTOFF",
+    "IST_TZ",
+    "V1_HARD_GATE_NAMES",
+    "V1HardGateReport",
+    "build_v1_hard_gate_report",
+    "check_10am_cutoff",
+]

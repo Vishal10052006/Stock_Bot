@@ -2048,7 +2048,7 @@ def publish_snapshot(
         top_u1000_ltp = top_u1000_cand["ltp"]
         top_u1000_sig = top_u1000_cand["signal"]
         top_u1000_status = "APPROVED"
-        top_u1000_signal = top_u1000_sig["signal"]
+        top_u1000_signal = "SELL" if top_u1000_sig["signal"] == "SHORT" else top_u1000_sig["signal"]
         top_u1000_entry = top_u1000_sig["entry"]
         top_u1000_sl = top_u1000_sig["stop_loss"]
         top_u1000_tgt = top_u1000_sig["target"]
@@ -2067,7 +2067,8 @@ def publish_snapshot(
         top_u1000_sym = "HDFCBANK" if hdfc_gates["approved"] else ("ITC" if itc_gates["approved"] else "HDFCBANK")
         top_u1000_ltp = hdfc_ltp
         top_u1000_status = "APPROVED" if (hdfc_gates["approved"] or itc_gates["approved"]) else "WAIT"
-        top_u1000_signal = hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT")
+        raw_u1000_sig = hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT")
+        top_u1000_signal = "SELL" if raw_u1000_sig == "SHORT" else raw_u1000_sig
         top_u1000_entry = hdfc_entry
         top_u1000_sl = hdfc_sl
         top_u1000_tgt = hdfc_target
@@ -2261,6 +2262,20 @@ def publish_snapshot(
                     "gates": top_candidate["gates"],
                     "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'BUY'} target setup (LTP: ₹{top_candidate['ltp']:.2f}, Change: {top_candidate['change']*100:+.2f}%)",
                 } if top_candidate is not None else None,
+                "selected_candidates": [
+                    {
+                        "symbol": c["symbol"],
+                        "final_score": c["score"],
+                        "gates": c["gates"],
+                        "direction": "SHORT" if c["is_short"] else "BUY",
+                        "entry": c["signal"]["entry"],
+                        "stop_loss": c["signal"]["stop_loss"],
+                        "target": c["signal"]["target"],
+                        "risk_reward": c["signal"]["risk_reward"],
+                        "note": f"Target #{idx+1}: {'SHORT breakdown' if c['is_short'] else 'BUY breakout'}",
+                    }
+                    for idx, c in enumerate(valid_candidates[:2])
+                ],
                 "top_candidates": [
                     {
                         "rank": idx + 1,

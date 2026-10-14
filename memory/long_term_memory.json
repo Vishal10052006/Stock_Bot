@@ -260,5 +260,65 @@
             "speed": "medium",
             "risk": "low"
         }
+    },
+    {
+        "type": "decision_outcome",
+        "goal": "Build AI Study Assistant",
+        "chosen_option": "Build backend first",
+        "predicted": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        },
+        "actual": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        }
+    },
+    {
+        "type": "decision_outcome",
+        "goal": "Build AI Study Assistant",
+        "chosen_option": "Build backend first",
+        "predicted": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        },
+        "actual": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        }
+    },
+    {
+        "type": "decision_outcome",
+        "goal": "Build AI Study Assistant",
+        "chosen_option": "Build backend first",
+        "predicted": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        },
+        "actual": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        }
+    },
+    {
+        "type": "decision_outcome",
+        "goal": "Build AI Study Assistant",
+        "chosen_option": "Build backend first",
+        "predicted": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        },
+        "actual": {
+            "stability": "high",
+            "speed": "medium",
+            "risk": "low"
+        }
     }
 ]

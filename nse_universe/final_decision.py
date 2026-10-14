@@ -13,6 +13,9 @@ from typing import Mapping
 
 import pandas as pd
 
+from datetime import time
+from zoneinfo import ZoneInfo
+
 from trading.risk.gate import RiskDecisionStatus
 from trading.strategy.models import StrategyDecision, StrategyDirection
 
@@ -37,6 +40,12 @@ class FinalRejectReason(str, Enum):
     STOP_INVALID = "STOP_INVALID"
     TARGET_INVALID = "TARGET_INVALID"
     RISK_REWARD_INVALID = "RISK_REWARD_INVALID"
+    CUTOFF_TIME_EXCEEDED = "CUTOFF_TIME_EXCEEDED"
+    PORTFOLIO_SECTOR_LIMIT_EXCEEDED = "PORTFOLIO_SECTOR_LIMIT_EXCEEDED"
+
+
+DEFAULT_10AM_IST_CUTOFF = time(10, 0, 0)
+IST_TZ = ZoneInfo("Asia/Kolkata")
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,16 +179,28 @@ class FinalCandidateEvaluation:
 class FinalCandidateResult:
     evaluations: tuple[FinalCandidateEvaluation, ...]
     eligible: tuple[FinalCandidateEvaluation, ...]
-    selected: FinalCandidateEvaluation | None
+    selected_candidates: tuple[FinalCandidateEvaluation, ...] = ()
+    selected: FinalCandidateEvaluation | None = None
+
+    def __post_init__(self) -> None:
+        cands = tuple(self.selected_candidates)
+        if len(cands) > 2:
+            raise ValueError("selected_candidates must contain at most 2 candidates")
+        object.__setattr__(self, "selected_candidates", cands)
+        if self.selected is None and cands:
+            object.__setattr__(self, "selected", cands[0])
+        elif self.selected is not None and not cands:
+            object.__setattr__(self, "selected_candidates", (self.selected,))
 
     @property
     def status(self) -> str:
-        return "VALID_SETUP" if self.selected is not None else "WAIT"
+        return "VALID_SETUP" if (self.selected is not None or bool(self.selected_candidates)) else "WAIT"
 
     def as_dict(self) -> dict:
         return {
             "status": self.status,
             "selected": self.selected.as_dict() if self.selected else None,
+            "selected_candidates": [cand.as_dict() for cand in self.selected_candidates],
             "eligible": [item.as_dict() for item in self.eligible],
             "evaluations": [item.as_dict() for item in self.evaluations],
         }
@@ -449,22 +470,83 @@ class FinalCandidateEngine:
             gates=item.gate_report.as_dict() if item.gate_report is not None else {},
         )
 
-    def rank(self, items: tuple[FinalCandidateInput, ...] | list[FinalCandidateInput]) -> FinalCandidateResult:
+    def rank(
+        self,
+        items: tuple[FinalCandidateInput, ...] | list[FinalCandidateInput],
+        *,
+        max_selected: int = 2,
+        decision_time: pd.Timestamp | None = None,
+        cutoff_time: time | None = None,
+        allow_same_sector: bool = True,
+    ) -> FinalCandidateResult:
+        if max_selected < 0:
+            raise ValueError("max_selected must be non-negative")
         evaluations = tuple(self.evaluate(item) for item in items)
+
+        # Check cutoff if explicit cutoff_time or decision_time is provided
+        effective_time = decision_time
+        effective_cutoff = cutoff_time
+        if effective_time is not None and effective_cutoff is None:
+            effective_cutoff = DEFAULT_10AM_IST_CUTOFF
+
+        cutoff_exceeded = False
+        if effective_time is not None and effective_cutoff is not None:
+            ts_aware = effective_time.tz_convert(IST_TZ) if effective_time.tzinfo else effective_time.tz_localize(IST_TZ)
+            if ts_aware.time() >= effective_cutoff:
+                cutoff_exceeded = True
+
         eligible = tuple(
             sorted(
                 (item for item in evaluations if item.is_eligible),
                 key=lambda item: (-float(item.final_score), item.candidate.rank, item.candidate.symbol),
             )
         )
+
+        if cutoff_exceeded or max_selected == 0 or not eligible:
+            return FinalCandidateResult(
+                evaluations=evaluations,
+                eligible=eligible,
+                selected_candidates=(),
+                selected=None,
+            )
+
+        # Select up to max_selected (default 2)
+        selected_list: list[FinalCandidateEvaluation] = [eligible[0]]
+        selected_sectors: set[str] = set()
+        first_sector = (eligible[0].candidate.sector or "").strip().upper()
+        if first_sector:
+            selected_sectors.add(first_sector)
+
+        if max_selected >= 2:
+            first_candidate = eligible[0].candidate
+
+            for second in eligible[1:]:
+                second_candidate = second.candidate
+                if second_candidate.symbol == first_candidate.symbol:
+                    continue
+
+                second_sector = (second_candidate.sector or "").strip().upper()
+                if not allow_same_sector and second_sector and second_sector in selected_sectors:
+                    # Same sector rejected under sector concentration limit
+                    continue
+
+                selected_list.append(second)
+                if second_sector:
+                    selected_sectors.add(second_sector)
+                if len(selected_list) >= max_selected:
+                    break
+
+        selected_tuple = tuple(selected_list[:max_selected])
         return FinalCandidateResult(
             evaluations=evaluations,
             eligible=eligible,
-            selected=eligible[0] if eligible else None,
+            selected_candidates=selected_tuple,
+            selected=selected_tuple[0] if selected_tuple else None,
         )
 
 
 __all__ = [
+    "DEFAULT_10AM_IST_CUTOFF",
     "FinalCandidateEngine",
     "FinalCandidateEvaluation",
     "FinalCandidateInput",
@@ -472,4 +554,5 @@ __all__ = [
     "FinalEligibility",
     "FinalRankingWeights",
     "FinalRejectReason",
+    "IST_TZ",
 ]

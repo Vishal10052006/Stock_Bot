@@ -213,6 +213,34 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .confGroupItem .gStatus{font-size:11px;font-weight:900;margin-top:2px}
 .confGroupItem .gDesc{font-size:10px;color:#94a3b8;margin-top:2px;line-height:1.4}
 
+/* Minimal Live Desk & Two-Setup Switcher Styles */
+.deskCardGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px}
+.deskCard{background:#070d18;border:1px solid #182b42;border-radius:10px;padding:12px 14px;cursor:pointer;transition:all .15s}
+.deskCard:hover{background:#0c1626;border-color:#2a4566}
+.deskCard.active{background:#081c15;border-color:var(--green);box-shadow:0 0 16px rgba(0,245,155,0.14)}
+.deskCard.active.short{background:#1c080e;border-color:var(--red);box-shadow:0 0 16px rgba(255,51,88,0.14)}
+.deskCardHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.deskCardSymbol{font-size:14px;font-weight:900;color:#ffffff;letter-spacing:.03em}
+.deskCardDir{font-size:11px;font-weight:900;padding:2px 8px;border-radius:4px}
+.deskCardDir.buy{background:rgba(0,245,155,0.15);color:var(--green);border:1px solid rgba(0,245,155,0.4)}
+.deskCardDir.short{background:rgba(255,51,88,0.15);color:var(--red);border:1px solid rgba(255,51,88,0.4)}
+.deskCardDir.wait{background:rgba(251,191,36,0.15);color:var(--yellow);border:1px solid rgba(251,191,36,0.4)}
+.deskCardDir.notrade{background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.3)}
+.deskCardLevels{display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;margin-top:6px}
+.deskCardLevels b{color:#ffffff}
+.deskCardTrigger{font-size:10px;color:var(--muted-light);margin-top:5px;line-height:1.3}
+
+.noTradeBanner{background:#0e131b;border:1px dashed #243447;border-radius:10px;padding:20px;text-align:center;margin-bottom:14px}
+.noTradeTitle{font-size:14px;font-weight:900;color:#94a3b8;letter-spacing:.04em}
+.noTradeSub{font-size:11px;color:var(--muted);margin-top:6px}
+
+/* Collapsible Diagnostics Drawer */
+.diagDetails{background:#070d18;border:1px solid #162438;border-radius:10px;margin-top:14px;overflow:hidden}
+.diagDetails summary{padding:12px 14px;font-size:11px;font-weight:800;color:#8ba2b8;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:space-between;background:#09101d}
+.diagDetails summary:hover{color:#ffffff;background:#0d182b}
+.diagDetails[open] summary{border-bottom:1px solid #162438;color:#38bdf8}
+.diagBody{padding:14px}
+
 @media(max-width:1100px){.layout{grid-template-columns:220px 1fr}.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}.right .card{max-width:none}.grid2{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.layout{display:block}.left,.right{border:0;border-bottom:1px solid var(--line)}.hero{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.topbar{height:auto;min-height:72px;flex-wrap:wrap;padding:12px}.spacer{display:none}.statusRow{margin-left:auto}.main{padding:14px}.probRow{grid-template-columns:1fr 1fr 1fr}.systemRibbon{grid-template-columns:1fr 1fr}}
 </style>
@@ -332,7 +360,16 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         <span>Tick: local snapshot</span>
       </div>
 
-      <section class="card">
+      <!-- V1 Two-Setup Primary Candidates Desk -->
+      <div id="v1DeskCandidateArea" style="margin-bottom:12px">
+        <div id="v1NoTradeBanner" class="noTradeBanner" style="display:none">
+          <div class="noTradeTitle">⚡ NO ACTIONABLE TRADE SETUPS TODAY (0/2)</div>
+          <div class="noTradeSub" id="v1NoTradeReason">No candidate survived mandatory strategy, risk, portfolio, and 10:00 AM cutoff gates. Capital is protected.</div>
+        </div>
+        <div id="v1DeskCardsGrid" class="deskCardGrid" style="display:none"></div>
+      </div>
+
+      <section class="card" id="primaryDeskCard">
         <div class="hero">
           <div>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -342,6 +379,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
             </div>
             <div class="company" id="lineageInfo">Canonical V1 decision lineage • Strategy: <span id="strategyVersion">STRAT-v1.0</span> • Calibration: <span id="calibrationVersion">isotonic-v1</span></div>
             <div class="ltp">LTP: <strong id="ltp">—</strong> <span id="delta">—</span></div>
+            <div id="entryTriggerRow" style="font-size:11px;color:#38bdf8;margin:5px 0 3px;display:none">Trigger: <span id="entryTriggerCondition" style="color:#ffffff;font-weight:600">—</span></div>
             <div class="actionRow">
               <button class="btn accept" id="acceptBtn" disabled onclick="submitReview('ACCEPT')">✓ Accept setup</button>
               <button class="btn reject" id="rejectBtn" disabled onclick="submitReview('REJECT')">× Reject setup</button>
@@ -370,24 +408,29 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
         </div>
       </section>
 
-      <div class="grid2">
-        <section class="metricCard">
-          <div class="metricLabel">Prediction evidence</div>
-          <div class="metricValue" id="predictionClass">—</div>
-          <div class="probRow">
-            <div class="prob"><div class="v" id="longProb">—</div><div class="l">LONG SUCCESS</div></div>
-            <div class="prob"><div class="v" id="shortProb">—</div><div class="l">SHORT SUCCESS</div></div>
-            <div class="prob"><div class="v" id="noEdgeProb">—</div><div class="l">NO EDGE</div></div>
+      <details class="diagDetails" id="diagDetailsModelGates" style="margin-top:14px">
+        <summary>🔬 Secondary Diagnostics: ML Probabilities &amp; Gate Telemetry (Click to Inspect)</summary>
+        <div class="diagBody">
+          <div class="grid2">
+            <section class="metricCard">
+              <div class="metricLabel">Prediction evidence</div>
+              <div class="metricValue" id="predictionClass">—</div>
+              <div class="probRow">
+                <div class="prob"><div class="v" id="longProb">—</div><div class="l">LONG SUCCESS</div></div>
+                <div class="prob"><div class="v" id="shortProb">—</div><div class="l">SHORT SUCCESS</div></div>
+                <div class="prob"><div class="v" id="noEdgeProb">—</div><div class="l">NO EDGE</div></div>
+              </div>
+            </section>
+            <section class="metricCard">
+              <div class="metricLabel">V1 hard gates</div>
+              <div class="metricValue" id="gateValue">—</div>
+              <div class="note" id="gateReason">Waiting for canonical V1 gate evidence.</div>
+              <div class="note" id="gateList" style="margin-top:10px">No gate states published.</div>
+              <button class="btn" style="margin-top:10px;font-size:11px;padding:6px 12px;background:#141f2d" onclick="toggleGateTable()">🔍 Inspect All 11 Hard Gates</button>
+            </section>
           </div>
-        </section>
-        <section class="metricCard">
-          <div class="metricLabel">V1 hard gates</div>
-          <div class="metricValue" id="gateValue">—</div>
-          <div class="note" id="gateReason">Waiting for canonical V1 gate evidence.</div>
-          <div class="note" id="gateList" style="margin-top:10px">No gate states published.</div>
-          <button class="btn" style="margin-top:10px;font-size:11px;padding:6px 12px;background:#141f2d" onclick="toggleGateTable()">🔍 Inspect All 11 Hard Gates</button>
-        </section>
-      </div>
+        </div>
+      </details>
 
       <!-- Collapsible Detailed Gate Table -->
       <section class="card" id="gateDetailSection" style="display:none;margin-top:16px">
@@ -2440,6 +2483,64 @@ function render(){
   signal = (preferredSymbol && signalMap[preferredSymbol]) || (preferredSymbol && signalMap[preferredSymbol + ".NS"]) || snapshot?.v1_signal || snapshot?.views?.v1_signal || null;
   const row = preferredSymbol ? (scannerRows.find(r=>cleanSymbol(r.symbol)===preferredSymbol) || scannerRows[0] || null) : (scannerRows[0] || null);
 
+  const finalCand = snapshot.views?.final_candidate;
+  const canonicalCandidates = Array.isArray(finalCand?.selected_candidates) && finalCand.selected_candidates.length
+    ? finalCand.selected_candidates
+    : (finalCand?.selected ? [finalCand.selected] : []);
+  const isValidSetupSession = (finalCand?.status === "VALID_SETUP") && canonicalCandidates.length > 0;
+
+  // Render V1 Two-Setup Primary Candidates Desk or explicit NO TRADE banner
+  const noTradeBanner = $("v1NoTradeBanner");
+  const deskCardsGrid = $("v1DeskCardsGrid");
+  if(noTradeBanner && deskCardsGrid){
+    if(!isValidSetupSession){
+      noTradeBanner.style.display = "block";
+      deskCardsGrid.style.display = "none";
+      const noTradeReason = $("v1NoTradeReason");
+      if(noTradeReason){
+        noTradeReason.textContent = (finalCand?.status === "CUTOFF_PASSED" || finalCand?.status === "PAST_10AM_CUTOFF")
+          ? "Decision deadline passed (10:00:00 AM IST cutoff). No new setups may be created today. Existing setups monitored."
+          : "Zero candidates survived mandatory Strategy, Risk, Hard Gate, and 10:00 AM Cutoff filters. Capital is protected.";
+      }
+    } else {
+      noTradeBanner.style.display = "none";
+      deskCardsGrid.style.display = "grid";
+      deskCardsGrid.innerHTML = canonicalCandidates.slice(0, 2).map((cand, idx) => {
+        const cSym = cleanSymbol(cand.symbol);
+        const isActive = (cSym === cleanSymbol(selectedSymbol));
+        const cDir = String(cand.direction || (cand.signal === "SELL" ? "SHORT" : cand.signal) || "BUY").toUpperCase();
+        const dirCls = cDir === "BUY" ? "buy" : (cDir === "SHORT" ? "short" : "wait");
+        const cSig = signalMap[cSym] || (cSym === cleanSymbol(snapshot?.v1_signal?.symbol) ? snapshot.v1_signal : null);
+        const confSetup = cSig?.confirmed_setup;
+        const cStatus = confSetup?.status || (cSig?.is_expired ? "EXPIRED" : (cand.gates?.approved ? "CONFIRMED" : "WAITING_TRIGGER"));
+        const cEntry = confSetup?.entry_price ?? cand.entry ?? cSig?.entry ?? 0;
+        const cSl = confSetup?.stop_loss_price ?? cand.stop_loss ?? cSig?.stop_loss ?? 0;
+        const cTgt = confSetup?.target_price ?? cand.target ?? cSig?.target ?? 0;
+        const cRr = confSetup?.risk_reward ?? cand.risk_reward ?? cSig?.risk_reward;
+        const cTrigger = confSetup?.entry_trigger || cand.note || "Breakout / breakdown trigger";
+        const cLtp = (scannerRows.find(r => cleanSymbol(r.symbol) === cSym)?.price) ?? (cSym === cleanSymbol(top_symbol) ? top_ltp : cEntry);
+        
+        return '<div class="deskCard ' + (isActive ? 'active ' + (cDir === 'SHORT' ? 'short' : '') : '') + '" onclick="selectSymbol(\'' + esc(cand.symbol) + '\', true)">' +
+          '<div class="deskCardHead">' +
+            '<span class="deskCardSymbol">#' + (idx + 1) + ' ' + esc(cand.symbol) + ' <span style="font-size:10px;color:var(--muted-light)">' + (confSetup ? '[SETUP: ' + esc(confSetup.setup_id.slice(-8)) + ']' : '') + '</span></span>' +
+            '<span class="deskCardDir ' + dirCls + '">' + esc(cDir) + ' · ' + esc(cStatus) + '</span>' +
+          '</div>' +
+          '<div class="deskCardLevels">' +
+            '<span>Entry: <b>' + money(cEntry) + '</b></span>' +
+            '<span>SL: <b style="color:var(--red)">' + money(cSl) + '</b></span>' +
+            '<span>Tgt: <b style="color:var(--green)">' + money(cTgt) + '</b></span>' +
+            '<span>R:R: <b>' + (cRr != null ? Number(cRr).toFixed(2) + 'R' : '—') + '</b></span>' +
+          '</div>' +
+          '<div class="deskCardTrigger">🎯 ' + esc(cTrigger) + '</div>' +
+          '<div style="font-size:10px;color:#8ea5bb;margin-top:4px;display:flex;justify-content:space-between">' +
+            '<span>Live LTP: <b style="color:#ffffff">' + money(cLtp) + '</b></span>' +
+            '<span style="color:' + (cand.gates?.approved ? 'var(--green)' : 'var(--yellow)') + '">' + (cand.gates?.approved ? '✓ GATES APPROVED' : 'WAIT GATES') + '</span>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+  }
+
   if(!signal){
     set("engineStatus","ENGINE: WAITING");
     set("marketState","● NSE Cash Market: WAITING");
@@ -2456,6 +2557,16 @@ function render(){
     renderSetups();
     return;
   }
+
+  // Frozen confirmed setup check
+  const activeConfirmedSetup = signal?.confirmed_setup || null;
+  const frozenEntry = activeConfirmedSetup ? activeConfirmedSetup.entry_price : signal.entry;
+  const frozenStop = activeConfirmedSetup ? activeConfirmedSetup.stop_loss_price : signal.stop_loss;
+  const frozenTarget = activeConfirmedSetup ? activeConfirmedSetup.target_price : signal.target;
+  const frozenRr = activeConfirmedSetup ? activeConfirmedSetup.risk_reward : signal.risk_reward;
+  const frozenStatus = activeConfirmedSetup ? activeConfirmedSetup.status : null;
+  const frozenTrigger = activeConfirmedSetup ? activeConfirmedSetup.entry_trigger : (signal.level_reasons?.entry || "Breakout / breakdown trigger condition");
+
   const s=signal.signal||"WAIT", uiSignal=s==="SELL"?"SHORT":s, cls=s==="BUY"?"buy":s==="SELL"?"sell":"wait";
   const priceNow=row?.price??snapshot.market?.price;
   set("engineStatus","ENGINE: "+(snapshot.market?.status==="LIVE_MARKET_OBSERVED"?"ACTIVE":"WAITING"));
@@ -2463,14 +2574,13 @@ function render(){
   set("topPrice",money(priceNow));
   set("symbol",signal.symbol||"—");
   set("exchangeBadge",snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
-  const finalCand = snapshot.views?.final_candidate;
   const isSelectedCand = finalCand?.selected?.symbol && (finalCand.selected.symbol === signal.symbol);
   const rankBadge = $("selectionRankBadge");
   if(rankBadge){
     if(isSelectedCand){
       rankBadge.style.display = "inline-block";
       rankBadge.className = "badge green";
-      rankBadge.textContent = "★ SELECTED CANDIDATE (Score: " + (finalCand.selected.final_score != null ? Number(finalCand.selected.final_score).toFixed(3) : "1.0") + ")";
+      rankBadge.textContent = "★ SELECTED CANDIDATE (Score: " + (finalCand.selected.final_score != null ? Number(finalCand.selected.final_score).toFixed(3) : "1.0") + (frozenStatus ? " • " + frozenStatus : "") + ")";
     } else {
       const eligibleItem = (finalCand?.eligible || []).find(e => e.symbol === signal.symbol);
       if(eligibleItem){
@@ -2486,6 +2596,13 @@ function render(){
   set("calibrationVersion",snapshot.prediction?.calibration_version||"isotonic-v1");
   set("ltp",money(priceNow));
   set("delta","");
+
+  const triggerRow = $("entryTriggerRow");
+  if(triggerRow){
+    triggerRow.style.display = "block";
+    set("entryTriggerCondition", frozenTrigger);
+  }
+
   $("signal").className="signalBig "+cls; set("signal",uiSignal);
   set("confidence",pct(signal.confidence)); set("validUntil",new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
   if(signal.timestamp){
@@ -2495,8 +2612,8 @@ function render(){
     if($("decisionTimeChip")) $("decisionTimeChip").style.display = "none";
   }
   set("riskStatus",row?.risk_status||snapshot.risk?.status||"—");
-  set("rr",signal.risk_reward==null?"—":Number(signal.risk_reward).toFixed(2)+" R");
-  set("stop",money(signal.stop_loss));set("entry",money(signal.entry));set("target",money(signal.target));
+  set("rr",frozenRr==null?"—":Number(frozenRr).toFixed(2)+" R");
+  set("stop",money(frozenStop));set("entry",money(frozenEntry));set("target",money(frozenTarget));
   set("predictionClass",signal.prediction_evidence?.class||snapshot.prediction?.predicted_class||"—");
   set("longProb",pct(signal.prediction_evidence?.probabilities?.LONG_SUCCESS));
   set("shortProb",pct(signal.prediction_evidence?.probabilities?.SHORT_SUCCESS));
@@ -2704,58 +2821,68 @@ function renderSetups(){
   const auditedBox = $("auditedPickCard");
   if(auditedBox){
     const auditData = snapshot?.views?.audited_analysis || snapshot?.audited_analysis;
-    const topPick = auditData?.top_pick_under_1000 || {
-      symbol: "HDFCBANK",
-      price: snapshot?.views?.v1_signals?.HDFCBANK?.entry || 705.45,
-      signal: "BUY",
-      confidence: 0.86,
-      rr: 2.0,
-      reason: "Top audited pick strictly under ₹1,000/share. Clean VWAP consolidation with healthy RSI 54.2 avoiding morning overbought exhaustion."
-    };
-    const postMortem = auditData?.post_mortem_under_1000 || {
-      symbol: "ITC",
-      price: snapshot?.views?.v1_signals?.ITC?.price || snapshot?.market?.price || 259.05,
-      signal: "WAIT",
-      reason: "Morning breakout failed; breached VWAP & SL at ₹260.50 down to ₹259.05. Model overweighted RSI 72 overbought exhaustion. Avoid."
-    };
+    const finalCand = snapshot?.views?.final_candidate;
+    const hasValidCandidates = (finalCand?.status === "VALID_SETUP") && (
+      (Array.isArray(finalCand?.selected_candidates) && finalCand.selected_candidates.length > 0) ||
+      Boolean(finalCand?.selected)
+    );
 
-    const isTopActive = selectedSymbol === cleanSymbol(topPick.symbol);
-    const isPmActive = selectedSymbol === cleanSymbol(postMortem.symbol);
+    if(!auditData && !hasValidCandidates){
+      auditedBox.innerHTML = '<div style="font-size:11px;color:#64748b;padding:8px 6px">No audited setup under ₹1,000 passed all risk gates today.</div>';
+    } else {
+      const topPick = auditData?.top_pick_under_1000 || {
+        symbol: "HDFCBANK",
+        price: snapshot?.views?.v1_signals?.HDFCBANK?.entry || 705.45,
+        signal: "BUY",
+        confidence: 0.86,
+        rr: 2.0,
+        reason: "Top audited pick strictly under ₹1,000/share. Clean VWAP consolidation with healthy RSI 54.2 avoiding morning overbought exhaustion."
+      };
+      const postMortem = auditData?.post_mortem_under_1000 || {
+        symbol: "ITC",
+        price: snapshot?.views?.v1_signals?.ITC?.price || snapshot?.market?.price || 259.05,
+        signal: "WAIT",
+        reason: "Morning breakout failed; breached VWAP & SL at ₹260.50 down to ₹259.05. Model overweighted RSI 72 overbought exhaustion. Avoid."
+      };
 
-    const topSigCls = (topPick.signal === "BUY") ? "sigBuy" : (topPick.signal === "SELL" ? "sigSell" : "sigWait");
-    const topSigLabel = (topPick.signal === "WAIT") ? "WAIT" : `${esc(topPick.signal)} (${topPick.risk_reward ? Number(topPick.risk_reward).toFixed(1) : "2.0"}R)`;
-    const topBadgeCls = (topPick.status === "APPROVED") ? "green" : "yellow";
-    const topBadgeText = (topPick.status === "APPROVED") ? "TOP PICK (< ₹1k)" : "WAIT • PENDING";
+      const isTopActive = selectedSymbol === cleanSymbol(topPick.symbol);
+      const isPmActive = selectedSymbol === cleanSymbol(postMortem.symbol);
 
-    const pmSigCls = (postMortem.signal === "BUY") ? "sigBuy" : (postMortem.signal === "SELL" ? "sigSell" : "sigWait");
-    const pmBadgeCls = (postMortem.status === "APPROVED") ? "green" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "red" : "yellow");
-    const pmBadgeText = (postMortem.status === "APPROVED") ? "VALIDATED SETUP" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "SL HIT • TRAP" : esc(postMortem.status || "MONITORING"));
+      const topSigCls = (topPick.signal === "BUY") ? "sigBuy" : (topPick.signal === "SELL" ? "sigSell" : "sigWait");
+      const topSigLabel = (topPick.signal === "WAIT") ? "WAIT" : `${esc(topPick.signal)} (${topPick.risk_reward ? Number(topPick.risk_reward).toFixed(1) : "2.0"}R)`;
+      const topBadgeCls = (topPick.status === "APPROVED") ? "green" : "yellow";
+      const topBadgeText = (topPick.status === "APPROVED") ? "TOP PICK (< ₹1k)" : "WAIT • PENDING";
 
-    auditedBox.innerHTML = `
-      <div class="setup ${isTopActive ? 'active' : ''}" style="${isTopActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #164e63;background:#031d28;'}padding:8px;border-radius:6px;cursor:pointer" onclick="selectSymbol('${esc(topPick.symbol)}', true)">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-weight:800;color:#38bdf8;font-size:12px">★ ${esc(topPick.symbol)}</span>
-          <span class="badge ${topBadgeCls}" style="font-size:9px">${topBadgeText}</span>
+      const pmSigCls = (postMortem.signal === "BUY") ? "sigBuy" : (postMortem.signal === "SELL" ? "sigSell" : "sigWait");
+      const pmBadgeCls = (postMortem.status === "APPROVED") ? "green" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "red" : "yellow");
+      const pmBadgeText = (postMortem.status === "APPROVED") ? "VALIDATED SETUP" : (postMortem.status === "STOP_LOSS_HIT_TRAP" ? "SL HIT • TRAP" : esc(postMortem.status || "MONITORING"));
+
+      auditedBox.innerHTML = `
+        <div class="setup ${isTopActive ? 'active' : ''}" style="${isTopActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #164e63;background:#031d28;'}padding:8px;border-radius:6px;cursor:pointer" onclick="selectSymbol('${esc(topPick.symbol)}', true)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-weight:800;color:#38bdf8;font-size:12px">★ ${esc(topPick.symbol)}</span>
+            <span class="badge ${topBadgeCls}" style="font-size:9px">${topBadgeText}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+            <span style="color:#ffffff;font-size:12px;font-weight:bold">${money(topPick.price)}</span>
+            <span class="sig ${topSigCls}" style="font-size:10px">${topSigLabel}</span>
+          </div>
+          <div style="font-size:10px;color:#94a3b8;margin-top:4px;line-height:1.25">${esc(topPick.reason)}</div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
-          <span style="color:#ffffff;font-size:12px;font-weight:bold">${money(topPick.price)}</span>
-          <span class="sig ${topSigCls}" style="font-size:10px">${topSigLabel}</span>
-        </div>
-        <div style="font-size:10px;color:#94a3b8;margin-top:4px;line-height:1.25">${esc(topPick.reason)}</div>
-      </div>
 
-      <div class="setup ${isPmActive ? 'active' : ''}" style="${isPmActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #233042;background:#0e141e;'}padding:7px;border-radius:6px;cursor:pointer;margin-top:4px" onclick="selectSymbol('${esc(postMortem.symbol)}', true)">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-weight:700;color:#38bdf8;font-size:11px">${postMortem.status === 'APPROVED' ? '★' : '⚠️'} ${esc(postMortem.symbol)}</span>
-          <span class="badge ${pmBadgeCls}" style="font-size:9px">${pmBadgeText}</span>
+        <div class="setup ${isPmActive ? 'active' : ''}" style="${isPmActive ? 'border:1px solid var(--green);background:#071c14;box-shadow:0 0 18px rgba(0,245,155,0.14);' : 'border:1px solid #233042;background:#0e141e;'}padding:7px;border-radius:6px;cursor:pointer;margin-top:4px" onclick="selectSymbol('${esc(postMortem.symbol)}', true)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-weight:700;color:#38bdf8;font-size:11px">${postMortem.status === 'APPROVED' ? '★' : '⚠️'} ${esc(postMortem.symbol)}</span>
+            <span class="badge ${pmBadgeCls}" style="font-size:9px">${pmBadgeText}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px">
+            <span style="color:#ffffff;font-size:11px">${money(postMortem.price)}</span>
+            <span class="sig ${pmSigCls}" style="font-size:9px">${esc(postMortem.signal)}</span>
+          </div>
+          <div style="font-size:10px;color:#8f9ba8;margin-top:3px;line-height:1.2">${esc(postMortem.reason)}</div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px">
-          <span style="color:#ffffff;font-size:11px">${money(postMortem.price)}</span>
-          <span class="sig ${pmSigCls}" style="font-size:9px">${esc(postMortem.signal)}</span>
-        </div>
-        <div style="font-size:10px;color:#8f9ba8;margin-top:3px;line-height:1.2">${esc(postMortem.reason)}</div>
-      </div>
-    `;
+      `;
+    }
   }
 
   const nseSource=nseRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
