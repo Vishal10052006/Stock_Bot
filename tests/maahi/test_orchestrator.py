@@ -17,6 +17,8 @@ from maahi.lifecycle import (
     MaahiLifecycleOrchestrator,
 )
 from maahi.orchestrator import MaahiOrchestrator
+from maahi.night_research import NightResearchEngine
+from tests.fixtures.night_research_dataset import create_approved_test_dataset
 
 
 class TestMaahiOrchestrator(unittest.TestCase):
@@ -206,14 +208,24 @@ class TestMaahiOrchestrator(unittest.TestCase):
 
     def test_runtime_restart_recovers_persisted_state_without_duplicate_completed_jobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
+            repo_root = Path(tmpdir) / "repo"
             state_dir = Path(tmpdir) / "lifecycle"
+            registry, _ = create_approved_test_dataset(repo_root / "data" / "research")
             fake_clock = lambda: datetime(2026, 10, 11, 2, 0, tzinfo=timezone.utc)  # Sunday -> Night Research
 
-            # 1. First runtime instance
+            # 1. First runtime instance with explicit test-only approved data.
             orchestrator1 = MaahiOrchestrator(
+                repo_root=repo_root,
                 clock_fn=fake_clock,
                 dry_run=True,
                 state_dir=state_dir,
+                lifecycle_orchestrator=MaahiLifecycleOrchestrator(
+                    repo_root=repo_root,
+                    clock_fn=fake_clock,
+                    dry_run=True,
+                    state_dir=state_dir,
+                    research_engine=NightResearchEngine(registry=registry),
+                ),
             )
             orchestrator1.lifecycle.step()
             jobs1 = len(orchestrator1.lifecycle.job_history)
@@ -222,9 +234,17 @@ class TestMaahiOrchestrator(unittest.TestCase):
 
             # 2. Second runtime instance on same state directory
             orchestrator2 = MaahiOrchestrator(
+                repo_root=repo_root,
                 clock_fn=fake_clock,
                 dry_run=True,
                 state_dir=state_dir,
+                lifecycle_orchestrator=MaahiLifecycleOrchestrator(
+                    repo_root=repo_root,
+                    clock_fn=fake_clock,
+                    dry_run=True,
+                    state_dir=state_dir,
+                    research_engine=NightResearchEngine(registry=registry),
+                ),
             )
             self.assertEqual(len(orchestrator2.lifecycle.job_history), jobs1)
 

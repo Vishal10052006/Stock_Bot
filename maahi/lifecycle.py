@@ -619,7 +619,9 @@ class MaahiLifecycleOrchestrator:
                 except Exception:
                     pass
 
-        # If still empty, register canonical defaults
+        # If still empty, register canonical defaults.
+        # Failed registration must be audited as BLOCKED, never silently reported as SUCCESS.
+        registration_errors: list[tuple[HypothesisSpec, Exception]] = []
         if not hypotheses_to_run:
             default_vwap = HypothesisSpec(
                 hypothesis_id="HYP-2026-VWAP-SLOPE",
@@ -651,13 +653,37 @@ class MaahiLifecycleOrchestrator:
                 try:
                     self.research_engine.register_hypothesis(dh)
                     hypotheses_to_run.append(dh)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    registration_errors.append((dh, exc))
 
         experiment_records: list[ExperimentJobRecord] = []
-        any_failed = False
+        any_failed = bool(registration_errors)
         any_success = False
         total_retries_used = 0
+
+        # Persist one explicit blocked audit record for every default hypothesis
+        # rejected by the dataset approval/integrity gate.
+        for blocked_hypothesis, registration_error in registration_errors:
+            experiment_records.append(
+                ExperimentJobRecord(
+                    run_id=run_id,
+                    session_date=session_str,
+                    hypothesis_id=blocked_hypothesis.hypothesis_id,
+                    challenger_version=blocked_hypothesis.candidate_version,
+                    dataset_version=blocked_hypothesis.dataset_version,
+                    dataset_hash="",
+                    outcome="BLOCKED",
+                    decision="BLOCKED",
+                    sample_size=0,
+                    artifact_path=None,
+                    artifact_sha256=None,
+                    failure_reason=str(registration_error),
+                    start_time=start_time,
+                    end_time=self.current_time_ist().isoformat(),
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                )
+            )
 
         for hyp in hypotheses_to_run:
             h_start = self.current_time_ist().isoformat()

@@ -233,8 +233,13 @@ class MaahiMarketFeed:
             return self._candle_cache.get(symbol, [])
 
         cache_key = (symbol, timeframe_minutes, lookback_days)
+        # Refresh forming intraday candles frequently while the NSE session is open.
+        # During closed sessions, keep the longer cache to avoid needless provider calls.
+        now_utc = datetime.now(timezone.utc)
+        session_state = self.get_session_state(now_utc)
+        cache_ttl_seconds = 10.0 if session_state.is_open else 60.0
         cached_query = self._candle_query_cache.get(cache_key)
-        if cached_query and monotonic() - cached_query[0] < 60.0:
+        if cached_query and monotonic() - cached_query[0] < cache_ttl_seconds:
             return list(cached_query[1])
 
         if self.circuit_breaker.state == CircuitState.OPEN:
@@ -245,9 +250,7 @@ class MaahiMarketFeed:
         instrument_key = self.instrument_map[symbol]
         encoded = quote(instrument_key, safe="")
 
-        now_utc = datetime.now(timezone.utc)
         now_ist = now_utc.astimezone(IST)
-        session_state = self.get_session_state(now_utc)
 
         # Build valid from_date and to_date (never future, from_date <= to_date)
         to_date_d = now_ist.date()
