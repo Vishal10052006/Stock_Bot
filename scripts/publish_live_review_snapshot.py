@@ -21,8 +21,11 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 
-def make_signal_id(symbol: str, entry: float, target: float, stop: float) -> str:
-    key = f"{symbol}:{entry:.2f}:{target:.2f}:{stop:.2f}"
+def make_signal_id(symbol: str, entry: float | None, target: float | None, stop: float | None) -> str:
+    if entry is None or target is None or stop is None:
+        key = f"{symbol}:WAIT"
+    else:
+        key = f"{symbol}:{entry:.2f}:{target:.2f}:{stop:.2f}"
     return f"V1-{symbol}-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12].upper()
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -200,6 +203,12 @@ def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | No
                 except Exception:
                     art_sha = None
 
+        metrics = dict(cand_record.metrics) if cand_record else {}
+        limitations = list(cand_record.limitations) if cand_record else []
+        review_status = cand_record.review_status if cand_record else None
+        indep_val = cand_record.independent_validation_passed if cand_record else False
+        human_app = cand_record.human_approval if cand_record else None
+
         resolved_hypotheses.append({
             "hypothesis_id": h.hypothesis_id,
             "question": h.research_question,
@@ -210,7 +219,12 @@ def _build_authoritative_night_research(now_iso: str, jobs_path: Path | str | No
             "dataset_version": h.dataset_version,
             "artifact_path": cand_record.artifact_path if cand_record else None,
             "artifact_sha256": art_sha,
-            "sample_size": cand_record.metrics.get("trade_count") if cand_record else None,
+            "sample_size": metrics.get("trade_count", None),
+            "metrics": metrics,
+            "limitations": limitations,
+            "review_status": review_status,
+            "independent_validation_passed": indep_val,
+            "human_approval": human_app,
             "decision_reasons": list(h.decision_reasons),
         })
 
@@ -491,6 +505,47 @@ def _get_live_canonical_decision(
             "manual_review_required": True,
             "execution_locked": True,
         }
+
+
+def _apply_news_risk_gate_to_candidate(
+    gates: dict[str, Any],
+    signal: dict[str, Any],
+    news_risk: dict[str, Any],
+    canonical_decision: dict[str, Any],
+    setup: Any = None,
+    setup_store: Any = None,
+    now_dt: datetime | None = None,
+) -> None:
+    """Enforce that M3 News Risk Gate and M4 canonical decision authoritative blocks veto candidate approval."""
+    is_blocked = (
+        canonical_decision.get("decision_status") == "BLOCKED"
+        or news_risk.get("gate_status") == "BLOCK"
+        or (news_risk.get("gate_status") in {"UNKNOWN", "ERROR"})
+    )
+    is_warn = (
+        canonical_decision.get("decision_status") == "REVIEW_REQUIRED"
+        or news_risk.get("gate_status") == "WARN"
+    )
+
+    if is_blocked:
+        gates["approved"] = False
+        gates["states"]["news_risk_approved"] = False
+        gates["states"]["research_valid"] = False
+        if "news_risk" not in gates["failed"]:
+            gates["failed"].append("news_risk")
+        gates["failure_reasons"]["news_risk"] = f"M3 News Risk Gate BLOCKED: {news_risk.get('explanation')}"
+        signal["signal"] = "WAIT"
+        signal["confidence"] = 0.0
+        signal["setup_status"] = "BLOCKED"
+        if setup is not None and setup_store is not None and now_dt is not None:
+            setup_store.invalidate(setup.setup_id, reason="M3 News Risk Gate BLOCKED", as_of=now_dt)
+    elif is_warn:
+        gates["states"]["news_risk_approved"] = True
+        gates["states"]["news_risk_warn"] = True
+        gates["failure_reasons"]["news_risk"] = f"M3 News Risk Gate WARN: {news_risk.get('explanation')}"
+        signal["setup_status"] = "REVIEW_REQUIRED"
+    else:
+        gates["states"]["news_risk_approved"] = True
 
 
 def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
@@ -1472,23 +1527,28 @@ def publish_snapshot(
             or candle_time_str
             or now_iso
         )
-        decision_time = candle_end_iso
-        valid_until = candle_end_iso
+        try:
+            c_dt = datetime.fromisoformat(candle_end_iso)
+        except Exception:
+            c_dt = now_dt
+        decision_time = c_dt.isoformat()
+        valid_until = (c_dt + timedelta(minutes=5)).isoformat()
 
     itc_contradicting = list(itc_vetos)
     if in_midday_chop:
         itc_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
 
     itc_news_risk = _get_live_news_risk("ITC", now_dt)
+    itc_is_wait = (itc_action == "WAIT")
     itc_signal = {
-        "signal_id": make_signal_id("ITC", itc_entry, itc_target, itc_sl),
+        "signal_id": make_signal_id("ITC", None if itc_is_wait else itc_entry, None if itc_is_wait else itc_target, None if itc_is_wait else itc_sl),
         "symbol": "ITC",
         "signal": itc_action,
         "confidence": (0.84 if is_data_fresh else 0.0) if itc_gates["approved"] else 0.0,
-        "entry": itc_entry,
-        "stop_loss": itc_sl,
-        "target": itc_target,
-        "risk_reward": itc_rr,
+        "entry": None if itc_is_wait else itc_entry,
+        "stop_loss": None if itc_is_wait else itc_sl,
+        "target": None if itc_is_wait else itc_target,
+        "risk_reward": None if itc_is_wait else itc_rr,
         "timeframe": "5m",
         "timestamp": decision_time,
         "valid_until": valid_until,
@@ -1538,6 +1598,7 @@ def publish_snapshot(
         "news_risk": itc_news_risk,
         "canonical_decision": _get_live_canonical_decision("ITC", now_dt, itc_news_risk, itc_signal_type, itc_entry, itc_sl, itc_target),
     }
+    _apply_news_risk_gate_to_candidate(itc_gates, itc_signal, itc_news_risk, itc_signal["canonical_decision"], active_itc_setup, setup_store, now_dt)
 
     # --- RELIANCE ---
     active_rel_setup = setup_store.get_active_setup("RELIANCE", as_of=now_dt)
@@ -1654,15 +1715,16 @@ def publish_snapshot(
 
     reliance_news_risk = _get_live_news_risk("RELIANCE", now_dt)
 
+    rel_is_wait = (rel_action == "WAIT")
     reliance_signal = {
-        "signal_id": make_signal_id("RELIANCE", rel_entry, rel_target, rel_sl),
+        "signal_id": make_signal_id("RELIANCE", None if rel_is_wait else rel_entry, None if rel_is_wait else rel_target, None if rel_is_wait else rel_sl),
         "symbol": "RELIANCE",
         "signal": rel_action,
         "confidence": (0.88 if is_data_fresh else 0.0) if rel_gates["approved"] else 0.0,
-        "entry": rel_entry,
-        "stop_loss": rel_sl,
-        "target": rel_target,
-        "risk_reward": rel_rr,
+        "entry": None if rel_is_wait else rel_entry,
+        "stop_loss": None if rel_is_wait else rel_sl,
+        "target": None if rel_is_wait else rel_target,
+        "risk_reward": None if rel_is_wait else rel_rr,
         "timeframe": "5m",
         "timestamp": decision_time,
         "valid_until": valid_until,
@@ -1691,6 +1753,7 @@ def publish_snapshot(
         "news_risk": reliance_news_risk,
         "canonical_decision": _get_live_canonical_decision("RELIANCE", now_dt, reliance_news_risk, rel_signal_type, rel_entry, rel_sl, rel_target),
     }
+    _apply_news_risk_gate_to_candidate(rel_gates, reliance_signal, reliance_news_risk, reliance_signal["canonical_decision"], active_rel_setup, setup_store, now_dt)
 
     # --- TCS ---
     active_tcs_setup = setup_store.get_active_setup("TCS", as_of=now_dt)
@@ -1801,15 +1864,16 @@ def publish_snapshot(
 
     tcs_news_risk = _get_live_news_risk("TCS", now_dt)
 
+    tcs_is_wait = (tcs_action == "WAIT")
     tcs_signal = {
-        "signal_id": make_signal_id("TCS", tcs_entry, tcs_target, tcs_sl),
+        "signal_id": make_signal_id("TCS", None if tcs_is_wait else tcs_entry, None if tcs_is_wait else tcs_target, None if tcs_is_wait else tcs_sl),
         "symbol": "TCS",
         "signal": tcs_action,
         "confidence": (0.81 if is_data_fresh else 0.0) if tcs_gates["approved"] else 0.0,
-        "entry": tcs_entry,
-        "stop_loss": tcs_sl,
-        "target": tcs_target,
-        "risk_reward": tcs_rr,
+        "entry": None if tcs_is_wait else tcs_entry,
+        "stop_loss": None if tcs_is_wait else tcs_sl,
+        "target": None if tcs_is_wait else tcs_target,
+        "risk_reward": None if tcs_is_wait else tcs_rr,
         "timeframe": "5m",
         "timestamp": decision_time,
         "valid_until": valid_until,
@@ -1838,6 +1902,7 @@ def publish_snapshot(
         "news_risk": tcs_news_risk,
         "canonical_decision": _get_live_canonical_decision("TCS", now_dt, tcs_news_risk, tcs_signal_type, tcs_entry, tcs_sl, tcs_target),
     }
+    _apply_news_risk_gate_to_candidate(tcs_gates, tcs_signal, tcs_news_risk, tcs_signal["canonical_decision"], active_tcs_setup, setup_store, now_dt)
 
     # --- HDFCBANK ---
     active_hdfc_setup = setup_store.get_active_setup("HDFCBANK", as_of=now_dt)
@@ -1963,15 +2028,16 @@ def publish_snapshot(
 
     hdfc_news_risk = _get_live_news_risk("HDFCBANK", now_dt)
 
+    hdfc_is_wait = (hdfc_action == "WAIT")
     hdfc_signal = {
-        "signal_id": make_signal_id("HDFCBANK", hdfc_entry, hdfc_target, hdfc_sl),
+        "signal_id": make_signal_id("HDFCBANK", None if hdfc_is_wait else hdfc_entry, None if hdfc_is_wait else hdfc_target, None if hdfc_is_wait else hdfc_sl),
         "symbol": "HDFCBANK",
         "signal": hdfc_action,
         "confidence": (0.86 if is_data_fresh else 0.0) if hdfc_gates["approved"] else 0.0,
-        "entry": hdfc_entry,
-        "stop_loss": hdfc_sl,
-        "target": hdfc_target,
-        "risk_reward": hdfc_rr,
+        "entry": None if hdfc_is_wait else hdfc_entry,
+        "stop_loss": None if hdfc_is_wait else hdfc_sl,
+        "target": None if hdfc_is_wait else hdfc_target,
+        "risk_reward": None if hdfc_is_wait else hdfc_rr,
         "timeframe": "5m",
         "timestamp": decision_time,
         "valid_until": valid_until,
@@ -2000,6 +2066,19 @@ def publish_snapshot(
         "news_risk": hdfc_news_risk,
         "canonical_decision": _get_live_canonical_decision("HDFCBANK", now_dt, hdfc_news_risk, hdfc_signal_type, hdfc_entry, hdfc_sl, hdfc_target),
     }
+    _apply_news_risk_gate_to_candidate(hdfc_gates, hdfc_signal, hdfc_news_risk, hdfc_signal["canonical_decision"], active_hdfc_setup, setup_store, now_dt)
+
+    # Evaluate EICHERMOT canonical decision & news risk
+    eicher_news_risk = _get_live_news_risk("EICHERMOT", now_dt)
+    eicher_can_dec = _get_live_canonical_decision(
+        "EICHERMOT",
+        now_dt,
+        eicher_news_risk,
+        "SELL" if eicher_is_short else "BUY",
+        eicher_ltp,
+        round(eicher_ltp * (1.02 if eicher_is_short else 0.98), 2),
+        round(eicher_ltp * (0.96 if eicher_is_short else 1.04), 2),
+    )
 
     itc_conf = build_confirmation_profile(
         symbol="ITC",
@@ -2269,6 +2348,12 @@ def publish_snapshot(
                 "ITC": itc_signal,
                 "RELIANCE": reliance_signal,
                 "TCS": tcs_signal,
+                "EICHERMOT": {
+                    "symbol": "EICHERMOT",
+                    "signal": "SELL" if eicher_is_short else "BUY",
+                    "canonical_decision": eicher_can_dec,
+                    "news_risk": eicher_news_risk,
+                },
             },
             "audited_analysis": {
                 "top_pick_under_1000": {
@@ -2536,7 +2621,9 @@ def main() -> int:
     if not args.continuous:
         info = publish_snapshot(output_path)
         print(f"[{datetime.now().strftime('%H:%M:%S')}] [AUTO-FETCH] Snapshot updated:")
-        print(f"  Asset: {info['symbol']} | LTP: ₹{info['ltp']:.2f} | Entry: ₹{info['entry']:.2f} | Target: ₹{info['target']:.2f}")
+        entry_s = f"₹{info['entry']:.2f}" if info.get('entry') is not None else "None (WAIT)"
+        target_s = f"₹{info['target']:.2f}" if info.get('target') is not None else "None (WAIT)"
+        print(f"  Asset: {info['symbol']} | LTP: ₹{info['ltp']:.2f} | Entry: {entry_s} | Target: {target_s}")
         return 0
 
     print(f"==================================================================")
@@ -2554,10 +2641,13 @@ def main() -> int:
             feed = get_market_feed()
             st = feed.get_session_state()
             m_tag = "LIVE_OPEN" if st.is_open else st.session_status
+            entry_s = f"₹{info['entry']:.2f}" if info.get('entry') is not None else "None"
+            target_s = f"₹{info['target']:.2f}" if info.get('target') is not None else "None"
+            rr_s = f"{info['rr']:.2f}R" if info.get('rr') is not None else "None"
             print(
                 f"[{t_str}] [{m_tag}] {info['symbol']}: ₹{info['ltp']:.2f} | "
-                f"Entry: ₹{info['entry']:.2f} | Target: ₹{info['target']:.2f} | "
-                f"R:R: {info['rr']:.2f}R"
+                f"Entry: {entry_s} | Target: {target_s} | "
+                f"R:R: {rr_s}"
             )
         except Exception as exc:
             print(f"[{datetime.now().strftime('%H:%M:%S')}] [AUTO-FETCH ERROR] {exc}", file=sys.stderr)
