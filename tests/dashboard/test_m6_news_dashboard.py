@@ -349,7 +349,7 @@ class TestM6NewsDashboardService(unittest.TestCase):
         self.assertEqual(ov.decision_outcomes_distribution.get("BLOCKED"), 1)
 
     def test_provider_health_detects_failure_and_stale_states(self):
-        providers = self.service.get_provider_health()
+        providers = self.service.get_provider_health(as_of=_utc(2026, 10, 12, 9, 30))
         p_map = {p.source_id: p for p in providers}
 
         self.assertEqual(p_map["nse_announcements"].status, ProviderStatus.HEALTHY)
@@ -388,6 +388,65 @@ class TestM6NewsDashboardService(unittest.TestCase):
         self.assertIn(risk.gate_status, {"CLEAR", "WARN", "BLOCK", "UNKNOWN"})
         self.assertEqual(risk.recent_events_count, 1)
         self.assertEqual(risk.dominant_sentiment, "BULLISH")
+
+    def test_provider_health_zero_failures_recent_attempt_is_healthy(self):
+        # A provider with 0 documents ingested but recently polled with 0 failures is HEALTHY, not UNCONFIGURED
+        cp_store = JsonCheckpointStore(self.checkpoints_path)
+        cp_store.save(ProviderCheckpoint(
+            source_id="zero_doc_feed",
+            total_documents_ingested=0,
+            consecutive_failures=0,
+            last_attempt_at=_utc(2026, 10, 12, 9, 25),
+        ))
+        providers = self.service.get_provider_health(as_of=_utc(2026, 10, 12, 9, 30))
+        p_map = {p.source_id: p for p in providers}
+        self.assertIn("zero_doc_feed", p_map)
+        self.assertEqual(p_map["zero_doc_feed"].status, ProviderStatus.HEALTHY)
+
+    def test_symbol_news_risk_full_diagnostic_fields(self):
+        risk = self.service.get_symbol_news_risk("ITC", as_of=_utc(2026, 10, 12, 9, 30))
+        self.assertEqual(risk.symbol, "ITC")
+        self.assertEqual(risk.news_context_state, "FRESH")
+        self.assertIsNotNone(risk.latest_news_available_at)
+        self.assertIsNotNone(risk.latest_event_timestamp)
+        self.assertIsNotNone(risk.news_context_age_seconds)
+        self.assertIsNotNone(risk.news_context_age_human)
+        self.assertAlmostEqual(risk.entity_resolution_confidence, 0.95)
+        self.assertEqual(risk.m4_final_decision, "ELIGIBLE_FOR_REVIEW")
+        self.assertIn("ALL_GATES_PASSED", risk.m4_reasons)
+        self.assertIsNotNone(risk.decision_input_fingerprint)
+        d = risk.to_dict()
+        self.assertEqual(d["news_context_state"], "FRESH")
+        self.assertEqual(d["m4_final_decision"], "ELIGIBLE_FOR_REVIEW")
+        self.assertEqual(d["entity_resolution_confidence"], 0.95)
+
+    def test_candidate_veto_on_m3_block_in_snapshot_publisher(self):
+        from scripts.publish_live_review_snapshot import _apply_news_risk_gate_to_candidate
+        gates = {
+            "approved": True,
+            "states": {"news_risk_approved": True},
+            "failed": [],
+            "failure_reasons": {},
+        }
+        signal = {
+            "signal": "BUY",
+            "confidence": 0.85,
+            "setup_status": "APPROVED",
+        }
+        news_risk = {
+            "gate_status": "BLOCK",
+            "explanation": "SEBI enforcement order active.",
+        }
+        canonical_decision = {
+            "decision_status": "BLOCKED",
+            "reason_codes": ["SEBI_BAN_BLOCK"],
+        }
+        _apply_news_risk_gate_to_candidate(gates, signal, news_risk, canonical_decision)
+        self.assertFalse(gates["approved"])
+        self.assertFalse(gates["states"]["news_risk_approved"])
+        self.assertIn("news_risk", gates["failed"])
+        self.assertEqual(signal["signal"], "WAIT")
+        self.assertEqual(signal["setup_status"], "BLOCKED")
 
     def test_decision_monitor_queries_and_details(self):
         decisions = self.service.get_decisions(status="ELIGIBLE_FOR_REVIEW")

@@ -172,6 +172,18 @@ class PerSymbolNewsRiskStatus:
     latest_event_timestamp: str | None = None
     dominant_sentiment: str | None = None
     recent_events: tuple[dict[str, Any], ...] = ()
+    latest_news_available_at: str | None = None
+    news_context_age_seconds: float | None = None
+    news_context_age_human: str | None = None
+    entity_resolution_confidence: float = 0.95
+    uncertainty_flags: tuple[str, ...] = ()
+    sector_propagation_references: tuple[dict[str, Any], ...] = ()
+    m4_final_decision: str | None = None
+    m4_reasons: tuple[str, ...] = ()
+    m4_decision_id: str | None = None
+    decision_input_fingerprint: str | None = None
+    last_successful_evaluation_timestamp: str | None = None
+    news_context_state: str = "FRESH"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -190,6 +202,18 @@ class PerSymbolNewsRiskStatus:
             "latest_event_timestamp": self.latest_event_timestamp,
             "dominant_sentiment": self.dominant_sentiment or "UNAVAILABLE",
             "recent_events": list(self.recent_events),
+            "latest_news_available_at": self.latest_news_available_at,
+            "news_context_age_seconds": self.news_context_age_seconds,
+            "news_context_age_human": self.news_context_age_human or "—",
+            "entity_resolution_confidence": self.entity_resolution_confidence,
+            "uncertainty_flags": list(self.uncertainty_flags),
+            "sector_propagation_references": list(self.sector_propagation_references),
+            "m4_final_decision": self.m4_final_decision or "NO_DECISION_RECORD",
+            "m4_reasons": list(self.m4_reasons),
+            "m4_decision_id": self.m4_decision_id,
+            "decision_input_fingerprint": self.decision_input_fingerprint,
+            "last_successful_evaluation_timestamp": self.last_successful_evaluation_timestamp,
+            "news_context_state": self.news_context_state,
         }
 
 

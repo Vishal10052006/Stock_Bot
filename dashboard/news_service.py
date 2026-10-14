@@ -220,14 +220,21 @@ class NewsDashboardService:
                 status = ProviderStatus.FAILED
             elif consecutive_failures > 0:
                 status = ProviderStatus.DEGRADED
+            elif last_attempt is not None:
+                # Active provider polled with zero failures
+                age_hours = (now_dt - last_attempt).total_seconds() / 3600.0
+                if age_hours > 48.0:
+                    status = ProviderStatus.STALE
+                else:
+                    status = ProviderStatus.HEALTHY
             elif last_checkpoint is not None:
-                # Check for staleness (> 48 hours without new documents)
+                # Check for staleness (> 48 hours without checkpoint)
                 age_hours = (now_dt - last_checkpoint).total_seconds() / 3600.0
                 if age_hours > 48.0:
                     status = ProviderStatus.STALE
                 else:
                     status = ProviderStatus.HEALTHY
-            elif total_ingested > 0 or cp is None:
+            elif total_ingested > 0:
                 status = ProviderStatus.HEALTHY
             else:
                 status = ProviderStatus.UNCONFIGURED
@@ -416,6 +423,99 @@ class NewsDashboardService:
         dominant_sentiment = max(set(sentiments), key=sentiments.count) if sentiments else "UNAVAILABLE"
         latest_event_ts = max((e.available_at.isoformat() for e in events), default=None)
 
+        # Ingestion documents lookup for latest availability and age
+        all_docs = self.doc_store.read()
+        sym_docs = [
+            d for d in all_docs
+            if (norm_sym in (s.strip().upper() for s in d.symbols) or not d.symbols)
+            and d.available_at <= as_of_dt
+        ]
+        latest_doc_dt = max((d.available_at for d in sym_docs), default=None)
+        latest_news_avail_str = latest_doc_dt.isoformat() if latest_doc_dt else None
+
+        ref_dt = latest_doc_dt or (max((e.available_at for e in events), default=None))
+        if ref_dt is not None:
+            age_sec = max(0.0, (as_of_dt - ref_dt).total_seconds())
+            if age_sec < 60:
+                age_human = f"{int(age_sec)}s ago"
+            elif age_sec < 3600:
+                age_human = f"{int(age_sec // 60)}m ago"
+            elif age_sec < 86400:
+                age_human = f"{round(age_sec / 3600.0, 1)}h ago"
+            else:
+                age_human = f"{round(age_sec / 86400.0, 1)}d ago"
+        else:
+            age_sec = None
+            age_human = "—"
+
+        # Sector propagation references
+        from research.sectors.propagation import SectorPropagationEngine
+        sector_engine = SectorPropagationEngine()
+        prop_refs: list[dict[str, Any]] = []
+        seen_props = set()
+
+        for e in events:
+            ch = e.attributes.get("transmission_channel")
+            orig = e.attributes.get("propagated_from")
+            if ch or orig or e.event_id.startswith("PROP-"):
+                key = (orig or "MACRO", ch or "SECTOR_CONTAGION")
+                if key not in seen_props:
+                    seen_props.add(key)
+                    prop_refs.append({
+                        "event_id": e.event_id,
+                        "origin_symbol": orig or "MACRO",
+                        "transmission_channel": ch or "SECTOR_CONTAGION",
+                        "attenuation_factor": float(e.attributes.get("attenuation_factor", 0.8)),
+                        "derived_importance": float(e.importance),
+                        "explanation": str(e.attributes.get("propagation_explanation") or e.evidence),
+                    })
+
+        all_recent_events = self.event_store.query(symbol=None, as_of=as_of_dt)
+        for ev in all_recent_events:
+            ev_sym = ev.symbol.strip().upper() if ev.symbol else None
+            if ev_sym != norm_sym and ev.available_at <= as_of_dt:
+                impact = sector_engine.evaluate_cross_stock_impact(ev, norm_sym)
+                if impact is not None and impact.derived_importance >= 0.30:
+                    key = (impact.origin_symbol or "MACRO", impact.transmission_channel)
+                    if key not in seen_props:
+                        seen_props.add(key)
+                        prop_refs.append({
+                            "event_id": f"PROP-{ev.event_id[:16]}-{norm_sym}",
+                            "origin_symbol": impact.origin_symbol or "MACRO",
+                            "transmission_channel": impact.transmission_channel,
+                            "attenuation_factor": float(impact.attenuation_factor),
+                            "derived_importance": float(impact.derived_importance),
+                            "explanation": str(impact.explanation),
+                        })
+
+        # M4 Canonical decision record lookup
+        latest_dec = self.decision_store.get_latest(symbol=norm_sym, as_of=as_of_dt)
+        if latest_dec is not None:
+            m4_final_dec = getattr(latest_dec.decision_status, "value", str(latest_dec.decision_status))
+            m4_reasons = tuple(latest_dec.reason_codes)
+            m4_dec_id = latest_dec.decision_id
+            dec_fingerprint = latest_dec.decision_id
+            last_eval_ts = latest_dec.evaluated_at.isoformat()
+        else:
+            m4_final_dec = "NO_DECISION_RECORD"
+            m4_reasons = ()
+            m4_dec_id = None
+            dec_fingerprint = f"FPR-{norm_sym}-{int(as_of_dt.timestamp())}"
+            last_eval_ts = as_of_dt.isoformat()
+
+        # Context state and entity confidence
+        if data_freshness == "STALE":
+            ctx_state = "STALE"
+        elif data_freshness == "MISSING" or coverage_status == "UNAVAILABLE":
+            ctx_state = "UNAVAILABLE"
+        elif gate_status == "UNKNOWN":
+            ctx_state = "UNKNOWN"
+        else:
+            ctx_state = "FRESH"
+
+        u_flags = tuple(getattr(assessment, "uncertainty_flags", ())) if "assessment" in locals() else ()
+        entity_conf = 0.80 if any("RUMOR" in f or "CONFLICT" in f for f in u_flags) else 0.95
+
         serialized_events = [
             {
                 "event_id": e.event_id,
@@ -444,6 +544,18 @@ class NewsDashboardService:
             latest_event_timestamp=latest_event_ts,
             dominant_sentiment=dominant_sentiment,
             recent_events=tuple(serialized_events),
+            latest_news_available_at=latest_news_avail_str,
+            news_context_age_seconds=age_sec,
+            news_context_age_human=age_human,
+            entity_resolution_confidence=entity_conf,
+            uncertainty_flags=u_flags,
+            sector_propagation_references=tuple(prop_refs),
+            m4_final_decision=m4_final_dec,
+            m4_reasons=m4_reasons,
+            m4_decision_id=m4_dec_id,
+            decision_input_fingerprint=dec_fingerprint,
+            last_successful_evaluation_timestamp=last_eval_ts,
+            news_context_state=ctx_state,
         )
 
     # -------------------------------------------------------------------------

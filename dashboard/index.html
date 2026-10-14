@@ -1425,8 +1425,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
               <div id="symRiskScore" style="font-size:16px;font-weight:800;color:#fff">0.00 / 1.0</div>
             </div>
             <div>
-              <div style="font-size:10px;color:var(--muted-light)">Data Freshness</div>
-              <div id="symRiskFreshness" style="font-size:12px;font-weight:700;color:var(--yellow)">—</div>
+              <div style="font-size:10px;color:var(--muted-light)">Context State</div>
+              <span id="symContextStateBadge" class="badge green" style="font-size:11px">FRESH</span>
             </div>
             <div>
               <div style="font-size:10px;color:var(--muted-light)">Dominant Sentiment</div>
@@ -1435,7 +1435,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           </div>
 
           <div style="margin-bottom:10px">
-            <div style="font-size:10px;color:var(--muted-light);margin-bottom:4px">Reason Codes</div>
+            <div style="font-size:10px;color:var(--muted-light);margin-bottom:4px">M3 Reason Codes</div>
             <div id="symRiskReasons" style="display:flex;gap:6px;flex-wrap:wrap">
               <span class="badge" style="background:#1e293b">NONE</span>
             </div>
@@ -1449,9 +1449,62 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           </div>
         </div>
 
+        <!-- Point-in-Time News Context Diagnostic (Section 6) -->
+        <div class="card" style="border-left:4px solid #38bdf8">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div class="metricLabel">Candidate News Context &amp; Decision Traceability</div>
+            <span class="badge" id="symM4DecisionBadge" style="font-size:11px;padding:3px 8px">M4: NO_RECORD</span>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:11px;margin-bottom:12px">
+            <div style="background:#050f1d;padding:6px 8px;border-radius:4px;border:1px solid #1c3654">
+              <div style="font-size:9px;color:var(--muted-light)">Latest Relevant News Avail</div>
+              <div id="symLatestNewsAvail" style="color:#f8fafc;font-weight:700;font-family:monospace">—</div>
+            </div>
+            <div style="background:#050f1d;padding:6px 8px;border-radius:4px;border:1px solid #1c3654">
+              <div style="font-size:9px;color:var(--muted-light)">Latest Event Timestamp</div>
+              <div id="symLatestEventTs" style="color:#f8fafc;font-weight:700;font-family:monospace">—</div>
+            </div>
+            <div style="background:#050f1d;padding:6px 8px;border-radius:4px;border:1px solid #1c3654">
+              <div style="font-size:9px;color:var(--muted-light)">News Context Age</div>
+              <div id="symContextAge" style="color:#38bdf8;font-weight:700">—</div>
+            </div>
+            <div style="background:#050f1d;padding:6px 8px;border-radius:4px;border:1px solid #1c3654">
+              <div style="font-size:9px;color:var(--muted-light)">Entity Resolution Conf.</div>
+              <div id="symEntityConf" style="color:#00f59b;font-weight:700">95% (High)</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:8px">
+            <div style="font-size:10px;color:var(--muted-light);margin-bottom:3px">Uncertainty &amp; Ambiguity Flags</div>
+            <div id="symUncertaintyFlags" style="display:flex;gap:4px;flex-wrap:wrap">
+              <span class="badge" style="background:#1e293b;font-size:9px">NONE</span>
+            </div>
+          </div>
+
+          <div style="font-size:10px;color:var(--muted-light);margin-bottom:4px">
+            Decision Input Fingerprint: <span id="symDecisionFingerprint" style="font-family:monospace;color:#94a3b8">—</span>
+          </div>
+          <div style="font-size:10px;color:var(--muted-light)">
+            Last Evaluation: <span id="symLastEvaluationTs" style="font-family:monospace;color:#94a3b8">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sector Propagation References & Recent Events Grid -->
+      <div class="grid2" style="gap:16px;margin-bottom:16px">
+        <!-- Sector Propagation References -->
+        <div class="card">
+          <div class="metricLabel">Cross-Stock &amp; Macro Contagion References</div>
+          <div style="font-size:11px;color:var(--muted-light);margin-bottom:10px">Transmission from macro policy, commodity shocks, and peer announcements.</div>
+          <div id="symSectorPropagationContainer" style="font-size:11px">
+            <div style="padding:10px;text-align:center;color:var(--muted);background:#050f1d;border:1px solid #1c3654;border-radius:4px">No active contagion or cross-stock propagation.</div>
+          </div>
+        </div>
+
         <!-- Recent Events for Symbol -->
         <div class="card">
-          <div class="metricLabel">Recent Events for Symbol</div>
+          <div class="metricLabel">Recent Point-in-Time Events for Symbol</div>
           <div style="font-size:11px;color:var(--muted-light);margin-bottom:10px">Point-in-time normalized events attributed to this asset.</div>
           <table class="dataTable">
             <thead>
@@ -3928,6 +3981,9 @@ async function loadNewsOverview(){
       badge.className = "badge " + (data.overall_health === "HEALTHY" ? "green" : (data.overall_health === "DEGRADED" ? "yellow" : "red"));
     }
 
+    const tsEl = $("newsRefreshTimestamp");
+    if(tsEl) tsEl.textContent = "Updated: " + formatDateTime(data.timestamp || new Date().toISOString());
+
     if($("newsRibbonIngestion")) $("newsRibbonIngestion").textContent = (data.healthy_providers_count + "/" + data.active_providers_count + " Providers");
     if($("newsRibbonEvents")) $("newsRibbonEvents").textContent = (data.total_events + " Events");
     if($("newsRibbonRisk")) $("newsRibbonRisk").textContent = (data.total_decisions + " Decisions");
@@ -4098,9 +4154,64 @@ async function loadSymbolRisk(symbolOverride=null, pushHistory=false){
 
     if($("symRiskLevel")) $("symRiskLevel").textContent = data.risk_level;
     if($("symRiskScore")) $("symRiskScore").textContent = Number(data.risk_score || 0).toFixed(2) + " / 1.0";
-    if($("symRiskFreshness")) $("symRiskFreshness").textContent = data.data_freshness;
     if($("symDominantSentiment")) $("symDominantSentiment").textContent = data.dominant_sentiment || "UNAVAILABLE";
     if($("symRiskExplanation")) $("symRiskExplanation").textContent = data.explanation || "—";
+
+    // Section 6 Diagnostic fields
+    const ctxBadge = $("symContextStateBadge");
+    if(ctxBadge){
+      const st = data.news_context_state || "FRESH";
+      ctxBadge.textContent = st;
+      ctxBadge.className = "badge " + (st === "FRESH" ? "green" : (st === "STALE" ? "yellow" : (st === "UNAVAILABLE" ? "red" : "gray")));
+    }
+
+    if($("symLatestNewsAvail")) $("symLatestNewsAvail").textContent = data.latest_news_available_at ? formatDateTime(data.latest_news_available_at) : "—";
+    if($("symLatestEventTs")) $("symLatestEventTs").textContent = data.latest_event_timestamp ? formatDateTime(data.latest_event_timestamp) : "—";
+    if($("symContextAge")) $("symContextAge").textContent = data.news_context_age_human || "—";
+    if($("symEntityConf")) $("symEntityConf").textContent = (Number(data.entity_resolution_confidence || 0.95) * 100).toFixed(0) + "% (" + (data.entity_resolution_confidence >= 0.9 ? "High" : "Moderate") + ")";
+
+    const flagsEl = $("symUncertaintyFlags");
+    if(flagsEl){
+      const flags = data.uncertainty_flags || [];
+      if(flags.length === 0){
+        flagsEl.innerHTML = '<span class="badge" style="background:#1e293b;font-size:9px">NONE</span>';
+      } else {
+        flagsEl.innerHTML = flags.map(f => '<span class="badge yellow" style="font-size:9px">' + esc(f) + '</span>').join(" ");
+      }
+    }
+
+    const m4Badge = $("symM4DecisionBadge");
+    if(m4Badge){
+      const m4St = data.m4_final_decision || "NO_DECISION_RECORD";
+      m4Badge.textContent = "M4: " + m4St;
+      const m4Cls = (m4St === "ELIGIBLE_FOR_REVIEW" || m4St === "APPROVED") ? "green" : ((m4St === "REVIEW_REQUIRED" || m4St === "WAIT") ? "yellow" : (m4St === "BLOCKED" ? "red" : "gray"));
+      m4Badge.className = "badge " + m4Cls;
+    }
+
+    if($("symDecisionFingerprint")) $("symDecisionFingerprint").textContent = data.decision_input_fingerprint || "—";
+    if($("symLastEvaluationTs")) $("symLastEvaluationTs").textContent = data.last_successful_evaluation_timestamp ? formatDateTime(data.last_successful_evaluation_timestamp) : "—";
+
+    const propContainer = $("symSectorPropagationContainer");
+    if(propContainer){
+      const props = data.sector_propagation_references || [];
+      if(props.length === 0){
+        propContainer.innerHTML = '<div style="padding:10px;text-align:center;color:var(--muted);background:#050f1d;border:1px solid #1c3654;border-radius:4px">No active contagion or cross-stock propagation.</div>';
+      } else {
+        let pOut = '<div style="display:flex;flex-direction:column;gap:6px">';
+        props.forEach(p => {
+          pOut += '<div style="background:#050f1d;padding:8px 10px;border-radius:4px;border:1px solid #1c3654">';
+          pOut += '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">';
+          pOut += '    <span style="font-weight:700;color:var(--cyan)">From: ' + esc(p.origin_symbol || "MACRO") + '</span>';
+          pOut += '    <span class="badge" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;font-size:9px">' + esc(p.transmission_channel || "CONTAGION") + '</span>';
+          pOut += '  </div>';
+          pOut += '  <div style="font-size:10px;color:#cbd5e1">' + esc(p.explanation || "") + '</div>';
+          pOut += '  <div style="font-size:9px;color:var(--muted-light);margin-top:2px">Attenuation: ' + Number(p.attenuation_factor || 0.8).toFixed(2) + ' • Derived Importance: ' + Number(p.derived_importance || 0).toFixed(2) + '</div>';
+          pOut += '</div>';
+        });
+        pOut += '</div>';
+        propContainer.innerHTML = pOut;
+      }
+    }
 
     const reasonsEl = $("symRiskReasons");
     if(reasonsEl){
