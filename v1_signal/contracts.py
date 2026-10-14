@@ -653,31 +653,44 @@ class V1SignalContract:
     setup_status: V1SetupStatus | None = None
     authority: str = "MANUAL_REAL_MONEY_REVIEW"
     broker_execution: bool = False
+    wait_reasons: tuple[str, ...] = ()
+    rejected_candidates: tuple[Mapping[str, Any], ...] = ()
+    unavailable_evidence: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         ts = pd.Timestamp(self.timestamp)
         valid_until = pd.Timestamp(self.valid_until)
         if ts.tzinfo is None or valid_until.tzinfo is None:
             raise ValueError("V1 timestamps must be timezone-aware")
-        if valid_until < ts:
-            raise ValueError("valid_until must not precede signal timestamp")
+        if valid_until <= ts:
+            raise ValueError("valid_until must not precede signal timestamp and must be strictly later than signal timestamp")
         if not self.signal_id.strip():
             raise ValueError("signal_id must not be empty")
         symbol = self.symbol.strip().upper()
         if not symbol:
             raise ValueError("symbol must not be empty")
-        if self.entry is not None and not _finite(self.entry, "entry"):
-            raise ValueError("entry must be finite")
-        if self.stop_loss is not None and not _finite(self.stop_loss, "stop_loss"):
-            raise ValueError("stop_loss must be finite")
-        if self.target is not None and not _finite(self.target, "target"):
-            raise ValueError("target must be finite")
+        if self.entry is not None:
+            _finite(self.entry, "entry")
+            if float(self.entry) <= 0:
+                raise ValueError("entry must be positive and finite")
+        if self.stop_loss is not None:
+            _finite(self.stop_loss, "stop_loss")
+            if float(self.stop_loss) <= 0:
+                raise ValueError("stop_loss must be positive and finite")
+        if self.target is not None:
+            _finite(self.target, "target")
+            if float(self.target) <= 0:
+                raise ValueError("target must be positive and finite")
         if self.confidence is not None and not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must be in [0, 1]")
         if self.signal is V1Signal.WAIT:
             # WAIT may omit levels; it must never authorize broker execution.
             if self.broker_execution:
                 raise ValueError("WAIT signal cannot enable broker execution")
+            if self.entry is not None or self.stop_loss is not None or self.target is not None:
+                raise ValueError("WAIT signal must not expose actionable trade levels")
+            if self.risk_reward is not None:
+                raise ValueError("WAIT signal must not expose risk_reward")
         else:
             # BUY/SELL/SHORT are actionable only when the complete trade geometry is
             # present and directionally coherent.
@@ -747,6 +760,57 @@ class V1SignalContract:
             {str(k): str(v) for k, v in dict(self.level_reasons).items()},
         )
 
+        # Explicit reasons for WAIT
+        w_reasons = list(self.wait_reasons)
+        if self.signal is V1Signal.WAIT and not w_reasons:
+            if isinstance(self.gates, Mapping):
+                failed_gates = self.gates.get("failed", [])
+                gate_reasons = self.gates.get("reasons", {})
+                for g in failed_gates:
+                    r = gate_reasons.get(g, f"Hard gate '{g}' failed")
+                    w_reasons.append(f"HARD_GATE_FAILED: {g} ({r})")
+                if not self.gates.get("approved", False) and not failed_gates:
+                    w_reasons.append("HARD_GATES: Gate report not approved")
+            for cond in self.risk_conditions:
+                if any(term in str(cond).upper() for term in ("REJECT", "BLOCK", "UNAVAILABLE", "LIMIT")):
+                    w_reasons.append(f"RISK_CONDITION: {cond}")
+            for contra in self.contradicting_factors:
+                w_reasons.append(f"CONTRADICTION: {contra}")
+            if not w_reasons:
+                w_reasons.append("No actionable edge or trade criteria not met")
+        object.__setattr__(self, "wait_reasons", tuple(w_reasons))
+
+        # Explicit unavailable evidence
+        unavail = list(self.unavailable_evidence)
+        if not unavail:
+            for group in evidence_groups:
+                for item in group:
+                    if getattr(item, "status", "").strip().upper() == "UNAVAILABLE":
+                        unavail.append(f"{item.category}:{item.source} - {item.reason}")
+        object.__setattr__(self, "unavailable_evidence", tuple(unavail))
+
+        # Rejected candidates preservation
+        object.__setattr__(
+            self,
+            "rejected_candidates",
+            tuple(dict(c) for c in self.rejected_candidates if isinstance(c, Mapping)),
+        )
+
+    @property
+    def is_actionable(self) -> bool:
+        """Return whether this recommendation is actionable (BUY/SELL/SHORT)."""
+        return self.signal.is_actionable
+
+    @property
+    def is_fresh(self) -> bool:
+        """Return whether market data and decision validity are fresh."""
+        data_fresh = True
+        if isinstance(self.gates, Mapping):
+            states = self.gates.get("states", {})
+            if isinstance(states, Mapping) and "data_fresh" in states:
+                data_fresh = bool(states["data_fresh"])
+        return not self.is_expired and data_fresh
+
     @property
     def is_expired(self) -> bool:
         """Return whether the contract has passed its explicit validity boundary."""
@@ -801,10 +865,15 @@ class V1SignalContract:
         payload["evidence_view"] = self.evidence_view()
         payload["risk_reward"] = self.risk_reward
         payload["is_expired"] = self.is_expired
+        payload["is_fresh"] = self.is_fresh
+        payload["is_actionable"] = self.is_actionable
         payload["broker_execution"] = False
         payload["authority"] = "MANUAL_REAL_MONEY_REVIEW"
         payload["setup_status"] = self.setup_status.value if self.setup_status else None
         payload["confirmed_setup"] = self.confirmed_setup.as_dict() if self.confirmed_setup else None
+        payload["wait_reasons"] = list(self.wait_reasons)
+        payload["rejected_candidates"] = [dict(c) for c in self.rejected_candidates]
+        payload["unavailable_evidence"] = list(self.unavailable_evidence)
 
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         payload["fingerprint"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -847,15 +916,57 @@ class V1SignalContract:
         elif confirmed_setup:
             setup_status = confirmed_setup.status
 
+        wait_reasons = tuple(data.get("wait_reasons", ()))
+        rejected_candidates = tuple(
+            dict(c) for c in data.get("rejected_candidates", ())
+            if isinstance(c, Mapping)
+        )
+        unavailable_evidence = tuple(data.get("unavailable_evidence", ()))
+
+        sig = V1Signal(str(data["signal"]))
+        entry = None if data.get("entry") is None else float(data["entry"])
+        stop_loss = None if data.get("stop_loss") is None else float(data["stop_loss"])
+        target = None if data.get("target") is None else float(data["target"])
+        risk_reward = None if data.get("risk_reward") is None else float(data["risk_reward"])
+        gates = dict(data.get("gates", {}))
+
+        # Fail-closed rules on unvalidated transport dictionaries:
+        if sig is V1Signal.WAIT:
+            entry = None
+            stop_loss = None
+            target = None
+            risk_reward = None
+        elif sig in (V1Signal.BUY, V1Signal.SELL, V1Signal.SHORT):
+            if any(lvl is None for lvl in (entry, stop_loss, target)):
+                sig = V1Signal.WAIT
+                entry = stop_loss = target = risk_reward = None
+                wait_reasons = (*wait_reasons, "Transport signal missing required levels; failed closed to WAIT")
+            elif not (float(entry) > 0 and float(stop_loss) > 0 and float(target) > 0):
+                sig = V1Signal.WAIT
+                entry = stop_loss = target = risk_reward = None
+                wait_reasons = (*wait_reasons, "Transport signal non-positive levels; failed closed to WAIT")
+            elif sig is V1Signal.BUY and not (stop_loss < entry < target):
+                sig = V1Signal.WAIT
+                entry = stop_loss = target = risk_reward = None
+                wait_reasons = (*wait_reasons, "Transport signal invalid BUY geometry; failed closed to WAIT")
+            elif sig in (V1Signal.SELL, V1Signal.SHORT) and not (target < entry < stop_loss):
+                sig = V1Signal.WAIT
+                entry = stop_loss = target = risk_reward = None
+                wait_reasons = (*wait_reasons, "Transport signal invalid SELL geometry; failed closed to WAIT")
+            elif not isinstance(gates, Mapping) or gates.get("approved") is not True:
+                sig = V1Signal.WAIT
+                entry = stop_loss = target = risk_reward = None
+                wait_reasons = (*wait_reasons, "Transport signal gates unapproved; failed closed to WAIT")
+
         return cls(
             signal_id=str(data["signal_id"]),
             timestamp=pd.Timestamp(data["timestamp"]),
             symbol=str(data["symbol"]),
-            signal=V1Signal(str(data["signal"])),
-            entry=None if data.get("entry") is None else float(data["entry"]),
-            stop_loss=None if data.get("stop_loss") is None else float(data["stop_loss"]),
-            target=None if data.get("target") is None else float(data["target"]),
-            risk_reward=None if data.get("risk_reward") is None else float(data["risk_reward"]),
+            signal=sig,
+            entry=entry,
+            stop_loss=stop_loss,
+            target=target,
+            risk_reward=risk_reward,
             confidence=None if data.get("confidence") is None else float(data["confidence"]),
             prediction_evidence=dict(data.get("prediction_evidence", {})),
             valid_until=pd.Timestamp(data["valid_until"]),
@@ -868,11 +979,14 @@ class V1SignalContract:
             risk_conditions=tuple(data.get("risk_conditions", ())),
             level_reasons={str(k): str(v) for k, v in dict(data.get("level_reasons", {})).items()},
             provenance={str(k): str(v) for k, v in dict(data.get("provenance", {})).items()},
-            gates=dict(data.get("gates", {})),
+            gates=gates,
             confirmed_setup=confirmed_setup,
             setup_status=setup_status,
             authority=str(data.get("authority", "MANUAL_REAL_MONEY_REVIEW")),
             broker_execution=bool(data.get("broker_execution", False)),
+            wait_reasons=wait_reasons,
+            rejected_candidates=rejected_candidates,
+            unavailable_evidence=unavailable_evidence,
         )
 
 
@@ -961,6 +1075,8 @@ def build_v1_signal_from_decision(
     sector_context: Any | None = None,
     fundamental_context: Any | None = None,
     gates: Mapping[str, Any] | None = None,
+    rejected_candidates: tuple[Mapping[str, Any], ...] | Sequence[Mapping[str, Any]] = (),
+    wait_reasons: tuple[str, ...] | Sequence[str] = (),
 ) -> V1SignalContract:
     """Adapt the canonical live-paper Strategy/Risk result into V1.
 
@@ -998,7 +1114,12 @@ def build_v1_signal_from_decision(
         raise ValueError("decision timestamp must be timezone-aware")
 
     direction = strategy.direction
-    gate_payload = dict(gates or {})
+    if gates is None and hasattr(decision, "v1_gate_report") and decision.v1_gate_report is not None:
+        report = decision.v1_gate_report
+        gate_payload = report.as_dict() if hasattr(report, "as_dict") else dict(report)
+    else:
+        gate_payload = dict(gates or {})
+
     gate_states = gate_payload.get("states", {})
     gate_approved = bool(gate_payload.get("approved", False))
     if gate_approved:
@@ -1006,6 +1127,16 @@ def build_v1_signal_from_decision(
             isinstance(gate_states, Mapping)
             and all(gate_states.get(name) is True for name in V1_HARD_GATE_NAMES)
         )
+
+    # Check risk status as hard veto: risk retains absolute veto authority
+    risk_status = str(getattr(decision, "risk_status", "APPROVED") or "APPROVED").strip().upper()
+    if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED", "UNKNOWN"):
+        gate_approved = False
+
+    # Check prediction probability: model forecasts cannot independently authorize BUY/SELL
+    if direction not in (StrategyDirection.LONG, StrategyDirection.SHORT):
+        gate_approved = False
+
     # V1 hard gates are authoritative: without an explicit approved gate
     # report the presentation boundary must fail closed to WAIT.
     if gate_approved:
@@ -1017,6 +1148,18 @@ def build_v1_signal_from_decision(
             else V1Signal.WAIT
         )
         entry, stop_loss, target = _risk_levels_from_decision(decision)
+        if entry is None or stop_loss is None or target is None:
+            signal = V1Signal.WAIT
+            entry = stop_loss = target = None
+        elif not (float(entry) > 0 and float(stop_loss) > 0 and float(target) > 0):
+            signal = V1Signal.WAIT
+            entry = stop_loss = target = None
+        elif signal is V1Signal.BUY and not (float(stop_loss) < float(entry) < float(target)):
+            signal = V1Signal.WAIT
+            entry = stop_loss = target = None
+        elif signal in (V1Signal.SELL, V1Signal.SHORT) and not (float(target) < float(entry) < float(stop_loss)):
+            signal = V1Signal.WAIT
+            entry = stop_loss = target = None
     else:
         signal = V1Signal.WAIT
         entry = stop_loss = target = None
@@ -1040,7 +1183,6 @@ def build_v1_signal_from_decision(
         "analysis_version": getattr(prediction, "analysis_version", None),
         "target_version": getattr(prediction, "target_version", None),
     }
-
 
     technical = (
         V1Evidence(
@@ -1183,6 +1325,25 @@ def build_v1_signal_from_decision(
     if getattr(decision, "risk_reason", ""):
         risk_conditions.append(str(decision.risk_reason))
 
+    calculated_wait_reasons = list(wait_reasons)
+    if signal is V1Signal.WAIT and not calculated_wait_reasons:
+        if gate_payload:
+            failed_gates = gate_payload.get("failed", [])
+            gate_reasons = gate_payload.get("reasons", {})
+            for g in failed_gates:
+                r = gate_reasons.get(g, f"Hard gate '{g}' failed")
+                calculated_wait_reasons.append(f"Gate '{g}' failed: {r}")
+            if not gate_approved and not failed_gates:
+                calculated_wait_reasons.append("V1 hard-gate report was not approved")
+        else:
+            calculated_wait_reasons.append("V1 hard-gate report missing: failed closed to WAIT")
+
+        if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED", "UNKNOWN"):
+            calculated_wait_reasons.append(f"Risk status '{risk_status}': {getattr(decision, 'risk_reason', 'Vetoed by risk controls')}")
+
+        if direction not in (StrategyDirection.LONG, StrategyDirection.SHORT):
+            calculated_wait_reasons.append(f"Strategy evaluated direction={direction}: {getattr(strategy, 'rationale', 'No actionable edge')}")
+
     return V1SignalContract(
         signal_id=_deterministic_signal_id(
             timestamp=timestamp,
@@ -1199,7 +1360,7 @@ def build_v1_signal_from_decision(
         entry=entry,
         stop_loss=stop_loss,
         target=target,
-        risk_reward=_rr(direction, entry, stop_loss, target),
+        risk_reward=_rr(direction, entry, stop_loss, target) if signal is not V1Signal.WAIT else None,
         confidence=strategy.prediction_probability,
         prediction_evidence=prediction_evidence,
         valid_until=valid_until,
@@ -1240,6 +1401,8 @@ def build_v1_signal_from_decision(
         },
         authority="MANUAL_REAL_MONEY_REVIEW",
         broker_execution=False,
+        wait_reasons=tuple(calculated_wait_reasons),
+        rejected_candidates=tuple(dict(c) for c in rejected_candidates if isinstance(c, Mapping)),
     )
 
 
@@ -1287,23 +1450,44 @@ def build_v1_signal(
     supporting_factors: tuple[str, ...] = (),
     contradicting_factors: tuple[str, ...] = (),
     risk_conditions: tuple[str, ...] = (),
+    gates: Mapping[str, Any] | None = None,
+    wait_reasons: tuple[str, ...] | Sequence[str] = (),
+    rejected_candidates: tuple[Mapping[str, Any], ...] | Sequence[Mapping[str, Any]] = (),
+    unavailable_evidence: tuple[str, ...] | Sequence[str] = (),
 ) -> V1SignalContract:
     """Adapt the existing LiveSignal into the canonical V1 review contract."""
     if not isinstance(live_signal, LiveSignal):
         raise TypeError("live_signal must be a LiveSignal")
 
-    if live_signal.status is LiveSignalStatus.ACTIONABLE:
+    gate_payload = dict(gates) if gates is not None else {"approved": live_signal.status is LiveSignalStatus.ACTIONABLE}
+    gate_states = gate_payload.get("states", {})
+    gate_approved = bool(gate_payload.get("approved", False))
+    if gate_approved and isinstance(gate_states, Mapping) and gate_states:
+        gate_approved = all(gate_states.get(name) is True for name in V1_HARD_GATE_NAMES)
+
+    if gate_approved and live_signal.status is LiveSignalStatus.ACTIONABLE:
         signal = (
             V1Signal.BUY
             if live_signal.direction is StrategyDirection.LONG
             else V1Signal.SELL
         )
+        entry = live_signal.entry_price
+        stop = live_signal.stop_price
+        target = live_signal.target_price
+        rr = _rr(live_signal.direction, entry, stop, target)
     else:
         signal = V1Signal.WAIT
+        entry = None
+        stop = None
+        target = None
+        rr = None
 
-    entry = live_signal.entry_price
-    stop = live_signal.stop_price
-    target = live_signal.target_price
+    calculated_wait_reasons = list(wait_reasons)
+    if signal is V1Signal.WAIT and not calculated_wait_reasons:
+        if live_signal.status is not LiveSignalStatus.ACTIONABLE:
+            calculated_wait_reasons.append(f"LiveSignalStatus={live_signal.status.value}: not actionable")
+        if not gate_approved:
+            calculated_wait_reasons.append("Gate report was not approved")
 
     return V1SignalContract(
         signal_id=live_signal.signal_id,
@@ -1313,7 +1497,7 @@ def build_v1_signal(
         entry=entry,
         stop_loss=stop,
         target=target,
-        risk_reward=_rr(live_signal.direction, entry, stop, target),
+        risk_reward=rr,
         confidence=live_signal.strategy.prediction_probability,
         prediction_evidence=_prediction_evidence(live_signal),
         valid_until=valid_until,
@@ -1336,10 +1520,13 @@ def build_v1_signal(
             if signal is not V1Signal.WAIT
             else {}
         ),
-        gates={"approved": signal is not V1Signal.WAIT},
+        gates=gate_payload,
         provenance=live_signal.provenance,
         authority="MANUAL_REAL_MONEY_REVIEW",
         broker_execution=False,
+        wait_reasons=tuple(calculated_wait_reasons),
+        rejected_candidates=tuple(dict(c) for c in rejected_candidates if isinstance(c, Mapping)),
+        unavailable_evidence=tuple(unavailable_evidence),
     )
 
 

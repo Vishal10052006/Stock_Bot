@@ -8,7 +8,7 @@ The uploaded **STOCK_BOT V1 Final Trading Decision & Dashboard Roadmap** is the 
 
 | V1 phase | Current implementation | Status |
 |---|---|---|
-| V1.1 Canonical Signal | `v1_signal/contracts.py` provides immutable BUY/SELL/WAIT, levels, R:R, confidence, valid-until, evidence, provenance and serialized hard-gate state | ALIGNED |
+| V1.1 Canonical Signal | `v1_signal/contracts.py` provides typed, immutable `V1SignalContract` with BUY/SELL/WAIT actions, directional levels, R:R validation, prediction evidence, strict validity bounds (`valid_until > ts`), explicit `wait_reasons`, `rejected_candidates`, `unavailable_evidence`, full subsystem provenance, and locked broker invariants | COMPLETED & VERIFIED |
 | V1.2 Evidence Aggregation | Canonical adapter publishes research, technical, fundamental, market/sector and prediction evidence with explicit UNAVAILABLE states | ALIGNED |
 | V1.3 Entry / SL / Target | RiskAssessment levels are propagated to the V1 contract; actionable signals enforce directional geometry and deterministic R:R | ALIGNED |
 | V1.4 Final Ranking | Final candidate layer applies the explicit V1 hard-gate chain before ranking and ranks using scanner, prediction, market/sector, evidence, liquidity, R:R and normalized risk quality | ALIGNED |

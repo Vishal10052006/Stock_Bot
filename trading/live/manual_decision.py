@@ -45,6 +45,35 @@ class CanonicalLiveDecision:
     news_risk_assessment: Any | None = None
     decision_record: Any | None = None
 
+    def to_v1_signal_contract(
+        self,
+        *,
+        valid_until: pd.Timestamp | None = None,
+        gates: Mapping[str, Any] | None = None,
+        rejected_candidates: tuple[Mapping[str, Any], ...] | Any = (),
+    ) -> Any:
+        """Convert this canonical live decision into the authoritative V1SignalContract."""
+        from v1_signal.contracts import build_v1_signal_from_decision
+
+        vu = (
+            pd.Timestamp(valid_until)
+            if valid_until is not None
+            else pd.Timestamp(self.strategy.timestamp) + pd.Timedelta(minutes=5)
+        )
+        resolved_gates = gates
+        if resolved_gates is None and self.v1_gate_report is not None:
+            resolved_gates = (
+                self.v1_gate_report.as_dict()
+                if hasattr(self.v1_gate_report, "as_dict")
+                else dict(self.v1_gate_report)
+            )
+        return build_v1_signal_from_decision(
+            self,
+            valid_until=vu,
+            gates=resolved_gates,
+            rejected_candidates=rejected_candidates,
+        )
+
 
 def _risk_context_block(
     prediction: PredictionContext,

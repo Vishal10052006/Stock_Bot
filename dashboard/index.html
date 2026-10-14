@@ -2720,9 +2720,13 @@ function render(){
       deskCardsGrid.style.display = "none";
       const noTradeReason = $("v1NoTradeReason");
       if(noTradeReason){
-        noTradeReason.textContent = (finalCand?.status === "CUTOFF_PASSED" || finalCand?.status === "PAST_10AM_CUTOFF")
-          ? "Decision deadline passed (10:00:00 AM IST cutoff). No new setups may be created today. Existing setups monitored."
-          : "Zero candidates survived mandatory Strategy, Risk, Hard Gate, and 10:00 AM Cutoff filters. Capital is protected.";
+        if(signal?.wait_reasons && Array.isArray(signal.wait_reasons) && signal.wait_reasons.length > 0){
+          noTradeReason.textContent = "WAIT: " + signal.wait_reasons.join(" • ");
+        } else if(finalCand?.status === "CUTOFF_PASSED" || finalCand?.status === "PAST_10AM_CUTOFF") {
+          noTradeReason.textContent = "Decision deadline passed (10:00:00 AM IST cutoff). No new setups may be created today. Existing setups monitored.";
+        } else {
+          noTradeReason.textContent = "Zero candidates survived mandatory Strategy, Risk, Hard Gate, and 10:00 AM Cutoff filters. Capital is protected.";
+        }
       }
     } else {
       noTradeBanner.style.display = "none";
@@ -2892,6 +2896,22 @@ function render(){
       '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--cyan)">screen_observer</b><span class="badge '+(scrDisc?'yellow':'green')+'" style="font-size:9px">'+(scrDisc?'DISCREPANCY DETECTED':esc(scrStatus))+'</span></div>' +
       '<div style="margin-top:4px;color:#d5e1ee">Visual verification: '+(screenObs.observation_summary||('Observed on screen. Discrepancy: '+(scrDisc?'YES':'NONE')))+'</div>' +
       '<div style="color:#eab308;font-size:10px;margin-top:4px">⚠️ Strict Boundary: Visual observation only; does not override canonical market data.</div>' +
+      '</div></div>';
+  }
+
+  // Explicit Unavailable Evidence rendering
+  if(signal?.unavailable_evidence && Array.isArray(signal.unavailable_evidence) && signal.unavailable_evidence.length > 0){
+    blocks += '<div style="margin:10px 0"><b style="font-size:12px;color:var(--yellow)">⚠️ Explicit Unavailable Evidence</b>' +
+      '<div style="margin:7px 0;padding:6px 8px;background:#1a1505;border-radius:6px;border:1px solid #42350a">' +
+      signal.unavailable_evidence.map(u => '<div style="color:#facc15;font-size:11px;margin:2px 0">• ' + esc(u) + '</div>').join("") +
+      '</div></div>';
+  }
+
+  // Explicit Rejected Candidates rendering
+  if(signal?.rejected_candidates && Array.isArray(signal.rejected_candidates) && signal.rejected_candidates.length > 0){
+    blocks += '<div style="margin:10px 0"><b style="font-size:12px;color:#8ea5bb">🚫 Rejected Candidates</b>' +
+      '<div style="margin:7px 0;padding:6px 8px;background:#0d141e;border-radius:6px;border:1px solid #1c2738">' +
+      signal.rejected_candidates.map(rc => '<div style="color:#d5e1ee;font-size:11px;margin:3px 0"><b>' + esc(rc.symbol || "UNKNOWN") + '</b>: ' + esc(Array.isArray(rc.reject_reasons) ? rc.reject_reasons.join(", ") : (rc.reason || "Rejected by hard gates")) + '</div>').join("") +
       '</div></div>';
   }
 
