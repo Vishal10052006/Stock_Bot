@@ -355,8 +355,18 @@ def main(argv: list[str] | None = None) -> int:
     rendered = json.dumps(report, indent=2, sort_keys=True)
     print(rendered)
     if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(rendered + "\n", encoding="utf-8")
+        # The report must never overwrite the manifest or a source partition.
+        # Resolve symlinks and relative paths before checking containment.
+        report_path = args.report.resolve()
+        dataset_root = args.dataset_dir.resolve()
+        if report_path == dataset_root or dataset_root in report_path.parents:
+            print(
+                "Refusing to write --report inside --dataset-dir; choose an external path.",
+                file=sys.stderr,
+            )
+            return 2
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(rendered + "\n", encoding="utf-8")
     return 0 if report["status"] == "PASS" else 1
 
 
