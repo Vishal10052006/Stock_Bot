@@ -17,6 +17,9 @@ def risk_row(timestamp: str) -> dict[str, object]:
     return {
         "timestamp": pd.Timestamp(timestamp, tz="UTC"),
         "symbol": "RELIANCE",
+        "open": 100.0,
+        "high": 100.0,
+        "low": 100.0,
         "close": 100.0,
         "atr_14": 2.0,
         "swing_low": 96.0,

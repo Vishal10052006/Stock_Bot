@@ -10,7 +10,7 @@ open a new trade.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 import math
 
@@ -120,6 +120,15 @@ class BacktestResult:
         return sum(outcome.net_pnl for outcome in self.outcomes)
 
 
+@dataclass(frozen=True, slots=True)
+class _QueuedOrder:
+    authorization: ExecutionAuthorization
+    stop_price: float | None
+    target_price: float | None
+    signal_timestamp: pd.Timestamp
+    signal_day: object
+
+
 class HistoricalBacktestEngine:
     """Replay historical rows through the existing trading authorities."""
 
@@ -152,6 +161,7 @@ class HistoricalBacktestEngine:
         self._last_marks: dict[str, float] = {}
         self._day_start_equity = self.config.starting_equity
         self._active_day: object | None = None
+        self._pending_orders: dict[str, _QueuedOrder] = {}
 
     def run(self, rows: pd.DataFrame) -> BacktestResult:
         working = self._prepare_rows(rows)
@@ -161,29 +171,60 @@ class HistoricalBacktestEngine:
         steps: list[BacktestStep] = []
         session_end_rows = self._session_end_rows(working)
         final_timestamp = working["timestamp"].max()
+        self._pending_orders = {}
 
         for _, row in working.iterrows():
             timestamp = pd.Timestamp(row["timestamp"])
             symbol = str(row["symbol"]).upper()
-            price = float(row[self.config.price_column])
+            open_price = float(row["open"])
+            close_price = float(row["close"])
+            current_day = timestamp.tz_convert("Asia/Kolkata").date()
+            session_end = (symbol, timestamp) in session_end_rows
 
+            # 1. Fill any pending order queued from preceding candle at current candle open
+            executed_order: PaperOrder | None = None
+            queued = self._pending_orders.pop(symbol, None)
+            if queued is not None:
+                # Causal execution constraints:
+                # - Must be same trading session (intraday only: no overnight execution)
+                # - No new entry on the final session candle
+                # - Symbol must not already have an open trade
+                if (
+                    queued.signal_day == current_day
+                    and not session_end
+                    and self._open_trade(symbol) is None
+                ):
+                    execution_auth = replace(
+                        queued.authorization,
+                        timestamp=timestamp,
+                        approved_notional=open_price * queued.authorization.approved_quantity,
+                    )
+                    executed_order = self._handle_authorized_decision(
+                        authorization=execution_auth,
+                        price=open_price,
+                        stop_price=queued.stop_price,
+                        target_price=queued.target_price,
+                    )
+
+            # 2. Manage open trade during current candle using real intrabar high and low
             self._manage_open_trade(row, timestamp)
-            self._last_marks[symbol] = price
+            self._last_marks[symbol] = close_price
             self._close_expired_trade(
                 symbol=symbol,
                 timestamp=timestamp,
-                price=price,
+                price=close_price,
             )
 
-            session_end = (symbol, timestamp) in session_end_rows
+            # 3. Session end square-off
             if session_end and self._open_trade(symbol) is not None:
                 self._close_trade(
                     symbol=symbol,
                     timestamp=timestamp,
-                    price=price,
+                    price=close_price,
                 )
                 self._trade_levels.pop(symbol, None)
 
+            # 4. Strategy decision on completed candle
             strategy_input = self._strategy_input_from_row(
                 row,
                 timestamp=timestamp,
@@ -191,6 +232,7 @@ class HistoricalBacktestEngine:
             )
             strategy, _trace = self.strategy_engine.decide(strategy_input)
 
+            # 5. Risk authorization on completed candle
             state = self._portfolio_state(
                 timestamp=timestamp,
                 symbol=symbol,
@@ -233,28 +275,37 @@ class HistoricalBacktestEngine:
                 ),
             )
 
-            order: PaperOrder | None = None
+            # 6. Queue authorized order for NEXT eligible candle
+            # Signal derived from completed candle must NOT execute at current candle open or close.
+            # Queues order only if:
+            # - Authorization is approved
+            # - Not session_end (final candle cannot open/queue a trade)
+            # - timestamp < final_timestamp (cannot queue if no next candle exists in dataset)
+            # - Symbol has no open trade
             if (
                 not session_end
                 and timestamp < final_timestamp
                 and authorization.status is ExecutionAuthorizationStatus.AUTHORIZED
+                and self._open_trade(symbol) is None
             ):
-                order = self._handle_authorized_decision(
+                self._pending_orders[symbol] = _QueuedOrder(
                     authorization=authorization,
-                    price=price,
                     stop_price=assessment.stop_price,
                     target_price=assessment.target_price,
+                    signal_timestamp=timestamp,
+                    signal_day=current_day,
                 )
 
+            # 7. Record BacktestStep with executed_order (if filled at this step)
             steps.append(
                 BacktestStep(
                     timestamp=timestamp,
                     symbol=symbol,
-                    price=price,
+                    price=close_price,
                     strategy=strategy,
                     risk=risk,
                     authorization=authorization,
-                    order=order,
+                    order=executed_order,
                     target_price=assessment.target_price,
                     stop_price=assessment.stop_price,
                 )
@@ -416,8 +467,8 @@ class HistoricalBacktestEngine:
         if levels is None:
             return
 
-        high = float(row.get("high", close_price))
-        low = float(row.get("low", close_price))
+        high = float(row["high"])
+        low = float(row["low"])
         if high <= 0 or low <= 0 or low > high:
             raise ValueError(
                 "historical high/low prices must be positive and ordered"
@@ -646,6 +697,9 @@ class HistoricalBacktestEngine:
         required = {
             "timestamp",
             "symbol",
+            "open",
+            "high",
+            "low",
             "close",
             "regime",
             "regime_probability",
@@ -679,22 +733,24 @@ class HistoricalBacktestEngine:
             raise ValueError("backtest symbols must not be empty")
         working["symbol"] = symbols
 
-        for column in ("close",):
+        for column in ("open", "high", "low", "close"):
             values = pd.to_numeric(working[column], errors="coerce")
             if values.isna().any() or (values <= 0).any():
                 raise ValueError(
                     f"backtest {column} prices must be positive and numeric"
                 )
 
-        if "high" in working.columns and "low" in working.columns:
-            high = pd.to_numeric(working["high"], errors="coerce")
-            low = pd.to_numeric(working["low"], errors="coerce")
-            if high.isna().any() or low.isna().any():
-                raise ValueError("backtest high/low prices must be numeric")
-            if (high <= 0).any() or (low <= 0).any():
-                raise ValueError("backtest high/low prices must be positive")
-            if (high < low).any():
-                raise ValueError("backtest high prices must be >= low prices")
+        high = pd.to_numeric(working["high"], errors="coerce")
+        low = pd.to_numeric(working["low"], errors="coerce")
+        open_price = pd.to_numeric(working["open"], errors="coerce")
+        close_price = pd.to_numeric(working["close"], errors="coerce")
+
+        if (high < low).any():
+            raise ValueError("backtest high prices must be >= low prices")
+        if (high < open_price).any() or (high < close_price).any():
+            raise ValueError("backtest high prices must be >= max(open, close)")
+        if (low > open_price).any() or (low > close_price).any():
+            raise ValueError("backtest low prices must be <= min(open, close)")
 
         if "volume" in working.columns:
             volume = pd.to_numeric(working["volume"], errors="coerce")

@@ -84,28 +84,31 @@ def test_validation_executor_can_run_authoritative_backtest() -> None:
     data = _dataset()
     timestamps = pd.date_range(
         "2026-01-01 09:15:00",
-        periods=2,
+        periods=3,
         freq="5min",
         tz="UTC",
     )
     backtest_rows = pd.DataFrame(
         {
             "timestamp": timestamps,
-            "symbol": ["ITC", "ITC"],
-            "close": [100.0, 101.0],
-            "atr_14": [2.0, 2.0],
-            "swing_low": [96.0, 96.0],
-            "swing_high": [104.0, 104.0],
-            "support_20": [95.0, 95.0],
-            "resistance_20": [105.0, 105.0],
-            "regime": ["TREND_UP", "TREND_UP"],
-            "regime_probability": [0.90, 0.90],
-            "vwap_distance_pct": [1.0, 1.0],
-            "rvol_20": [1.5, 1.5],
-            "higher_high": [True, True],
-            "higher_low": [True, True],
-            "lower_low": [False, False],
-            "lower_high": [False, False],
+            "symbol": ["ITC", "ITC", "ITC"],
+            "open": [100.0, 100.0, 101.0],
+            "high": [100.0, 101.0, 101.0],
+            "low": [100.0, 100.0, 101.0],
+            "close": [100.0, 101.0, 101.0],
+            "atr_14": [2.0, 2.0, 2.0],
+            "swing_low": [96.0, 96.0, 96.0],
+            "swing_high": [104.0, 104.0, 104.0],
+            "support_20": [95.0, 95.0, 95.0],
+            "resistance_20": [105.0, 105.0, 105.0],
+            "regime": ["TREND_UP", "TREND_UP", "TREND_UP"],
+            "regime_probability": [0.90, 0.90, 0.90],
+            "vwap_distance_pct": [1.0, 1.0, 1.0],
+            "rvol_20": [1.5, 1.5, 1.5],
+            "higher_high": [True, True, True],
+            "higher_low": [True, True, True],
+            "lower_low": [False, False, False],
+            "lower_high": [False, False, False],
         }
     )
 

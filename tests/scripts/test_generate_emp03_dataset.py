@@ -8,6 +8,7 @@ import pytest
 
 from scripts.trading.generate_emp03_dataset import (
     STRATEGY_READY_V2_COLUMNS,
+    STRATEGY_READY_V3_COLUMNS,
     build_strategy_ready_dataset,
 )
 
@@ -65,7 +66,7 @@ def test_schema_and_column_contract() -> None:
     stocks, market = _make_synthetic_session(["RELIANCE", "TCS"], periods=120)
     result, metrics = build_strategy_ready_dataset(stocks, market)
 
-    assert tuple(result.columns) == STRATEGY_READY_V2_COLUMNS
+    assert tuple(result.columns) == STRATEGY_READY_V3_COLUMNS
     assert set(result["symbol"].unique()) == {"RELIANCE", "TCS"}
     assert not result.empty
     assert metrics["total_warm_up_dropped_rows"] > 0
@@ -74,6 +75,14 @@ def test_schema_and_column_contract() -> None:
     # Check finite values and bounds
     assert result["regime_probability"].between(0.0, 1.0).all()
     assert (result["close"] > 0).all()
+    assert (result["open"] > 0).all()
+    assert (result["high"] > 0).all()
+    assert (result["low"] > 0).all()
+    assert (result["high"] >= result["low"]).all()
+    assert (result["high"] >= result["open"]).all()
+    assert (result["high"] >= result["close"]).all()
+    assert (result["low"] <= result["open"]).all()
+    assert (result["low"] <= result["close"]).all()
     assert (result["atr_14"] > 0).all()
 
 

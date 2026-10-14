@@ -12,7 +12,10 @@ def _row(timestamp: str, close: float) -> dict:
     return {
         "timestamp": timestamp,
         "symbol": "ITC",
+        "open": close,
         "close": close,
+        "high": close,
+        "low": close,
         "regime": "TREND_UP",
         "regime_probability": 0.90,
         "vwap_distance_pct": 1.0,
@@ -21,8 +24,6 @@ def _row(timestamp: str, close: float) -> dict:
         "higher_low": True,
         "lower_low": False,
         "lower_high": False,
-        "high": close,
-        "low": close,
         "atr_14": 2.0,
         "support_20": close - 2.0,
         "resistance_20": close + 2.0,
@@ -36,6 +37,7 @@ def test_report_is_json_safe() -> None:
             [
                 _row("2026-01-01 09:15:00+05:30", 100.0),
                 _row("2026-01-01 09:20:00+05:30", 101.0),
+                _row("2026-01-01 09:25:00+05:30", 102.0),
             ]
         )
     )
@@ -43,7 +45,7 @@ def test_report_is_json_safe() -> None:
     report = build_report(result)
     payload = report.to_dict()
 
-    assert payload["step_count"] == 2
+    assert payload["step_count"] == 3
     assert payload["order_count"] == 1
     assert payload["completed_trade_count"] == 1
     assert payload["trade_count"] == 1

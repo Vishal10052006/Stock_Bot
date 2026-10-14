@@ -39,13 +39,28 @@ class BacktestIntegrationReport:
         return tuple(case for case in self.cases if not case.passed)
 
 
-def _row(timestamp: str, *, close: float = 100.0, regime: str = "TREND_UP") -> dict:
+def _row(
+    timestamp: str,
+    *,
+    close: float = 100.0,
+    open: float | None = None,
+    high: float | None = None,
+    low: float | None = None,
+    regime: str = "TREND_UP",
+) -> dict:
+    if open is None:
+        open = close
+    if high is None:
+        high = max(open, close)
+    if low is None:
+        low = min(open, close)
     return {
         "timestamp": timestamp,
         "symbol": "ITC",
+        "open": open,
         "close": close,
-        "high": close,
-        "low": close,
+        "high": high,
+        "low": low,
         "regime": regime,
         "regime_probability": 0.90,
         "vwap_distance_pct": 1.0,
@@ -78,10 +93,11 @@ def run_backtest_integration_certification() -> BacktestIntegrationReport:
         rows = pd.DataFrame([
             _row("2026-01-01 09:15:00+05:30", close=100.0),
             _row("2026-01-01 09:20:00+05:30", close=101.0),
+            _row("2026-01-01 09:25:00+05:30", close=101.0),
         ])
         result = HistoricalBacktestEngine().run(rows)
 
-        assert len(result.steps) == 2
+        assert len(result.steps) == 3
         assert len(result.orders) == 1
         step = result.steps[0]
         assert step.authorization.status is ExecutionAuthorizationStatus.AUTHORIZED
@@ -132,6 +148,7 @@ def run_backtest_integration_certification() -> BacktestIntegrationReport:
         rows = pd.DataFrame([
             _row("2026-01-01 09:15:00+05:30"),
             _row("2026-01-01 09:20:00+05:30", close=101.0),
+            _row("2026-01-01 09:25:00+05:30", close=101.0),
         ])
         result = HistoricalBacktestEngine(
             config=BacktestConfig(quantity=1.0)

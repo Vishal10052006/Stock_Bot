@@ -20,6 +20,9 @@ def strategy_row(
     return {
         "timestamp": pd.Timestamp(timestamp, tz="UTC"),
         "symbol": symbol,
+        "open": 100.0,
+        "high": 100.0,
+        "low": 100.0,
         "close": 100.0,
         "regime": regime,
         "regime_probability": probability,

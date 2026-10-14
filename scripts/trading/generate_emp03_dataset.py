@@ -71,6 +71,28 @@ STRATEGY_READY_V2_COLUMNS: tuple[str, ...] = (
     "resistance_20",
 )
 
+STRATEGY_READY_V3_COLUMNS: tuple[str, ...] = (
+    "timestamp",
+    "symbol",
+    "open",
+    "high",
+    "low",
+    "close",
+    "regime",
+    "regime_probability",
+    "vwap_distance_pct",
+    "rvol_20",
+    "higher_high",
+    "higher_low",
+    "lower_low",
+    "lower_high",
+    "atr_14",
+    "swing_high",
+    "swing_low",
+    "support_20",
+    "resistance_20",
+)
+
 SECTOR_SYMBOLS: frozenset[str] = frozenset(
     {
         "NIFTY_AUTO",
@@ -233,14 +255,17 @@ def build_strategy_ready_dataset(
             validate="many_to_one",
         )
 
-        # Decision close from raw candles
+        # OHLC from raw candles
+        sym_rows["open"] = ordered["open"].values
+        sym_rows["high"] = ordered["high"].values
+        sym_rows["low"] = ordered["low"].values
         sym_rows["close"] = ordered["close"].values
 
         # Candidate structure levels from indicators
         for col in ("atr_14", "swing_high", "swing_low", "support_20", "resistance_20"):
             sym_rows[col] = ind_df[col].values
 
-        symbol_frames.append(sym_rows.loc[:, list(STRATEGY_READY_V2_COLUMNS)])
+        symbol_frames.append(sym_rows.loc[:, list(STRATEGY_READY_V3_COLUMNS)])
 
     decision_rows = pd.concat(symbol_frames, ignore_index=True)
     result = decision_rows.copy()
@@ -248,7 +273,7 @@ def build_strategy_ready_dataset(
     # Drop warm-up rows where indicators are undefined (e.g. initial 40 bars)
     # Warm-up rows are excluded rather than fabricated.
     pre_drop_count = len(result)
-    result = result.dropna(subset=list(STRATEGY_READY_V2_COLUMNS)).copy()
+    result = result.dropna(subset=list(STRATEGY_READY_V3_COLUMNS)).copy()
 
     # Cast boolean structure columns cleanly
     structure_bool_columns = (
@@ -262,6 +287,9 @@ def build_strategy_ready_dataset(
 
     # Numeric conversions and validity checks
     for num_col in (
+        "open",
+        "high",
+        "low",
         "close",
         "regime_probability",
         "vwap_distance_pct",
@@ -279,8 +307,14 @@ def build_strategy_ready_dataset(
         raise ValueError("regime_probability is outside valid [0, 1] range")
     if (~np.isfinite(result["regime_probability"])).any():
         raise ValueError("regime_probability contains non-finite values")
-    if (result["close"] <= 0).any():
-        raise ValueError("close price contains non-positive values")
+    if (result["close"] <= 0).any() or (result["open"] <= 0).any() or (result["high"] <= 0).any() or (result["low"] <= 0).any():
+        raise ValueError("OHLC prices contain non-positive values")
+    if (result["high"] < result["low"]).any():
+        raise ValueError("high prices must be >= low prices")
+    if (result["high"] < result["open"]).any() or (result["high"] < result["close"]).any():
+        raise ValueError("high prices must be >= max(open, close)")
+    if (result["low"] > result["open"]).any() or (result["low"] > result["close"]).any():
+        raise ValueError("low prices must be <= min(open, close)")
     if (result["atr_14"] <= 0).any():
         raise ValueError("atr_14 contains non-positive values")
 
@@ -343,8 +377,8 @@ def generate_and_save_dataset(
 
     # Lineage manifest
     manifest_data = {
-        "manifest_version": "STRATEGY-DATASET-MANIFEST-v2",
-        "dataset_version": "strategy-ready-v2",
+        "manifest_version": "STRATEGY-DATASET-MANIFEST-v3",
+        "dataset_version": "strategy-ready-v3",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "code_version": get_git_revision(),
         "provenance": {

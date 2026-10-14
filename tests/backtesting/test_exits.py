@@ -13,10 +13,14 @@ def _row(
     close: float,
     high: float,
     low: float,
+    open: float | None = None,
 ) -> dict:
+    if open is None:
+        open = close
     return {
         "timestamp": timestamp,
         "symbol": "ITC",
+        "open": open,
         "close": close,
         "high": high,
         "low": low,
@@ -47,9 +51,10 @@ def test_target_partially_exits_and_remaining_position_is_closed() -> None:
                 ),
                 _row(
                     "2026-01-01 09:20:00+05:30",
+                    open=100.0,
                     close=103.0,
                     high=104.0,
-                    low=103.0,
+                    low=100.0,
                 ),
                 _row(
                     "2026-01-01 09:25:00+05:30",
@@ -79,9 +84,16 @@ def test_stop_takes_precedence_when_stop_and_target_share_a_bar() -> None:
                 ),
                 _row(
                     "2026-01-01 09:20:00+05:30",
+                    open=100.0,
                     close=99.0,
                     high=104.0,
                     low=97.0,
+                ),
+                _row(
+                    "2026-01-01 09:25:00+05:30",
+                    close=99.0,
+                    high=100.0,
+                    low=98.0,
                 ),
             ]
         )
