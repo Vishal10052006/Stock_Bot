@@ -839,6 +839,11 @@ class V1SignalContract:
             for name, items in groups.items()
         }
 
+    @property
+    def fingerprint(self) -> str:
+        """Deterministic SHA-256 fingerprint of the immutable signal contract decision."""
+        return self.as_dict()["fingerprint"]
+
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-safe dashboard/API representation."""
         payload = asdict(self)
@@ -875,7 +880,13 @@ class V1SignalContract:
         payload["rejected_candidates"] = [dict(c) for c in self.rejected_candidates]
         payload["unavailable_evidence"] = list(self.unavailable_evidence)
 
-        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        # Compute stable fingerprint over immutable contract attributes,
+        # strictly excluding dynamic wall-clock properties (is_expired, is_fresh) and the fingerprint itself.
+        canonical_dict = {
+            k: v for k, v in payload.items()
+            if k not in ("is_expired", "is_fresh", "fingerprint")
+        }
+        canonical = json.dumps(canonical_dict, sort_keys=True, separators=(",", ":"), default=str)
         payload["fingerprint"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         return payload
 
@@ -1130,7 +1141,31 @@ def build_v1_signal_from_decision(
 
     # Check risk status as hard veto: risk retains absolute veto authority
     risk_status = str(getattr(decision, "risk_status", "APPROVED") or "APPROVED").strip().upper()
-    if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED", "UNKNOWN"):
+    if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED"):
+        gate_approved = False
+
+    # Check M3 News Risk Gate: hard block or unknown fails safe
+    news_risk = getattr(decision, "news_risk_assessment", None)
+    if news_risk is not None:
+        if getattr(news_risk, "is_blocked", False) or getattr(news_risk, "is_unknown", False):
+            gate_approved = False
+
+    # Check M4 canonical DecisionPipeline record if present: only ELIGIBLE_FOR_REVIEW can be actionable
+    decision_record = getattr(decision, "decision_record", None)
+    if decision_record is not None:
+        dec_status = getattr(decision_record, "status", None)
+        if dec_status is not None:
+            status_val = getattr(dec_status, "value", str(dec_status)).strip().upper()
+            if status_val != "ELIGIBLE_FOR_REVIEW":
+                gate_approved = False
+
+    # Check prediction class: NO_EDGE or missing prediction cannot authorize actionable trade
+    pred_class = getattr(prediction, "predicted_class", None)
+    if pred_class in ("NO_EDGE", None) or not pred_class:
+        gate_approved = False
+
+    # Check expiration: if valid_until <= timestamp, cannot be actionable
+    if valid_until <= timestamp:
         gate_approved = False
 
     # Check prediction probability: model forecasts cannot independently authorize BUY/SELL
@@ -1338,8 +1373,22 @@ def build_v1_signal_from_decision(
         else:
             calculated_wait_reasons.append("V1 hard-gate report missing: failed closed to WAIT")
 
-        if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED", "UNKNOWN"):
+        if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED"):
             calculated_wait_reasons.append(f"Risk status '{risk_status}': {getattr(decision, 'risk_reason', 'Vetoed by risk controls')}")
+
+        if news_risk is not None and (getattr(news_risk, "is_blocked", False) or getattr(news_risk, "is_unknown", False)):
+            calculated_wait_reasons.append(f"News risk gate veto: {getattr(news_risk, 'explanation', 'Blocked by news risk policy')}")
+
+        if decision_record is not None and getattr(decision_record, "status", None) is not None:
+            rec_status = getattr(decision_record.status, "value", str(decision_record.status)).strip().upper()
+            if rec_status != "ELIGIBLE_FOR_REVIEW":
+                calculated_wait_reasons.append(f"Canonical decision status '{rec_status}': {getattr(decision_record, 'reason_codes', ())}")
+
+        if pred_class in ("NO_EDGE", None) or not pred_class:
+            calculated_wait_reasons.append(f"Prediction class is '{pred_class}': setup has no actionable edge")
+
+        if valid_until <= timestamp:
+            calculated_wait_reasons.append("Decision validity has expired")
 
         if direction not in (StrategyDirection.LONG, StrategyDirection.SHORT):
             calculated_wait_reasons.append(f"Strategy evaluated direction={direction}: {getattr(strategy, 'rationale', 'No actionable edge')}")

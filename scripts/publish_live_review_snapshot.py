@@ -529,23 +529,29 @@ def _apply_news_risk_gate_to_candidate(
 
     if is_blocked:
         gates["approved"] = False
-        gates["states"]["news_risk_approved"] = False
         gates["states"]["research_valid"] = False
-        if "news_risk" not in gates["failed"]:
-            gates["failed"].append("news_risk")
-        gates["failure_reasons"]["news_risk"] = f"M3 News Risk Gate BLOCKED: {news_risk.get('explanation')}"
+        gates["states"]["risk_approved"] = False
+        if "news_risk_approved" in gates.get("states", {}):
+            gates["states"]["news_risk_approved"] = False
+        gates["news_risk_approved"] = False
+        if "news_risk" not in gates.get("failed", []):
+            gates.setdefault("failed", []).append("news_risk")
+        gates.setdefault("failure_reasons", {})["news_risk"] = f"M3 News Risk Gate BLOCKED: {news_risk.get('explanation')}"
         signal["signal"] = "WAIT"
         signal["confidence"] = 0.0
         signal["setup_status"] = "BLOCKED"
         if setup is not None and setup_store is not None and now_dt is not None:
             setup_store.invalidate(setup.setup_id, reason="M3 News Risk Gate BLOCKED", as_of=now_dt)
     elif is_warn:
-        gates["states"]["news_risk_approved"] = True
-        gates["states"]["news_risk_warn"] = True
-        gates["failure_reasons"]["news_risk"] = f"M3 News Risk Gate WARN: {news_risk.get('explanation')}"
+        if "news_risk_approved" in gates.get("states", {}):
+            gates["states"]["news_risk_approved"] = True
+        gates["news_risk_approved"] = True
+        gates.setdefault("failure_reasons", {})["news_risk"] = f"M3 News Risk Gate WARN: {news_risk.get('explanation')}"
         signal["setup_status"] = "REVIEW_REQUIRED"
     else:
-        gates["states"]["news_risk_approved"] = True
+        if "news_risk_approved" in gates.get("states", {}):
+            gates["states"]["news_risk_approved"] = True
+        gates["news_risk_approved"] = True
 
 
 def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
@@ -1291,6 +1297,78 @@ def publish_snapshot(
     past_cutoff = (ist_time_minutes >= 885) if is_open else False
     in_midday_chop = (690 <= ist_time_minutes < 810) if is_open else False
 
+    def _compute_stock_dynamic_probabilities(
+        symbol_name: str,
+        direction_type: str,
+        candles_list: list[dict[str, Any]],
+        stock_ltp: float,
+        stock_vwap: float | None,
+        stock_change: float,
+        stock_news_risk: dict[str, Any] | None = None,
+    ) -> tuple[float, float, float, str]:
+        if not candles_list:
+            return 0.33, 0.33, 0.34, "NO_EDGE"
+
+        last_c = candles_list[-1]
+        rsi = float(last_c.get("rsi_14") or 50.0)
+        e9 = float(last_c.get("ema_9") or stock_ltp)
+        e20 = float(last_c.get("ema_20") or stock_ltp)
+
+        bull_score = 0.50
+        bear_score = 0.50
+
+        if stock_vwap and stock_vwap > 0:
+            v_diff = (stock_ltp - stock_vwap) / stock_vwap
+            bull_score += min(0.18, max(-0.18, v_diff * 6.0))
+            bear_score -= min(0.18, max(-0.18, v_diff * 6.0))
+
+        rsi_norm = (rsi - 50.0) / 50.0
+        bull_score += rsi_norm * 0.15
+        bear_score -= rsi_norm * 0.15
+
+        if e9 > e20:
+            bull_score += 0.08
+            bear_score -= 0.08
+        else:
+            bull_score -= 0.08
+            bear_score += 0.08
+
+        if is_nifty_bearish and stock_change > 0:
+            bull_score += 0.08
+        elif is_nifty_bullish and stock_change < 0:
+            bear_score += 0.08
+
+        if stock_news_risk:
+            n_score = float(stock_news_risk.get("risk_score", 0.0))
+            bull_score -= n_score * 0.25
+            if direction_type in ("SELL", "SHORT"):
+                bear_score += min(0.10, n_score * 0.10)
+            else:
+                bear_score -= n_score * 0.20
+
+        p_bull = max(0.05, min(0.88, bull_score))
+        p_bear = max(0.05, min(0.88, bear_score))
+
+        tot = p_bull + p_bear
+        if tot >= 0.88:
+            p_bull = (p_bull / tot) * 0.82
+            p_bear = (p_bear / tot) * 0.82
+
+        p_no_edge = round(max(0.10, 1.0 - (p_bull + p_bear)), 3)
+        p_bull = round(p_bull, 3)
+        p_bear = round(p_bear, 3)
+        remainder = round(1.0 - (p_bull + p_bear + p_no_edge), 3)
+        p_no_edge = round(p_no_edge + remainder, 3)
+
+        if p_bull > max(p_bear, p_no_edge):
+            p_class = "LONG_SUCCESS"
+        elif p_bear > max(p_bull, p_no_edge):
+            p_class = "SHORT_SUCCESS"
+        else:
+            p_class = "NO_EDGE"
+
+        return p_bull, p_bear, p_no_edge, p_class
+
     def evaluate_stock_signal(
         symbol: str,
         raw_signal_type: str,
@@ -1302,18 +1380,21 @@ def publish_snapshot(
         failed_gates = []
         failure_reasons = {}
 
-        if not is_data_fresh:
+        sym_meta = chart_metadata.get(symbol, {})
+        sym_fresh = is_feed_healthy and (sym_meta.get("freshness_state") in ("FRESH", "CURRENT_FORMING"))
+
+        if not sym_fresh:
             failed_gates.append("data_fresh")
             if not is_feed_healthy:
                 reason = f"Feed error: {market_feed.last_error or 'DISCONNECTED'}"
             else:
-                reason = freshness_result.reason
+                reason = sym_meta.get("freshness_reason") or "Symbol market data stale or unavailable"
             failure_reasons["data_fresh"] = reason
 
         strategy_approved = True
         strategy_fail_reasons = []
 
-        if is_open and is_data_fresh:
+        if is_open and sym_fresh:
             if in_opening_range:
                 strategy_approved = False
                 strategy_fail_reasons.append(
@@ -1370,13 +1451,13 @@ def publish_snapshot(
                             f"VWAP veto: Price (₹{ltp:.2f}) above intraday VWAP (₹{vwap:.2f}). Bearish SHORT setup requires price below VWAP."
                         )
         else:
-            strategy_approved = is_data_fresh
+            strategy_approved = sym_fresh
 
         if not strategy_approved and strategy_fail_reasons:
             failed_gates.append("strategy_approved")
             failure_reasons["strategy_approved"] = "; ".join(strategy_fail_reasons)
 
-        if is_open and is_data_fresh and strategy_approved and not failed_gates:
+        if is_open and sym_fresh and strategy_approved and not failed_gates:
             final_signal = raw_signal_type
         else:
             final_signal = "WAIT"
@@ -1386,7 +1467,7 @@ def publish_snapshot(
             "failed": failed_gates,
             "states": {
                 "tradable": True,
-                "data_fresh": is_data_fresh,
+                "data_fresh": sym_fresh,
                 "causal": True,
                 "research_valid": True,
                 "analysis_valid": True,

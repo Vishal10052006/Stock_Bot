@@ -100,3 +100,44 @@ def test_v1_hard_gate_missing_research_is_wait_condition():
     )
     assert report.approved is False
     assert "research_valid" in report.failed
+
+
+def test_v1_hard_gate_report_exact_set_equality():
+    report = build_v1_hard_gate_report(
+        candidate=_candidate(),
+        strategy=_strategy(),
+        risk=_risk(),
+        portfolio_approved=True,
+        decision=_decision(),
+        candle_timestamp=TS,
+    )
+    assert set(report.states.keys()) == set(V1_HARD_GATE_NAMES)
+    assert len(report.states) == 11
+
+
+def test_v1_hard_gate_missing_gate_raises():
+    import pytest
+    from nse_universe.v1_gates import V1HardGateReport
+
+    incomplete_states = {name: True for name in V1_HARD_GATE_NAMES[:5]}
+    with pytest.raises(ValueError, match="missing V1 hard gates"):
+        V1HardGateReport(states=incomplete_states, reasons={})
+
+
+def test_v1_hard_gate_news_risk_blocked_fails_research_valid():
+    decision = _decision()
+    decision.news_risk_assessment = SimpleNamespace(
+        is_blocked=True,
+        explanation="SEBI investigation ongoing",
+    )
+    report = build_v1_hard_gate_report(
+        candidate=_candidate(),
+        strategy=_strategy(),
+        risk=_risk(),
+        portfolio_approved=True,
+        decision=decision,
+        candle_timestamp=TS,
+    )
+    assert report.approved is False
+    assert "research_valid" in report.failed
+    assert "SEBI investigation ongoing" in report.reasons["research_valid"]

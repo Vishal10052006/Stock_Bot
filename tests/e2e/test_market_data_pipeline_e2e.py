@@ -538,9 +538,12 @@ class TestMarketDataPipelineE2E:
 
         signal = snapshot["v1_signal"]
         assert signal["symbol"] == "ITC"
-        assert signal["entry"] == 262.07
-        assert signal["stop_loss"] == 260.50
-        assert signal["target"] == 265.90
+        assert signal["signal"] == "WAIT"
+        # On closed market/weekend, capital is protected: WAIT strictly forbids actionable trade levels
+        assert signal["entry"] is None
+        assert signal["stop_loss"] is None
+        assert signal["target"] is None
+        assert signal["risk_reward"] is None
         assert signal["signal_id"].startswith("V1-ITC-")
         assert signal["timeframe"] == "5m"
 
@@ -652,9 +655,17 @@ class TestMarketDataPipelineE2E:
 
         hdfc_sig = snapshot["views"]["v1_signals"]["HDFCBANK"]
         assert hdfc_sig["signal"] in ("SELL", "WAIT")
-        # In SHORT setup: stop loss must be ABOVE entry, target must be BELOW entry
-        assert hdfc_sig["stop_loss"] > hdfc_sig["entry"]
-        assert hdfc_sig["target"] < hdfc_sig["entry"]
+        if hdfc_sig["signal"] == "SELL":
+            # In actionable SHORT setup: stop loss must be ABOVE entry, target must be BELOW entry
+            assert hdfc_sig["entry"] is not None
+            assert hdfc_sig["stop_loss"] > hdfc_sig["entry"]
+            assert hdfc_sig["target"] < hdfc_sig["entry"]
+        else:
+            # Closed-market / WAIT signal strictly forbids actionable trade levels
+            assert hdfc_sig["entry"] is None
+            assert hdfc_sig["stop_loss"] is None
+            assert hdfc_sig["target"] is None
+            assert hdfc_sig["risk_reward"] is None
         assert hdfc_sig["prediction_evidence"]["class"] in ("SHORT_SUCCESS", "NO_EDGE")
 
         # Verify nse_top direction hint reflects SHORT

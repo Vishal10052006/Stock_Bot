@@ -571,3 +571,44 @@ class TestCanonicalV1Completeness:
                 gates={"approved": True},
                 authority="AUTOMATED_ALGO",  # Illegal
             )
+
+    def test_signal_fingerprint_immutability_and_expiry_independence(self, monkeypatch) -> None:
+        """Verify fingerprint is strictly immutable and identical before and after expiry."""
+        now_dt = pd.Timestamp("2026-10-14T10:00:00Z")
+        valid_until = pd.Timestamp("2026-10-14T10:05:00Z")
+
+        # 1. Decision created before expiry
+        monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: now_dt))
+        contract = build_v1_signal_from_decision(
+            _make_sample_decision(),
+            valid_until=valid_until,
+            gates=APPROVED_GATES,
+        )
+
+        assert contract.is_expired is False
+        assert contract.is_fresh is True
+        initial_fp = contract.fingerprint
+        assert len(initial_fp) == 64
+        dict_before = contract.as_dict()
+        assert dict_before["fingerprint"] == initial_fp
+        assert dict_before["is_expired"] is False
+
+        # 2. Advance time past valid_until (wall-clock expiry)
+        post_expiry_dt = pd.Timestamp("2026-10-14T10:10:00Z")
+        monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: post_expiry_dt))
+
+        assert contract.is_expired is True
+        assert contract.is_fresh is False
+        post_expiry_fp = contract.fingerprint
+        dict_after = contract.as_dict()
+
+        # The fingerprint must be byte-for-byte identical despite expiry state change
+        assert post_expiry_fp == initial_fp
+        assert dict_after["fingerprint"] == initial_fp
+        assert dict_after["is_expired"] is True
+
+        # 3. Rehydrated contract post-expiry must retain the exact same fingerprint
+        rehydrated = V1SignalContract.from_dict(dict_after)
+        assert rehydrated.is_expired is True
+        assert rehydrated.fingerprint == initial_fp
+        assert rehydrated.as_dict()["fingerprint"] == initial_fp
