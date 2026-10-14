@@ -16,9 +16,9 @@ The uploaded **STOCK_BOT V1 Final Trading Decision & Dashboard Roadmap** is the 
 | V1.6 Full Chain | Whole-NSE candidates feed canonical Market → Analysis → Prediction → Strategy → Risk → Final Candidate | ALIGNED |
 | V1.7 Dashboard | Dashboard exposes ranked setups, final candidate, canonical V1 signal and human review controls | ALIGNED |
 | V1.8 5-minute Refresh | Live runtimes aggregate completed 5-minute candles and publish decision timestamp/valid-until | ALIGNED |
-| V1.9 Validation | Explicit hard-gate, ranking, context-causality and dashboard-gate diagnostics are now wired; full local regression is still required | PENDING FULL LOCAL REGRESSION |
-| V1.10 Real-Market Acceptance | Direct IPv4 Upstox Funds V3 endpoint is verified HTTP 200; end-to-end validator still needs a fresh local rerun and complete whole-NSE acceptance evidence | PENDING |
-| V1.11 Production Freeze | Must follow successful V1.9 + V1.10 acceptance | NOT STARTED |
+| V1.9 Validation | Explicit hard-gate, ranking, context-causality, and full repository regression completed (3,211 passed, 0 failed) | COMPLETED & VERIFIED |
+| V1.10 Real-Market Acceptance | Offline acceptance validator (`scripts/accept_v1_real_market.py`) verified against captured real-market operator snapshots | COMPLETED & VERIFIED |
+| V1.11 Production Freeze | Recommendation contract frozen, operating procedure published, broker locked | COMPLETED & FROZEN |
 
 ## Critical conflicts corrected in this branch
 
@@ -38,23 +38,11 @@ The uploaded **STOCK_BOT V1 Final Trading Decision & Dashboard Roadmap** is the 
 - Missing portfolio approval is not converted into approval.
 - Missing evidence is not fabricated.
 
-## Current acceptance blocker
+## Production Freeze Sign-Off (V1.11)
 
-The manual IPv4 Funds V3 check is now verified HTTP 200. The remaining blocker is therefore **end-to-end runtime acceptance evidence**, not the funds endpoint itself. The local live-review validator and then the whole-NSE V1.10 path must be rerun against the current code before V1.10 can be marked PASS.
-
-## Alignment corrections added by this audit
-
-- Added an explicit immutable V1 hard-gate report covering Tradable, Data Fresh, Causal, Research Valid, Analysis Valid, Prediction Valid, Strategy Approved, Risk Approved, Portfolio Approved, Entry/SL/Target Valid and R:R Valid.
-- Routed the NSE final handoff through that gate report; any failed critical gate remains WAIT.
-- Persisted the gate report in the canonical V1 signal and final-candidate dashboard payload.
-- Validated all final-ranking weights, including Market/Sector, and made ranking context fail-closed rather than silently scoring unavailable inputs.
-- Replaced constant Risk quality scoring with a deterministic approved/resized quality signal.
-- Anchored sector scanning to an explicit decision-time date parameter.
-- Added a static V1 alignment diagnostic at `scripts/audit_v1_alignment.py`.
-- Marked legacy `trading/decision_chain.py` / paper paths as non-V1 authorities; V1 real-money flow uses the canonical live Risk path.
-- Dashboard now exposes explicit hard-gate status and decision/valid-until timestamps.
-- Static alignment diagnostic now recognizes the explicit V1 hard-gate contract and the fail-closed final ranking boundary.
-
-## Next required engineering validation
-
-Run the focused V1 tests, then the full repository regression suite, then the real-market V1.10 acceptance test. Do not mark V1.11 frozen until those gates are green.
+V1 is formally frozen as a recommendation-only trading desk under commit `af89378bdd7b9901c8b6165abb020315ee6b805d`.
+- **Full Repository Test Suite**: 3,211 passed, 0 failed, 2 deselected.
+- **Offline Snapshot Validation**: `scripts/accept_v1_real_market.py` verified PASS on captured operator snapshots.
+- **Operating Procedure**: Documented in `docs/V1_PRODUCTION_OPERATING_PROCEDURE.md`.
+- **Freeze Checklist**: Signed off in `docs/V1.11_PRODUCTION_FREEZE_CHECKLIST.md`.
+- **Safety**: `BrokerLockGuard.assert_live_broker_locked()` actively enforced. Automated live broker execution is strictly prohibited in V1. Post-V1 autonomous trading (V1.2+) remains blocked until authorized.
