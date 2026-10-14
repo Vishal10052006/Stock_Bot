@@ -50,6 +50,8 @@ def _check_frame(
     symbol: str,
     timeframe_minutes: int,
     expected_rows: int | None,
+    requested_start: date | None,
+    requested_end: date | None,
 ) -> list[str]:
     """Validate a loaded partition without mutating its values."""
     errors: list[str] = []
@@ -78,6 +80,10 @@ def _check_frame(
         interval_ns = timeframe_minutes * 60 * 1_000_000_000
         if (epoch_ns % interval_ns != 0).any():
             errors.append(f"timestamps are not aligned to {timeframe_minutes}-minute boundaries")
+        if requested_start is not None and (timestamps.dt.date < requested_start).any():
+            errors.append("timestamps occur before the manifest requested_start_date")
+        if requested_end is not None and (timestamps.dt.date > requested_end).any():
+            errors.append("timestamps occur after the manifest requested_end_date")
 
     for column in ("open", "high", "low", "close", "volume"):
         numeric = pd.to_numeric(frame[column], errors="coerce")
@@ -126,9 +132,10 @@ def certify_dataset(
         "warnings": [],
         "metrics": {},
         "research_boundary": {
+            "research_eligible_end": (oos_start.fromordinal(oos_start.toordinal() - 1)).isoformat(),
             "oos_quarantine_start": oos_start.isoformat(),
             "oos_quarantine_end": oos_end.isoformat(),
-            "policy": "quarantined from tuning/calibration; structural certification is not evidence of trading edge",
+            "policy": "boundary is recorded here; downstream training/tuning consumers must enforce quarantine; structural certification is not evidence of trading edge",
         },
     }
 
@@ -152,6 +159,15 @@ def certify_dataset(
     symbols = manifest.get("requested_symbols")
     partitions = manifest.get("partitions")
     timeframe = manifest.get("timeframe_minutes")
+    try:
+        requested_start = date.fromisoformat(manifest["requested_start_date"])
+        requested_end = date.fromisoformat(manifest["requested_end_date"])
+        if requested_start > requested_end:
+            fail("manifest requested_start_date must not be after requested_end_date")
+            requested_start = requested_end = None
+    except (KeyError, TypeError, ValueError):
+        fail("manifest requested_start_date/requested_end_date must be ISO dates")
+        requested_start = requested_end = None
     if not isinstance(symbols, list) or not all(isinstance(s, str) and s for s in symbols):
         fail("manifest requested_symbols must be a list of non-empty strings")
         symbols = []
@@ -232,6 +248,8 @@ def certify_dataset(
                 symbol=symbol,
                 timeframe_minutes=timeframe,
                 expected_rows=row_count,
+                requested_start=requested_start,
+                requested_end=requested_end,
             )
             if frame_errors:
                 for message in frame_errors:
@@ -284,7 +302,7 @@ def certify_dataset(
         fail("not every manifest partition was verified")
     else:
         report["status"] = "PASS"
-        report["readiness"] = "STRUCTURALLY_CERTIFIED_FOR_CAUSAL_FEATURE_AND_BACKTEST_PIPELINES"
+        report["readiness"] = "STRUCTURAL_INTEGRITY_PASS"
         report["warnings"].append(
             "Structural integrity does not prove absence of look-ahead/survivorship bias or establish trading edge."
         )
