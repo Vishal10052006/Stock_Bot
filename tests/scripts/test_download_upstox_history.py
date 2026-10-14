@@ -503,6 +503,9 @@ def test_downloader_engine_mock_run_and_manifest_history(tmp_path: Path):
 
     engine = DownloaderEngine(
         provider=mock_provider,
+        # Keep the unit test hermetic: instrument resolution must not depend on
+        # the optional local Upstox reference-master file being present in CI.
+        instrument_map={"RELIANCE": "NSE_EQ|INE002A01018"},
         output_dir=tmp_path,
         rate_limit_rps=100.0,
     )
