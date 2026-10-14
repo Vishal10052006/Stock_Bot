@@ -125,7 +125,7 @@ class NewsDashboardService:
         now_iso = now_dt.isoformat()
 
         # Providers
-        providers = self.get_provider_health()
+        providers = self.get_provider_health(as_of=now_dt)
         active_providers_count = len(providers)
         healthy_providers_count = sum(1 for p in providers if p.status == ProviderStatus.HEALTHY)
 
@@ -193,12 +193,12 @@ class NewsDashboardService:
             broker_orders_count=0,
         )
 
-    def get_provider_health(self) -> list[ProviderHealthSummary]:
+    def get_provider_health(self, as_of: datetime | None = None) -> list[ProviderHealthSummary]:
         """Inspect persistent checkpoints and provider health status."""
         checkpoints = self.checkpoint_store.load_all()
         results: list[ProviderHealthSummary] = []
 
-        now_dt = datetime.now(timezone.utc)
+        now_dt = as_of if as_of is not None else datetime.now(timezone.utc)
 
         if self.configured_providers is not None:
             all_source_ids = set(p.source_id for p in self.configured_providers) | set(checkpoints.keys())

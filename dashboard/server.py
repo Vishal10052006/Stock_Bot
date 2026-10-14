@@ -243,7 +243,12 @@ def record_review(
             )
 
         # 3. Signal expiration and WAIT signal validation
-        if signal.is_expired:
+        is_expired = (
+            (reviewed_at > signal.valid_until)
+            if (reviewed_at is not None and signal.valid_until is not None)
+            else signal.is_expired
+        )
+        if is_expired:
             raise ValueError("expired V1 signals cannot be accepted")
         if signal.signal.value == "WAIT":
             raise ValueError("WAIT signals cannot be accepted as trade setups")
@@ -603,17 +608,17 @@ def serve(*, host: str, port: int, snapshot_path: Path, journal_path: Path) -> N
 def main() -> None:
     parser = argparse.ArgumentParser(description="Serve the local STOCK_BOT V1 manual-review dashboard.")
     default_snapshot = Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json")
-    default_journal = Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/manual_review.jsonl")
     parser.add_argument("--snapshot-path", default=default_snapshot, type=Path, help="Path to operator snapshot JSON (default: LOCAL-REVIEW/operator_snapshot.json)")
-    parser.add_argument("--journal-path", default=default_journal, type=Path, help="Path to manual review journal JSONL (default: LOCAL-REVIEW/manual_review.jsonl)")
+    parser.add_argument("--journal-path", default=None, type=Path, help="Path to manual review journal JSONL (default: <snapshot_dir>/manual_review.jsonl)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8765, type=int)
     args = parser.parse_args()
+    journal_path = args.journal_path or (args.snapshot_path.parent / "manual_review.jsonl")
     serve(
         host=args.host,
         port=args.port,
         snapshot_path=args.snapshot_path,
-        journal_path=args.journal_path,
+        journal_path=journal_path,
     )
 
 

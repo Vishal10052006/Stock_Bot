@@ -273,6 +273,11 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   </div>
 </header>
 
+<div id="snapshotOfflineBanner" style="display:none;background:#2b1011;border:1px solid #da3633;color:#f85149;padding:8px 16px;font-size:12px;font-weight:700;align-items:center;gap:10px;justify-content:center">
+  <span>⚠️ OFFLINE:</span>
+  <span id="snapshotOfflineMessage">Backend snapshot polling failed. Displaying cached state.</span>
+</div>
+
 <!-- System Telemetry Overview Ribbon -->
 <section class="systemRibbon" role="region" aria-label="MAAHI System Telemetry Overview">
   <div class="sysCard">
@@ -1129,6 +1134,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
     <div class="card">
       <div class="metricLabel">Recent Manual Review Decisions &amp; Outcomes</div>
+      <div id="journalErrorNotice" style="display:none;font-size:11px;padding:6px 10px;border-radius:6px;margin-bottom:10px"></div>
       <table class="dataTable">
         <thead>
           <tr>
@@ -1217,11 +1223,11 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
           <div style="font-size:11px;color:var(--muted-light);margin-top:2px">Chronological stream of feed changes, signals, human reviews, lifecycle transitions, and research runs.</div>
         </div>
         <div style="display:flex;gap:6px">
-          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('ALL')">ALL</button>
-          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('FEED')">FEED</button>
-          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('SIGNAL')">SIGNAL</button>
-          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('REVIEW')">REVIEW</button>
-          <button class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('LIFECYCLE')">LIFECYCLE</button>
+          <button id="timelineFilterBtnALL" class="btn active" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('ALL', true)">ALL</button>
+          <button id="timelineFilterBtnFEED" class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('FEED', true)">FEED</button>
+          <button id="timelineFilterBtnSIGNAL" class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('SIGNAL', true)">SIGNAL</button>
+          <button id="timelineFilterBtnREVIEW" class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('REVIEW', true)">REVIEW</button>
+          <button id="timelineFilterBtnLIFECYCLE" class="btn" style="padding:6px 10px;font-size:11px" onclick="filterTimeline('LIFECYCLE', true)">LIFECYCLE</button>
         </div>
       </div>
 
@@ -1289,12 +1295,12 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
     <!-- Sub-View Navigation Tabs -->
     <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;border-bottom:1px solid #1c3654;padding-bottom:10px">
-      <button class="btn active" id="btnNewsSubOverview" onclick="switchNewsSubView('overview')">📊 Overview</button>
-      <button class="btn" id="btnNewsSubFeed" onclick="switchNewsSubView('feed')">📰 News Feed</button>
-      <button class="btn" id="btnNewsSubSymbol" onclick="switchNewsSubView('symbol')">🏢 Symbol Intelligence &amp; M3 Gate</button>
-      <button class="btn" id="btnNewsSubDecisions" onclick="switchNewsSubView('decisions')">⚖️ Decision Monitor (M4)</button>
-      <button class="btn" id="btnNewsSubReplay" onclick="switchNewsSubView('replay')">🧪 Replay &amp; Validation (M5)</button>
-      <button class="btn" id="btnNewsSubDiagnostics" onclick="switchNewsSubView('diagnostics')">🩺 System Diagnostics</button>
+      <button class="btn active" id="btnNewsSubOverview" onclick="switchNewsSubView('overview', true)">📊 Overview</button>
+      <button class="btn" id="btnNewsSubFeed" onclick="switchNewsSubView('feed', true)">📰 News Feed</button>
+      <button class="btn" id="btnNewsSubSymbol" onclick="switchNewsSubView('symbol', true)">🏢 Symbol Intelligence &amp; M3 Gate</button>
+      <button class="btn" id="btnNewsSubDecisions" onclick="switchNewsSubView('decisions', true)">⚖️ Decision Monitor (M4)</button>
+      <button class="btn" id="btnNewsSubReplay" onclick="switchNewsSubView('replay', true)">🧪 Replay &amp; Validation (M5)</button>
+      <button class="btn" id="btnNewsSubDiagnostics" onclick="switchNewsSubView('diagnostics', true)">🩺 System Diagnostics</button>
     </div>
 
     <!-- SUB-VIEW 1: SYSTEM OVERVIEW -->
@@ -1627,6 +1633,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 let snapshot=null, signal=null, currentReviewId="", selectedSymbol="";
 let journalReviews=[];
 let sessionReviews={};
+let currentNewsSubView="overview";
+let activeSymbolRisk="ITC";
 
 function getExistingReview(sig){
   if(!sig) return null;
@@ -1699,6 +1707,36 @@ const TAB_ALIASES = {
   "news": "news", "news_monitoring": "news", "intelligence": "news", "m6": "news"
 };
 
+const VALID_TIMELINE_FILTERS = ["ALL", "FEED", "SIGNAL", "REVIEW", "LIFECYCLE"];
+let currentTimelineFilter = "ALL";
+
+function normalizeTimelineFilter(filter){
+  if(!filter) return "ALL";
+  const cleaned = String(filter).trim().toUpperCase();
+  return VALID_TIMELINE_FILTERS.includes(cleaned) ? cleaned : "ALL";
+}
+
+const VALID_NEWS_SUBVIEWS = ["overview", "feed", "symbol", "decisions", "replay", "diagnostics"];
+
+function updateTimelineFilterButtons(){
+  VALID_TIMELINE_FILTERS.forEach(f => {
+    const btn = $("timelineFilterBtn" + f);
+    if(btn){
+      if(f === currentTimelineFilter){
+        btn.classList.add("active");
+        btn.style.borderColor = "var(--cyan)";
+        btn.style.background = "rgba(56, 189, 248, 0.2)";
+        btn.style.color = "#38bdf8";
+      } else {
+        btn.classList.remove("active");
+        btn.style.borderColor = "";
+        btn.style.background = "";
+        btn.style.color = "";
+      }
+    }
+  });
+}
+
 function normalizeTabId(tab){
   if(!tab) return "v1";
   const cleaned = String(tab).trim().toLowerCase();
@@ -1746,8 +1784,14 @@ function switchTab(tabId){
     if(typeof loadLifecycleHistory === "function") loadLifecycleHistory();
   }
   else if(targetTab==="journal" && typeof loadReviewJournal === "function") loadReviewJournal();
-  else if(targetTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)) renderTimelineTable(currentTimeline);
-  else if(targetTab==="news" && typeof loadNewsMonitoring === "function") loadNewsMonitoring();
+  else if(targetTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)){
+    const filtered = (currentTimelineFilter === "ALL") ? currentTimeline : currentTimeline.filter(i=>i.subsystem===currentTimelineFilter);
+    renderTimelineTable(filtered);
+    updateTimelineFilterButtons();
+  }
+  else if(targetTab==="news" && typeof switchNewsSubView === "function"){
+    switchNewsSubView(currentNewsSubView);
+  }
   syncUrlState(pushHistory);
 }
 
@@ -1764,12 +1808,20 @@ function syncUrlState(pushHistory=false){
   if(activeTab) state.tab = activeTab;
   if(currentDate) state.date = currentDate;
   if(currentFilter) state.filter = currentFilter;
+  if(currentTimelineFilter && currentTimelineFilter !== "ALL") state.timeline_filter = currentTimelineFilter;
+  if(currentNewsSubView && currentNewsSubView !== "overview") state.news_subview = currentNewsSubView;
+  if(activeSymbolRisk && activeSymbolRisk !== "ITC") state.news_symbol = activeSymbolRisk;
 
   const params = new URLSearchParams();
   if(selectedSymbol) params.set('symbol', selectedSymbol);
   if(activeTab && activeTab !== 'v1') params.set('tab', activeTab);
-  if(currentDate) params.set('date', currentDate);
+  if(activeTab === 'lifecycle' && currentDate) params.set('date', currentDate);
   if(currentFilter) params.set('filter', currentFilter);
+  if(activeTab === 'timeline' && currentTimelineFilter && currentTimelineFilter !== "ALL") params.set('timeline_filter', currentTimelineFilter);
+  if(activeTab === 'news'){
+    if(currentNewsSubView && currentNewsSubView !== "overview") params.set('news_subview', currentNewsSubView);
+    if(activeSymbolRisk && activeSymbolRisk !== "ITC") params.set('news_symbol', activeSymbolRisk);
+  }
 
   const queryString = params.toString();
   const newUrl = window.location.pathname + (queryString ? '?' + queryString : '');
@@ -1778,9 +1830,9 @@ function syncUrlState(pushHistory=false){
     const currentUrl = window.location.pathname + window.location.search;
     if(currentUrl !== newUrl){
       if(pushHistory){
-        window.history.pushState({symbol: selectedSymbol, tab: activeTab, date: currentDate, filter: currentFilter}, '', newUrl);
+        window.history.pushState(state, '', newUrl);
       } else {
-        window.history.replaceState({symbol: selectedSymbol, tab: activeTab, date: currentDate, filter: currentFilter}, '', newUrl);
+        window.history.replaceState(state, '', newUrl);
       }
     }
   } catch(e) {}
@@ -1800,6 +1852,9 @@ function loadInitialState(){
   const urlTab = urlParams ? urlParams.get('tab') : null;
   const urlDate = urlParams ? urlParams.get('date') : null;
   const urlFilter = urlParams ? urlParams.get('filter') : null;
+  const urlTimelineFilter = urlParams ? urlParams.get('timeline_filter') : null;
+  const urlNewsSubView = urlParams ? urlParams.get('news_subview') : null;
+  const urlNewsSymbol = urlParams ? urlParams.get('news_symbol') : null;
 
   let storedState = {};
   try {
@@ -1811,6 +1866,9 @@ function loadInitialState(){
   const resolvedTab = normalizeTabId(urlTab || storedState.tab || "v1");
   const resolvedDate = urlDate || storedState.date || "";
   const resolvedFilter = urlFilter != null ? urlFilter : (storedState.filter || "");
+  const resolvedTimelineFilter = normalizeTimelineFilter(urlTimelineFilter || storedState.timeline_filter || "ALL");
+  const resolvedNewsSubView = (urlNewsSubView && VALID_NEWS_SUBVIEWS.includes(urlNewsSubView.toLowerCase())) ? urlNewsSubView.toLowerCase() : ((storedState.news_subview && VALID_NEWS_SUBVIEWS.includes(String(storedState.news_subview).toLowerCase())) ? String(storedState.news_subview).toLowerCase() : "overview");
+  const resolvedNewsSymbol = cleanSymbol(urlNewsSymbol) || cleanSymbol(storedState.news_symbol) || "ITC";
 
   if(resolvedSymbol){
     selectedSymbol = resolvedSymbol;
@@ -1820,6 +1878,17 @@ function loadInitialState(){
   }
   if(resolvedDate && $("lcHistoryDateInput")){
     $("lcHistoryDateInput").value = resolvedDate;
+  }
+  if(resolvedTimelineFilter){
+    currentTimelineFilter = resolvedTimelineFilter;
+    updateTimelineFilterButtons();
+  }
+  if(resolvedNewsSubView){
+    currentNewsSubView = resolvedNewsSubView;
+  }
+  if(resolvedNewsSymbol){
+    activeSymbolRisk = resolvedNewsSymbol;
+    if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = resolvedNewsSymbol;
   }
 
   // Switch tab immediately without pushing history
@@ -1832,6 +1901,9 @@ window.addEventListener('popstate', (e)=>{
   const popTab = normalizeTabId(params.get('tab') || "v1");
   const popDate = params.get('date');
   const popFilter = params.get('filter');
+  const popTimelineFilter = params.get('timeline_filter');
+  const popNewsSubView = params.get('news_subview');
+  const popNewsSymbol = params.get('news_symbol');
 
   if(popSymbol && popSymbol !== selectedSymbol){
     selectedSymbol = popSymbol;
@@ -1843,7 +1915,21 @@ window.addEventListener('popstate', (e)=>{
   }
   if(popDate && $("lcHistoryDateInput")){
     $("lcHistoryDateInput").value = popDate;
-    loadLifecycleHistory();
+    if(popTab === "lifecycle") loadLifecycleHistory();
+  }
+  if(popTimelineFilter){
+    currentTimelineFilter = normalizeTimelineFilter(popTimelineFilter);
+    updateTimelineFilterButtons();
+  }
+  if(popNewsSubView && VALID_NEWS_SUBVIEWS.includes(popNewsSubView.toLowerCase())){
+    currentNewsSubView = popNewsSubView.toLowerCase();
+  }
+  if(popNewsSymbol){
+    const cleanSym = cleanSymbol(popNewsSymbol);
+    if(cleanSym){
+      activeSymbolRisk = cleanSym;
+      if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = cleanSym;
+    }
   }
 
   // Apply tab visual switch without re-pushing history
@@ -1871,7 +1957,14 @@ window.addEventListener('popstate', (e)=>{
     if(typeof loadLifecycleHistory === "function") loadLifecycleHistory();
   }
   else if(popTab==="journal" && typeof loadReviewJournal === "function") loadReviewJournal();
-  else if(popTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)) renderTimelineTable(currentTimeline);
+  else if(popTab==="timeline" && typeof renderTimelineTable === "function" && Array.isArray(currentTimeline)){
+    const filtered = (currentTimelineFilter === "ALL") ? currentTimeline : currentTimeline.filter(i=>i.subsystem===currentTimelineFilter);
+    renderTimelineTable(filtered);
+    updateTimelineFilterButtons();
+  }
+  else if(popTab==="news" && typeof switchNewsSubView === "function"){
+    switchNewsSubView(currentNewsSubView);
+  }
 });
 
 function toggleGateTable(){
@@ -2107,41 +2200,73 @@ function renderTimelineTable(timelineItems){
   }).join("");
 }
 
-function filterTimeline(subsystem){
-  if(!currentTimeline) return;
-  if(subsystem==="ALL"){
-    renderTimelineTable(currentTimeline);
-  } else {
-    renderTimelineTable(currentTimeline.filter(i=>i.subsystem===subsystem));
+function filterTimeline(subsystem, pushHistory=false){
+  currentTimelineFilter = normalizeTimelineFilter(subsystem);
+  updateTimelineFilterButtons();
+  if(currentTimeline){
+    const filtered = (currentTimelineFilter === "ALL") ? currentTimeline : currentTimeline.filter(i=>i.subsystem===currentTimelineFilter);
+    renderTimelineTable(filtered);
   }
+  syncUrlState(pushHistory);
 }
 
+let journalState = "loading";
+
 async function loadReviewJournal(){
+  const notice = $("journalErrorNotice");
+  const tbody = $("journalReviewTableBody");
   try{
-    const r=await fetch("/api/reviews");
-    if(!r.ok) return;
-    const d=await r.json();
-    const reviews=d.reviews||[];
-    journalReviews=reviews;
+    const r = await fetch("/api/reviews");
+    if(!r.ok){
+      throw new Error("HTTP " + r.status + " (" + (r.statusText || "Error") + ")");
+    }
+    const d = await r.json();
+    const reviews = d.reviews || [];
+    journalReviews = reviews;
     for(const rev of reviews){
-      if(rev.signal_id) sessionReviews[rev.signal_id]=rev;
-      if(rev.symbol) sessionReviews[String(rev.symbol).toUpperCase()]=rev;
+      if(rev.signal_id) sessionReviews[rev.signal_id] = rev;
+      if(rev.symbol) sessionReviews[String(rev.symbol).toUpperCase()] = rev;
     }
     if(signal){
-      const gates=signal?.gates||snapshot?.gates||{};
-      const states=(gates&&gates.states)||{};
-      const all11Pass=Object.keys(states).length>=5 && Object.values(states).every(v=>v===true);
-      const gatesApproved=(gates.approved===true) && all11Pass;
+      const gates = signal?.gates || snapshot?.gates || {};
+      const states = (gates && gates.states) || {};
+      const all11Pass = Object.keys(states).length >= 5 && Object.values(states).every(v=>v===true);
+      const gatesApproved = (gates.approved === true) && all11Pass;
       setReviewControls(gatesApproved);
     }
-    const tbody=$("journalReviewTableBody");
+    if(notice) notice.style.display = "none";
     if(!tbody) return;
     if(!reviews.length){
-      tbody.innerHTML='<tr><td colspan="5">No human reviews recorded in current session.</td></tr>';
+      journalState = "empty";
+      tbody.innerHTML = '<tr><td colspan="5">No human reviews recorded in current session.</td></tr>';
       return;
     }
-    tbody.innerHTML=reviews.map(item=>'<tr><td><code>'+esc(item.review_id)+'</code></td><td><b>'+esc(item.signal_id)+'</b> ('+esc(item.symbol)+')</td><td><span class="badge '+(item.action==="ACCEPT"?"green":"red")+'">'+esc(item.action)+'</span></td><td>'+formatDateTime(item.reviewed_at)+'</td><td>'+esc(item.review_note||"—")+'</td></tr>').join("");
-  }catch(e){}
+    journalState = "ready";
+    tbody.innerHTML = reviews.map(item => '<tr><td><code>' + esc(item.review_id) + '</code></td><td><b>' + esc(item.signal_id) + '</b> (' + esc(item.symbol) + ')</td><td><span class="badge ' + (item.action==="ACCEPT"?"green":"red") + '">' + esc(item.action) + '</span></td><td>' + formatDateTime(item.reviewed_at) + '</td><td>' + esc(item.review_note || "—") + '</td></tr>').join("");
+  }catch(e){
+    if(journalReviews && journalReviews.length > 0){
+      journalState = "stale";
+      if(notice){
+        notice.style.display = "block";
+        notice.style.background = "#2b2206";
+        notice.style.border = "1px solid #d29922";
+        notice.style.color = "#f0883e";
+        notice.textContent = "Warning: Failed to refresh review journal (" + e.message + "). Displaying cached session reviews.";
+      }
+    } else {
+      journalState = "error";
+      if(tbody){
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--red)">Failed to load review journal: ' + esc(e.message) + '</td></tr>';
+      }
+      if(notice){
+        notice.style.display = "block";
+        notice.style.background = "#2b1011";
+        notice.style.border = "1px solid #da3633";
+        notice.style.color = "#f85149";
+        notice.textContent = "Error loading review journal: " + e.message;
+      }
+    }
+  }
 }
 function renderScreenIntelligence(){
   const intel = snapshot?.views?.screen_intelligence || snapshot?.metadata?.screen_intelligence || snapshot?.maahi?.subsystems?.screen_intelligence || {};
@@ -2328,7 +2453,7 @@ function renderDailyLifecycle(){
   }
 }
 
-async function loadLifecycleHistory(pushHistory=false){
+async function loadLifecycleHistory(pushHistory=false, showLoading=true){
   const dateInput = $("lcHistoryDateInput");
   const targetDate = (dateInput && dateInput.value) ? dateInput.value : "";
   if(!targetDate) return;
@@ -2337,7 +2462,7 @@ async function loadLifecycleHistory(pushHistory=false){
 
   const notice = $("lcHistoryNotice");
   const tbody = $("lcHistoryTableBody");
-  if(tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--cyan)">Querying persisted lifecycle records for ' + esc(targetDate) + '...</td></tr>';
+  if(showLoading && tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--cyan)">Querying persisted lifecycle records for ' + esc(targetDate) + '...</td></tr>';
   if(notice) notice.style.display = "none";
 
   const reqId = ++currentHistoryRequestId;
@@ -2834,7 +2959,9 @@ function render(){
 
   // Timeline
   currentTimeline = snapshot.maahi?.timeline || [];
-  renderTimelineTable(currentTimeline);
+  const filteredTimeline = (currentTimelineFilter === "ALL") ? currentTimeline : currentTimeline.filter(i=>i.subsystem===currentTimelineFilter);
+  renderTimelineTable(filteredTimeline);
+  updateTimelineFilterButtons();
   renderScreenIntelligence();
   renderDailyLifecycle();
 
@@ -3698,14 +3825,31 @@ async function poll(){
     const r=await fetch("/api/snapshot",{cache:"no-store"});
     if(!r.ok)throw new Error("snapshot unavailable");
     snapshot=await r.json();
+    const warn = $("snapshotOfflineBanner");
+    if(warn) warn.style.display = "none";
+    const engEl = $("engineStatus");
+    if(engEl && engEl.classList.contains("red")) {
+      engEl.className = "status cyan";
+    }
     render();
     pollTicks++;
     if(pollTicks%5===0){
       loadReviewJournal();
+      if(getActiveTabId() === "lifecycle" && typeof loadLifecycleHistory === "function"){
+        loadLifecycleHistory(false, false);
+      }
     }
   }
   catch(e){
     set("engineStatus","ENGINE: OFFLINE");
+    const engEl = $("engineStatus");
+    if(engEl) engEl.className = "status red";
+    const warn = $("snapshotOfflineBanner");
+    if(warn){
+      warn.style.display = "flex";
+      const msgEl = $("snapshotOfflineMessage");
+      if(msgEl) msgEl.textContent = "Backend snapshot polling failed (" + e.message + "). Displaying cached state. Engine is offline or snapshot file is unreadable.";
+    }
     $("copilotText").textContent="Waiting for the local V1 operator snapshot. Start the review runtime before making a decision.";
   }
   finally{isPolling=false;}
@@ -3719,34 +3863,39 @@ $("filter").addEventListener("input",()=>{
 // =========================================================================
 // M6: NEWS MONITORING & DASHBOARD OBSERVABILITY LOGIC
 // =========================================================================
-let currentNewsSubView = "overview";
 let currentNewsFeedOffset = 0;
 const NEWS_FEED_LIMIT = 10;
+let currentNewsFeedRequestId = 0;
 let currentDecisionsOffset = 0;
 const DECISIONS_LIMIT = 10;
-let activeSymbolRisk = "ITC";
+let currentDecisionRequestId = 0;
 
-function switchNewsSubView(subViewId){
-  currentNewsSubView = subViewId;
+function switchNewsSubView(subViewId, pushHistory=false){
   const views = ["overview", "feed", "symbol", "decisions", "replay", "diagnostics"];
+  const targetSubView = (subViewId && views.includes(String(subViewId).toLowerCase())) ? String(subViewId).toLowerCase() : "overview";
+  currentNewsSubView = targetSubView;
   views.forEach(v => {
     const btn = $("btnNewsSub" + v.charAt(0).toUpperCase() + v.slice(1));
     const pnl = $("newsSubView" + v.charAt(0).toUpperCase() + v.slice(1));
     if(btn) {
-      if(v === subViewId) btn.classList.add("active");
+      if(v === targetSubView) btn.classList.add("active");
       else btn.classList.remove("active");
     }
     if(pnl) {
-      pnl.style.display = (v === subViewId) ? "block" : "none";
+      pnl.style.display = (v === targetSubView) ? "block" : "none";
     }
   });
 
-  if(subViewId === "overview") loadNewsOverview();
-  else if(subViewId === "feed") loadNewsFeed(currentNewsFeedOffset);
-  else if(subViewId === "symbol") loadSymbolRisk();
-  else if(subViewId === "decisions") loadDecisionMonitor(currentDecisionsOffset);
-  else if(subViewId === "replay") loadReplayRuns();
-  else if(subViewId === "diagnostics") loadDiagnostics();
+  if(targetSubView === "overview") loadNewsOverview();
+  else if(targetSubView === "feed") loadNewsFeed(currentNewsFeedOffset);
+  else if(targetSubView === "symbol") loadSymbolRisk();
+  else if(targetSubView === "decisions") loadDecisionMonitor(currentDecisionsOffset);
+  else if(targetSubView === "replay") loadReplayRuns();
+  else if(targetSubView === "diagnostics") loadDiagnostics();
+
+  if(getActiveTabId() === "news"){
+    syncUrlState(pushHistory);
+  }
 }
 
 async function loadNewsMonitoring(){
@@ -3854,10 +4003,12 @@ async function loadNewsFeed(offset = 0){
   if(sent) queryParams.set("sentiment", sent);
   if(q) queryParams.set("q", q);
 
+  const reqId = ++currentNewsFeedRequestId;
   try {
     const res = await fetch("/api/news/feed?" + queryParams.toString());
     if(!res.ok) throw new Error("Feed request failed");
     const data = await res.json();
+    if(reqId !== currentNewsFeedRequestId) return;
     const items = data.items || [];
     const total = data.total || 0;
 
@@ -3906,6 +4057,7 @@ async function loadNewsFeed(offset = 0){
 
     container.innerHTML = out;
   } catch(e) {
+    if(reqId !== currentNewsFeedRequestId) return;
     if(container) container.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Failed to load feed: ' + esc(e.message) + '</div>';
   }
 }
@@ -3923,10 +4075,14 @@ function navigateNewsFeed(dir){
   loadNewsFeed(newOffset);
 }
 
-async function loadSymbolRisk(){
+async function loadSymbolRisk(symbolOverride=null, pushHistory=false){
   const symInput = $("newsSymbolTargetInput");
-  const sym = (symInput ? symInput.value.trim().toUpperCase() : "") || activeSymbolRisk;
+  const sym = cleanSymbol(symbolOverride) || (symInput ? cleanSymbol(symInput.value) : "") || activeSymbolRisk || "ITC";
   activeSymbolRisk = sym;
+  if(symInput && symInput.value !== sym) symInput.value = sym;
+  if(getActiveTabId() === "news"){
+    syncUrlState(pushHistory);
+  }
 
   try {
     const res = await fetch("/api/news/symbol?symbol=" + encodeURIComponent(sym));
@@ -3981,8 +4137,9 @@ async function loadSymbolRisk(){
 }
 
 function setAndLoadSymbol(sym){
-  if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = sym;
-  loadSymbolRisk();
+  const cleaned = cleanSymbol(sym);
+  if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = cleaned;
+  loadSymbolRisk(cleaned, true);
 }
 
 async function loadDecisionMonitor(offset = 0){
@@ -4000,10 +4157,12 @@ async function loadDecisionMonitor(offset = 0){
   if(sym) queryParams.set("symbol", sym);
   if(st) queryParams.set("status", st);
 
+  const reqId = ++currentDecisionRequestId;
   try {
     const res = await fetch("/api/decisions?" + queryParams.toString());
     if(!res.ok) throw new Error("Failed to load decisions");
     const data = await res.json();
+    if(reqId !== currentDecisionRequestId) return;
     const items = data.items || [];
     const total = data.total || 0;
 
@@ -4039,6 +4198,7 @@ async function loadDecisionMonitor(offset = 0){
     });
     table.innerHTML = rows;
   } catch(e) {
+    if(reqId !== currentDecisionRequestId) return;
     if(table) table.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red)">Failed to load decisions: ' + esc(e.message) + '</td></tr>';
   }
 }
