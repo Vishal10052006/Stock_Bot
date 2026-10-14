@@ -1663,12 +1663,17 @@ function formatText(v){
   return parts.map(esc).join("<br>");
 }
 
-function formatTime(isoStr){
+function formatTime(isoStr, includeMs=false){
   if(!isoStr) return "—";
   try {
     const d=new Date(isoStr);
     if(isNaN(d.getTime())) return String(isoStr);
-    return d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST";
+    const base = d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"});
+    if(includeMs){
+      const ms = String(d.getMilliseconds()).padStart(3, "0");
+      return base + "." + ms + " IST";
+    }
+    return base + " IST";
   } catch(e){ return String(isoStr); }
 }
 
@@ -2375,25 +2380,31 @@ function renderLifecycleHistoryTable(data){
   const stages = data.stages || [];
   const recCount = data.records_found ?? 0;
   const targetDate = data.query_date || "—";
-  const coveredCount = data.evidence_coverage_count ?? (stages.filter(s => s.started).length);
-  const missingCount = data.missing_stages_count ?? (stages.length - coveredCount);
-  const totalStages = data.total_stages_count ?? stages.length;
+  const schedCount = data.scheduled_stages_count ?? 4;
+  const schedCov = data.scheduled_coverage_count ?? (stages.filter(s => s.stage_type === "SCHEDULED" && s.started).length);
+  const schedMiss = data.missing_stages_count ?? (schedCount - schedCov);
+  const condEvents = data.conditional_events_count ?? (stages.filter(s => s.stage_type === "CONDITIONAL" && s.started).length);
 
   if(notice){
     notice.style.display = "block";
-    if(recCount > 0){
+    if(schedCov === schedCount && schedMiss === 0){
       notice.style.background = "#0d2818";
       notice.style.border = "1px solid #1a5e32";
       notice.style.color = "#3fb950";
-      const recLabel = recCount === 1 ? "1 persisted job record" : (recCount + " persisted job records");
-      const covLabel = "Execution evidence is available for " + coveredCount + " of " + totalStages + " stages; " +
-        (missingCount > 0 ? (missingCount + " stage" + (missingCount === 1 ? "" : "s") + " have no recorded history.") : "all stages recorded.");
-      notice.textContent = recLabel + " found for " + targetDate + ". " + covLabel;
+      const condMsg = condEvents === 0
+        ? "0 conditional safety events triggered (normal operating boundary)."
+        : (condEvents + " conditional safety event(s) triggered.");
+      notice.textContent = "Execution evidence is available for all " + schedCount + " scheduled operational stages for " + targetDate + ". " + condMsg;
+    } else if(schedCov > 0){
+      notice.style.background = "#1f2a1a";
+      notice.style.border = "1px solid #4a6b22";
+      notice.style.color = "#a3e635";
+      notice.textContent = recCount + " persisted job record(s) found for " + targetDate + ". Execution evidence is available for " + schedCov + " of " + schedCount + " scheduled stages; " + schedMiss + " scheduled stage" + (schedMiss === 1 ? "" : "s") + " have no recorded history.";
     } else {
       notice.style.background = "#1b2432";
       notice.style.border = "1px solid var(--line)";
       notice.style.color = "var(--muted-light)";
-      notice.textContent = "0 persisted job records found for " + targetDate + ". Execution evidence is available for 0 of " + totalStages + " stages; " + totalStages + " stages have no recorded history (all stages UNKNOWN).";
+      notice.textContent = "0 persisted job records found for " + targetDate + ". Execution evidence is available for 0 of " + schedCount + " scheduled stages (all scheduled stages UNKNOWN).";
     }
   }
 
@@ -2404,9 +2415,14 @@ function renderLifecycleHistoryTable(data){
     else if(st.final_status === "DEGRADED") statBadgeCls = "yellow";
     else if(st.final_status === "RUNNING") statBadgeCls = "cyan";
     else if(st.final_status === "SKIPPED") statBadgeCls = "gray";
+    else if(st.final_status === "NOT_TRIGGERED" || st.final_status === "STANDBY") statBadgeCls = "blue";
+    else if(st.final_status === "INTERRUPTED" || st.final_status === "TIMED_OUT") statBadgeCls = "red";
+    else if(st.final_status === "CANCELLED") statBadgeCls = "yellow";
 
     let durHtml = "—";
-    if(st.duration_text && st.duration_text !== "—"){
+    if(st.final_status === "RUNNING"){
+      durHtml = '<b style="color:var(--cyan);font-style:italic">IN PROGRESS</b>';
+    } else if(st.duration_text && st.duration_text !== "—"){
       if(st.duration_provenance === "SIMULATED_CLOCK"){
         durHtml = '<span style="color:var(--muted-light);font-style:italic" title="Simulated static clock; wall-clock duration not measured">' + esc(st.duration_text) + '</span>';
       } else if(st.duration_provenance === "MEASURED"){
@@ -2416,7 +2432,18 @@ function renderLifecycleHistoryTable(data){
       }
     }
 
-    const timeRange = st.started ? (formatTime(st.start_time) + " → " + formatTime(st.end_time)) : "—";
+    const showMs = Boolean(st.started && st.start_time && st.end_time && (st.start_time.slice(0, 19) === st.end_time.slice(0, 19)));
+    let timeRange = "—";
+    if(st.started){
+      if(st.final_status === "RUNNING"){
+        timeRange = formatTime(st.start_time, false) + ' → <span style="color:var(--cyan)">Active</span>';
+        if(st.heartbeat_time){
+          timeRange += '<div style="font-size:10px;color:var(--muted-light)">Heartbeat: ' + esc(formatTime(st.heartbeat_time, false)) + '</div>';
+        }
+      } else {
+        timeRange = formatTime(st.start_time, showMs) + " → " + formatTime(st.end_time, showMs);
+      }
+    }
     const startedBadge = st.started ? '<span class="badge green">YES</span>' : '<span class="badge gray">NO</span>';
 
     const detailBtn = st.started
@@ -2427,7 +2454,7 @@ function renderLifecycleHistoryTable(data){
       '<td><b>' + esc(st.letter) + '. ' + esc(st.stage) + '</b></td>' +
       '<td style="font-size:11px;color:#cbd5e1">' + esc(st.primary_operation) + '</td>' +
       '<td>' + startedBadge + '</td>' +
-      '<td style="font-size:11px">' + esc(timeRange) + '</td>' +
+      '<td style="font-size:11px">' + timeRange + '</td>' +
       '<td style="font-size:11px">' + durHtml + '</td>' +
       '<td><span class="badge ' + statBadgeCls + '">' + esc(st.final_status) + '</span></td>' +
       '<td>' + Number(st.retries || 0) + '</td>' +
@@ -2451,13 +2478,18 @@ function showStageDetail(idx){
     job_id: st.job_id,
     job_name: st.job_name,
     stage: st.stage,
+    stage_type: st.stage_type,
     execution_mode: st.execution_mode,
     is_simulated: st.is_simulated,
     started: st.started,
     start_time: st.start_time,
     end_time: st.end_time,
+    heartbeat_time: st.heartbeat_time,
+    duration_text: st.duration_text,
     duration_seconds: st.duration_seconds,
+    duration_provenance: st.duration_provenance,
     final_status: st.final_status,
+    attempt: st.attempt || 1,
     retries_used: st.retries,
     failure_reason: st.failure_reason,
     experiments: st.experiments || []

@@ -34,6 +34,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time as time_mod
 from typing import Any, Callable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -149,13 +150,17 @@ class JobRecord:
     start_time: str
     end_time: str
     input_versions: Mapping[str, str]
-    outcome: str  # SUCCESS, FAILED, SKIPPED, RETRIED, BLOCKED, INCONCLUSIVE
+    outcome: str  # SUCCESS, FAILED, SKIPPED, RETRIED, BLOCKED, INCONCLUSIVE, RUNNING, INTERRUPTED, CANCELLED, TIMED_OUT
     failure_reason: str | None = None
     retries_used: int = 0
     experiments: tuple[ExperimentJobRecord, ...] = ()
     wall_clock_time: str = ""
     execution_mode: str = "PRODUCTION"  # PRODUCTION, DRY_RUN, SIMULATED_TEST
     is_simulated: bool = False
+    duration_ms: float | None = None
+    heartbeat_time: str | None = None
+    attempt: int = 1
+    process_id: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -173,11 +178,19 @@ class JobRecord:
             "failure_reason": self.failure_reason,
             "retries_used": self.retries_used,
             "experiments": [e.to_dict() for e in self.experiments],
+            "duration_ms": self.duration_ms,
+            "heartbeat_time": self.heartbeat_time,
+            "attempt": self.attempt,
+            "process_id": self.process_id,
         }
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> JobRecord:
         exps = tuple(ExperimentJobRecord.from_dict(e) for e in d.get("experiments", []))
+        dur = d.get("duration_ms")
+        duration_ms = float(dur) if dur is not None else None
+        proc_id = d.get("process_id")
+        process_id = int(proc_id) if proc_id is not None else None
         return cls(
             run_id=str(d["run_id"]),
             job_name=str(d["job_name"]),
@@ -193,6 +206,10 @@ class JobRecord:
             failure_reason=str(d["failure_reason"]) if d.get("failure_reason") else None,
             retries_used=int(d.get("retries_used", 0)),
             experiments=exps,
+            duration_ms=duration_ms,
+            heartbeat_time=str(d["heartbeat_time"]) if d.get("heartbeat_time") else None,
+            attempt=int(d.get("attempt", 1)),
+            process_id=process_id,
         )
 
 
@@ -263,6 +280,8 @@ class MaahiLifecycleOrchestrator:
         self._degraded_reasons: list[str] = []
         self._running = False
         self._processes: dict[str, subprocess.Popen] = {}
+        self._active_jobs: dict[str, JobRecord] = {}
+        self._active_monotonic_start: dict[str, float] = {}
 
         # Hardened deduplication and secret protection
         self.idempotency_store = IdempotencyStore(self.state_dir / "idempotency_records.jsonl")
@@ -375,44 +394,50 @@ class MaahiLifecycleOrchestrator:
             self._transition_to(LifecycleStage.PRE_OPEN)
             return
 
+        t0 = time_mod.perf_counter()
         run_id = self._generate_run_id("PRE_OPEN", session_str)
         start_time = now_ist.isoformat()
         checks: dict[str, bool] = {}
         failure_reasons: list[str] = []
 
-        # 1. Credentials availability (WITHOUT printing secret token)
-        token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
-        checks["credentials_configured"] = bool(token)
-        if not bool(token) and not self.dry_run:
-            failure_reasons.append("UPSTOX_ACCESS_TOKEN is missing or empty")
-
-        # 2. System clock sync & timezone validation
-        checks["system_clock_ist"] = now_ist.tzinfo is not None and str(now_ist.tzinfo) == "Asia/Kolkata"
-
-        # 3. Provider health & communication
-        provider_healthy = self.market_feed.healthy or self.dry_run
-        checks["provider_health"] = provider_healthy
-        if not provider_healthy:
-            failure_reasons.append(f"Provider health check failed: {self.market_feed.last_error or 'disconnected'}")
-
-        # 4. NSE Universe membership check
-        universe_symbols = list(self.market_feed.instrument_map.keys())
-        checks["universe_configured"] = len(universe_symbols) >= 3
-
-        # 5. Overnight research inputs & models availability
-        model_path = self.repo_root / "data" / "models" / "phase9" / "phase9_logistic_v1.pkl"
-        checks["model_artifact_exists"] = model_path.exists() or self.dry_run
-
-        # 6. Live broker lock check: strictly enforced False and independent gate verified
-        checks["live_broker_locked"] = os.getenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false").lower() == "false"
         try:
-            BrokerLockGuard.assert_live_broker_locked()
-        except Exception as exc:
-            checks["live_broker_locked"] = False
-            failure_reasons.append(f"CRITICAL: Broker lock safeguard check failed: {exc}")
+            # 1. Credentials availability (WITHOUT printing secret token)
+            token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
+            checks["credentials_configured"] = bool(token)
+            if not bool(token) and not self.dry_run:
+                failure_reasons.append("UPSTOX_ACCESS_TOKEN is missing or empty")
 
-        if not checks["live_broker_locked"]:
-            failure_reasons.append("CRITICAL: STOCK_BOT_LIVE_BROKER_ENABLED must be false")
+            # 2. System clock sync & timezone validation
+            checks["system_clock_ist"] = now_ist.tzinfo is not None and str(now_ist.tzinfo) == "Asia/Kolkata"
+
+            # 3. Provider health & communication
+            provider_healthy = self.market_feed.healthy or self.dry_run
+            checks["provider_health"] = provider_healthy
+            if not provider_healthy:
+                failure_reasons.append(f"Provider health check failed: {self.market_feed.last_error or 'disconnected'}")
+
+            # 4. NSE Universe membership check
+            universe_symbols = list(self.market_feed.instrument_map.keys())
+            checks["universe_configured"] = len(universe_symbols) >= 3
+
+            # 5. Overnight research inputs & models availability
+            model_path = self.repo_root / "data" / "models" / "phase9" / "phase9_logistic_v1.pkl"
+            checks["model_artifact_exists"] = model_path.exists() or self.dry_run
+
+            # 6. Live broker lock check: strictly enforced False and independent gate verified
+            checks["live_broker_locked"] = os.getenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false").lower() == "false"
+            try:
+                BrokerLockGuard.assert_live_broker_locked()
+            except Exception as exc:
+                checks["live_broker_locked"] = False
+                failure_reasons.append(f"CRITICAL: Broker lock safeguard check failed: {exc}")
+
+            if not checks["live_broker_locked"]:
+                failure_reasons.append("CRITICAL: STOCK_BOT_LIVE_BROKER_ENABLED must be false")
+        except Exception as exc:
+            failure_reasons.append(f"Unexpected pre-open execution exception: {exc}")
+        finally:
+            elapsed_ms = (time_mod.perf_counter() - t0) * 1000.0
 
         outcome = "SUCCESS" if not failure_reasons else "FAILED"
         self._record_job(
@@ -422,6 +447,8 @@ class MaahiLifecycleOrchestrator:
             session_date=session_str,
             start_time=start_time,
             end_time=self.current_time_ist().isoformat(),
+            duration_ms=elapsed_ms,
+            heartbeat_time=self.current_time_ist().isoformat(),
             input_versions={"model": "phase9-v1", "universe": "nse_top5", "calendar": "nse_2026"},
             outcome=outcome,
             failure_reason="; ".join(failure_reasons) if failure_reasons else None,
@@ -455,9 +482,153 @@ class MaahiLifecycleOrchestrator:
 
         self._transition_to(LifecycleStage.ACTIVE_MARKET)
 
+        # In-flight ACTIVE_MARKET session record persistence & heartbeat
+        job_key = f"ACTIVE_MARKET_{session_str}"
+        active_rec = self._active_jobs.get(session_str)
+        if active_rec is None:
+            # Check if already completed
+            existing_completed = any(
+                j.session_date == session_str and j.stage == "ACTIVE_MARKET" and j.outcome in ("SUCCESS", "DEGRADED", "CANCELLED")
+                for j in self._job_history
+            )
+            if not existing_completed:
+                attempts = [
+                    j for j in self._job_history
+                    if j.session_date == session_str and j.stage == "ACTIVE_MARKET"
+                ]
+                attempt_num = len(attempts) + 1
+                run_id = self._generate_run_id("ACTIVE_MARKET", session_str)
+                if attempt_num > 1:
+                    run_id = f"{run_id}-ATTEMPT-{attempt_num}"
+
+                self._active_monotonic_start[session_str] = time_mod.perf_counter()
+                start_iso = now_ist.isoformat()
+                active_rec = JobRecord(
+                    run_id=run_id,
+                    job_name=job_key,
+                    stage="ACTIVE_MARKET",
+                    session_date=session_str,
+                    start_time=start_iso,
+                    end_time="",
+                    wall_clock_time=datetime.now(timezone.utc).isoformat(),
+                    execution_mode=self.execution_mode,
+                    is_simulated=self.is_simulated,
+                    input_versions={"feed": "upstox_v3", "scanner": "nse_top5", "timeframe": "1m_5m"},
+                    outcome="RUNNING",
+                    failure_reason=None,
+                    retries_used=attempt_num - 1,
+                    experiments=(),
+                    duration_ms=None,
+                    heartbeat_time=start_iso,
+                    attempt=attempt_num,
+                    process_id=os.getpid(),
+                )
+                self._active_jobs[session_str] = active_rec
+                self._job_history.append(active_rec)
+                self._append_persisted_job(active_rec)
+        else:
+            # Heartbeat update on subsequent step() cycles
+            updated_rec = JobRecord(
+                run_id=active_rec.run_id,
+                job_name=active_rec.job_name,
+                stage=active_rec.stage,
+                session_date=active_rec.session_date,
+                start_time=active_rec.start_time,
+                end_time="",
+                wall_clock_time=datetime.now(timezone.utc).isoformat(),
+                execution_mode=self.execution_mode,
+                is_simulated=self.is_simulated,
+                input_versions=active_rec.input_versions,
+                outcome="RUNNING",
+                failure_reason=active_rec.failure_reason,
+                retries_used=active_rec.retries_used,
+                experiments=(),
+                duration_ms=None,
+                heartbeat_time=now_ist.isoformat(),
+                attempt=active_rec.attempt,
+                process_id=os.getpid(),
+            )
+            self._active_jobs[session_str] = updated_rec
+            for idx, j in enumerate(self._job_history):
+                if j.run_id == updated_rec.run_id:
+                    self._job_history[idx] = updated_rec
+                    break
+
         # In live mode, supervise workers if not dry run
         if not self.dry_run and not self._running:
             self._start_supervised_processes()
+
+    def _finalize_active_market(
+        self,
+        now_ist: datetime,
+        session_str: str,
+        final_outcome: str | None = None,
+        fail_reason: str | None = None,
+    ) -> JobRecord | None:
+        """Finalize in-flight ACTIVE_MARKET session record and persist terminal state."""
+        active_rec = self._active_jobs.pop(session_str, None)
+        if active_rec is None:
+            for j in reversed(self._job_history):
+                if j.stage == "ACTIVE_MARKET" and j.session_date == session_str and j.outcome == "RUNNING":
+                    active_rec = j
+                    break
+
+        if active_rec is None:
+            return None
+
+        t0 = self._active_monotonic_start.pop(session_str, None)
+        if t0 is not None:
+            elapsed_ms = (time_mod.perf_counter() - t0) * 1000.0
+        else:
+            try:
+                st_dt = datetime.fromisoformat(active_rec.start_time)
+                elapsed_ms = max(0.0, (now_ist - st_dt).total_seconds() * 1000.0)
+            except Exception:
+                elapsed_ms = 0.0
+
+        if final_outcome is None:
+            if self._degraded_reasons:
+                outcome = "DEGRADED"
+                failure_reason = "; ".join(self._degraded_reasons)
+            else:
+                outcome = "SUCCESS"
+                failure_reason = None
+        else:
+            outcome = final_outcome
+            failure_reason = fail_reason
+
+        final_rec = JobRecord(
+            run_id=active_rec.run_id,
+            job_name=active_rec.job_name,
+            stage="ACTIVE_MARKET",
+            session_date=session_str,
+            start_time=active_rec.start_time,
+            end_time=now_ist.isoformat(),
+            wall_clock_time=datetime.now(timezone.utc).isoformat(),
+            execution_mode=self.execution_mode,
+            is_simulated=self.is_simulated,
+            input_versions=active_rec.input_versions,
+            outcome=outcome,
+            failure_reason=failure_reason,
+            retries_used=active_rec.retries_used,
+            experiments=(),
+            duration_ms=elapsed_ms,
+            heartbeat_time=now_ist.isoformat(),
+            attempt=active_rec.attempt,
+            process_id=active_rec.process_id,
+        )
+
+        replaced = False
+        for idx, j in enumerate(self._job_history):
+            if j.run_id == final_rec.run_id:
+                self._job_history[idx] = final_rec
+                replaced = True
+                break
+        if not replaced:
+            self._job_history.append(final_rec)
+
+        self._append_persisted_job(final_rec)
+        return final_rec
 
     # =========================================================================
     # Stage C: MARKET_CLOSE
@@ -470,15 +641,27 @@ class MaahiLifecycleOrchestrator:
             self._transition_to(LifecycleStage.MARKET_CLOSE)
             return
 
+        # 0. Finalize in-flight ACTIVE_MARKET session record
+        self._finalize_active_market(now_ist, session_str)
+
+        t0 = time_mod.perf_counter()
         run_id = self._generate_run_id("MARKET_CLOSE", session_str)
         start_time = now_ist.isoformat()
+        failure_reasons: list[str] = []
 
-        # 1. Stop live workers from continuously aggregating live ticks
-        if self._running:
-            self._stop_supervised_processes()
+        try:
+            # 1. Stop live workers from continuously aggregating live ticks
+            if self._running:
+                self._stop_supervised_processes()
 
-        # 2. Reconcile recorded observations with evidence journal
-        # Ensure old candles are finalized and never treated as live
+            # 2. Reconcile recorded observations with evidence journal
+            # Ensure old candles are finalized and never treated as live
+        except Exception as exc:
+            failure_reasons.append(f"Market close execution exception: {exc}")
+        finally:
+            elapsed_ms = (time_mod.perf_counter() - t0) * 1000.0
+
+        outcome = "SUCCESS" if not failure_reasons else "FAILED"
         self._record_job(
             run_id=run_id,
             job_name=job_key,
@@ -486,8 +669,11 @@ class MaahiLifecycleOrchestrator:
             session_date=session_str,
             start_time=start_time,
             end_time=self.current_time_ist().isoformat(),
+            duration_ms=elapsed_ms,
+            heartbeat_time=self.current_time_ist().isoformat(),
             input_versions={"reconciliation": "v1.0", "journal": "manual_review"},
-            outcome="SUCCESS",
+            outcome=outcome,
+            failure_reason="; ".join(failure_reasons) if failure_reasons else None,
         )
         self._processed_sessions.add(session_str)
         self._transition_to(LifecycleStage.MARKET_CLOSE)
@@ -550,6 +736,7 @@ class MaahiLifecycleOrchestrator:
             self._transition_to(LifecycleStage.DEGRADED)
 
     def _execute_night_research(self, now_ist: datetime, session_str: str, job_key: str) -> None:
+        t0 = time_mod.perf_counter()
         run_id = self._generate_run_id("NIGHT_RESEARCH", session_str)
         start_time = now_ist.isoformat()
 
@@ -840,6 +1027,8 @@ class MaahiLifecycleOrchestrator:
             session_date=session_str,
             start_time=start_time,
             end_time=self.current_time_ist().isoformat(),
+            duration_ms=(time_mod.perf_counter() - t0) * 1000.0,
+            heartbeat_time=self.current_time_ist().isoformat(),
             input_versions={
                 "backtest_engine": "phase15",
                 "learning_engine": "phase18",
@@ -909,6 +1098,10 @@ class MaahiLifecycleOrchestrator:
         failure_reason: str | None = None,
         retries_used: int = 0,
         experiments: Sequence[ExperimentJobRecord] = (),
+        duration_ms: float | None = None,
+        heartbeat_time: str | None = None,
+        attempt: int = 1,
+        process_id: int | None = None,
     ) -> JobRecord:
         wall_clock = datetime.now(timezone.utc).isoformat()
         record = JobRecord(
@@ -926,8 +1119,17 @@ class MaahiLifecycleOrchestrator:
             failure_reason=failure_reason,
             retries_used=retries_used,
             experiments=tuple(experiments),
+            duration_ms=duration_ms,
+            heartbeat_time=heartbeat_time,
+            attempt=attempt,
+            process_id=process_id if process_id is not None else os.getpid(),
         )
-        self._job_history.append(record)
+        matched_idx = next((i for i, j in enumerate(self._job_history) if j.run_id == run_id), None)
+        if matched_idx is not None:
+            self._job_history[matched_idx] = record
+        else:
+            self._job_history.append(record)
+
         self.idempotency_store.record_if_not_processed(
             f"{job_name}:{session_date}:{outcome}",
             {"run_id": run_id, "stage": stage, "outcome": outcome, "execution_mode": self.execution_mode},
@@ -972,6 +1174,7 @@ class MaahiLifecycleOrchestrator:
             "degraded_reasons": self._degraded_reasons,
             "jobs_count": len(self._job_history),
             "updated_at": self.current_time_ist().isoformat(),
+            "active_jobs": {k: v.to_dict() for k, v in self._active_jobs.items()},
         }
         atomic_write_file(state_file, json.dumps(data, indent=2))
 
@@ -985,6 +1188,13 @@ class MaahiLifecycleOrchestrator:
                     self._stage = LifecycleStage(saved_stage)
                 self._processed_sessions = set(data.get("processed_sessions", []))
                 self._degraded_reasons = list(data.get("degraded_reasons", []))
+                raw_active = data.get("active_jobs", {})
+                if isinstance(raw_active, dict):
+                    for k, v in raw_active.items():
+                        try:
+                            self._active_jobs[k] = JobRecord.from_dict(v)
+                        except Exception:
+                            pass
             except Exception:
                 pass
 
@@ -999,8 +1209,16 @@ class MaahiLifecycleOrchestrator:
                     try:
                         d = json.loads(line)
                         rec = JobRecord.from_dict(d)
-                        if not any(j.run_id == rec.run_id for j in self._job_history):
+                        matched_idx = next((i for i, j in enumerate(self._job_history) if j.run_id == rec.run_id), None)
+                        if matched_idx is not None:
+                            self._job_history[matched_idx] = rec
+                        else:
                             self._job_history.append(rec)
+
+                        if rec.outcome == "RUNNING":
+                            self._active_jobs[rec.session_date] = rec
+                        elif rec.session_date in self._active_jobs and self._active_jobs[rec.session_date].run_id == rec.run_id:
+                            self._active_jobs.pop(rec.session_date, None)
                     except Exception as err:
                         msg = f"Corrupted or partial job record encountered in lifecycle_jobs.jsonl: {err}"
                         if msg not in self._degraded_reasons:
@@ -1008,6 +1226,51 @@ class MaahiLifecycleOrchestrator:
                         continue
             except Exception:
                 pass
+
+        # Check for interrupted jobs in _active_jobs
+        now_ist = self.current_time_ist()
+        today_str = str(now_ist.date())
+        for session_key, act_rec in list(self._active_jobs.items()):
+            if act_rec.outcome == "RUNNING":
+                is_dead = False
+                reason = "Interrupted"
+                if act_rec.session_date < today_str:
+                    is_dead = True
+                    reason = "Process interrupted: Session ended without clean market close reconciliation"
+                elif act_rec.process_id is not None and act_rec.process_id != os.getpid():
+                    try:
+                        os.kill(act_rec.process_id, 0)
+                    except OSError:
+                        is_dead = True
+                        reason = f"Process crashed or was killed: Owning process (PID {act_rec.process_id}) terminated unexpectedly"
+
+                if is_dead:
+                    interrupted_rec = JobRecord(
+                        run_id=act_rec.run_id,
+                        job_name=act_rec.job_name,
+                        stage=act_rec.stage,
+                        session_date=act_rec.session_date,
+                        start_time=act_rec.start_time,
+                        end_time=act_rec.heartbeat_time or act_rec.start_time or now_ist.isoformat(),
+                        wall_clock_time=datetime.now(timezone.utc).isoformat(),
+                        execution_mode=act_rec.execution_mode,
+                        is_simulated=act_rec.is_simulated,
+                        input_versions=act_rec.input_versions,
+                        outcome="INTERRUPTED",
+                        failure_reason=reason,
+                        retries_used=act_rec.retries_used,
+                        experiments=(),
+                        duration_ms=None,
+                        heartbeat_time=act_rec.heartbeat_time,
+                        attempt=act_rec.attempt,
+                        process_id=act_rec.process_id,
+                    )
+                    self._active_jobs.pop(session_key, None)
+                    for idx, j in enumerate(self._job_history):
+                        if j.run_id == interrupted_rec.run_id:
+                            self._job_history[idx] = interrupted_rec
+                            break
+                    self._append_persisted_job(interrupted_rec)
 
     # =========================================================================
     # Process Supervision (Live Mode)
@@ -1063,6 +1326,14 @@ class MaahiLifecycleOrchestrator:
     def stop(self) -> None:
         """Graceful shutdown of lifecycle orchestrator."""
         with self._lock:
+            now_ist = self.current_time_ist()
+            session_str = str(now_ist.date())
+            self._finalize_active_market(
+                now_ist,
+                session_str,
+                final_outcome="CANCELLED",
+                fail_reason="Operator initiated shutdown before market close",
+            )
             self._stop_supervised_processes()
             self._transition_to(LifecycleStage.STOPPED)
             self._save_state()
@@ -1265,28 +1536,32 @@ class MaahiLifecycleOrchestrator:
             except Exception as read_err:
                 raise RuntimeError(f"Storage read failure reading {jobs_file}: {read_err}") from read_err
 
-        # Combine with in-memory records
-        seen_runs = {r.run_id for r in persisted_records}
+        # Combine with in-memory records and active in-flight jobs
+        records_by_run: dict[str, JobRecord] = {}
+        for r in persisted_records:
+            records_by_run[r.run_id] = r
         for j in self._job_history:
-            if j.run_id not in seen_runs:
-                persisted_records.append(j)
-                seen_runs.add(j.run_id)
+            records_by_run[j.run_id] = j
+        for act in self._active_jobs.values():
+            if act.session_date == target_date_str:
+                records_by_run[act.run_id] = act
 
         # Filter by target date
-        day_records = [r for r in persisted_records if r.session_date == target_date_str]
+        day_records = [r for r in records_by_run.values() if r.session_date == target_date_str]
+        day_records.sort(key=lambda r: (r.start_time or "", r.run_id))
 
-        # Stage canonical definitions
+        # Stage canonical definitions with Stage Type
         stage_canonical = [
-            ("A", LifecycleStage.PRE_OPEN.value, "Credentials verify, universe membership, clock sync, overnight research inputs"),
-            ("B", LifecycleStage.ACTIVE_MARKET.value, "Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish"),
-            ("C", LifecycleStage.MARKET_CLOSE.value, "Stop treating candles as live, session data finalize, reconcile journals"),
-            ("D", LifecycleStage.NIGHT_RESEARCH.value, "Error analysis, hypothesis testing, walk-forward splits, model evaluation"),
-            ("E", LifecycleStage.DEGRADED.value, "Stops live trading, issues operator alert, enters safe standby"),
-            ("F", LifecycleStage.STOPPED.value, "Unsubscribes feeds, flushes buffers, terminates supervised workers"),
+            ("A", LifecycleStage.PRE_OPEN.value, "Credentials verify, universe membership, clock sync, overnight research inputs", "SCHEDULED"),
+            ("B", LifecycleStage.ACTIVE_MARKET.value, "Subscriptions, 1m/5m candle aggregator, NSE cash scanner, V1 signal publish", "SCHEDULED"),
+            ("C", LifecycleStage.MARKET_CLOSE.value, "Stop treating candles as live, session data finalize, reconcile journals", "SCHEDULED"),
+            ("D", LifecycleStage.NIGHT_RESEARCH.value, "Error analysis, hypothesis testing, walk-forward splits, model evaluation", "SCHEDULED"),
+            ("E", LifecycleStage.DEGRADED.value, "Stops live trading, issues operator alert, enters safe standby", "CONDITIONAL"),
+            ("F", LifecycleStage.STOPPED.value, "Unsubscribes feeds, flushes buffers, terminates supervised workers", "CONDITIONAL"),
         ]
 
         stage_histories = []
-        for letter, st_name, primary_op in stage_canonical:
+        for letter, st_name, primary_op, stage_type in stage_canonical:
             matching = [r for r in day_records if r.stage == st_name]
             if matching:
                 latest = matching[-1]
@@ -1296,19 +1571,41 @@ class MaahiLifecycleOrchestrator:
                 duration_text = "Not measured"
 
                 try:
-                    if latest.start_time and latest.end_time:
+                    if latest.outcome == "RUNNING":
+                        duration_provenance = "IN_PROGRESS"
+                        duration_text = "IN PROGRESS"
+                        duration_sec = None
+                    elif latest.is_simulated or latest.execution_mode == "SIMULATED_TEST":
+                        duration_provenance = "SIMULATED_CLOCK"
+                        duration_text = "Not measured (simulated clock)"
+                        duration_sec = None
+                    elif latest.duration_ms is not None:
+                        duration_provenance = "MEASURED"
+                        if latest.duration_ms < 1000.0:
+                            duration_text = f"{latest.duration_ms:.1f}ms"
+                            duration_sec = round(latest.duration_ms / 1000.0, 4)
+                        else:
+                            duration_sec = round(latest.duration_ms / 1000.0, 2)
+                            duration_text = f"{duration_sec}s"
+                    elif latest.start_time and latest.end_time:
                         st_dt = datetime.fromisoformat(latest.start_time)
                         en_dt = datetime.fromisoformat(latest.end_time)
                         raw_delta = (en_dt - st_dt).total_seconds()
-                        if latest.is_simulated or latest.execution_mode == "SIMULATED_TEST" or (st_dt == en_dt and latest.stage == "NIGHT_RESEARCH"):
-                            # Simulated / static clock timestamps: duration is not a measured wall-clock value
+                        if st_dt == en_dt and latest.stage == "NIGHT_RESEARCH":
                             duration_provenance = "SIMULATED_CLOCK"
                             duration_text = "Not measured (simulated clock)"
                             duration_sec = None
                         elif raw_delta >= 0:
-                            duration_sec = round(raw_delta, 2)
                             duration_provenance = "MEASURED"
-                            duration_text = f"{duration_sec}s"
+                            if 0.0 < raw_delta < 1.0:
+                                duration_sec = round(raw_delta, 4)
+                                duration_text = f"{raw_delta * 1000.0:.1f}ms"
+                            elif raw_delta == 0.0:
+                                duration_sec = 0.0
+                                duration_text = "0.0s"
+                            else:
+                                duration_sec = round(raw_delta, 2)
+                                duration_text = f"{duration_sec}s"
                 except Exception:
                     pass
 
@@ -1327,10 +1624,13 @@ class MaahiLifecycleOrchestrator:
                 stage_histories.append({
                     "letter": letter,
                     "stage": st_name,
+                    "stage_type": stage_type,
+                    "category": stage_type,
                     "primary_operation": primary_op,
                     "started": True,
                     "start_time": latest.start_time or "Not recorded",
                     "end_time": latest.end_time or "Not recorded",
+                    "heartbeat_time": latest.heartbeat_time,
                     "duration_seconds": duration_sec,
                     "duration_provenance": duration_provenance,
                     "duration_text": duration_text,
@@ -1341,38 +1641,77 @@ class MaahiLifecycleOrchestrator:
                     "job_name": latest.job_name,
                     "execution_mode": latest.execution_mode,
                     "is_simulated": latest.is_simulated,
+                    "attempt": latest.attempt,
                     "experiments": experiments_summary,
                 })
             else:
-                stage_histories.append({
-                    "letter": letter,
-                    "stage": st_name,
-                    "primary_operation": primary_op,
-                    "started": False,
-                    "start_time": "Not recorded",
-                    "end_time": "Not recorded",
-                    "duration_seconds": None,
-                    "duration_provenance": "NOT_MEASURED",
-                    "duration_text": "—",
-                    "final_status": "UNKNOWN",
-                    "retries": 0,
-                    "failure_reason": None,
-                    "job_id": None,
-                    "job_name": None,
-                    "execution_mode": "UNKNOWN",
-                    "is_simulated": False,
-                    "experiments": [],
-                })
+                if stage_type == "CONDITIONAL":
+                    cond_standby_text = "Standby (No incidents)" if st_name == LifecycleStage.DEGRADED.value else "Standby (Normal operation)"
+                    stage_histories.append({
+                        "letter": letter,
+                        "stage": st_name,
+                        "stage_type": stage_type,
+                        "category": stage_type,
+                        "primary_operation": primary_op,
+                        "started": False,
+                        "start_time": "Not recorded",
+                        "end_time": "Not recorded",
+                        "heartbeat_time": None,
+                        "duration_seconds": None,
+                        "duration_provenance": "NOT_APPLICABLE",
+                        "duration_text": cond_standby_text,
+                        "final_status": "NOT_TRIGGERED",
+                        "retries": 0,
+                        "failure_reason": None,
+                        "job_id": None,
+                        "job_name": None,
+                        "execution_mode": "UNKNOWN",
+                        "is_simulated": False,
+                        "attempt": 1,
+                        "experiments": [],
+                    })
+                else:
+                    stage_histories.append({
+                        "letter": letter,
+                        "stage": st_name,
+                        "stage_type": stage_type,
+                        "category": stage_type,
+                        "primary_operation": primary_op,
+                        "started": False,
+                        "start_time": "Not recorded",
+                        "end_time": "Not recorded",
+                        "heartbeat_time": None,
+                        "duration_seconds": None,
+                        "duration_provenance": "NOT_MEASURED",
+                        "duration_text": "—",
+                        "final_status": "UNKNOWN",
+                        "retries": 0,
+                        "failure_reason": None,
+                        "job_id": None,
+                        "job_name": None,
+                        "execution_mode": "UNKNOWN",
+                        "is_simulated": False,
+                        "attempt": 1,
+                        "experiments": [],
+                    })
 
-        covered_count = sum(1 for s in stage_histories if s["started"])
-        missing_count = len(stage_histories) - covered_count
+        scheduled_stages = [s for s in stage_histories if s["stage_type"] == "SCHEDULED"]
+        scheduled_covered_count = sum(1 for s in scheduled_stages if s["started"])
+        scheduled_missing_count = len(scheduled_stages) - scheduled_covered_count
+        conditional_stages = [s for s in stage_histories if s["stage_type"] == "CONDITIONAL"]
+        conditional_triggered_count = sum(1 for s in conditional_stages if s["started"])
 
         return {
             "query_date": target_date_str,
             "timezone": "Asia/Kolkata",
             "records_found": len(day_records),
-            "evidence_coverage_count": covered_count,
-            "missing_stages_count": missing_count,
+            "evidence_coverage_count": scheduled_covered_count,
+            "missing_stages_count": scheduled_missing_count,
+            "scheduled_stages_count": len(scheduled_stages),
+            "scheduled_coverage_count": scheduled_covered_count,
+            "conditional_stages_count": len(conditional_stages),
+            "conditional_events_count": conditional_triggered_count,
+            "conditional_total_count": len(conditional_stages),
             "total_stages_count": len(stage_histories),
             "corrupted_records_count": corrupted_lines_count,
             "stages": stage_histories,

@@ -431,7 +431,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     from zoneinfo import ZoneInfo
                     date_param = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
                 from maahi.lifecycle import MaahiLifecycleOrchestrator
-                orch = MaahiLifecycleOrchestrator(dry_run=True)
+                repo_root = getattr(self, "repo_root", None)
+                if repo_root is None and hasattr(self, "snapshot_path") and self.snapshot_path:
+                    try:
+                        repo_root = self.snapshot_path.resolve().parents[3]
+                    except Exception:
+                        repo_root = None
+                orch = MaahiLifecycleOrchestrator(repo_root=repo_root, dry_run=True)
                 history_data = orch.get_history_by_date(date_param)
                 self._send_json(200, history_data)
                 return

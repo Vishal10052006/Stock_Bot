@@ -156,7 +156,9 @@ class TestM206ScheduleAndHistoryIntegration(unittest.TestCase):
         self.assertEqual(history["query_date"], "2026-10-14")
         self.assertEqual(history["records_found"], 1)
         self.assertEqual(history["evidence_coverage_count"], 1)
-        self.assertEqual(history["missing_stages_count"], 5)
+        self.assertEqual(history["missing_stages_count"], 3)
+        self.assertEqual(history["scheduled_stages_count"], 4)
+        self.assertEqual(history["conditional_stages_count"], 2)
         self.assertEqual(history["total_stages_count"], 6)
 
         stages = history["stages"]
@@ -170,13 +172,20 @@ class TestM206ScheduleAndHistoryIntegration(unittest.TestCase):
         self.assertEqual(stage_a["duration_provenance"], "MEASURED")
         self.assertEqual(stage_a["duration_text"], "5.0s")
 
-        # Other stages without records should be UNKNOWN and started=False
+        # Other scheduled stages without records should be UNKNOWN and started=False
         stage_b = next(s for s in stages if s["letter"] == "B")
         self.assertFalse(stage_b["started"])
         self.assertEqual(stage_b["final_status"], "UNKNOWN")
         self.assertIsNone(stage_b["job_id"])
         self.assertEqual(stage_b["duration_provenance"], "NOT_MEASURED")
         self.assertEqual(stage_b["duration_text"], "—")
+
+        # Conditional safety stages without events should be NOT_TRIGGERED
+        stage_e = next(s for s in stages if s["letter"] == "E")
+        self.assertFalse(stage_e["started"])
+        self.assertEqual(stage_e["final_status"], "NOT_TRIGGERED")
+        self.assertEqual(stage_e["category"], "CONDITIONAL")
+        self.assertEqual(stage_e["duration_provenance"], "NOT_APPLICABLE")
 
     def test_simulated_static_clock_duration_labeled_not_measured(self) -> None:
         orch = MaahiLifecycleOrchestrator(
@@ -213,14 +222,20 @@ class TestM206ScheduleAndHistoryIntegration(unittest.TestCase):
         history = orch.get_history_by_date("2026-01-01")
         self.assertEqual(history["records_found"], 0)
         self.assertEqual(history["evidence_coverage_count"], 0)
-        self.assertEqual(history["missing_stages_count"], 6)
+        self.assertEqual(history["missing_stages_count"], 4)
+        self.assertEqual(history["scheduled_stages_count"], 4)
+        self.assertEqual(history["conditional_stages_count"], 2)
         self.assertEqual(history["total_stages_count"], 6)
         self.assertEqual(len(history["stages"]), 6)
         for s in history["stages"]:
             self.assertFalse(s["started"])
-            self.assertEqual(s["final_status"], "UNKNOWN")
-            self.assertEqual(s["duration_provenance"], "NOT_MEASURED")
-            self.assertEqual(s["duration_text"], "—")
+            if s["category"] == "SCHEDULED":
+                self.assertEqual(s["final_status"], "UNKNOWN")
+                self.assertEqual(s["duration_provenance"], "NOT_MEASURED")
+                self.assertEqual(s["duration_text"], "—")
+            else:
+                self.assertEqual(s["final_status"], "NOT_TRIGGERED")
+                self.assertEqual(s["duration_provenance"], "NOT_APPLICABLE")
 
     def test_history_query_handles_corrupted_jsonl_gracefully(self) -> None:
         jobs_file = self.state_dir / "lifecycle_jobs.jsonl"
@@ -248,7 +263,7 @@ class TestM206ScheduleAndHistoryIntegration(unittest.TestCase):
         self.assertEqual(history["records_found"], 1)
         self.assertEqual(history["corrupted_records_count"], 1)
         self.assertEqual(history["evidence_coverage_count"], 1)
-        self.assertEqual(history["missing_stages_count"], 5)
+        self.assertEqual(history["missing_stages_count"], 3)
         stage_d = next(s for s in history["stages"] if s["letter"] == "D")
         self.assertEqual(stage_d["final_status"], "SUCCESS")
         self.assertEqual(stage_d["job_id"], "RUN-VALID-1")
