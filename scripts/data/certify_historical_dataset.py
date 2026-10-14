@@ -76,10 +76,24 @@ def _check_frame(
             errors.append(f"duplicate timestamps: {int(timestamps.duplicated().sum())}")
         if not timestamps.is_monotonic_increasing:
             errors.append("timestamps are not strictly increasing")
-        epoch_ns = timestamps.astype("int64")
-        interval_ns = timeframe_minutes * 60 * 1_000_000_000
-        if (epoch_ns % interval_ns != 0).any():
-            errors.append(f"timestamps are not aligned to {timeframe_minutes}-minute boundaries")
+        # NSE intraday bars are anchored to the exchange session open (09:15 IST),
+        # not to UTC epoch multiples. UTC epoch alignment rejects valid bars such as
+        # 15:25 IST (10:55 UTC) for 5-minute candles because IST is UTC+05:30.
+        local_timestamps = timestamps.dt.tz_convert("Asia/Kolkata")
+        minutes_from_session_open = (
+            (local_timestamps.dt.hour * 60 + local_timestamps.dt.minute) - (9 * 60 + 15)
+        )
+        misaligned = (
+            (minutes_from_session_open < 0)
+            | (minutes_from_session_open % timeframe_minutes != 0)
+            | (local_timestamps.dt.second != 0)
+            | (local_timestamps.dt.microsecond != 0)
+            | (local_timestamps.dt.nanosecond != 0)
+        )
+        if misaligned.any():
+            errors.append(
+                f"timestamps are not aligned to {timeframe_minutes}-minute NSE session boundaries"
+            )
         if requested_start is not None and (timestamps.dt.date < requested_start).any():
             errors.append("timestamps occur before the manifest requested_start_date")
         if requested_end is not None and (timestamps.dt.date > requested_end).any():
@@ -182,7 +196,14 @@ def certify_dataset(
     if oos_start > oos_end:
         fail("OOS quarantine start date must not be after its end date")
 
-    excluded_present = sorted(set(symbols).intersection(excluded_symbols))
+    # Apply corporate-action exclusions case-insensitively so lowercase manifest
+    # symbols cannot bypass the safety policy.
+    excluded_normalized = {str(item).strip().upper() for item in excluded_symbols}
+    excluded_present = sorted(
+        str(symbol).strip()
+        for symbol in symbols
+        if str(symbol).strip().upper() in excluded_normalized
+    )
     if excluded_present:
         fail(f"excluded corporate-action symbols are present: {excluded_present}")
     if expected_symbols is not None and len(symbols) != expected_symbols:
