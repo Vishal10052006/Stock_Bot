@@ -140,15 +140,20 @@ def build_journal(
     return ManualReviewJournal(ManualReviewStore(journal_path))
 
 
-def _reviewable_symbols(snapshot: dict[str, Any]) -> set[str]:
+def _reviewable_symbols(snapshot: dict[str, Any], *, require_valid_setup: bool = True) -> set[str]:
     """Return the set of symbols eligible for V1 human review at this boundary."""
     final_candidate = snapshot.get("views", {}).get("final_candidate", {})
     if isinstance(final_candidate, dict) and final_candidate:
         selected = final_candidate.get("selected")
         selected_candidates = final_candidate.get("selected_candidates")
-        if not isinstance(selected, dict) and not (isinstance(selected_candidates, (list, tuple)) and selected_candidates):
+        has_selected = isinstance(selected, dict) and bool(selected.get("symbol"))
+        has_selected_candidates = (
+            isinstance(selected_candidates, (list, tuple))
+            and any(isinstance(c, dict) and bool(c.get("symbol")) for c in selected_candidates)
+        )
+        if not has_selected and not has_selected_candidates:
             raise ValueError("no final V1 candidate is currently selected")
-        if final_candidate.get("status") != "VALID_SETUP":
+        if require_valid_setup and final_candidate.get("status") != "VALID_SETUP":
             raise ValueError("final V1 candidate status is not a valid setup")
         symbols = set()
         if isinstance(selected_candidates, (list, tuple)):
@@ -157,11 +162,8 @@ def _reviewable_symbols(snapshot: dict[str, Any]) -> set[str]:
                     sym = str(c.get("symbol", "")).strip().upper()
                     if sym:
                         symbols.add(sym)
-        if not symbols:
-            sym = str(selected.get("symbol", "")).strip().upper()
-            if not sym:
-                raise ValueError("final V1 candidate has no symbol")
-            symbols.add(sym)
+        if not symbols and has_selected:
+            symbols.add(str(selected["symbol"]).strip().upper())
         return symbols
 
     # Single-symbol runtime fallback: there is no multi-candidate final result,
@@ -174,7 +176,7 @@ def _reviewable_symbols(snapshot: dict[str, Any]) -> set[str]:
 
 def _reviewable_symbol(snapshot: dict[str, Any]) -> str:
     """Return the primary symbol eligible for V1 human review (backward compatibility)."""
-    symbols = _reviewable_symbols(snapshot)
+    symbols = _reviewable_symbols(snapshot, require_valid_setup=False)
     final_candidate = snapshot.get("views", {}).get("final_candidate", {})
     if isinstance(final_candidate, dict):
         selected = final_candidate.get("selected")
@@ -197,19 +199,24 @@ def record_review(
     snapshot = _read_json(snapshot_path)
     signal = _signal_from_snapshot(snapshot, symbol=symbol)
     review_action = ManualReviewAction(action)
-    reviewable_symbols = _reviewable_symbols(snapshot)
-    if signal.symbol.strip().upper() not in reviewable_symbols:
-        primary = _reviewable_symbol(snapshot)
-        raise ValueError(
-            f"only the current final V1 candidate may be reviewed: {primary}"
-        )
-    if review_action is ManualReviewAction.ACCEPT:
-        if signal.is_expired:
-            raise ValueError("expired V1 signals cannot be accepted")
-        if signal.signal.value == "WAIT":
-            raise ValueError("WAIT signals cannot be accepted as trade setups")
 
-        # Independent fail-closed validation of market data freshness and V1 hard gates
+    if review_action is ManualReviewAction.ACCEPT:
+        # 1. Candidate presence and selection: must have an active candidate
+        final_candidate = snapshot.get("views", {}).get("final_candidate", {})
+        if isinstance(final_candidate, dict) and final_candidate:
+            selected = final_candidate.get("selected")
+            selected_candidates = final_candidate.get("selected_candidates")
+            has_selected = isinstance(selected, dict) and bool(selected.get("symbol"))
+            has_selected_candidates = (
+                isinstance(selected_candidates, (list, tuple))
+                and any(isinstance(c, dict) and bool(c.get("symbol")) for c in selected_candidates)
+            )
+            if not has_selected and not has_selected_candidates:
+                raise ValueError("no final V1 candidate is currently selected")
+
+        # 2. Independent fail-closed validation of market data freshness and feed health
+        market = snapshot.get("market", {})
+        market_status = str(market.get("status", "")).strip().upper()
         gates_candidates = [g for g in (signal.gates, snapshot.get("gates")) if isinstance(g, dict)]
         for gates in gates_candidates:
             states = gates.get("states", {})
@@ -222,19 +229,44 @@ def record_review(
                 raise ValueError(
                     f"cannot accept setup with failed market data freshness: {reason}"
                 )
-            if gates.get("approved") is False:
-                failed = gates.get("failed", [])
-                raise ValueError(
-                    f"cannot accept setup when V1 hard gates have failed: {', '.join(failed) if failed else 'unapproved'}"
-                )
 
-        market = snapshot.get("market", {})
         freshness_state = str(market.get("freshness_state", "")).strip().upper()
         if freshness_state and freshness_state != "LIVE":
             reason = market.get("freshness_reason") or f"market data is {freshness_state}"
             raise ValueError(
                 f"cannot accept setup with non-live market data [{freshness_state}]: {reason}"
             )
+
+        if "FEED_ERROR" in market_status or (market and market.get("is_live") is False):
+            raise ValueError(
+                f"cannot accept setup with failed market data freshness: feed status {market_status or 'not live'}"
+            )
+
+        # 3. Signal expiration and WAIT signal validation
+        if signal.is_expired:
+            raise ValueError("expired V1 signals cannot be accepted")
+        if signal.signal.value == "WAIT":
+            raise ValueError("WAIT signals cannot be accepted as trade setups")
+
+        # 4. Final candidate setup validity
+        if isinstance(final_candidate, dict) and final_candidate:
+            if final_candidate.get("status") != "VALID_SETUP":
+                raise ValueError("final V1 candidate status is not a valid setup")
+
+        # 5. V1 hard gates overall approval
+        for gates in gates_candidates:
+            if gates.get("approved") is False:
+                failed = gates.get("failed", [])
+                raise ValueError(
+                    f"cannot accept setup when V1 hard gates have failed: {', '.join(failed) if failed else 'unapproved'}"
+                )
+
+    reviewable_symbols = _reviewable_symbols(snapshot, require_valid_setup=(review_action is ManualReviewAction.ACCEPT))
+    if signal.symbol.strip().upper() not in reviewable_symbols:
+        primary = _reviewable_symbol(snapshot)
+        raise ValueError(
+            f"only the current final V1 candidate may be reviewed: {primary}"
+        )
 
     return journal.record_review(
         signal,

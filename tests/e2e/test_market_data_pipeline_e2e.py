@@ -65,6 +65,34 @@ def make_test_event(
     )
 
 
+def make_valid_session_candles(session_date_str: str, symbol: str = "ITC", count: int = 15) -> list[dict[str, Any]]:
+    """Generate realistic valid session candles for offline/deterministic testing."""
+    base_dt = datetime.fromisoformat(f"{session_date_str}T09:15:00+05:30")
+    candles = []
+    base_p = {
+        "ITC": 260.0,
+        "HDFCBANK": 710.0,
+        "RELIANCE": 1160.0,
+        "TCS": 2200.0,
+        "EICHERMOT": 7100.0,
+    }.get(symbol, 100.0)
+    for i in range(count):
+        t = base_dt + timedelta(minutes=5 * i)
+        c = round(base_p + i * 0.15, 2)
+        candles.append({
+            "timestamp": t.isoformat(),
+            "start_time": t.isoformat(),
+            "end_time": (t + timedelta(minutes=5)).isoformat(),
+            "open": round(c - 0.20, 2),
+            "high": round(c + 0.30, 2),
+            "low": round(c - 0.30, 2),
+            "close": c,
+            "volume": 100000,
+            "provenance": "UPSTOX_HISTORICAL_SESSION",
+        })
+    return candles
+
+
 class TestMarketDataPipelineE2E:
     """End-to-end tests for the 10 requirements of the market-data pipeline."""
 
@@ -213,6 +241,90 @@ class TestMarketDataPipelineE2E:
                 review_note="Attempting to accept while feed is disconnected",
             )
 
+    def test_case_4b_coherent_rejection_reasons_order(self, tmp_path: Path) -> None:
+        """Verify that rejection reasons accurately identify the actual blocking condition in coherent order."""
+        journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+        now = datetime(2026, 10, 14, 9, 35, tzinfo=UTC)
+
+        base_snap = {
+            "session": {"symbol": "ITC"},
+            "market": {
+                "freshness_state": "LIVE",
+                "status": "LIVE_MARKET_OBSERVED",
+                "is_live": True,
+            },
+            "gates": {"approved": True, "states": {"data_fresh": True, "tradable": True}},
+            "v1_signal": {
+                "signal_id": "V1-ITC-TEST",
+                "symbol": "ITC",
+                "signal": "BUY",
+                "entry": 260.0,
+                "stop_loss": 255.0,
+                "target": 270.0,
+                "risk_reward": 2.0,
+                "level_reasons": {
+                    "entry": "Breakout above VWAP",
+                    "stop_loss": "Below swing low",
+                    "target": "2R extension",
+                },
+                "valid_until": (now + timedelta(minutes=5)).isoformat(),
+                "timestamp": now.isoformat(),
+                "gates": {"approved": True, "states": {"data_fresh": True}},
+                "broker_execution": False,
+                "authority": "MANUAL_REAL_MONEY_REVIEW",
+            },
+            "views": {
+                "final_candidate": {
+                    "status": "VALID_SETUP",
+                    "selected": {"symbol": "ITC"},
+                    "selected_candidates": [{"symbol": "ITC", "direction": "BUY"}],
+                }
+            },
+        }
+
+        # 1. When market data freshness fails, rejection must identify freshness
+        snap_freshness_fail = json.loads(json.dumps(base_snap))
+        snap_freshness_fail["market"]["freshness_state"] = "STALE"
+        snap_freshness_fail["market"]["freshness_reason"] = "Feed delayed by 950s"
+        snap_freshness_fail["gates"]["states"]["data_fresh"] = False
+        snap_freshness_fail["gates"]["approved"] = False
+        p1 = tmp_path / "snap1.json"
+        p1.write_text(json.dumps(snap_freshness_fail), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="cannot accept setup with failed market data freshness|cannot accept setup with non-live market data"):
+            record_review(snapshot_path=p1, journal=journal, action="ACCEPT", reviewed_at=now, review_note="Test")
+
+        # 2. When no final candidate is selected, rejection must identify missing candidate
+        snap_no_candidate = json.loads(json.dumps(base_snap))
+        snap_no_candidate["views"]["final_candidate"] = {
+            "status": "NO_FINAL_SETUP",
+            "selected": None,
+            "selected_candidates": [],
+        }
+        p2 = tmp_path / "snap2.json"
+        p2.write_text(json.dumps(snap_no_candidate), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="no final V1 candidate is currently selected"):
+            record_review(snapshot_path=p2, journal=journal, action="ACCEPT", reviewed_at=now, review_note="Test")
+
+        # 3. When signal is WAIT, rejection must identify WAIT
+        snap_wait = json.loads(json.dumps(base_snap))
+        snap_wait["v1_signal"]["signal"] = "WAIT"
+        p3 = tmp_path / "snap3.json"
+        p3.write_text(json.dumps(snap_wait), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="WAIT signals cannot be accepted as trade setups"):
+            record_review(snapshot_path=p3, journal=journal, action="ACCEPT", reviewed_at=now, review_note="Test")
+
+        # 4. When candidate status is invalid, rejection must identify invalid setup status
+        snap_invalid_status = json.loads(json.dumps(base_snap))
+        snap_invalid_status["views"]["final_candidate"]["status"] = "INVALID_SETUP_STATUS"
+        p4 = tmp_path / "snap4.json"
+        p4.write_text(json.dumps(snap_invalid_status), encoding="utf-8")
+
+        with pytest.raises(ValueError, match="final V1 candidate status is not a valid setup"):
+            record_review(snapshot_path=p4, journal=journal, action="ACCEPT", reviewed_at=now, review_note="Test")
+
     def test_case_5_historical_fallback_labeled_historical_never_live(self) -> None:
         """Case 5: Historical fallback is used: the UI/snapshot labels it historical, never live."""
         validator = MarketDataFreshnessValidator(calendar=NSETradingCalendar())
@@ -264,9 +376,13 @@ class TestMarketDataPipelineE2E:
         """Case 7: Market is closed, weekend, or holiday: UI/snapshot shows last session without claiming live."""
         import scripts.publish_live_review_snapshot as pub
 
-        # Keep this calendar/fallback test deterministic and independent of Upstox/network state.
+        # Mock quotes and genuine Friday candles for last session fallback
         monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
-        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [])
+        monkeypatch.setattr(
+            pub.MaahiMarketFeed,
+            "fetch_candles",
+            lambda self, sym, **kw: make_valid_session_candles("2026-10-09", sym),
+        )
         feed = pub.MaahiMarketFeed(access_token="token")
         saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
 
@@ -282,6 +398,135 @@ class TestMarketDataPipelineE2E:
         assert snapshot["gates"]["approved"] is False
         assert "MARKET_CLOSED_WEEKEND" in snapshot["market"]["freshness_reason"]
         assert snapshot["v1_signal"]["signal"] == "WAIT"
+
+    def test_case_7b_monday_morning_before_open_shows_friday_session(self, tmp_path: Path, monkeypatch) -> None:
+        """Monday before open (08:30 IST) resolves to Friday's prior trading session."""
+        import scripts.publish_live_review_snapshot as pub
+
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        monkeypatch.setattr(
+            pub.MaahiMarketFeed,
+            "fetch_candles",
+            lambda self, sym, **kw: make_valid_session_candles("2026-10-09", sym),
+        )
+        feed = pub.MaahiMarketFeed(access_token="token")
+        # Monday 2026-10-12 08:30 IST -> 03:00 UTC
+        monday_premarket_dt = datetime(2026, 10, 12, 3, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot_mon.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=monday_premarket_dt)
+
+        assert snapshot["market"]["freshness_state"] == "MARKET_CLOSED"
+        candle_time = datetime.fromisoformat(snapshot["market"]["last_valid_candle_time"])
+        assert candle_time.astimezone(IST).date().isoformat() == "2026-10-09"
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert snapshot["gates"]["approved"] is False
+
+    def test_case_7c_nse_holiday_shows_previous_actual_trading_session(self, tmp_path: Path, monkeypatch) -> None:
+        """NSE holiday (Gandhi Jayanti 2026-10-02) resolves to previous trading session Thursday 2026-10-01."""
+        import scripts.publish_live_review_snapshot as pub
+
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        monkeypatch.setattr(
+            pub.MaahiMarketFeed,
+            "fetch_candles",
+            lambda self, sym, **kw: make_valid_session_candles("2026-10-01", sym),
+        )
+        feed = pub.MaahiMarketFeed(access_token="token")
+        # Friday 2026-10-02 (Gandhi Jayanti) 11:00 UTC
+        holiday_dt = datetime(2026, 10, 2, 11, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot_holiday.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=holiday_dt)
+
+        assert snapshot["market"]["freshness_state"] == "MARKET_CLOSED"
+        candle_time = datetime.fromisoformat(snapshot["market"]["last_valid_candle_time"])
+        assert candle_time.astimezone(IST).date().isoformat() == "2026-10-01"
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert "MARKET_CLOSED_HOLIDAY" in snapshot["market"]["freshness_reason"]
+
+    def test_case_7d_market_closed_missing_historical_candles_reports_unavailable(self, tmp_path: Path, monkeypatch) -> None:
+        """When market is closed and historical candles cannot be obtained, report UNAVAILABLE (never fabricated)."""
+        import scripts.publish_live_review_snapshot as pub
+
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        # Missing historical candles
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [])
+        feed = pub.MaahiMarketFeed(access_token="token")
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot_missing.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+
+        assert snapshot["market"]["freshness_state"] == "UNAVAILABLE"
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert snapshot["gates"]["approved"] is False
+
+    def test_case_7e_market_closed_invalid_candle_data_reports_unavailable(self, tmp_path: Path, monkeypatch) -> None:
+        """When historical candles have invalid or corrupted prices, report UNAVAILABLE."""
+        import scripts.publish_live_review_snapshot as pub
+
+        corrupted_candles = make_valid_session_candles("2026-10-09", "ITC")
+        for b in corrupted_candles:
+            b["close"] = -10.0  # Invalid non-positive price
+
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: corrupted_candles)
+        feed = pub.MaahiMarketFeed(access_token="token")
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot_invalid.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+
+        assert snapshot["market"]["freshness_state"] == "UNAVAILABLE"
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert snapshot["gates"]["approved"] is False
+
+    def test_case_7f_market_closed_provider_failure_reports_feed_error(self, tmp_path: Path, monkeypatch) -> None:
+        """When provider fails during closed market, report feed failure and keep approval disabled."""
+        import scripts.publish_live_review_snapshot as pub
+
+        mock_session = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 503
+        mock_session.get.return_value = mock_resp
+
+        feed = pub.MaahiMarketFeed(access_token="token", session=mock_session)
+        feed.healthy = False
+        feed.last_error = "Upstox service unavailable 503"
+
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_failed.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["gates"]["states"]["data_fresh"] is False
+        assert snapshot["gates"]["approved"] is False
+        assert "FEED_ERROR" in snapshot["market"]["status"]
+
+    def test_case_7g_market_closed_never_claims_live_data(self, tmp_path: Path, monkeypatch) -> None:
+        """During market closure, snapshot never claims live data in market or metadata."""
+        import scripts.publish_live_review_snapshot as pub
+
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: {})
+        monkeypatch.setattr(
+            pub.MaahiMarketFeed,
+            "fetch_candles",
+            lambda self, sym, **kw: make_valid_session_candles("2026-10-09", sym),
+        )
+        feed = pub.MaahiMarketFeed(access_token="token")
+        saturday_dt = datetime(2026, 10, 10, 12, 0, 0, tzinfo=UTC)
+
+        snap_file = tmp_path / "snapshot_safety.json"
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=saturday_dt)
+
+        assert snapshot["market"]["is_live"] is False
+        assert snapshot["session"]["data_version"] == "upstox-historical-session"
+        assert "HISTORICAL" in snapshot["metadata"]["data_provenance"]
 
     def test_case_8_displayed_levels_signal_id_and_timestamps_match_snapshot(self, tmp_path: Path) -> None:
         """Case 8: The displayed entry, SL, target, signal ID, and timestamps match the canonical snapshot."""
@@ -553,6 +798,67 @@ class TestMarketDataPipelineE2E:
         assert u1000["status"] == "APPROVED"
         assert u1000["stop_loss"] > u1000["entry"]
         assert u1000["target"] < u1000["entry"]
+
+    def test_case_14b_strategy_direction_vs_canonical_action_contract(self, tmp_path: Path, monkeypatch) -> None:
+        """Verify strict distinction between strategy direction (LONG/SHORT/WAIT) and canonical action (BUY/SELL/WAIT)."""
+        import scripts.publish_live_review_snapshot as pub
+
+        now_dt = datetime(2026, 10, 12, 5, 0, 0, tzinfo=UTC)
+        snap_file = tmp_path / "snapshot_contract.json"
+
+        mock_quotes = {
+            "NSE_INDEX|Nifty 50": {
+                "last_price": 24900.00,
+                "net_change": -120.00,
+                "ohlc": {"open": 25020.00, "close": 25020.00, "high": 25040.00, "low": 24880.00},
+            },
+            "NSE_EQ|INE040A01034": {
+                "last_price": 698.00,
+                "net_change": -18.00,
+                "ohlc": {"open": 716.00, "close": 716.00, "high": 718.00, "low": 696.00},
+            },
+            "NSE_EQ|INE467B01029": {
+                "last_price": 2200.00,
+                "net_change": 40.00,
+                "ohlc": {"open": 2160.00, "close": 2160.00, "high": 2205.00, "low": 2155.00},
+            },
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        live_candle = {
+            "timestamp": "2026-10-12T04:55:00Z",
+            "open": 698.0,
+            "high": 699.0,
+            "low": 697.0,
+            "close": 698.0,
+            "volume": 100000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="mock_token")
+        feed.healthy = True
+        snapshot = pub.publish_snapshot(snap_file, market_feed=feed, now_dt=now_dt)
+
+        # 1. Strategy direction vocabulary must be LONG, SHORT, or WAIT
+        v1_sigs = snapshot["views"]["v1_signals"]
+        assert v1_sigs["HDFCBANK"]["signal"] == "SHORT"
+        assert v1_sigs["TCS"]["signal"] == "WAIT"
+
+        # 2. Canonical V1 trading action in audited analysis must be BUY, SELL, or WAIT (never SHORT)
+        u1000 = snapshot["views"]["audited_analysis"]["top_pick_under_1000"]
+        assert u1000["symbol"] == "HDFCBANK"
+        assert u1000["signal"] == "SELL"
+
+        pm = snapshot["views"]["audited_analysis"]["post_mortem_under_1000"]
+        assert pm["signal"] in ("BUY", "SELL", "WAIT")
+
+        # 3. Candidate selection direction field preserves candidate vocabulary
+        cand = snapshot["views"]["final_candidate"]
+        assert any(c["direction"] in ("SHORT", "BUY") for c in cand["top_candidates"])
+
+        # 4. Broker execution remains strictly False across all levels
+        assert snapshot["v1_signal"]["broker_execution"] is False
+        assert snapshot["authority"] == "OBSERVATION_ONLY"
 
     def test_case_15_completed_candle_confirmation_preserves_setup_during_forming_bar(self, tmp_path: Path, monkeypatch) -> None:
         """Case 15: When previous completed 5m candle confirms breakout, active forming candle does not veto."""

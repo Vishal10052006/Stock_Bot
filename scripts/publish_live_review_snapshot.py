@@ -998,8 +998,16 @@ def publish_snapshot(
         ltp, change_pct, is_short = get_quote_metrics(symbol, default_ltp, default_chg)
         series = real_chart_candles.get(symbol) or []
         if series:
-            today_bars = [b for b in series if cur_date_str in str(b.get("timestamp"))]
-            prev_bars = [b for b in series if cur_date_str not in str(b.get("timestamp"))]
+            valid_series = []
+            for b in series:
+                try:
+                    c_p = float(b.get("close", 0))
+                    if c_p > 0 and math.isfinite(c_p):
+                        valid_series.append(b)
+                except Exception:
+                    continue
+            today_bars = [b for b in valid_series if cur_date_str in str(b.get("timestamp"))]
+            prev_bars = [b for b in valid_series if cur_date_str not in str(b.get("timestamp"))]
             if today_bars:
                 candle_ltp = float(today_bars[-1]["close"])
                 # If quotes_data provided an explicit net_change or change_pct, prioritize it over intra-day candle diff
@@ -1076,6 +1084,14 @@ def publish_snapshot(
             for bar in series:
                 raw_stamp = bar.get("timestamp") or bar.get("start_time")
                 try:
+                    c_val = float(bar.get("close", 0))
+                    o_val = float(bar.get("open", 0))
+                    h_val = float(bar.get("high", 0))
+                    l_val = float(bar.get("low", 0))
+                    if c_val <= 0 or o_val <= 0 or h_val <= 0 or l_val <= 0:
+                        continue
+                    if h_val < l_val or h_val < max(o_val, c_val) or l_val > min(o_val, c_val):
+                        continue
                     parsed_stamp = pd.Timestamp(raw_stamp)
                     if parsed_stamp.tzinfo is None:
                         continue
@@ -1086,13 +1102,13 @@ def publish_snapshot(
             if len(session_bars) >= 5:
                 base_series = session_bars[-250:]
             else:
-                base_series = _get_fallback_candle_series(sym, ltp_map[sym], fallback_date_str)
+                base_series = []
         elif len(series) >= 5:
             base_series = series[-250:]
         else:
-            base_series = _get_fallback_candle_series(sym, ltp_map[sym], fallback_date_str)
+            base_series = []
         # Indicator enrichment is presentation-only; never discard valid OHLCV bars if it yields no rows.
-        enriched_series = _enrich_candles_with_indicators(base_series)
+        enriched_series = _enrich_candles_with_indicators(base_series) if base_series else []
         symbol_candles[sym] = enriched_series or base_series
 
     itc_candles = symbol_candles["ITC"]
@@ -2272,7 +2288,7 @@ def publish_snapshot(
                     "symbol": pm_sym,
                     "price": pm_ltp,
                     "under_1000": True,
-                    "signal": pm_sig,
+                    "signal": "SELL" if pm_sig == "SHORT" else pm_sig,
                     "status": pm_status,
                     "reason": pm_reason,
                 },
