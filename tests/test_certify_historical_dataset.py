@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts.data.certify_historical_dataset import certify_dataset
+from scripts.data.certify_historical_dataset import certify_dataset, main
 
 
 def _dataset(tmp_path: Path, *, frame: pd.DataFrame | None = None) -> tuple[Path, pd.DataFrame]:
@@ -148,3 +148,46 @@ def test_certifier_fails_closed_when_manifest_is_missing(tmp_path: Path) -> None
 
     assert report["status"] == "FAIL"
     assert report["errors"] == ["manifest.json is missing"]
+
+
+
+def test_certifier_rejects_lowercase_corporate_action_symbol(tmp_path: Path) -> None:
+    root, frame = _dataset(tmp_path)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["requested_symbols"] = ["tmpv"]
+    manifest["partitions"] = {"tmpv": manifest["partitions"]["ABC"]}
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    report = certify_dataset(
+        root,
+        expected_symbols=1,
+        expected_partitions=1,
+        parquet_reader=lambda _path: frame.assign(symbol="tmpv"),
+    )
+
+    assert report["status"] == "FAIL"
+    assert any("excluded corporate-action symbols" in error for error in report["errors"])
+
+
+def test_cli_refuses_report_path_inside_dataset(tmp_path: Path, capsys) -> None:
+    root, _ = _dataset(tmp_path)
+    partition = root / "ABC" / "2026_10.parquet"
+    original_bytes = partition.read_bytes()
+
+    exit_code = main(
+        [
+            "--dataset-dir",
+            str(root),
+            "--expected-symbols",
+            "1",
+            "--expected-partitions",
+            "1",
+            "--report",
+            str(partition),
+        ]
+    )
+
+    assert exit_code == 2
+    assert partition.read_bytes() == original_bytes
+    assert "Refusing to write --report inside --dataset-dir" in capsys.readouterr().err
