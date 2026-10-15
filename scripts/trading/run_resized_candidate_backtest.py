@@ -13,11 +13,13 @@ Strict research boundaries:
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
 import logging
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -26,6 +28,8 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+import argparse
 
 from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
 from backtesting.metrics import calculate_metrics
@@ -47,12 +51,120 @@ logging.basicConfig(
 )
 logger = logging.getLogger("run_resized_candidate_backtest")
 
-DATASET_PATH = Path("/home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet")
-MANIFEST_PATH = Path("/home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet.manifest.json")
-BASELINE_REPORT_PATH = Path("/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_development_run_report.json")
-OUTPUT_REPORT_PATH = Path("/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_run_report.json")
-AUDIT_MD_PATH = Path("/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_audit.md")
-COMPARISON_MD_PATH = Path("/home/vishal-rajbans/.stock_bot_data/phase11_2a_resizing_comparison.md")
+DEFAULT_DATA_DIR = Path("/home/vishal-rajbans/.stock_bot_data")
+DATASET_PATH = DEFAULT_DATA_DIR / "research_emp03" / "strategy_ready_5m.parquet"
+MANIFEST_PATH = DEFAULT_DATA_DIR / "research_emp03" / "strategy_ready_5m.parquet.manifest.json"
+BASELINE_REPORT_PATH = DEFAULT_DATA_DIR / "baseline_trend_v1_development_run_report.json"
+
+DEFAULT_OUTPUT_REPORT_PATH = DEFAULT_DATA_DIR / "baseline_trend_v1_resized_development_run_report.json"
+DEFAULT_AUDIT_MD_PATH = DEFAULT_DATA_DIR / "baseline_trend_v1_resized_development_audit.md"
+DEFAULT_COMPARISON_MD_PATH = DEFAULT_DATA_DIR / "phase11_2a_resizing_comparison.md"
+
+# Backwards compatibility module-level constants pointing to default paths
+OUTPUT_REPORT_PATH = DEFAULT_OUTPUT_REPORT_PATH
+AUDIT_MD_PATH = DEFAULT_AUDIT_MD_PATH
+COMPARISON_MD_PATH = DEFAULT_COMPARISON_MD_PATH
+
+VALID_SUFFIX_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
+MAX_SUFFIX_LENGTH = 64
+
+FROZEN_BASELINE_FILENAMES = frozenset({
+    "baseline_trend_v1_development_run_report.json",
+    "baseline_dev_evaluation_report.json",
+    "baseline_dev_result.pkl",
+    "baseline_preflight_report.json",
+    "historical_5m_full_certification.json",
+    "historical_5m_full_certification_report.json",
+})
+
+
+@dataclass(frozen=True)
+class CandidateOutputPaths:
+    """Resolved file paths for all candidate runner outputs."""
+
+    report_json: Path
+    audit_md: Path
+    comparison_md: Path
+
+
+def validate_output_suffix(suffix: str | None) -> str | None:
+    """Strictly validate optional output suffix.
+
+    Permits None (default). If supplied, rejects empty strings, path separators,
+    traversal components, whitespace, and non-alphanumeric characters (except '-' and '_').
+    """
+    if suffix is None:
+        return None
+    if not isinstance(suffix, str):
+        raise ValueError(f"Output suffix must be a string, got {type(suffix).__name__}")
+    if len(suffix) == 0:
+        raise ValueError("Output suffix cannot be empty when explicitly supplied.")
+    if len(suffix) > MAX_SUFFIX_LENGTH:
+        raise ValueError(f"Output suffix exceeds maximum length of {MAX_SUFFIX_LENGTH} characters: '{suffix}'")
+    if "/" in suffix or "\\" in suffix or ".." in suffix:
+        raise ValueError(f"Path traversal or directory separators forbidden in suffix: '{suffix}'")
+    if not VALID_SUFFIX_PATTERN.match(suffix):
+        raise ValueError(
+            f"Invalid output suffix: '{suffix}'. Allowed characters are alphanumeric, hyphens, and underscores."
+        )
+    return suffix
+
+
+def resolve_candidate_output_paths(
+    suffix: str | None = None,
+    base_dir: Path | None = None,
+) -> CandidateOutputPaths:
+    """Resolve and validate the full paths for all candidate runner outputs.
+
+    Ensures all resolved paths remain strictly within the designated output directory
+    and do not collide with frozen baseline artifacts.
+    """
+    validated = validate_output_suffix(suffix)
+    root = (base_dir or DEFAULT_DATA_DIR).resolve()
+
+    if validated is None:
+        report_name = "baseline_trend_v1_resized_development_run_report.json"
+        audit_name = "baseline_trend_v1_resized_development_audit.md"
+        comp_name = "phase11_2a_resizing_comparison.md"
+    else:
+        report_name = f"baseline_trend_v1_resized_development_run_report_{validated}.json"
+        audit_name = f"baseline_trend_v1_resized_development_audit_{validated}.md"
+        comp_name = f"phase11_2a_resizing_comparison_{validated}.md"
+
+    report_path = (root / report_name).resolve()
+    audit_path = (root / audit_name).resolve()
+    comp_path = (root / comp_name).resolve()
+
+    # Security: Ensure paths remain inside root directory
+    for path in (report_path, audit_path, comp_path):
+        if path.parent != root:
+            raise ValueError(f"Output path escapes designated directory ({root}): '{path}'")
+        if path.name in FROZEN_BASELINE_FILENAMES:
+            raise ValueError(f"Output path collides with frozen baseline artifact: '{path.name}'")
+
+    return CandidateOutputPaths(
+        report_json=report_path,
+        audit_md=audit_path,
+        comparison_md=comp_path,
+    )
+
+
+def verify_output_paths_unoccupied(paths: CandidateOutputPaths) -> None:
+    """Fail-closed collision check: ensures NONE of the target outputs already exist.
+
+    Must be called before dataset loading or backtest engine invocation.
+    """
+    existing: list[Path] = []
+    for path in (paths.report_json, paths.audit_md, paths.comparison_md):
+        if path.exists():
+            existing.append(path)
+
+    if existing:
+        existing_str = ", ".join(str(p) for p in existing)
+        raise FileExistsError(
+            f"Fail-closed collision: candidate output target(s) already exist: {existing_str}. "
+            "Aborting run to prevent accidental overwrite."
+        )
 
 DEV_START_IST = "2025-10-15 00:00:00+05:30"
 DEV_END_IST = "2026-06-30 23:59:59+05:30"
@@ -72,18 +184,76 @@ def compute_sha256(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def main() -> int:
+def compute_drawdown_pct(maximum_drawdown: float, starting_equity: float) -> float:
+    """Calculate maximum drawdown percentage with safe zero/invalid equity handling."""
+    if not isinstance(starting_equity, (int, float)) or starting_equity <= 0:
+        return 0.0
+    return (float(maximum_drawdown) / float(starting_equity)) * 100.0
+
+
+def build_candidate_performance_dict(
+    metrics: BacktestMetrics,
+    starting_equity: float,
+    completed_trades: int,
+) -> dict[str, object]:
+    """Assemble performance dictionary with correct drawdown pct and win rate pct."""
+    max_dd = float(metrics.maximum_drawdown)
+    max_dd_pct = compute_drawdown_pct(max_dd, starting_equity)
+    pf = None if metrics.profit_factor == float("inf") else float(metrics.profit_factor)
+
+    return {
+        "net_pnl": float(metrics.net_pnl),
+        "gross_pnl": float(metrics.gross_pnl),
+        "profit_factor": pf,
+        "maximum_drawdown": max_dd,
+        "maximum_drawdown_pct": max_dd_pct,
+        "trade_count": completed_trades,
+        "winning_trades": int(metrics.winning_trades),
+        "losing_trades": int(metrics.losing_trades),
+        "win_rate_pct": float(metrics.win_rate) * 100.0,
+        "average_win": float(metrics.average_win),
+        "average_loss": float(metrics.average_loss),
+        "expectancy": float(metrics.expectancy),
+        "total_slippage": float(metrics.total_slippage),
+        "total_fees": float(metrics.total_fees),
+        "turnover": float(metrics.turnover),
+        "exposure_minutes": float(metrics.exposure_minutes),
+        "sharpe_ratio": float(metrics.sharpe_ratio),
+        "sortino_ratio": float(metrics.sortino_ratio),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
     start_time = time.time()
     logger.info("=" * 80)
     logger.info("STOCK_BOT — AUTHORIZED PHASE 11.2A CANDIDATE BACKTEST (RESIZED CANDIDATE)")
     logger.info("=" * 80)
 
-    # 1. Mandatory Preflight Safety Checks
+    parser = argparse.ArgumentParser(
+        description="Run Phase 11.2A candidate backtest with isolated output namespace."
+    )
+    parser.add_argument(
+        "--output-suffix",
+        type=str,
+        default=None,
+        help="Optional unique suffix for all candidate output files (e.g. run2, exp01).",
+    )
+    parsed_args = parser.parse_args(argv)
+
+    # 1. Output Namespace Resolution & Fail-Closed Collision Checks
+    logger.info("Resolving candidate output paths and performing fail-closed collision checks...")
+    output_paths = resolve_candidate_output_paths(suffix=parsed_args.output_suffix)
+    verify_output_paths_unoccupied(output_paths)
+    logger.info("Target output paths verified unoccupied:")
+    logger.info("  JSON Report: %s", output_paths.report_json)
+    logger.info("  Audit Trail: %s", output_paths.audit_md)
+    logger.info("  Scorecard:   %s", output_paths.comparison_md)
+
+    # 2. Mandatory Preflight Safety Checks
     logger.info("Executing mandatory safety pre-checks...")
     assert DATASET_PATH.exists(), f"Dataset missing: {DATASET_PATH}"
     assert MANIFEST_PATH.exists(), f"Manifest missing: {MANIFEST_PATH}"
     assert BASELINE_REPORT_PATH.exists(), f"Baseline report missing: {BASELINE_REPORT_PATH}"
-    assert not OUTPUT_REPORT_PATH.exists(), f"Candidate report already exists: {OUTPUT_REPORT_PATH}"
 
     # Verify hashes
     actual_hash = compute_sha256(DATASET_PATH)
@@ -219,6 +389,14 @@ def main() -> int:
 
     total_duration = time.time() - start_time
 
+    cand_perf = build_candidate_performance_dict(
+        metrics=metrics,
+        starting_equity=backtest_config.starting_equity,
+        completed_trades=completed_trades,
+    )
+    cand_max_dd_pct = float(cand_perf["maximum_drawdown_pct"])
+    cand_win_rate_pct = float(cand_perf["win_rate_pct"])
+
     # Comparison metrics vs baseline
     base_metrics = baseline_report["performance_metrics"]
     base_decisions = baseline_report["decision_and_risk_counts"]
@@ -230,7 +408,7 @@ def main() -> int:
     # 5. Pre-registered Acceptance Criteria Evaluation
     c1_passed = metrics.net_pnl > base_metrics["net_pnl"]
     c2_passed = metrics.profit_factor > base_metrics["profit_factor"]
-    c3_passed = metrics.maximum_drawdown <= 15000.0 and metrics.maximum_drawdown_pct <= 15.0
+    c3_passed = metrics.maximum_drawdown <= 15000.0 and cand_max_dd_pct <= 15.0
     c4_passed = rejection_reduction_count > 0 and rejection_reduction_pct > 10.0
     c5_passed = (gross_exposure_violations == 0)
     c6_passed = (stop_risk_violations == 0) and (quantity_expansion_violations == 0)
@@ -274,6 +452,12 @@ def main() -> int:
             "strategy_version": candidate_strategy.strategy_version,
             "risk_version": candidate_risk.risk_version,
             "allow_resize": candidate_risk.allow_resize,
+            "output_suffix": parsed_args.output_suffix,
+            "output_paths": {
+                "report_json": str(output_paths.report_json),
+                "audit_md": str(output_paths.audit_md),
+                "comparison_md": str(output_paths.comparison_md),
+            },
             "starting_equity": backtest_config.starting_equity,
             "target_reward_risk": backtest_config.target_reward_risk,
             "partial_exit_fraction": backtest_config.partial_exit_fraction,
@@ -283,26 +467,7 @@ def main() -> int:
             "fee_bps": 2.0,
             "broker_execution_locked": True,
         },
-        "performance_metrics": {
-            "net_pnl": metrics.net_pnl,
-            "gross_pnl": metrics.gross_pnl,
-            "profit_factor": metrics.profit_factor,
-            "maximum_drawdown": metrics.maximum_drawdown,
-            "maximum_drawdown_pct": metrics.maximum_drawdown_pct,
-            "trade_count": completed_trades,
-            "winning_trades": metrics.winning_trades,
-            "losing_trades": metrics.losing_trades,
-            "win_rate_pct": metrics.win_rate,
-            "average_win": metrics.average_win,
-            "average_loss": metrics.average_loss,
-            "expectancy": metrics.expectancy,
-            "total_slippage": metrics.total_slippage,
-            "total_fees": metrics.total_fees,
-            "turnover": metrics.turnover,
-            "exposure_minutes": metrics.exposure_minutes,
-            "sharpe_ratio": metrics.sharpe_ratio,
-            "sortino_ratio": metrics.sortino_ratio,
-        },
+        "performance_metrics": cand_perf,
         "decision_and_risk_counts": {
             "total_step_rows": total_steps,
             "candidate_signals_total": candidate_signals,
@@ -329,7 +494,7 @@ def main() -> int:
             "criterion_3_drawdown_bounded": {
                 "passed": c3_passed,
                 "candidate_max_dd": metrics.maximum_drawdown,
-                "candidate_max_dd_pct": metrics.maximum_drawdown_pct,
+                "candidate_max_dd_pct": cand_max_dd_pct,
                 "limit_inr": 15000.0,
                 "limit_pct": 15.0,
             },
@@ -359,8 +524,8 @@ def main() -> int:
     }
 
     # Write output report
-    OUTPUT_REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    logger.info("Saved candidate run report to %s", OUTPUT_REPORT_PATH)
+    output_paths.report_json.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    logger.info("Saved candidate run report to %s", output_paths.report_json)
 
     # Write audit markdown
     audit_md = f"""# Phase 11.2A Candidate Resizing Audit Trail
@@ -370,6 +535,7 @@ Verdict: {verdict}
 ## 1. Summary of Execution
 - Candidate Strategy: {candidate_strategy.strategy_id} ({candidate_strategy.strategy_version})
 - Risk Version: {candidate_risk.risk_version} (allow_resize=True)
+- Output Suffix: {parsed_args.output_suffix}
 - Total Signals Evaluated: {total_steps}
 - Orders Executed: {authorized_count} (vs Baseline: {base_decisions['orders_executed']})
 - Completed Trade Outcomes: {completed_trades} (vs Baseline: {base_decisions['completed_trades']})
@@ -389,38 +555,39 @@ Verdict: {verdict}
     for r in resizing_audit_records[:40]:
         audit_md += f"| {r['timestamp']} | {r['symbol']} | {r['direction']} | ₹{r['entry_price']:.2f} | ₹{r['stop_price']:.2f} | {r['approved_quantity']} | ₹{r['approved_notional']:.2f} | {r['resized']} |\n"
 
-    AUDIT_MD_PATH.write_text(audit_md, encoding="utf-8")
-    logger.info("Saved audit markdown to %s", AUDIT_MD_PATH)
+    output_paths.audit_md.write_text(audit_md, encoding="utf-8")
+    logger.info("Saved audit markdown to %s", output_paths.audit_md)
 
     # Write comparison markdown
     comparison_md = f"""# Phase 11.2A Development Run Comparison
 **Baseline:** `baseline_trend_v1` (v1.0, allow_resize=False)  
 **Candidate:** `baseline_trend_v1_resized` (STRAT-v1.1, allow_resize=True)  
+**Output Suffix:** `{parsed_args.output_suffix}`  
 **Verdict:** `{verdict}`  
 
 ## 1. Side-by-Side Performance Comparison
 | Metric | Frozen Baseline | Resized Candidate | Delta |
 | :--- | :--- | :--- | :--- |
-| **Net P&L (₹)** | ₹{base_metrics['net_pnl']:,.2f} | ₹{metrics.net_pnl:,.2f} | ₹{metrics.net_pnl - base_metrics['net_pnl']:+,.2f} |
-| **Gross P&L (₹)** | ₹{base_metrics['gross_pnl']:,.2f} | ₹{metrics.gross_pnl:,.2f} | ₹{metrics.gross_pnl - base_metrics['gross_pnl']:+,.2f} |
-| **Profit Factor** | {base_metrics['profit_factor']:.3f} | {metrics.profit_factor:.3f} | {metrics.profit_factor - base_metrics['profit_factor']:+.3f} |
-| **Max Drawdown (₹)** | ₹{base_metrics['maximum_drawdown']:,.2f} | ₹{metrics.maximum_drawdown:,.2f} | ₹{metrics.maximum_drawdown - base_metrics['maximum_drawdown']:+,.2f} |
-| **Max Drawdown (%)** | {base_metrics['maximum_drawdown_pct']:.2f}% | {metrics.maximum_drawdown_pct:.2f}% | {metrics.maximum_drawdown_pct - base_metrics['maximum_drawdown_pct']:+.2f}% |
+| **Net P&L (₹)** | ₹{base_metrics['net_pnl']:,.2f} | ₹{cand_perf['net_pnl']:,.2f} | ₹{float(cand_perf['net_pnl']) - base_metrics['net_pnl']:+,.2f} |
+| **Gross P&L (₹)** | ₹{base_metrics['gross_pnl']:,.2f} | ₹{cand_perf['gross_pnl']:,.2f} | ₹{float(cand_perf['gross_pnl']) - base_metrics['gross_pnl']:+,.2f} |
+| **Profit Factor** | {base_metrics['profit_factor']:.3f} | {cand_perf['profit_factor']:.3f} | {float(cand_perf['profit_factor']) - base_metrics['profit_factor']:+.3f} |
+| **Max Drawdown (₹)** | ₹{base_metrics['maximum_drawdown']:,.2f} | ₹{cand_perf['maximum_drawdown']:,.2f} | ₹{float(cand_perf['maximum_drawdown']) - base_metrics['maximum_drawdown']:+,.2f} |
+| **Max Drawdown (%)** | {base_metrics['maximum_drawdown_pct']:.2f}% | {cand_max_dd_pct:.2f}% | {cand_max_dd_pct - base_metrics['maximum_drawdown_pct']:+.2f}% |
 | **Trade Outcomes** | {base_decisions['completed_trades']} | {completed_trades} | {completed_trades - base_decisions['completed_trades']:+d} |
 | **Orders Executed** | {base_decisions['orders_executed']} | {authorized_count} | {authorized_count - base_decisions['orders_executed']:+d} |
-| **Win Rate** | {base_metrics['win_rate_pct']:.2f}% | {metrics.win_rate:.2f}% | {metrics.win_rate - base_metrics['win_rate_pct']:+.2f}% |
-| **Average Win (₹)** | ₹{base_metrics['average_win']:,.2f} | ₹{metrics.average_win:,.2f} | ₹{metrics.average_win - base_metrics['average_win']:+,.2f} |
-| **Average Loss (₹)** | ₹{base_metrics['average_loss']:,.2f} | ₹{metrics.average_loss:,.2f} | ₹{metrics.average_loss - base_metrics['average_loss']:+,.2f} |
-| **Expectancy (₹)** | ₹{base_metrics['expectancy']:,.2f} | ₹{metrics.expectancy:,.2f} | ₹{metrics.expectancy - base_metrics['expectancy']:+,.2f} |
-| **Slippage (₹)** | ₹{base_metrics['total_slippage']:,.2f} | ₹{metrics.total_slippage:,.2f} | ₹{metrics.total_slippage - base_metrics['total_slippage']:+,.2f} |
-| **Fees (₹)** | ₹{base_metrics['total_fees']:,.2f} | ₹{metrics.total_fees:,.2f} | ₹{metrics.total_fees - base_metrics['total_fees']:+,.2f} |
-| **Turnover (₹)** | ₹{base_metrics['turnover']:,.2f} | ₹{metrics.turnover:,.2f} | ₹{metrics.turnover - base_metrics['turnover']:+,.2f} |
+| **Win Rate** | {base_metrics['win_rate_pct']:.2f}% | {cand_win_rate_pct:.2f}% | {cand_win_rate_pct - base_metrics['win_rate_pct']:+.2f}% |
+| **Average Win (₹)** | ₹{base_metrics['average_win']:,.2f} | ₹{cand_perf['average_win']:,.2f} | ₹{float(cand_perf['average_win']) - base_metrics['average_win']:+,.2f} |
+| **Average Loss (₹)** | ₹{base_metrics['average_loss']:,.2f} | ₹{cand_perf['average_loss']:,.2f} | ₹{float(cand_perf['average_loss']) - base_metrics['average_loss']:+,.2f} |
+| **Expectancy (₹)** | ₹{base_metrics['expectancy']:,.2f} | ₹{cand_perf['expectancy']:,.2f} | ₹{float(cand_perf['expectancy']) - base_metrics['expectancy']:+,.2f} |
+| **Slippage (₹)** | ₹{base_metrics['total_slippage']:,.2f} | ₹{cand_perf['total_slippage']:,.2f} | ₹{float(cand_perf['total_slippage']) - base_metrics['total_slippage']:+,.2f} |
+| **Fees (₹)** | ₹{base_metrics['total_fees']:,.2f} | ₹{cand_perf['total_fees']:,.2f} | ₹{float(cand_perf['total_fees']) - base_metrics['total_fees']:+,.2f} |
+| **Turnover (₹)** | ₹{base_metrics['turnover']:,.2f} | ₹{cand_perf['turnover']:,.2f} | ₹{float(cand_perf['turnover']) - base_metrics['turnover']:+,.2f} |
 | **Gross Exposure Vetoes** | {base_gross_rejections:,} | {cand_gross_rejections:,} | {cand_gross_rejections - base_gross_rejections:+d} ({rejection_reduction_pct:.2f}%) |
 
 ## 2. Pre-Registered Criteria Scorecard
-1. **Net P&L Improvement (> -₹10,914.81):** {'PASS' if c1_passed else 'FAIL'} (₹{metrics.net_pnl:,.2f})
-2. **Profit Factor Improvement (> 0.659):** {'PASS' if c2_passed else 'FAIL'} ({metrics.profit_factor:.3f})
-3. **Max Drawdown Bounded (≤ ₹15,000 / 15%):** {'PASS' if c3_passed else 'FAIL'} (₹{metrics.maximum_drawdown:,.2f} / {metrics.maximum_drawdown_pct:.2f}%)
+1. **Net P&L Improvement (> -₹10,914.81):** {'PASS' if c1_passed else 'FAIL'} (₹{cand_perf['net_pnl']:,.2f})
+2. **Profit Factor Improvement (> 0.659):** {'PASS' if c2_passed else 'FAIL'} ({cand_perf['profit_factor']:.3f})
+3. **Max Drawdown Bounded (≤ ₹15,000 / 15%):** {'PASS' if c3_passed else 'FAIL'} (₹{cand_perf['maximum_drawdown']:,.2f} / {cand_max_dd_pct:.2f}%)
 4. **Gross Exposure Rejection Reduction (Material):** {'PASS' if c4_passed else 'FAIL'} ({rejection_reduction_pct:.2f}% reduction, {rejection_reduction_count:,} fewer vetoes)
 5. **Zero Gross Exposure Invariant Violations:** {'PASS' if c5_passed else 'FAIL'} ({gross_exposure_violations} violations)
 6. **Zero Stop Loss Risk Invariant Violations:** {'PASS' if c6_passed else 'FAIL'} ({stop_risk_violations + quantity_expansion_violations} violations)
@@ -428,8 +595,8 @@ Verdict: {verdict}
 ## 3. Final Conclusion
 **{verdict}**
 """
-    COMPARISON_MD_PATH.write_text(comparison_md, encoding="utf-8")
-    logger.info("Saved comparison markdown to %s", COMPARISON_MD_PATH)
+    output_paths.comparison_md.write_text(comparison_md, encoding="utf-8")
+    logger.info("Saved comparison markdown to %s", output_paths.comparison_md)
 
     logger.info("=" * 80)
     logger.info("PHASE 11.2A SINGLE CANDIDATE BACKTEST COMPLETE: %s", verdict)

@@ -19,13 +19,17 @@ from execution.production import (
     assert_execution_backtest_parity,
     validate_kill_switch,
 )
+from scripts.trading.run_resized_candidate_backtest import (
+    resolve_candidate_output_paths,
+    validate_output_suffix,
+    verify_output_paths_unoccupied,
+)
 from trading.risk.engine import RiskConfig, make_resized_candidate_risk_config
 from trading.strategy.models import make_resized_candidate_strategy_config
 
 DATASET_PATH = Path("/home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet")
 MANIFEST_PATH = Path("/home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet.manifest.json")
 BASELINE_REPORT_PATH = Path("/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_development_run_report.json")
-CANDIDATE_REPORT_PATH = Path("/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_run_report.json")
 
 EXPECTED_DATASET_HASH = "26d668d125fdd7b76c706e231d506c825249067e8d1e4403dba20d9d7eb7a0f3"
 EXPECTED_BASELINE_RISK_FINGERPRINT = "9f79b7728d6e1341087b9fe99c9864b14a791902a8d137e2ae1fc355332c3797"
@@ -45,7 +49,7 @@ def compute_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def run_all_preflight_checks() -> dict[str, object]:
+def run_all_preflight_checks(output_suffix: str | None = None) -> dict[str, object]:
     results: dict[str, object] = {}
 
     # Check 1: Repo & Python environment
@@ -135,16 +139,53 @@ def run_all_preflight_checks() -> dict[str, object]:
     assert kill_switch_active is True, "Kill switch check failed"
     results["check_9_broker_safety"] = {"kill_switch_active": True, "broker_execution_locked": True, "status": "PASS"}
 
-    # Check 10: Target report path isolation
-    print("[Check 10/10] Verifying target report path isolation...")
-    assert not CANDIDATE_REPORT_PATH.exists(), f"Target candidate report already exists: {CANDIDATE_REPORT_PATH}"
-    results["check_10_isolation"] = {"target_path": str(CANDIDATE_REPORT_PATH), "status": "PASS"}
+    # Check 10: Target report path namespace and collision verification
+    print("[Check 10/10] Verifying target report path namespace and collision isolation...")
+    # 10a: Verify that default un-suffixed paths correctly detect collision with existing failed-run report
+    default_paths = resolve_candidate_output_paths(None)
+    assert default_paths.report_json.exists(), "Original failed-run report expected on disk for safety verification"
+    try:
+        verify_output_paths_unoccupied(default_paths)
+        raise AssertionError("Default path collision check failed to abort when target exists!")
+    except FileExistsError:
+        print("  -> Verified: Default un-suffixed path correctly triggers fail-closed collision abort.")
+
+    # 10b: If output_suffix is specified, verify candidate targets are unoccupied
+    if output_suffix:
+        candidate_paths = resolve_candidate_output_paths(output_suffix)
+        verify_output_paths_unoccupied(candidate_paths)
+        print(f"  -> Verified: Candidate namespace '{output_suffix}' targets are unoccupied:")
+        print(f"       Report:     {candidate_paths.report_json}")
+        print(f"       Audit:      {candidate_paths.audit_md}")
+        print(f"       Scorecard:  {candidate_paths.comparison_md}")
+        results["check_10_isolation"] = {
+            "output_suffix": output_suffix,
+            "report_json": str(candidate_paths.report_json),
+            "audit_md": str(candidate_paths.audit_md),
+            "comparison_md": str(candidate_paths.comparison_md),
+            "status": "PASS",
+        }
+    else:
+        results["check_10_isolation"] = {
+            "output_suffix": None,
+            "default_collision_detected_fail_closed": True,
+            "status": "PASS (DEFAULT COLLISION VERIFIED)",
+        }
 
     print("\nALL 10 PREFLIGHT CHECKS PASSED.")
     return results
 
 
 if __name__ == "__main__":
-    res = run_all_preflight_checks()
+    import argparse
+    parser = argparse.ArgumentParser(description="Preflight verification for Phase 11.2A candidate.")
+    parser.add_argument(
+        "--output-suffix",
+        type=str,
+        default=None,
+        help="Optional candidate output suffix to verify (e.g. run2, preflight_test)",
+    )
+    cli_args = parser.parse_args()
+    res = run_all_preflight_checks(output_suffix=cli_args.output_suffix)
     print(json.dumps(res, indent=2))
 
