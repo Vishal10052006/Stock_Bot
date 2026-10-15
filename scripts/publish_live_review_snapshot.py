@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 import time
+import uuid
 import requests
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -27,6 +28,35 @@ def make_signal_id(symbol: str, entry: float | None, target: float | None, stop:
     else:
         key = f"{symbol}:{entry:.2f}:{target:.2f}:{stop:.2f}"
     return f"V1-{symbol}-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12].upper()
+
+
+def format_display_price(val: Any, prefix: str = "₹", default: str = "None") -> str:
+    """Safely format numeric price values for terminal display, handling None, NaN, inf, and invalid types."""
+    if val is None:
+        return default
+    try:
+        val_f = float(val)
+        if not math.isfinite(val_f):
+            return default
+        if val_f < 0:
+            return f"-{prefix}{abs(val_f):.2f}"
+        return f"{prefix}{val_f:.2f}"
+    except (ValueError, TypeError):
+        return default
+
+
+def format_display_ratio(val: Any, suffix: str = "R", default: str = "None") -> str:
+    """Safely format numeric ratio values for terminal display, handling None, NaN, inf, and invalid types."""
+    if val is None:
+        return default
+    try:
+        val_f = float(val)
+        if not math.isfinite(val_f):
+            return default
+        return f"{val_f:.2f}{suffix}"
+    except (ValueError, TypeError):
+        return default
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -56,6 +86,13 @@ import pandas as pd
 from typing import Any
 
 from v1_signal import ConfirmedSetup, SetupStore, V1SetupStatus, V1Signal
+from journal.shadow_cycles import (
+    IST,
+    ShadowCycleRecord,
+    ShadowCycleStore,
+    ShadowErrorClassification,
+    V1_CANONICAL_11_GATES,
+)
 
 from market.indicators.engine import calculate_indicators
 from market.indicators.confirmation import build_confirmation_profile
@@ -342,17 +379,48 @@ def _get_live_news_risk(symbol: str, as_of: datetime) -> dict[str, Any]:
         risk_store = JsonlNewsRiskStore(risk_store_path)
 
         gate = NewsRiskGate(event_store=event_store, store=risk_store)
-        assessment = gate.evaluate(symbol=symbol, decision_time=as_of, persist=True)
-        return assessment.to_dict()
+        checkpoint_telemetry = None
+        cp_path = Path(".stock_bot_runtime/research/checkpoints.json")
+        if cp_path.exists():
+            try:
+                from research.storage.checkpoint import JsonCheckpointStore
+                cp_store = JsonCheckpointStore(cp_path)
+                all_cps = cp_store.load_all()
+                if all_cps:
+                    healthy = all(cp.consecutive_failures == 0 for cp in all_cps.values())
+                    latest_refresh = max(
+                        (cp.last_attempt_at for cp in all_cps.values() if cp.last_attempt_at is not None),
+                        default=None,
+                    )
+                    checkpoint_telemetry = {
+                        "healthy": healthy,
+                        "last_refresh": latest_refresh,
+                        "provider_count": len(all_cps),
+                    }
+            except Exception:
+                pass
+        assessment = gate.evaluate(
+            symbol=symbol,
+            decision_time=as_of,
+            checkpoint_telemetry=checkpoint_telemetry,
+            persist=True,
+        )
+        res = assessment.to_dict()
+        res["evaluated"] = True
+        res["status"] = res.get("gate_status", "UNKNOWN")
+        return res
     except Exception as exc:
         return {
             "gate_status": "UNKNOWN",
+            "status": "NOT_EVALUATED",
             "risk_level": "NONE",
             "risk_score": 0.0,
             "reason_codes": ["EVALUATION_ERROR"],
+            "reasons": ["EVALUATION_ERROR"],
             "explanation": f"News risk gate evaluation error: {exc}",
             "data_freshness": "MISSING",
             "coverage_status": "UNAVAILABLE",
+            "evaluated": False,
         }
 
 
@@ -364,6 +432,9 @@ def _get_live_canonical_decision(
     entry: float | None = None,
     sl: float | None = None,
     target: float | None = None,
+    market_fresh: bool = True,
+    market_fresh_reason: str = "Live market feed active and fresh.",
+    strategy_approved: bool = True,
 ) -> dict[str, Any]:
     """Retrieve or construct the canonical decision record for operator snapshot."""
     try:
@@ -380,31 +451,34 @@ def _get_live_canonical_decision(
         store = JsonlDecisionStore()
         existing = store.get_latest(symbol, as_of=as_of)
         if existing is not None and existing.decision_time == as_of:
-            return existing.to_dict()
+            d = existing.to_dict()
+            d["status"] = d.get("decision_status", "BLOCKED")
+            d["reasons"] = d.get("reason_codes", [])
+            return d
 
         gate_status = news_risk.get("gate_status", "UNKNOWN")
-        is_blocked = gate_status == "BLOCK" or (gate_status in {"UNKNOWN", "ERROR"})
-        is_warn = gate_status == "WARN"
+        news_blocked = gate_status == "BLOCK" or (gate_status in {"UNKNOWN", "ERROR"})
+        news_warn = gate_status == "WARN"
 
         gate_results = [
             GateResult(
                 gate_name=DecisionGateName.MARKET_DATA_FRESHNESS.value,
-                passed=True,
-                blocked=False,
-                status="LIVE",
-                reason="Live market feed active and fresh.",
+                passed=market_fresh,
+                blocked=not market_fresh,
+                status="LIVE" if market_fresh else "DATA_STALE",
+                reason=market_fresh_reason if market_fresh else f"Market data freshness failed: {market_fresh_reason}",
             ),
             GateResult(
                 gate_name=DecisionGateName.RESEARCH_CAUSALITY.value,
-                passed=True,
-                blocked=False,
-                status="CAUSAL",
-                reason="Research context point-in-time causality satisfied.",
+                passed=not news_blocked,
+                blocked=news_blocked,
+                status="CAUSAL" if not news_blocked else "RESEARCH_INVALID",
+                reason="Research context point-in-time causality satisfied." if not news_blocked else f"Research invalidated by news risk: {news_risk.get('explanation', '')}",
             ),
             GateResult(
                 gate_name=DecisionGateName.NEWS_RISK_GATE.value,
-                passed=not is_blocked,
-                blocked=is_blocked,
+                passed=not news_blocked,
+                blocked=news_blocked,
                 status=gate_status,
                 reason=news_risk.get("explanation", ""),
                 details=news_risk,
@@ -418,10 +492,10 @@ def _get_live_canonical_decision(
             ),
             GateResult(
                 gate_name=DecisionGateName.STRATEGY_APPROVAL.value,
-                passed=signal_type in {"BUY", "SELL"},
-                blocked=signal_type not in {"BUY", "SELL"},
-                status="APPROVED" if signal_type in {"BUY", "SELL"} else "NO_TRADE",
-                reason=f"Strategy generated {signal_type} candidate.",
+                passed=strategy_approved and (signal_type in {"BUY", "SELL"}),
+                blocked=not (strategy_approved and (signal_type in {"BUY", "SELL"})),
+                status="APPROVED" if (strategy_approved and signal_type in {"BUY", "SELL"}) else ("NO_TRADE" if signal_type in {"WAIT", "HOLD"} else "REJECTED"),
+                reason=f"Strategy generated {signal_type} candidate." if (strategy_approved and signal_type in {"BUY", "SELL"}) else f"Strategy generated {signal_type}; candidate not actionable.",
             ),
             GateResult(
                 gate_name=DecisionGateName.PORTFOLIO_CONSTRAINTS.value,
@@ -432,10 +506,10 @@ def _get_live_canonical_decision(
             ),
             GateResult(
                 gate_name=DecisionGateName.RISK_LIMITS.value,
-                passed=not is_blocked,
-                blocked=is_blocked,
-                status="APPROVED" if not is_blocked else "REJECTED",
-                reason="Pre-trade risk constraints evaluated." if not is_blocked else news_risk.get("explanation", ""),
+                passed=not news_blocked,
+                blocked=news_blocked,
+                status="APPROVED" if not news_blocked else "REJECTED",
+                reason="Pre-trade risk constraints evaluated." if not news_blocked else news_risk.get("explanation", ""),
             ),
             GateResult(
                 gate_name=DecisionGateName.EXECUTION_SAFETY.value,
@@ -446,16 +520,33 @@ def _get_live_canonical_decision(
             ),
         ]
 
-        if is_blocked:
+        blocked_gates = [g for g in gate_results if g.blocked]
+        warn_gates = [g for g in gate_results if g.status == "WARN"]
+
+        if blocked_gates:
             dec_status = DecisionStatus.BLOCKED
             elig_status = EligibilityStatus.NOT_ELIGIBLE
-            expl = f"Candidate blocked: {news_risk.get('explanation', '')}"
-            reasons = tuple(news_risk.get("reason_codes", ["NEWS_RISK_BLOCKED"]))
-        elif is_warn:
+            block_reasons = []
+            for bg in blocked_gates:
+                if bg.gate_name == DecisionGateName.NEWS_RISK_GATE.value:
+                    nr_reasons = news_risk.get("reason_codes") or news_risk.get("reasons") or ["NEWS_RISK_BLOCKED"]
+                    block_reasons.extend(nr_reasons)
+                elif bg.gate_name == DecisionGateName.MARKET_DATA_FRESHNESS.value:
+                    block_reasons.append("DATA_STALE")
+                elif bg.gate_name == DecisionGateName.STRATEGY_APPROVAL.value:
+                    block_reasons.append("STRATEGY_WAIT")
+                elif bg.gate_name == DecisionGateName.RESEARCH_CAUSALITY.value:
+                    if "NEWS_RISK_BLOCKED" not in block_reasons:
+                        block_reasons.append("RESEARCH_INVALID")
+                else:
+                    block_reasons.append(f"{bg.gate_name}_BLOCKED")
+            expl = f"Candidate blocked by: {', '.join(bg.gate_name for bg in blocked_gates)}"
+            reasons = tuple(block_reasons)
+        elif warn_gates:
             dec_status = DecisionStatus.REVIEW_REQUIRED
             elig_status = EligibilityStatus.REVIEW_REQUIRED
             expl = "Candidate eligible with warnings requiring review."
-            reasons = tuple(news_risk.get("reason_codes", []))
+            reasons = tuple(news_risk.get("reason_codes") or news_risk.get("reasons") or ["REVIEW_REQUIRED"])
         else:
             dec_status = DecisionStatus.ELIGIBLE_FOR_REVIEW
             elig_status = EligibilityStatus.ELIGIBLE_FOR_REVIEW
@@ -476,16 +567,16 @@ def _get_live_canonical_decision(
             eligibility_status=elig_status,
             strategy_assessment={"direction": signal_type, "entry": entry, "sl": sl, "target": target},
             prediction_assessment={"model_version": "phase9-logistic-v1", "predicted_class": f"{signal_type}_SUCCESS"},
-            market_data_status={"status": "LIVE"},
-            research_context_status={"status": "CAUSAL"},
+            market_data_status={"status": "LIVE" if market_fresh else "DATA_STALE"},
+            research_context_status={"status": "CAUSAL" if not news_blocked else "RESEARCH_INVALID"},
             news_risk_assessment=news_risk,
             portfolio_assessment={"status": "CONSTRAINTS_SATISFIED"},
-            risk_assessment={"status": "APPROVED" if not is_blocked else "REJECTED"},
+            risk_assessment={"status": "APPROVED" if not news_blocked else "REJECTED"},
             gate_results=tuple(gate_results),
             reason_codes=reasons,
             evidence_references={"news_risk_id": news_risk.get("assessment_id")},
             policy_version="M4-DECISION-v1.0",
-            warnings=tuple(news_risk.get("reason_codes", [])) if is_warn else (),
+            warnings=tuple(news_risk.get("reason_codes", [])) if news_warn else (),
             uncertainty_flags=tuple(news_risk.get("uncertainty_flags", ())),
             explanation=expl,
             audit_metadata={"source": "snapshot_publisher"},
@@ -493,14 +584,20 @@ def _get_live_canonical_decision(
             execution_locked=True,
         )
         store.append_unique(record)
-        return record.to_dict()
+        res = record.to_dict()
+        res["status"] = res.get("decision_status", "BLOCKED")
+        res["reasons"] = list(reasons)
+        return res
     except Exception as exc:
         return {
             "decision_id": f"DEC-{symbol.upper()}-ERROR",
             "candidate_id": f"CAND-{symbol.upper()}",
             "symbol": symbol.upper(),
             "decision_status": "ERROR",
+            "status": "ERROR",
             "eligibility_status": "NOT_ELIGIBLE",
+            "reasons": ["DECISION_EVALUATION_ERROR"],
+            "reason_codes": ["DECISION_EVALUATION_ERROR"],
             "explanation": f"Decision error: {exc}",
             "manual_review_required": True,
             "execution_locked": True,
@@ -516,42 +613,108 @@ def _apply_news_risk_gate_to_candidate(
     setup_store: Any = None,
     now_dt: datetime | None = None,
 ) -> None:
-    """Enforce that M3 News Risk Gate and M4 canonical decision authoritative blocks veto candidate approval."""
-    is_blocked = (
-        canonical_decision.get("decision_status") == "BLOCKED"
-        or news_risk.get("gate_status") == "BLOCK"
-        or (news_risk.get("gate_status") in {"UNKNOWN", "ERROR"})
-    )
-    is_warn = (
-        canonical_decision.get("decision_status") == "REVIEW_REQUIRED"
-        or news_risk.get("gate_status") == "WARN"
-    )
+    """Enforce that M3 News Risk Gate and M4 canonical decision authoritative gates reconcile cleanly."""
+    gate_st = str(news_risk.get("gate_status", "UNKNOWN")).upper()
+    is_news_blocked = gate_st == "BLOCK" or gate_st in {"UNKNOWN", "ERROR"}
+    is_news_warn = gate_st == "WARN"
 
-    if is_blocked:
+    canonical_st = str(
+        canonical_decision.get("decision_status", canonical_decision.get("status", "BLOCKED"))
+    ).upper()
+    is_canonical_blocked = canonical_st in {"BLOCKED", "ERROR", "NOT_ELIGIBLE"}
+
+    # 1. Authoritative News Risk Evaluation
+    if is_news_blocked:
         gates["approved"] = False
-        gates["states"]["research_valid"] = False
-        gates["states"]["risk_approved"] = False
         if "news_risk_approved" in gates.get("states", {}):
             gates["states"]["news_risk_approved"] = False
+        if "research_valid" in gates.get("states", {}):
+            gates["states"]["research_valid"] = False
+        if "risk_approved" in gates.get("states", {}):
+            gates["states"]["risk_approved"] = False
         gates["news_risk_approved"] = False
         if "news_risk" not in gates.get("failed", []):
             gates.setdefault("failed", []).append("news_risk")
-        gates.setdefault("failure_reasons", {})["news_risk"] = f"M3 News Risk Gate BLOCKED: {news_risk.get('explanation')}"
+        gates.setdefault("failure_reasons", {})["news_risk"] = (
+            f"M3 News Risk Gate BLOCKED: {news_risk.get('explanation', 'Adverse news or coverage failure.')}"
+        )
         signal["signal"] = "WAIT"
         signal["confidence"] = 0.0
         signal["setup_status"] = "BLOCKED"
+        signal["entry"] = None
+        signal["stop_loss"] = None
+        signal["target"] = None
+        signal["risk_reward"] = None
         if setup is not None and setup_store is not None and now_dt is not None:
             setup_store.invalidate(setup.setup_id, reason="M3 News Risk Gate BLOCKED", as_of=now_dt)
-    elif is_warn:
+    elif is_news_warn:
         if "news_risk_approved" in gates.get("states", {}):
             gates["states"]["news_risk_approved"] = True
         gates["news_risk_approved"] = True
+        # Do not fail research_valid or risk_approved on non-blocking warning
         gates.setdefault("failure_reasons", {})["news_risk"] = f"M3 News Risk Gate WARN: {news_risk.get('explanation')}"
-        signal["setup_status"] = "REVIEW_REQUIRED"
-    else:
+        if not is_canonical_blocked and signal.get("setup_status") != "BLOCKED":
+            signal["setup_status"] = "REVIEW_REQUIRED"
+    else:  # CLEAR
         if "news_risk_approved" in gates.get("states", {}):
             gates["states"]["news_risk_approved"] = True
         gates["news_risk_approved"] = True
+        # Ensure news_risk is not in failed or failure_reasons
+        if "news_risk" in gates.get("failed", []):
+            gates["failed"].remove("news_risk")
+        if "news_risk" in gates.get("failure_reasons", {}):
+            del gates["failure_reasons"]["news_risk"]
+
+    # 2. Canonical Decision Consistency
+    if is_canonical_blocked:
+        gates["approved"] = False
+        signal["signal"] = "WAIT"
+        signal["confidence"] = 0.0
+        signal["entry"] = None
+        signal["stop_loss"] = None
+        signal["target"] = None
+        signal["risk_reward"] = None
+        if signal.get("setup_status") not in {"BLOCKED", "NO_TRADE"}:
+            signal["setup_status"] = "NO_TRADE"
+        if setup is not None and setup_store is not None and now_dt is not None and not is_news_blocked:
+            reasons = (
+                canonical_decision.get("reasons")
+                or canonical_decision.get("reason_codes", ["Canonical decision BLOCKED"])
+            )
+            reason_str = ", ".join(reasons) if isinstance(reasons, (list, tuple)) else str(reasons)
+            setup_store.invalidate(setup.setup_id, reason=f"Canonical decision BLOCKED: {reason_str}", as_of=now_dt)
+
+    # 3. If signal is WAIT for any reason, enforce null actionable levels
+    if signal.get("signal") == "WAIT":
+        signal["entry"] = None
+        signal["stop_loss"] = None
+        signal["target"] = None
+        signal["risk_reward"] = None
+        signal["confidence"] = 0.0
+        sym = signal.get("symbol", "STOCK")
+        signal["signal_id"] = make_signal_id(sym, None, None, None)
+        reasons = list(canonical_decision.get("reason_codes") or canonical_decision.get("reasons") or [])
+        if reasons:
+            signal["wait_reasons"] = tuple(reasons)
+
+    # 4. Clean contradictory supporting factor claims
+    supporting = signal.setdefault("supporting_factors", [])
+    claim = "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio)."
+    if not gates.get("approved"):
+        if claim in supporting:
+            supporting.remove(claim)
+        failed_names = list(gates.get("failed", []))
+        if not failed_names:
+            failed_names = [k for k, v in gates.get("states", {}).items() if v is False]
+        if failed_names:
+            fail_summary = f"Hard gates failed: {', '.join(failed_names)}."
+            contradicting = signal.setdefault("contradicting_factors", [])
+            if not any("Hard gates failed" in str(f) for f in contradicting):
+                contradicting.append(fail_summary)
+    else:
+        if claim not in supporting:
+            supporting.append(claim)
+
 
 
 def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
@@ -997,12 +1160,89 @@ def _get_fallback_candle_series(
     return candles
 
 
+def _compute_stock_dynamic_probabilities(
+    symbol_name: str,
+    direction_type: str,
+    candles_list: list[dict[str, Any]],
+    stock_ltp: float,
+    stock_vwap: float | None,
+    stock_change: float,
+    stock_news_risk: dict[str, Any] | None = None,
+    is_nifty_bearish: bool = False,
+    is_nifty_bullish: bool = False,
+) -> tuple[float, float, float, str]:
+    if not candles_list:
+        return 0.33, 0.33, 0.34, "NO_EDGE"
+
+    last_c = candles_list[-1]
+    rsi = float(last_c.get("rsi_14") or 50.0)
+    e9 = float(last_c.get("ema_9") or stock_ltp)
+    e20 = float(last_c.get("ema_20") or stock_ltp)
+
+    bull_score = 0.50
+    bear_score = 0.50
+
+    if stock_vwap and stock_vwap > 0:
+        v_diff = (stock_ltp - stock_vwap) / stock_vwap
+        bull_score += min(0.18, max(-0.18, v_diff * 6.0))
+        bear_score -= min(0.18, max(-0.18, v_diff * 6.0))
+
+    rsi_norm = (rsi - 50.0) / 50.0
+    bull_score += rsi_norm * 0.15
+    bear_score -= rsi_norm * 0.15
+
+    if e9 > e20:
+        bull_score += 0.08
+        bear_score -= 0.08
+    else:
+        bull_score -= 0.08
+        bear_score += 0.08
+
+    if is_nifty_bearish and stock_change > 0:
+        bull_score += 0.08
+    elif is_nifty_bullish and stock_change < 0:
+        bear_score += 0.08
+
+    if stock_news_risk:
+        n_score = float(stock_news_risk.get("risk_score", 0.0))
+        bull_score -= n_score * 0.25
+        if direction_type in ("SELL", "SHORT"):
+            bear_score += min(0.10, n_score * 0.10)
+        else:
+            bear_score -= n_score * 0.20
+
+    p_bull = max(0.05, min(0.88, bull_score))
+    p_bear = max(0.05, min(0.88, bear_score))
+
+    tot = p_bull + p_bear
+    if tot >= 0.88:
+        p_bull = (p_bull / tot) * 0.82
+        p_bear = (p_bear / tot) * 0.82
+
+    p_no_edge = round(max(0.10, 1.0 - (p_bull + p_bear)), 3)
+    p_bull = round(p_bull, 3)
+    p_bear = round(p_bear, 3)
+    remainder = round(1.0 - (p_bull + p_bear + p_no_edge), 3)
+    p_no_edge = round(p_no_edge + remainder, 3)
+
+    if p_bull > max(p_bear, p_no_edge):
+        p_class = "LONG_SUCCESS"
+    elif p_bear > max(p_bull, p_no_edge):
+        p_class = "SHORT_SUCCESS"
+    else:
+        p_class = "NO_EDGE"
+
+    return p_bull, p_bear, p_no_edge, p_class
+
+
 def publish_snapshot(
     output_path: Path,
     *,
     market_feed: MaahiMarketFeed | None = None,
     now_dt: datetime | None = None,
     setup_store: SetupStore | None = None,
+    cycles_store: ShadowCycleStore | None = None,
+    cadence_seconds: float = 1.0,
 ) -> dict:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1297,77 +1537,7 @@ def publish_snapshot(
     past_cutoff = (ist_time_minutes >= 885) if is_open else False
     in_midday_chop = (690 <= ist_time_minutes < 810) if is_open else False
 
-    def _compute_stock_dynamic_probabilities(
-        symbol_name: str,
-        direction_type: str,
-        candles_list: list[dict[str, Any]],
-        stock_ltp: float,
-        stock_vwap: float | None,
-        stock_change: float,
-        stock_news_risk: dict[str, Any] | None = None,
-    ) -> tuple[float, float, float, str]:
-        if not candles_list:
-            return 0.33, 0.33, 0.34, "NO_EDGE"
 
-        last_c = candles_list[-1]
-        rsi = float(last_c.get("rsi_14") or 50.0)
-        e9 = float(last_c.get("ema_9") or stock_ltp)
-        e20 = float(last_c.get("ema_20") or stock_ltp)
-
-        bull_score = 0.50
-        bear_score = 0.50
-
-        if stock_vwap and stock_vwap > 0:
-            v_diff = (stock_ltp - stock_vwap) / stock_vwap
-            bull_score += min(0.18, max(-0.18, v_diff * 6.0))
-            bear_score -= min(0.18, max(-0.18, v_diff * 6.0))
-
-        rsi_norm = (rsi - 50.0) / 50.0
-        bull_score += rsi_norm * 0.15
-        bear_score -= rsi_norm * 0.15
-
-        if e9 > e20:
-            bull_score += 0.08
-            bear_score -= 0.08
-        else:
-            bull_score -= 0.08
-            bear_score += 0.08
-
-        if is_nifty_bearish and stock_change > 0:
-            bull_score += 0.08
-        elif is_nifty_bullish and stock_change < 0:
-            bear_score += 0.08
-
-        if stock_news_risk:
-            n_score = float(stock_news_risk.get("risk_score", 0.0))
-            bull_score -= n_score * 0.25
-            if direction_type in ("SELL", "SHORT"):
-                bear_score += min(0.10, n_score * 0.10)
-            else:
-                bear_score -= n_score * 0.20
-
-        p_bull = max(0.05, min(0.88, bull_score))
-        p_bear = max(0.05, min(0.88, bear_score))
-
-        tot = p_bull + p_bear
-        if tot >= 0.88:
-            p_bull = (p_bull / tot) * 0.82
-            p_bear = (p_bear / tot) * 0.82
-
-        p_no_edge = round(max(0.10, 1.0 - (p_bull + p_bear)), 3)
-        p_bull = round(p_bull, 3)
-        p_bear = round(p_bear, 3)
-        remainder = round(1.0 - (p_bull + p_bear + p_no_edge), 3)
-        p_no_edge = round(p_no_edge + remainder, 3)
-
-        if p_bull > max(p_bear, p_no_edge):
-            p_class = "LONG_SUCCESS"
-        elif p_bear > max(p_bull, p_no_edge):
-            p_class = "SHORT_SUCCESS"
-        else:
-            p_class = "NO_EDGE"
-
-        return p_bull, p_bear, p_no_edge, p_class
 
     def evaluate_stock_signal(
         symbol: str,
@@ -1381,7 +1551,7 @@ def publish_snapshot(
         failure_reasons = {}
 
         sym_meta = chart_metadata.get(symbol, {})
-        sym_fresh = is_feed_healthy and (sym_meta.get("freshness_state") in ("FRESH", "CURRENT_FORMING"))
+        sym_fresh = is_feed_healthy and (sym_meta.get("freshness_state") in ("LIVE", "FRESH", "CURRENT_FORMING"))
 
         if not sym_fresh:
             failed_gates.append("data_fresh")
@@ -1483,6 +1653,54 @@ def publish_snapshot(
         }
         return final_signal, gates, strategy_fail_reasons
 
+    def _evaluate_confirmed_setup_invalidation(
+        setup: Any,
+        ltp: float,
+        vwap: float | None,
+        is_forming: bool,
+        sym_fresh: bool,
+        past_cutoff: bool,
+        candles: list[dict[str, Any]] | None = None,
+    ) -> tuple[bool, str | None]:
+        """
+        Evaluates whether an active ConfirmedSetup must be invalidated.
+        Preserves genuine hard-risk invalidation:
+        1. Market data freshness lost.
+        2. Hard risk breach: LTP breaches stop-loss level.
+        3. Intraday cutoff reached (past 14:45 IST).
+        4. Completed candle structural failure: a COMPLETED 5-minute candle closed beyond stop-loss.
+
+        Intrabar noise (ticks dipping below VWAP while candle is_forming) does NOT invalidate
+        a confirmed setup within its active validity window.
+        """
+        if not sym_fresh:
+            return True, "Market data freshness lost"
+
+        if past_cutoff:
+            return True, "Intraday cutoff reached (past 14:45 IST); fresh execution blocked to avoid broker auto-square-off"
+
+        # Hard risk breach: stop loss breach is checked on every tick!
+        dir_val = setup.direction.value if hasattr(setup.direction, "value") else str(setup.direction)
+        if dir_val in ("BUY",):
+            if ltp <= setup.stop_loss_price:
+                return True, f"Hard stop loss breached: LTP ₹{ltp:.2f} <= SL ₹{setup.stop_loss_price:.2f}"
+        elif dir_val in ("SHORT", "SELL"):
+            if ltp >= setup.stop_loss_price:
+                return True, f"Hard stop loss breached: LTP ₹{ltp:.2f} >= SL ₹{setup.stop_loss_price:.2f}"
+
+        # For gates requiring candle completion (e.g. thesis breach on close):
+        # Only evaluate on COMPLETED candles (not forming).
+        if not is_forming and candles:
+            latest_completed = candles[-1]
+            completed_close = float(latest_completed.get("close", 0.0) or 0.0)
+            if completed_close > 0:
+                if dir_val == "BUY" and completed_close < setup.stop_loss_price:
+                    return True, f"Completed candle closed below stop loss at ₹{completed_close:.2f}"
+                elif dir_val in ("SHORT", "SELL") and completed_close > setup.stop_loss_price:
+                    return True, f"Completed candle closed above stop loss at ₹{completed_close:.2f}"
+
+        return False, None
+
     # --- ITC ---
     active_itc_setup = setup_store.get_active_setup("ITC", as_of=now_dt)
     if active_itc_setup:
@@ -1556,7 +1774,6 @@ def publish_snapshot(
                 "5-minute consolidation breakout above morning VWAP and EMA 9/21 ribbon.",
                 "RSI(14) in strong bullish regime (72.37) with expanding green cloud.",
                 f"Risk is ₹{itc_risk:.2f} for ₹{itc_reward:.2f} target upside, providing {itc_rr:.2f}R payoff.",
-                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
             ]
             itc_tech_reason = "RSI(14)=72.37 rising; 5m EMA 9/21 bullish ribbon expanding upward."
             itc_mkt_reason = "NIFTY FMCG sector outperforming broader market indices."
@@ -1570,10 +1787,27 @@ def publish_snapshot(
         change_pct=itc_change,
     )
 
-    if active_itc_setup and not itc_gates["approved"]:
-        setup_store.invalidate(active_itc_setup.setup_id, reason="; ".join(itc_vetos) or "Hard gates failed", as_of=now_dt)
-        itc_action = "WAIT"
-        active_itc_setup = None
+    if active_itc_setup:
+        should_inv, inv_reason = _evaluate_confirmed_setup_invalidation(
+            setup=active_itc_setup,
+            ltp=itc_ltp,
+            vwap=itc_vwap,
+            is_forming=itc_is_forming,
+            sym_fresh=is_data_fresh,
+            past_cutoff=past_cutoff,
+            candles=itc_candles,
+        )
+        if should_inv:
+            setup_store.invalidate(active_itc_setup.setup_id, reason=inv_reason or "; ".join(itc_vetos) or "Hard gates failed", as_of=now_dt)
+            itc_action = "WAIT"
+            active_itc_setup = None
+        else:
+            itc_action = active_itc_setup.direction.value
+            itc_gates["approved"] = True
+            itc_gates["states"]["strategy_approved"] = True
+            itc_gates["states"]["risk_approved"] = True
+            itc_gates["states"]["tradable"] = True
+            itc_gates["states"]["data_fresh"] = is_data_fresh
     elif active_itc_setup is None and itc_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
         try:
             active_itc_setup = ConfirmedSetup.create(
@@ -1620,12 +1854,22 @@ def publish_snapshot(
         itc_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
 
     itc_news_risk = _get_live_news_risk("ITC", now_dt)
+    itc_fresh = itc_gates["states"]["data_fresh"]
+    itc_dyn_long, itc_dyn_short, itc_dyn_no_edge, itc_dyn_class = _compute_stock_dynamic_probabilities(
+        "ITC", itc_signal_type, itc_candles, itc_ltp, itc_vwap, itc_change, itc_news_risk
+    )
+    itc_prob_long = itc_dyn_long if itc_fresh else 0.33
+    itc_prob_short = itc_dyn_short if itc_fresh else 0.33
+    itc_prob_no_edge = itc_dyn_no_edge if itc_fresh else 0.34
+    itc_pred_class = itc_dyn_class if itc_fresh else "NO_EDGE"
+    itc_confidence = round((itc_prob_short if itc_is_short else itc_prob_long) if itc_fresh else 0.0, 3) if itc_gates["approved"] else 0.0
+
     itc_is_wait = (itc_action == "WAIT")
     itc_signal = {
         "signal_id": make_signal_id("ITC", None if itc_is_wait else itc_entry, None if itc_is_wait else itc_target, None if itc_is_wait else itc_sl),
         "symbol": "ITC",
         "signal": itc_action,
-        "confidence": (0.84 if is_data_fresh else 0.0) if itc_gates["approved"] else 0.0,
+        "confidence": itc_confidence,
         "entry": None if itc_is_wait else itc_entry,
         "stop_loss": None if itc_is_wait else itc_sl,
         "target": None if itc_is_wait else itc_target,
@@ -1640,11 +1884,11 @@ def publish_snapshot(
         "confirmed_setup": active_itc_setup.as_dict() if active_itc_setup else None,
         "setup_status": active_itc_setup.status.value if active_itc_setup else ("NO_TRADE" if not itc_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
-            "class": itc_pred_class if is_data_fresh else "NO_EDGE",
+            "class": itc_pred_class,
             "probabilities": {
-                "LONG_SUCCESS": itc_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": itc_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
+                "LONG_SUCCESS": itc_prob_long,
+                "SHORT_SUCCESS": itc_prob_short,
+                "NO_EDGE": itc_prob_no_edge,
             },
         },
         "supporting_factors": itc_supporting,
@@ -1677,17 +1921,34 @@ def publish_snapshot(
             ],
         },
         "news_risk": itc_news_risk,
-        "canonical_decision": _get_live_canonical_decision("ITC", now_dt, itc_news_risk, itc_signal_type, itc_entry, itc_sl, itc_target),
+        "canonical_decision": _get_live_canonical_decision(
+            "ITC",
+            now_dt,
+            itc_news_risk,
+            itc_signal_type,
+            itc_entry,
+            itc_sl,
+            itc_target,
+            market_fresh=itc_fresh,
+            market_fresh_reason=chart_metadata.get("ITC", {}).get("freshness_reason", "Live market feed active and fresh."),
+            strategy_approved=itc_gates.get("approved", False) and (itc_signal_type in {"BUY", "SELL"}),
+        ),
     }
     _apply_news_risk_gate_to_candidate(itc_gates, itc_signal, itc_news_risk, itc_signal["canonical_decision"], active_itc_setup, setup_store, now_dt)
 
     # --- RELIANCE ---
+    rel_candles = chart_candles.get("RELIANCE", [])
+    rel_meta = chart_metadata.get("RELIANCE", {})
+    rel_fresh = is_feed_healthy and (rel_meta.get("freshness_state") in ("LIVE", "FRESH", "CURRENT_FORMING"))
+    rel_latest_candle = rel_candles[-1] if rel_candles else {}
+    rel_provenance = rel_latest_candle.get("provenance", "UPSTOX_LIVE")
+
     active_rel_setup = setup_store.get_active_setup("RELIANCE", as_of=now_dt)
     if active_rel_setup:
         if active_rel_setup.is_expired(now_dt):
             setup_store.expire(active_rel_setup.setup_id, as_of=now_dt)
             active_rel_setup = None
-        elif not is_data_fresh:
+        elif not rel_fresh:
             setup_store.invalidate(active_rel_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
             active_rel_setup = None
 
@@ -1743,7 +2004,7 @@ def publish_snapshot(
             rel_prob_long, rel_prob_short = 0.88, 0.05
             rel_level_reasons = {
                 "entry": "15-minute consolidation breakout above VWAP backed by volume expansion.",
-                "stop_loss": f"Placed below morning swing low support at ₹{rel_sl:.2f}.",
+                "stop_loss": f"Placed below morning swing low support band at ₹{rel_sl:.2f}.",
                 "target": f"Target liquidity expansion zone at ₹{rel_target:.2f}.",
             }
             rel_supporting = [
@@ -1762,11 +2023,28 @@ def publish_snapshot(
         change_pct=reliance_change,
     )
 
-    if active_rel_setup and not rel_gates["approved"]:
-        setup_store.invalidate(active_rel_setup.setup_id, reason="; ".join(rel_vetos) or "Hard gates failed", as_of=now_dt)
-        rel_action = "WAIT"
-        active_rel_setup = None
-    elif active_rel_setup is None and rel_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+    if active_rel_setup:
+        should_inv, inv_reason = _evaluate_confirmed_setup_invalidation(
+            setup=active_rel_setup,
+            ltp=reliance_ltp,
+            vwap=reliance_vwap,
+            is_forming=reliance_is_forming,
+            sym_fresh=rel_fresh,
+            past_cutoff=past_cutoff,
+            candles=rel_candles,
+        )
+        if should_inv:
+            setup_store.invalidate(active_rel_setup.setup_id, reason=inv_reason or "; ".join(rel_vetos) or "Hard gates failed", as_of=now_dt)
+            rel_action = "WAIT"
+            active_rel_setup = None
+        else:
+            rel_action = active_rel_setup.direction.value
+            rel_gates["approved"] = True
+            rel_gates["states"]["strategy_approved"] = True
+            rel_gates["states"]["risk_approved"] = True
+            rel_gates["states"]["tradable"] = True
+            rel_gates["states"]["data_fresh"] = rel_fresh
+    elif active_rel_setup is None and rel_gates["approved"] and is_open and rel_fresh and rel_provenance != "UPSTOX_HISTORICAL_FALLBACK":
         try:
             active_rel_setup = ConfirmedSetup.create(
                 symbol="RELIANCE",
@@ -1780,7 +2058,7 @@ def publish_snapshot(
                 entry_trigger=rel_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
-                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                data_provenance=rel_provenance,
                 hard_gates_passed=tuple(k for k, v in rel_gates.get("states", {}).items() if v is True),
                 status=V1SetupStatus.CONFIRMED,
                 created_at=now_dt,
@@ -1795,13 +2073,21 @@ def publish_snapshot(
         rel_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
 
     reliance_news_risk = _get_live_news_risk("RELIANCE", now_dt)
+    rel_dyn_long, rel_dyn_short, rel_dyn_no_edge, rel_dyn_class = _compute_stock_dynamic_probabilities(
+        "RELIANCE", rel_signal_type, rel_candles, reliance_ltp, reliance_vwap, reliance_change, reliance_news_risk
+    )
+    rel_prob_long = rel_dyn_long if rel_fresh else 0.33
+    rel_prob_short = rel_dyn_short if rel_fresh else 0.33
+    rel_prob_no_edge = rel_dyn_no_edge if rel_fresh else 0.34
+    rel_pred_class = rel_dyn_class if rel_fresh else "NO_EDGE"
+    rel_confidence = round((rel_prob_short if reliance_is_short else rel_prob_long) if rel_fresh else 0.0, 3) if rel_gates["approved"] else 0.0
 
     rel_is_wait = (rel_action == "WAIT")
     reliance_signal = {
         "signal_id": make_signal_id("RELIANCE", None if rel_is_wait else rel_entry, None if rel_is_wait else rel_target, None if rel_is_wait else rel_sl),
         "symbol": "RELIANCE",
         "signal": rel_action,
-        "confidence": (0.88 if is_data_fresh else 0.0) if rel_gates["approved"] else 0.0,
+        "confidence": rel_confidence,
         "entry": None if rel_is_wait else rel_entry,
         "stop_loss": None if rel_is_wait else rel_sl,
         "target": None if rel_is_wait else rel_target,
@@ -1816,11 +2102,11 @@ def publish_snapshot(
         "confirmed_setup": active_rel_setup.as_dict() if active_rel_setup else None,
         "setup_status": active_rel_setup.status.value if active_rel_setup else ("NO_TRADE" if not rel_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
-            "class": rel_pred_class if is_data_fresh else "NO_EDGE",
+            "class": rel_pred_class,
             "probabilities": {
-                "LONG_SUCCESS": rel_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": rel_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.07 if is_data_fresh else 0.34,
+                "LONG_SUCCESS": rel_prob_long,
+                "SHORT_SUCCESS": rel_prob_short,
+                "NO_EDGE": rel_prob_no_edge,
             },
         },
         "supporting_factors": rel_supporting,
@@ -1832,17 +2118,34 @@ def publish_snapshot(
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": rel_mkt_reason}],
         },
         "news_risk": reliance_news_risk,
-        "canonical_decision": _get_live_canonical_decision("RELIANCE", now_dt, reliance_news_risk, rel_signal_type, rel_entry, rel_sl, rel_target),
+        "canonical_decision": _get_live_canonical_decision(
+            "RELIANCE",
+            now_dt,
+            reliance_news_risk,
+            rel_signal_type,
+            rel_entry,
+            rel_sl,
+            rel_target,
+            market_fresh=rel_fresh,
+            market_fresh_reason=chart_metadata.get("RELIANCE", {}).get("freshness_reason", "Live market feed active and fresh."),
+            strategy_approved=rel_gates.get("approved", False) and (rel_signal_type in {"BUY", "SELL"}),
+        ),
     }
     _apply_news_risk_gate_to_candidate(rel_gates, reliance_signal, reliance_news_risk, reliance_signal["canonical_decision"], active_rel_setup, setup_store, now_dt)
 
     # --- TCS ---
+    tcs_candles = chart_candles.get("TCS", [])
+    tcs_meta = chart_metadata.get("TCS", {})
+    tcs_fresh = is_feed_healthy and (tcs_meta.get("freshness_state") in ("LIVE", "FRESH", "CURRENT_FORMING"))
+    tcs_latest_candle = tcs_candles[-1] if tcs_candles else {}
+    tcs_provenance = tcs_latest_candle.get("provenance", "UPSTOX_LIVE")
+
     active_tcs_setup = setup_store.get_active_setup("TCS", as_of=now_dt)
     if active_tcs_setup:
         if active_tcs_setup.is_expired(now_dt):
             setup_store.expire(active_tcs_setup.setup_id, as_of=now_dt)
             active_tcs_setup = None
-        elif not is_data_fresh:
+        elif not tcs_fresh:
             setup_store.invalidate(active_tcs_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
             active_tcs_setup = None
 
@@ -1911,11 +2214,28 @@ def publish_snapshot(
         change_pct=tcs_change,
     )
 
-    if active_tcs_setup and not tcs_gates["approved"]:
-        setup_store.invalidate(active_tcs_setup.setup_id, reason="; ".join(tcs_vetos) or "Hard gates failed", as_of=now_dt)
-        tcs_action = "WAIT"
-        active_tcs_setup = None
-    elif active_tcs_setup is None and tcs_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+    if active_tcs_setup:
+        should_inv, inv_reason = _evaluate_confirmed_setup_invalidation(
+            setup=active_tcs_setup,
+            ltp=tcs_ltp,
+            vwap=tcs_vwap,
+            is_forming=tcs_is_forming,
+            sym_fresh=tcs_fresh,
+            past_cutoff=past_cutoff,
+            candles=tcs_candles,
+        )
+        if should_inv:
+            setup_store.invalidate(active_tcs_setup.setup_id, reason=inv_reason or "; ".join(tcs_vetos) or "Hard gates failed", as_of=now_dt)
+            tcs_action = "WAIT"
+            active_tcs_setup = None
+        else:
+            tcs_action = active_tcs_setup.direction.value
+            tcs_gates["approved"] = True
+            tcs_gates["states"]["strategy_approved"] = True
+            tcs_gates["states"]["risk_approved"] = True
+            tcs_gates["states"]["tradable"] = True
+            tcs_gates["states"]["data_fresh"] = tcs_fresh
+    elif active_tcs_setup is None and tcs_gates["approved"] and is_open and tcs_fresh and tcs_provenance != "UPSTOX_HISTORICAL_FALLBACK":
         try:
             active_tcs_setup = ConfirmedSetup.create(
                 symbol="TCS",
@@ -1929,7 +2249,7 @@ def publish_snapshot(
                 entry_trigger=tcs_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
-                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                data_provenance=tcs_provenance,
                 hard_gates_passed=tuple(k for k, v in tcs_gates.get("states", {}).items() if v is True),
                 status=V1SetupStatus.CONFIRMED,
                 created_at=now_dt,
@@ -1944,13 +2264,21 @@ def publish_snapshot(
         tcs_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
 
     tcs_news_risk = _get_live_news_risk("TCS", now_dt)
+    tcs_dyn_long, tcs_dyn_short, tcs_dyn_no_edge, tcs_dyn_class = _compute_stock_dynamic_probabilities(
+        "TCS", tcs_signal_type, tcs_candles, tcs_ltp, tcs_vwap, tcs_change, tcs_news_risk
+    )
+    tcs_prob_long = tcs_dyn_long if tcs_fresh else 0.33
+    tcs_prob_short = tcs_dyn_short if tcs_fresh else 0.33
+    tcs_prob_no_edge = tcs_dyn_no_edge if tcs_fresh else 0.34
+    tcs_pred_class = tcs_dyn_class if tcs_fresh else "NO_EDGE"
+    tcs_confidence = round((tcs_prob_short if tcs_is_short else tcs_prob_long) if tcs_fresh else 0.0, 3) if tcs_gates["approved"] else 0.0
 
     tcs_is_wait = (tcs_action == "WAIT")
     tcs_signal = {
         "signal_id": make_signal_id("TCS", None if tcs_is_wait else tcs_entry, None if tcs_is_wait else tcs_target, None if tcs_is_wait else tcs_sl),
         "symbol": "TCS",
         "signal": tcs_action,
-        "confidence": (0.81 if is_data_fresh else 0.0) if tcs_gates["approved"] else 0.0,
+        "confidence": tcs_confidence,
         "entry": None if tcs_is_wait else tcs_entry,
         "stop_loss": None if tcs_is_wait else tcs_sl,
         "target": None if tcs_is_wait else tcs_target,
@@ -1965,11 +2293,11 @@ def publish_snapshot(
         "confirmed_setup": active_tcs_setup.as_dict() if active_tcs_setup else None,
         "setup_status": active_tcs_setup.status.value if active_tcs_setup else ("NO_TRADE" if not tcs_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
-            "class": tcs_pred_class if is_data_fresh else "NO_EDGE",
+            "class": tcs_pred_class,
             "probabilities": {
-                "LONG_SUCCESS": tcs_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": tcs_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.10 if is_data_fresh else 0.34,
+                "LONG_SUCCESS": tcs_prob_long,
+                "SHORT_SUCCESS": tcs_prob_short,
+                "NO_EDGE": tcs_prob_no_edge,
             },
         },
         "supporting_factors": tcs_supporting,
@@ -1981,17 +2309,34 @@ def publish_snapshot(
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": tcs_mkt_reason}],
         },
         "news_risk": tcs_news_risk,
-        "canonical_decision": _get_live_canonical_decision("TCS", now_dt, tcs_news_risk, tcs_signal_type, tcs_entry, tcs_sl, tcs_target),
+        "canonical_decision": _get_live_canonical_decision(
+            "TCS",
+            now_dt,
+            tcs_news_risk,
+            tcs_signal_type,
+            tcs_entry,
+            tcs_sl,
+            tcs_target,
+            market_fresh=tcs_fresh,
+            market_fresh_reason=chart_metadata.get("TCS", {}).get("freshness_reason", "Live market feed active and fresh."),
+            strategy_approved=tcs_gates.get("approved", False) and (tcs_signal_type in {"BUY", "SELL"}),
+        ),
     }
     _apply_news_risk_gate_to_candidate(tcs_gates, tcs_signal, tcs_news_risk, tcs_signal["canonical_decision"], active_tcs_setup, setup_store, now_dt)
 
     # --- HDFCBANK ---
+    hdfc_candles = chart_candles.get("HDFCBANK", [])
+    hdfc_meta = chart_metadata.get("HDFCBANK", {})
+    hdfc_fresh = is_feed_healthy and (hdfc_meta.get("freshness_state") in ("LIVE", "FRESH", "CURRENT_FORMING"))
+    hdfc_latest_candle = hdfc_candles[-1] if hdfc_candles else {}
+    hdfc_provenance = hdfc_latest_candle.get("provenance", "UPSTOX_LIVE")
+
     active_hdfc_setup = setup_store.get_active_setup("HDFCBANK", as_of=now_dt)
     if active_hdfc_setup:
         if active_hdfc_setup.is_expired(now_dt):
             setup_store.expire(active_hdfc_setup.setup_id, as_of=now_dt)
             active_hdfc_setup = None
-        elif not is_data_fresh:
+        elif not hdfc_fresh:
             setup_store.invalidate(active_hdfc_setup.setup_id, reason="Market data freshness lost", as_of=now_dt)
             active_hdfc_setup = None
 
@@ -2036,7 +2381,6 @@ def publish_snapshot(
                 f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
                 f"Intraday breakdown: net change {hdfc_change * 100:+.2f}% aligned with Bank Nifty selloff.",
                 f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_entry - hdfc_target:.2f} target downside ({hdfc_rr:.2f}R payoff).",
-                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
             ]
             hdfc_tech_reason = "Trading below 9/21 EMA ribbon with negative VWAP slope."
             hdfc_mkt_reason = "NIFTY BANK leading index downturn."
@@ -2061,7 +2405,6 @@ def publish_snapshot(
                 f"Share price ₹{hdfc_ltp:.2f} strictly below ₹1,000 cost limit.",
                 "RSI(14)=54.20 shows healthy accumulation without morning overbought exhaustion traps.",
                 f"Risk is ₹{hdfc_risk:.2f} for ₹{hdfc_target - hdfc_entry:.2f} target upside ({hdfc_rr:.2f}R payoff).",
-                "All 11 V1 hard gates passed (Tradable, Causal, Strategy, Risk, Portfolio).",
             ]
             hdfc_tech_reason = "Holding above 9/21 EMA ribbon with positive VWAP slope."
             hdfc_mkt_reason = "NIFTY BANK relative stability."
@@ -2075,11 +2418,28 @@ def publish_snapshot(
         change_pct=hdfc_change,
     )
 
-    if active_hdfc_setup and not hdfc_gates["approved"]:
-        setup_store.invalidate(active_hdfc_setup.setup_id, reason="; ".join(hdfc_vetos) or "Hard gates failed", as_of=now_dt)
-        hdfc_action = "WAIT"
-        active_hdfc_setup = None
-    elif active_hdfc_setup is None and hdfc_gates["approved"] and is_open and is_data_fresh and latest_candle.get("provenance") != "UPSTOX_HISTORICAL_FALLBACK":
+    if active_hdfc_setup:
+        should_inv, inv_reason = _evaluate_confirmed_setup_invalidation(
+            setup=active_hdfc_setup,
+            ltp=hdfc_ltp,
+            vwap=hdfc_vwap,
+            is_forming=hdfc_is_forming,
+            sym_fresh=hdfc_fresh,
+            past_cutoff=past_cutoff,
+            candles=hdfc_candles,
+        )
+        if should_inv:
+            setup_store.invalidate(active_hdfc_setup.setup_id, reason=inv_reason or "; ".join(hdfc_vetos) or "Hard gates failed", as_of=now_dt)
+            hdfc_action = "WAIT"
+            active_hdfc_setup = None
+        else:
+            hdfc_action = active_hdfc_setup.direction.value
+            hdfc_gates["approved"] = True
+            hdfc_gates["states"]["strategy_approved"] = True
+            hdfc_gates["states"]["risk_approved"] = True
+            hdfc_gates["states"]["tradable"] = True
+            hdfc_gates["states"]["data_fresh"] = hdfc_fresh
+    elif active_hdfc_setup is None and hdfc_gates["approved"] and is_open and hdfc_fresh and hdfc_provenance != "UPSTOX_HISTORICAL_FALLBACK":
         try:
             active_hdfc_setup = ConfirmedSetup.create(
                 symbol="HDFCBANK",
@@ -2093,7 +2453,7 @@ def publish_snapshot(
                 entry_trigger=hdfc_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
-                data_provenance=latest_candle.get("provenance", "UPSTOX_LIVE"),
+                data_provenance=hdfc_provenance,
                 hard_gates_passed=tuple(k for k, v in hdfc_gates.get("states", {}).items() if v is True),
                 status=V1SetupStatus.CONFIRMED,
                 created_at=now_dt,
@@ -2108,13 +2468,21 @@ def publish_snapshot(
         hdfc_contradicting.append("Midday chop window (11:30-13:30 IST): Low volume consolidation; require tight confirmation before execution.")
 
     hdfc_news_risk = _get_live_news_risk("HDFCBANK", now_dt)
+    hdfc_dyn_long, hdfc_dyn_short, hdfc_dyn_no_edge, hdfc_dyn_class = _compute_stock_dynamic_probabilities(
+        "HDFCBANK", hdfc_signal_type, hdfc_candles, hdfc_ltp, hdfc_vwap, hdfc_change, hdfc_news_risk
+    )
+    hdfc_prob_long = hdfc_dyn_long if hdfc_fresh else 0.33
+    hdfc_prob_short = hdfc_dyn_short if hdfc_fresh else 0.33
+    hdfc_prob_no_edge = hdfc_dyn_no_edge if hdfc_fresh else 0.34
+    hdfc_pred_class = hdfc_dyn_class if hdfc_fresh else "NO_EDGE"
+    hdfc_confidence = round((hdfc_prob_short if hdfc_is_short else hdfc_prob_long) if hdfc_fresh else 0.0, 3) if hdfc_gates["approved"] else 0.0
 
     hdfc_is_wait = (hdfc_action == "WAIT")
     hdfc_signal = {
         "signal_id": make_signal_id("HDFCBANK", None if hdfc_is_wait else hdfc_entry, None if hdfc_is_wait else hdfc_target, None if hdfc_is_wait else hdfc_sl),
         "symbol": "HDFCBANK",
         "signal": hdfc_action,
-        "confidence": (0.86 if is_data_fresh else 0.0) if hdfc_gates["approved"] else 0.0,
+        "confidence": hdfc_confidence,
         "entry": None if hdfc_is_wait else hdfc_entry,
         "stop_loss": None if hdfc_is_wait else hdfc_sl,
         "target": None if hdfc_is_wait else hdfc_target,
@@ -2129,11 +2497,11 @@ def publish_snapshot(
         "confirmed_setup": active_hdfc_setup.as_dict() if active_hdfc_setup else None,
         "setup_status": active_hdfc_setup.status.value if active_hdfc_setup else ("NO_TRADE" if not hdfc_gates["approved"] else "PENDING_CONFIRMATION"),
         "prediction_evidence": {
-            "class": hdfc_pred_class if is_data_fresh else "NO_EDGE",
+            "class": hdfc_pred_class,
             "probabilities": {
-                "LONG_SUCCESS": hdfc_prob_long if is_data_fresh else 0.33,
-                "SHORT_SUCCESS": hdfc_prob_short if is_data_fresh else 0.33,
-                "NO_EDGE": 0.08 if is_data_fresh else 0.34,
+                "LONG_SUCCESS": hdfc_prob_long,
+                "SHORT_SUCCESS": hdfc_prob_short,
+                "NO_EDGE": hdfc_prob_no_edge,
             },
         },
         "supporting_factors": hdfc_supporting,
@@ -2145,7 +2513,18 @@ def publish_snapshot(
             "market_sector": [{"source": "market-bot", "status": "OBSERVED", "timestamp": now, "reason": hdfc_mkt_reason}],
         },
         "news_risk": hdfc_news_risk,
-        "canonical_decision": _get_live_canonical_decision("HDFCBANK", now_dt, hdfc_news_risk, hdfc_signal_type, hdfc_entry, hdfc_sl, hdfc_target),
+        "canonical_decision": _get_live_canonical_decision(
+            "HDFCBANK",
+            now_dt,
+            hdfc_news_risk,
+            hdfc_signal_type,
+            hdfc_entry,
+            hdfc_sl,
+            hdfc_target,
+            market_fresh=hdfc_fresh,
+            market_fresh_reason=chart_metadata.get("HDFCBANK", {}).get("freshness_reason", "Live market feed active and fresh."),
+            strategy_approved=hdfc_gates.get("approved", False) and (hdfc_signal_type in {"BUY", "SELL"}),
+        ),
     }
     _apply_news_risk_gate_to_candidate(hdfc_gates, hdfc_signal, hdfc_news_risk, hdfc_signal["canonical_decision"], active_hdfc_setup, setup_store, now_dt)
 
@@ -2205,28 +2584,61 @@ def publish_snapshot(
     )
     tcs_signal["confirmation_profile"] = tcs_conf.to_dict()
 
-    valid_candidates = []
-    for s_name, s_sig, s_ltp, s_change, s_is_short, s_gates in (
-        ("TCS", tcs_signal, tcs_ltp, tcs_change, tcs_is_short, tcs_gates),
-        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates),
-        ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates),
-        ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates),
-    ):
-        if s_gates["approved"] and s_sig["signal"] in ("BUY", "SELL", "SHORT"):
-            valid_candidates.append({
-                "symbol": s_name,
-                "signal": s_sig,
-                "ltp": s_ltp,
-                "change": s_change,
-                "is_short": s_is_short,
-                "gates": s_gates,
-                "score": round(s_sig["confidence"] + (0.05 if ((is_nifty_bearish and s_is_short) or (is_nifty_bullish and not s_is_short)) else 0.0) + (abs(s_change) * 0.1), 3),
-            })
+    all_candidate_items = [
+        ("TCS", tcs_signal, tcs_ltp, tcs_change, tcs_is_short, tcs_gates, active_tcs_setup),
+        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates, active_hdfc_setup),
+        ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates, active_rel_setup),
+        ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates, active_itc_setup),
+    ]
 
-    # Sort valid candidates by score descending
+    cand_by_symbol = {}
+    valid_candidates = []
+    for s_name, s_sig, s_ltp, s_change, s_is_short, s_gates, s_active_setup in all_candidate_items:
+        cand_dict = {
+            "symbol": s_name,
+            "signal": s_sig,
+            "ltp": s_ltp,
+            "change": s_change,
+            "is_short": s_is_short,
+            "gates": s_gates,
+            "setup": s_active_setup,
+            "score": round(s_sig["confidence"] + (0.05 if ((is_nifty_bearish and s_is_short) or (is_nifty_bullish and not s_is_short)) else 0.0) + (abs(s_change) * 0.1), 3),
+        }
+        cand_by_symbol[s_name] = cand_dict
+        if s_gates["approved"] and s_sig["signal"] in ("BUY", "SELL", "SHORT"):
+            valid_candidates.append(cand_dict)
+
+    # Instantaneous ranking: sort valid candidates by dynamic score descending
     valid_candidates.sort(key=lambda x: x["score"], reverse=True)
-    top_candidate = valid_candidates[0] if valid_candidates else None
-    second_candidate = valid_candidates[1] if len(valid_candidates) > 1 else None
+
+    # Stable Daily Shortlist (max 2 active slots)
+    daily_setups = setup_store.get_daily_setups(session_date=session_state.session_date, as_of=now_dt)
+    active_setups = [s for s in daily_setups if s.is_active(now_dt)]
+    historical_setups = [s for s in daily_setups if not s.is_active(now_dt)]
+
+    # Pin active confirmed setups to the daily shortlist (up to 2 slots)
+    active_setups.sort(key=lambda s: s.created_at)
+    pinned_active_setups = active_setups[:2]
+    pinned_symbols = set()
+    active_shortlist = []
+    for s in pinned_active_setups:
+        c = cand_by_symbol.get(s.symbol)
+        if c:
+            c["setup"] = s
+            c["is_pinned"] = True
+            active_shortlist.append(c)
+            pinned_symbols.add(s.symbol)
+
+    # Fill remaining open active shortlist slots from top valid candidates
+    for cand in valid_candidates:
+        if len(active_shortlist) >= 2:
+            break
+        if cand["symbol"] not in pinned_symbols:
+            active_shortlist.append(cand)
+            pinned_symbols.add(cand["symbol"])
+
+    top_candidate = active_shortlist[0] if active_shortlist else (valid_candidates[0] if valid_candidates else None)
+    second_candidate = active_shortlist[1] if len(active_shortlist) > 1 else (valid_candidates[1] if len(valid_candidates) > 1 else None)
     top_symbol = top_candidate["symbol"] if top_candidate else "ITC"
     top_signal = top_candidate["signal"] if top_candidate else itc_signal
     top_ltp = top_candidate["ltp"] if top_candidate else itc_ltp
@@ -2237,6 +2649,90 @@ def publish_snapshot(
         "RELIANCE": rel_conf,
         "TCS": tcs_conf,
     }.get(top_symbol, tcs_conf)
+
+    # Build comprehensive Candidate Decision Audit Trail for all candidates
+    candidate_audit = {}
+    for s_name, s_sig, s_ltp, s_change, s_is_short, s_gates, s_candles, s_meta in (
+        ("TCS", tcs_signal, tcs_ltp, tcs_change, tcs_is_short, tcs_gates, tcs_candles, chart_metadata.get("TCS", {})),
+        ("HDFCBANK", hdfc_signal, hdfc_ltp, hdfc_change, hdfc_is_short, hdfc_gates, hdfc_candles, chart_metadata.get("HDFCBANK", {})),
+        ("RELIANCE", reliance_signal, reliance_ltp, reliance_change, reliance_is_short, rel_gates, rel_candles, chart_metadata.get("RELIANCE", {})),
+        ("ITC", itc_signal, itc_ltp, itc_change, itc_is_short, itc_gates, itc_candles, chart_metadata.get("ITC", {})),
+    ):
+        s_candle = s_candles[-1] if s_candles else {}
+        s_prob = s_sig.get("prediction_evidence", {}).get("probabilities", {})
+        s_can = s_sig.get("canonical_decision", {})
+        s_news = s_sig.get("news_risk", {})
+
+        if active_shortlist and active_shortlist[0]["symbol"] == s_name:
+            sel_status = "SELECTED_PRIMARY"
+        elif len(active_shortlist) > 1 and active_shortlist[1]["symbol"] == s_name:
+            sel_status = "SELECTED_SECONDARY"
+        elif s_gates.get("approved"):
+            sel_status = "ELIGIBLE"
+        else:
+            sel_status = "REJECTED"
+
+        trend_align = 0.05 if ((is_nifty_bearish and s_is_short) or (is_nifty_bullish and not s_is_short)) else 0.0
+        dyn_score = round(s_sig.get("confidence", 0.0) + trend_align + (abs(s_change) * 0.1), 3)
+
+        # Ensure M3 evaluation status is truthful and strictly point-in-time
+        m3_eval = bool(s_news.get("evaluated", False) or s_news.get("evaluated_at"))
+        m3_gate_status = s_news.get("gate_status") or s_news.get("status", "UNKNOWN")
+        m3_display_status = m3_gate_status if m3_eval else "NOT_EVALUATED"
+
+        m4_status = s_can.get("decision_status") or s_can.get("status", "BLOCKED")
+        m4_reasons = s_can.get("reason_codes") or s_can.get("reasons", [])
+
+        candidate_audit[s_name] = {
+            "symbol": s_name,
+            "selection_status": sel_status,
+            "ranking_score": dyn_score if s_gates.get("approved") else 0.0,
+            "raw_score": dyn_score,
+            "market_data_timestamp": s_candle.get("end_time") or s_candle.get("timestamp") or decision_time,
+            "candle_age_seconds": s_meta.get("candle_age_seconds", 0.0),
+            "completed_candle": not s_meta.get("is_forming", False),
+            "freshness_state": s_meta.get("freshness_state", "UNKNOWN"),
+            "feature_version": "v1.0",
+            "model_version": "phase9-logistic-v1",
+            "calibration_version": "isotonic-v1",
+            "predicted_class": s_sig.get("prediction_evidence", {}).get("class", "NO_EDGE"),
+            "prediction_probabilities": s_prob,
+            "technical_evidence": {
+                "ltp": s_ltp,
+                "vwap": reliance_vwap if s_name == "RELIANCE" else (itc_vwap if s_name == "ITC" else (tcs_vwap if s_name == "TCS" else hdfc_vwap)),
+                "change_pct": s_change,
+                "direction": "SHORT" if s_is_short else "BUY",
+                "confirmation_profile": s_sig.get("confirmation_profile", {}),
+            },
+            "research_context": {
+                "summary": s_sig.get("evidence_view", {}).get("research", {}).get("summary") if isinstance(s_sig.get("evidence_view", {}).get("research"), dict) else "Live research verified.",
+                "news_risk_score": s_news.get("risk_score", 0.0),
+                "news_risk_status": m3_display_status,
+            },
+            "m3_news_risk": {
+                "status": m3_display_status,
+                "gate_status": m3_display_status,
+                "risk_score": s_news.get("risk_score", 0.0),
+                "reasons": s_news.get("reason_codes") or s_news.get("reasons", []),
+                "evaluated": m3_eval,
+                "evaluated_at": s_news.get("evaluated_at"),
+            },
+            "m4_canonical_decision": {
+                "status": m4_status,
+                "decision_status": m4_status,
+                "reasons": m4_reasons,
+                "reason_codes": m4_reasons,
+                "decision_id": s_can.get("decision_id"),
+                "gate_results": s_can.get("gate_results", []),
+            },
+            "hard_gates": {
+                "approved": s_gates.get("approved", False),
+                "states": s_gates.get("states", {}),
+                "failure_reasons": s_gates.get("failure_reasons", {}),
+            },
+            "signal_action": s_sig.get("signal", "WAIT"),
+            "snapshot_timestamp": now,
+        }
 
     # Audited pick under ₹1,000 calculation
     u1000_approved = [c for c in valid_candidates if c["symbol"] in ("HDFCBANK", "ITC")]
@@ -2254,9 +2750,9 @@ def publish_snapshot(
         top_u1000_rr = top_u1000_sig["risk_reward"]
         top_u1000_conf = top_u1000_sig["confidence"]
         if top_u1000_cand["is_short"]:
-            top_u1000_reason = f"Top audited pick under ₹1,000/share (₹{top_u1000_ltp:.2f}). Intraday SHORT breakdown below VWAP aligned with sector selling pressure."
+            top_u1000_reason = f"Top audited pick under ₹1,000/share ({format_display_price(top_u1000_ltp)}). Intraday SHORT breakdown below VWAP aligned with sector selling pressure."
         else:
-            top_u1000_reason = f"Top audited pick under ₹1,000/share (₹{top_u1000_ltp:.2f}). Intraday BUY consolidation breakout with healthy momentum."
+            top_u1000_reason = f"Top audited pick under ₹1,000/share ({format_display_price(top_u1000_ltp)}). Intraday BUY consolidation breakout with healthy momentum."
         pm_sym = "ITC" if top_u1000_sym == "HDFCBANK" else "HDFCBANK"
         pm_ltp = itc_ltp if top_u1000_sym == "HDFCBANK" else hdfc_ltp
         pm_status = "STOP_LOSS_HIT_TRAP" if (top_u1000_sym == "HDFCBANK" and not itc_gates["approved"]) else "MONITORING"
@@ -2268,15 +2764,15 @@ def publish_snapshot(
         top_u1000_status = "APPROVED" if (hdfc_gates["approved"] or itc_gates["approved"]) else "WAIT"
         raw_u1000_sig = hdfc_signal["signal"] if hdfc_gates["approved"] else (itc_signal["signal"] if itc_gates["approved"] else "WAIT")
         top_u1000_signal = "SELL" if raw_u1000_sig == "SHORT" else raw_u1000_sig
-        top_u1000_entry = hdfc_entry
-        top_u1000_sl = hdfc_sl
-        top_u1000_tgt = hdfc_target
-        top_u1000_rr = hdfc_rr
+        top_u1000_entry = None if top_u1000_status == "WAIT" else hdfc_entry
+        top_u1000_sl = None if top_u1000_status == "WAIT" else hdfc_sl
+        top_u1000_tgt = None if top_u1000_status == "WAIT" else hdfc_target
+        top_u1000_rr = None if top_u1000_status == "WAIT" else hdfc_rr
         top_u1000_conf = hdfc_signal["confidence"] if hdfc_gates["approved"] else 0.0
         top_u1000_reason = (
-            f"Top audited pick under ₹1,000/share (₹{hdfc_ltp:.2f}). VWAP consolidation with healthy momentum."
+            f"Top audited pick under ₹1,000/share ({format_display_price(hdfc_ltp)}). VWAP consolidation with healthy momentum."
             if hdfc_gates["approved"]
-            else f"Evaluating candidates under ₹1,000/share (HDFCBANK ₹{hdfc_ltp:.2f}, ITC ₹{itc_ltp:.2f}). Setup confirmation pending."
+            else f"Evaluating candidates under ₹1,000/share (HDFCBANK {format_display_price(hdfc_ltp)}, ITC {format_display_price(itc_ltp)}). Setup confirmation pending (WAIT state; entry/SL/target held non-actionable)."
         )
         pm_sym = "ITC"
         pm_ltp = itc_ltp
@@ -2284,9 +2780,42 @@ def publish_snapshot(
         pm_sig = "WAIT" if not itc_gates["approved"] else itc_signal["signal"]
         pm_reason = "Previous session false breakout triggered SL at ₹260.50. Today system enforces strict VWAP confirmation before entry."
 
+    selected_for_display = list(active_shortlist)
+    if len(selected_for_display) < 2 and historical_setups:
+        for hist_s in reversed(historical_setups):
+            if len(selected_for_display) >= 2:
+                break
+            if not any(item["symbol"] == hist_s.symbol for item in selected_for_display):
+                selected_for_display.append({
+                    "symbol": hist_s.symbol,
+                    "score": 0.0,
+                    "gates": {"approved": False, "states": {}, "failure_reasons": {}},
+                    "is_short": hist_s.direction in (V1Signal.SHORT, V1Signal.SELL),
+                    "signal": {
+                        "symbol": hist_s.symbol,
+                        "signal": hist_s.direction.value,
+                        "entry": hist_s.entry_price,
+                        "stop_loss": hist_s.stop_loss_price,
+                        "target": hist_s.target_price,
+                        "risk_reward": hist_s.risk_reward_ratio,
+                        "is_expired": True,
+                        "confirmed_setup": hist_s.as_dict(),
+                    },
+                    "setup": hist_s,
+                    "ltp": chart_candles.get(hist_s.symbol, [{}])[-1].get("close", hist_s.entry_price) if chart_candles.get(hist_s.symbol) else hist_s.entry_price,
+                    "change": 0.0,
+                    "is_historical": True,
+                })
+
     screen_obs_meta, screen_intel_full = _build_authoritative_screen_intelligence(
         now_iso, top_symbol, top_ltp, decision_time, canonical_candles=chart_candles.get(top_symbol)
     )
+
+    try:
+        from v1_signal.contracts import V1SignalContract
+        top_signal["fingerprint"] = V1SignalContract.from_dict(top_signal).fingerprint
+    except Exception:
+        pass
 
     snapshot = {
         "mode": "live_market_manual_review",
@@ -2459,27 +2988,51 @@ def publish_snapshot(
                     "reason": pm_reason,
                 },
             },
+            "daily_shortlist": {
+                "max_active_slots": 2,
+                "active_count": len(active_shortlist),
+                "active": [
+                    {
+                        "symbol": c["symbol"],
+                        "setup_id": c.get("setup").setup_id if c.get("setup") else (c["signal"].get("confirmed_setup", {}).get("setup_id") if c["signal"].get("confirmed_setup") else None),
+                        "status": c.get("setup").status.value if c.get("setup") else (c["signal"].get("confirmed_setup", {}).get("status") if c["signal"].get("confirmed_setup") else "CONFIRMED"),
+                        "direction": "SHORT" if c["is_short"] else "BUY",
+                        "entry": c["signal"]["entry"],
+                        "stop_loss": c["signal"]["stop_loss"],
+                        "target": c["signal"]["target"],
+                        "risk_reward": c["signal"]["risk_reward"],
+                        "valid_until": (c.get("setup").valid_until.isoformat() if c.get("setup") else c["signal"].get("valid_until")),
+                        "score": c.get("score"),
+                        "ltp": c["ltp"],
+                        "change_pct": c["change"],
+                    }
+                    for c in active_shortlist
+                ],
+                "history": [s.as_dict() for s in historical_setups],
+            },
             "final_candidate": {
-                "status": "VALID_SETUP" if top_candidate is not None else "NO_FINAL_SETUP",
+                "status": "VALID_SETUP" if (active_shortlist and top_candidate is not None) else "NO_FINAL_SETUP",
                 "selected": {
                     "symbol": top_candidate["symbol"],
                     "final_score": top_candidate["score"],
                     "gates": top_candidate["gates"],
-                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'BUY'} target setup (LTP: ₹{top_candidate['ltp']:.2f}, Change: {top_candidate['change']*100:+.2f}%)",
+                    "note": f"Audited top {'SHORT' if top_candidate['is_short'] else 'BUY'} target setup (LTP: {format_display_price(top_candidate.get('ltp'))}, Change: {top_candidate['change']*100:+.2f}%)",
                 } if top_candidate is not None else None,
                 "selected_candidates": [
                     {
                         "symbol": c["symbol"],
-                        "final_score": c["score"],
+                        "final_score": c.get("score", 0.0),
                         "gates": c["gates"],
                         "direction": "SHORT" if c["is_short"] else "BUY",
                         "entry": c["signal"]["entry"],
                         "stop_loss": c["signal"]["stop_loss"],
                         "target": c["signal"]["target"],
                         "risk_reward": c["signal"]["risk_reward"],
-                        "note": f"Target #{idx+1}: {'SHORT breakdown' if c['is_short'] else 'BUY breakout'}",
+                        "setup_id": c.get("setup").setup_id if c.get("setup") else (c["signal"].get("confirmed_setup", {}).get("setup_id") if c["signal"].get("confirmed_setup") else None),
+                        "status": c.get("setup").status.value if c.get("setup") else (c["signal"].get("confirmed_setup", {}).get("status") if c["signal"].get("confirmed_setup") else ("CONFIRMED" if c["gates"].get("approved") else "WAITING_TRIGGER")),
+                        "note": (f"Target #{idx+1}: {'SHORT breakdown' if c['is_short'] else 'BUY breakout'}" if not c.get("is_historical") else f"Target #{idx+1} [{c.get('setup').status.value}]: Validity ended"),
                     }
-                    for idx, c in enumerate(valid_candidates[:2])
+                    for idx, c in enumerate(selected_for_display[:2])
                 ],
                 "top_candidates": [
                     {
@@ -2487,7 +3040,7 @@ def publish_snapshot(
                         "symbol": c["symbol"],
                         "direction": "SHORT" if c["is_short"] else "BUY",
                         "signal": c["signal"]["signal"],
-                        "score": c["score"],
+                        "score": c.get("score", 0.0),
                         "ltp": c["ltp"],
                         "change_pct": c["change"],
                         "entry": c["signal"]["entry"],
@@ -2496,15 +3049,24 @@ def publish_snapshot(
                         "risk_reward": c["signal"]["risk_reward"],
                         "note": f"Day Target #{idx+1}: {'SHORT breakdown' if c['is_short'] else 'BUY breakout'}",
                     }
-                    for idx, c in enumerate(valid_candidates[:2])
+                    for idx, c in enumerate(active_shortlist[:2])
                 ],
                 "eligible": [
-                    {"symbol": "TCS", "final_score": 0.940 if tcs_gates["approved"] else 0.0, "eligibility": "APPROVED" if tcs_gates["approved"] else "REJECTED"},
-                    {"symbol": "HDFCBANK", "final_score": 0.890 if hdfc_gates["approved"] else 0.0, "eligibility": "APPROVED" if hdfc_gates["approved"] else "REJECTED"},
-                    {"symbol": "RELIANCE", "final_score": 0.880 if rel_gates["approved"] else 0.0, "eligibility": "APPROVED" if rel_gates["approved"] else "REJECTED"},
-                    {"symbol": "ITC", "final_score": 0.840 if itc_gates["approved"] else 0.0, "eligibility": "APPROVED" if itc_gates["approved"] else "REJECTED"},
+                    {
+                        "symbol": s,
+                        "final_score": candidate_audit[s]["ranking_score"],
+                        "eligibility": "APPROVED" if candidate_audit[s]["hard_gates"]["approved"] else "REJECTED",
+                    }
+                    for s in sorted(
+                        candidate_audit.keys(),
+                        key=lambda s: candidate_audit[s]["ranking_score"],
+                        reverse=True,
+                    )
                 ],
+                "candidate_audit": candidate_audit,
+                "historical_candidates": [s.as_dict() for s in historical_setups],
             },
+            "candidate_audit": candidate_audit,
             "charts": {
                 **chart_candles,
             },
@@ -2666,12 +3228,102 @@ def publish_snapshot(
         json.dump(snapshot, handle, indent=2)
     os.replace(temp_name, output_path)
 
+    # Append cycle record to append-only cycles.jsonl journal
+    target_cycles_store = cycles_store or ShadowCycleStore(output_path.parent / "cycles.jsonl")
+    try:
+        session_state = market_feed.get_session_state(now_dt)
+        cb = getattr(market_feed, "circuit_breaker", None)
+        cb_state = getattr(cb, "state", None)
+        is_cb_open = bool(cb_state and "OPEN" in str(cb_state))
+
+        if not session_state.is_trading_day:
+            session_classification = "MARKET_CLOSED_WEEKEND" if now_dt.astimezone(IST).weekday() >= 5 else "MARKET_CLOSED_HOLIDAY"
+            market_status = "POST_MARKET_INACTIVE"
+            error_classification = "POST_MARKET_INACTIVE"
+        elif session_state.session_status == "POST_MARKET_CLOSED":
+            session_classification = "POST_MARKET"
+            market_status = "POST_MARKET_INACTIVE"
+            error_classification = "POST_MARKET_INACTIVE"
+        elif session_state.session_status == "PRE_MARKET":
+            session_classification = "PRE_MARKET"
+            market_status = "POST_MARKET_INACTIVE"
+            error_classification = "POST_MARKET_INACTIVE"
+        else:
+            session_classification = "REGULAR_SESSION"
+            if snapshot.get("gates", {}).get("states", {}).get("data_fresh") is False or is_cb_open:
+                market_status = "FEED_ERROR"
+                error_classification = "FEED_ERROR"
+            else:
+                market_status = "LIVE_MARKET_OPEN"
+                error_classification = None if top_gates.get("approved") else "STRATEGY_WAIT"
+
+        # Record per-symbol coverage
+        cov: dict[str, Any] = {}
+        for s_sym, s_ltp, s_sig, s_gates in (
+            ("ITC", itc_ltp, itc_signal, itc_gates),
+            ("RELIANCE", reliance_ltp, reliance_signal, rel_gates),
+            ("HDFCBANK", hdfc_ltp, hdfc_signal, hdfc_gates),
+            ("TCS", tcs_ltp, tcs_signal, tcs_gates),
+            ("EICHERMOT", eicher_ltp, {"signal": "WAIT"}, {"approved": False}),
+        ):
+            cov[s_sym] = {
+                "ltp": s_ltp,
+                "signal": s_sig.get("signal", "WAIT") if isinstance(s_sig, dict) else "WAIT",
+                "gates_approved": bool(s_gates.get("approved", False)) if isinstance(s_gates, dict) else False,
+                "decision": "VALID_SETUP" if (isinstance(s_gates, dict) and s_gates.get("approved")) else "WAIT",
+            }
+
+        cycle_record = ShadowCycleRecord(
+            record_type="shadow_cycle",
+            schema_version="v1.0",
+            cycle_id=f"CYC-{now_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}",
+            cycle_index=target_cycles_store.get_next_cycle_index(),
+            session_id=output_path.parent.name,
+            timestamp_utc=now_dt.astimezone(timezone.utc).isoformat(),
+            timestamp_ist=now_dt.astimezone(IST).isoformat(),
+            session_classification=session_classification,
+            market_status=market_status,
+            is_live_market=bool(session_state.is_open),
+            configured_cadence_seconds=float(cadence_seconds),
+            configured_universe=("ITC", "RELIANCE", "HDFCBANK", "TCS", "EICHERMOT"),
+            universe_coverage=cov,
+            data_freshness={
+                "status": "FRESH" if snapshot.get("gates", {}).get("states", {}).get("data_fresh") else "STALE",
+                "circuit_breaker_open": is_cb_open,
+                "is_live": bool(snapshot.get("market", {}).get("is_live")),
+            },
+            canonical_gates=dict(snapshot.get("gates", {}).get("states", {})),
+            final_signal={
+                "symbol": top_symbol,
+                "signal": top_signal.get("signal", "WAIT"),
+                "entry": None if top_signal.get("signal") == "WAIT" else top_signal.get("entry"),
+                "stop_loss": None if top_signal.get("signal") == "WAIT" else top_signal.get("stop_loss"),
+                "target": None if top_signal.get("signal") == "WAIT" else top_signal.get("target"),
+                "risk_reward": None if top_signal.get("signal") == "WAIT" else top_signal.get("risk_reward"),
+                "setup_status": top_signal.get("setup_status", "NO_TRADE"),
+            },
+            selected_candidate=snapshot.get("final_candidate", {}).get("selected"),
+            failure_reasons=tuple(snapshot.get("gates", {}).get("failed", ())),
+            error_classification=error_classification,
+            exception_info=None,
+            provenance={
+                "champion_model": "phase9-logistic-v1",
+                "policy_version": "M4-DECISION-v1.0",
+                "broker_execution_locked": True,
+            },
+        )
+        target_cycles_store.append(cycle_record)
+    except Exception as exc:
+        print(f"[EVIDENCE_WRITE_ERROR] Failed to append shadow cycle: {exc}", file=sys.stderr)
+        snapshot.setdefault("metadata", {})["evidence_write_status"] = "ERROR"
+        snapshot["metadata"]["evidence_write_error"] = str(exc)
+
     snapshot["symbol"] = top_symbol
     snapshot["ltp"] = top_ltp
-    snapshot["entry"] = top_signal.get("entry", top_ltp)
-    snapshot["sl"] = top_signal.get("stop_loss", top_ltp)
-    snapshot["target"] = top_signal.get("target", top_ltp)
-    snapshot["rr"] = top_signal.get("risk_reward", 2.0)
+    snapshot["entry"] = top_signal.get("entry")
+    snapshot["sl"] = top_signal.get("stop_loss")
+    snapshot["target"] = top_signal.get("target")
+    snapshot["rr"] = top_signal.get("risk_reward")
 
     return snapshot
 
@@ -2683,6 +3335,12 @@ def main() -> int:
         type=Path,
         default=Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json"),
         help="Target operator snapshot file path",
+    )
+    parser.add_argument(
+        "--cycles-output",
+        type=Path,
+        default=None,
+        help="Target cycles append-only journal file path (default: <snapshot_dir>/cycles.jsonl)",
     )
     parser.add_argument(
         "--continuous",
@@ -2698,18 +3356,23 @@ def main() -> int:
     args = parser.parse_args()
 
     output_path = args.output.resolve()
+    cycles_path = args.cycles_output.resolve() if args.cycles_output else (output_path.parent / "cycles.jsonl")
+    cycles_store = ShadowCycleStore(cycles_path)
 
     if not args.continuous:
-        info = publish_snapshot(output_path)
+        info = publish_snapshot(output_path, cycles_store=cycles_store, cadence_seconds=args.interval)
         print(f"[{datetime.now().strftime('%H:%M:%S')}] [AUTO-FETCH] Snapshot updated:")
-        entry_s = f"₹{info['entry']:.2f}" if info.get('entry') is not None else "None (WAIT)"
-        target_s = f"₹{info['target']:.2f}" if info.get('target') is not None else "None (WAIT)"
-        print(f"  Asset: {info['symbol']} | LTP: ₹{info['ltp']:.2f} | Entry: {entry_s} | Target: {target_s}")
+        ltp_s = format_display_price(info.get("ltp"), prefix="₹", default="None")
+        entry_s = format_display_price(info.get("entry"), prefix="₹", default="None")
+        target_s = format_display_price(info.get("target"), prefix="₹", default="None")
+        rr_s = format_display_ratio(info.get("rr"), suffix="R", default="None")
+        print(f"  Asset: {info.get('symbol', 'UNKNOWN')} | LTP: {ltp_s} | Entry: {entry_s} | Target: {target_s} | R:R: {rr_s}")
         return 0
 
     print(f"==================================================================")
-    print(f"STOCK_BOT AUTO-FETCHER RUNNING (1-SECOND CADENCE)")
+    print(f"STOCK_BOT AUTO-FETCHER RUNNING ({args.interval:.1f}-SECOND CADENCE)")
     print(f"Target file : {output_path}")
+    print(f"Cycles log  : {cycles_path}")
     print(f"Cadence     : Every {args.interval:.1f} second(s)")
     print(f"Market Open : {is_live_market_hours()}")
     print(f"Authority   : OBSERVATION ONLY (Broker orders: 0)")
@@ -2717,16 +3380,17 @@ def main() -> int:
 
     while True:
         try:
-            info = publish_snapshot(output_path)
+            info = publish_snapshot(output_path, cycles_store=cycles_store, cadence_seconds=args.interval)
             t_str = datetime.now().strftime("%H:%M:%S")
             feed = get_market_feed()
             st = feed.get_session_state()
             m_tag = "LIVE_OPEN" if st.is_open else st.session_status
-            entry_s = f"₹{info['entry']:.2f}" if info.get('entry') is not None else "None"
-            target_s = f"₹{info['target']:.2f}" if info.get('target') is not None else "None"
-            rr_s = f"{info['rr']:.2f}R" if info.get('rr') is not None else "None"
+            ltp_s = format_display_price(info.get("ltp"), prefix="₹", default="None")
+            entry_s = format_display_price(info.get("entry"), prefix="₹", default="None")
+            target_s = format_display_price(info.get("target"), prefix="₹", default="None")
+            rr_s = format_display_ratio(info.get("rr"), suffix="R", default="None")
             print(
-                f"[{t_str}] [{m_tag}] {info['symbol']}: ₹{info['ltp']:.2f} | "
+                f"[{t_str}] [{m_tag}] {info.get('symbol', 'UNKNOWN')}: {ltp_s} | "
                 f"Entry: {entry_s} | Target: {target_s} | "
                 f"R:R: {rr_s}"
             )

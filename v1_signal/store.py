@@ -92,6 +92,11 @@ class SetupStore:
         """Return all historical records for a setup_id in chronological order."""
         return tuple(s for s in self.read_all() if s.setup_id == setup_id)
 
+    def get_setup(self, setup_id: str) -> ConfirmedSetup | None:
+        """Return the latest setup record for setup_id, or None if not found."""
+        lineage = self.get_setup_lineage(setup_id)
+        return lineage[-1] if lineage else None
+
     def get_latest_setup(self, symbol: str) -> ConfirmedSetup | None:
         """Return the most recently written setup record for symbol."""
         sym = symbol.strip().upper()
@@ -191,6 +196,68 @@ class SetupStore:
         expired = latest.transition_to(V1SetupStatus.EXPIRED, timestamp=ts, reason="Validity window elapsed")
         self.append(expired)
         return expired
+
+    def replace(
+        self,
+        setup_id: str,
+        reason: str = "Replaced in daily shortlist",
+        *,
+        as_of: pd.Timestamp | datetime | None = None,
+    ) -> ConfirmedSetup:
+        """Transition latest setup record to REPLACED and persist."""
+        latest = self.get(setup_id)
+        if latest is None:
+            raise KeyError(f"No setup found with ID {setup_id}")
+        ts = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        replaced = latest.transition_to(V1SetupStatus.REPLACED, timestamp=ts, reason=reason)
+        self.append(replaced)
+        return replaced
+
+    def get_daily_setups(
+        self,
+        session_date: str | pd.Timestamp | datetime | None = None,
+        *,
+        as_of: pd.Timestamp | datetime | None = None,
+    ) -> tuple[ConfirmedSetup, ...]:
+        """Return the latest record for every setup created during the specified session date."""
+        all_setups = self.read_all()
+        if not all_setups:
+            return ()
+        check_time = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if check_time.tzinfo is None:
+            check_time = check_time.tz_localize("UTC")
+        ist_tz = "Asia/Kolkata"
+        target_date = None
+        if session_date is not None:
+            if isinstance(session_date, str):
+                target_date = pd.Timestamp(session_date).date()
+            else:
+                target_date = pd.Timestamp(session_date).astimezone(check_time.tz).date() if pd.Timestamp(session_date).tzinfo else pd.Timestamp(session_date).date()
+        else:
+            target_date = check_time.tz_convert(ist_tz).date()
+
+        latest_by_id: dict[str, ConfirmedSetup] = {}
+        for s in all_setups:
+            s_date = pd.Timestamp(s.created_at or s.decision_timestamp).tz_convert(ist_tz).date()
+            if target_date is None or s_date == target_date:
+                latest_by_id[s.setup_id] = s
+
+        results: list[ConfirmedSetup] = []
+        for s_id, s in latest_by_id.items():
+            if s.status in (V1SetupStatus.CONFIRMED, V1SetupStatus.WAITING_TRIGGER, V1SetupStatus.TRIGGERED):
+                if check_time > s.valid_until:
+                    expired = s.transition_to(
+                        V1SetupStatus.EXPIRED,
+                        timestamp=check_time,
+                        reason="Validity deadline passed",
+                    )
+                    self.append(expired)
+                    results.append(expired)
+                    continue
+            results.append(s)
+        return tuple(results)
 
 
 __all__ = ["SetupStore"]

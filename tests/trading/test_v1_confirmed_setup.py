@@ -555,3 +555,336 @@ class TestV1SnapshotPublisherSetupFreezing:
         assert itc_sig2["risk_reward"] == itc_sig1["risk_reward"]
         assert itc_sig2["confirmed_setup"]["setup_id"] == setup.setup_id
         assert itc_sig2["confirmed_setup"]["version"] == 1
+
+
+class TestV1SetupLifecycleAndShortlistPinning:
+    """Regression tests for SB-LIVE-SETUP-01:
+    1. Shortlist pinning against ranking churn.
+    2. Intrabar forming candle ticks do not prematurely invalidate confirmed setups.
+    3. Expired setups remain visible in history/shortlist with EXPIRED badge.
+    4. Server binds reviews to setup_id and validates status/validity.
+    """
+
+    def test_confirmed_setup_pinned_against_ranking_churn(self, tmp_path: Path, monkeypatch) -> None:
+        import scripts.publish_live_review_snapshot as pub
+
+        store_file = tmp_path / "confirmed_setups.jsonl"
+        setup_store = SetupStore(store_file)
+
+        # Seed an active confirmed setup for HDFCBANK
+        hdfc_setup = ConfirmedSetup.create(
+            symbol="HDFCBANK",
+            exchange="NSE",
+            direction=V1Signal.BUY,
+            entry_price=998.00,
+            stop_loss_price=993.70,
+            target_price=1006.60,
+            decision_timestamp=_dt(4, 17),
+            valid_until=_dt(4, 22),
+            entry_trigger="VWAP breakout above 998.00",
+            strategy_id="v1-momentum-vwap",
+            model_version="phase9-logistic-v1",
+            data_provenance="UPSTOX_LIVE",
+            status=V1SetupStatus.CONFIRMED,
+        )
+        setup_store.save(hdfc_setup)
+
+        snap_file = tmp_path / "operator_snapshot.json"
+        live_candle = {
+            "timestamp": "2026-10-14T04:17:00Z",
+            "open": 997.0,
+            "high": 999.0,
+            "low": 996.5,
+            "close": 998.5,
+            "volume": 120000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="test_token")
+        feed.healthy = True
+
+        mock_quotes = {
+            "NSE_EQ|INE040A01034": {"last_price": 998.20, "net_change": 1.20, "ohlc": {"open": 995.0, "close": 995.0, "high": 999.0, "low": 994.0}},
+            "NSE_EQ|INE154A01025": {"last_price": 264.50, "net_change": 5.00, "ohlc": {"open": 260.0, "close": 260.0, "high": 265.0, "low": 259.0}},
+            "NSE_EQ|INE467B01029": {"last_price": 3450.00, "net_change": 30.00, "ohlc": {"open": 3400.0, "close": 3400.0, "high": 3460.0, "low": 3390.0}},
+            "NSE_EQ|INE002A01018": {"last_price": 2800.00, "net_change": -10.00, "ohlc": {"open": 2820.0, "close": 2820.0, "high": 2830.0, "low": 2790.0}},
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        # Snapshot within validity window (04:19 UTC is 09:49 IST)
+        snap = pub.publish_snapshot(
+            snap_file,
+            market_feed=feed,
+            now_dt=_dt(4, 19),
+            setup_store=setup_store,
+        )
+
+        daily_shortlist = snap["views"]["daily_shortlist"]
+        active_symbols = [item["symbol"] for item in daily_shortlist["active"]]
+
+        # CRITICAL: HDFCBANK must be pinned in active shortlist despite ranking scores of other symbols
+        assert "HDFCBANK" in active_symbols
+        hdfc_item = next(item for item in daily_shortlist["active"] if item["symbol"] == "HDFCBANK")
+        assert hdfc_item["setup_id"] == hdfc_setup.setup_id
+        assert hdfc_item["entry"] == 998.00
+        assert hdfc_item["status"] == "CONFIRMED"
+
+    def test_intrabar_forming_candle_tick_does_not_invalidate_setup(self, tmp_path: Path, monkeypatch) -> None:
+        import scripts.publish_live_review_snapshot as pub
+
+        store_file = tmp_path / "confirmed_setups.jsonl"
+        setup_store = SetupStore(store_file)
+
+        hdfc_setup = ConfirmedSetup.create(
+            symbol="HDFCBANK",
+            exchange="NSE",
+            direction=V1Signal.BUY,
+            entry_price=998.00,
+            stop_loss_price=993.70,
+            target_price=1006.60,
+            decision_timestamp=_dt(4, 17),
+            valid_until=_dt(4, 22),
+            entry_trigger="VWAP breakout above 998.00",
+            strategy_id="v1-momentum-vwap",
+            model_version="phase9-logistic-v1",
+            data_provenance="UPSTOX_LIVE",
+            status=V1SetupStatus.CONFIRMED,
+        )
+        setup_store.save(hdfc_setup)
+
+        snap_file = tmp_path / "operator_snapshot.json"
+        # Forming candle with an intrabar dip (997.00), below VWAP but above SL 993.70
+        live_candle = {
+            "timestamp": "2026-10-14T04:18:00Z",
+            "open": 998.5,
+            "high": 999.0,
+            "low": 996.8,
+            "close": 997.0,
+            "volume": 80000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="test_token")
+        feed.healthy = True
+
+        mock_quotes = {
+            "NSE_EQ|INE040A01034": {"last_price": 997.00, "net_change": 0.50, "ohlc": {"open": 995.0, "close": 995.0, "high": 999.0, "low": 994.0}},
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        # Snapshot at 04:19 UTC (forming tick, within validity window)
+        snap = pub.publish_snapshot(
+            snap_file,
+            market_feed=feed,
+            now_dt=_dt(4, 19),
+            setup_store=setup_store,
+        )
+
+        # CRITICAL: Setup must NOT be invalidated by intrabar tick
+        hdfc_sig = snap["views"]["v1_signals"]["HDFCBANK"]
+        assert hdfc_sig["confirmed_setup"]["status"] == "CONFIRMED"
+        assert hdfc_sig["signal"] == "BUY"
+        # Store state must remain CONFIRMED
+        persisted = setup_store.get_setup(hdfc_setup.setup_id)
+        assert persisted.status == V1SetupStatus.CONFIRMED
+
+    def test_expired_setup_remains_visible_with_expired_badge(self, tmp_path: Path, monkeypatch) -> None:
+        import scripts.publish_live_review_snapshot as pub
+
+        store_file = tmp_path / "confirmed_setups.jsonl"
+        setup_store = SetupStore(store_file)
+
+        # Setup valid until 04:22 UTC
+        hdfc_setup = ConfirmedSetup.create(
+            symbol="HDFCBANK",
+            exchange="NSE",
+            direction=V1Signal.BUY,
+            entry_price=998.00,
+            stop_loss_price=993.70,
+            target_price=1006.60,
+            decision_timestamp=_dt(4, 17),
+            valid_until=_dt(4, 22),
+            entry_trigger="VWAP breakout above 998.00",
+            strategy_id="v1-momentum-vwap",
+            model_version="phase9-logistic-v1",
+            data_provenance="UPSTOX_LIVE",
+            status=V1SetupStatus.CONFIRMED,
+        )
+        setup_store.save(hdfc_setup)
+
+        snap_file = tmp_path / "operator_snapshot.json"
+        live_candle = {
+            "timestamp": "2026-10-14T04:22:00Z",
+            "open": 998.0,
+            "high": 999.0,
+            "low": 997.0,
+            "close": 998.2,
+            "volume": 80000,
+            "provenance": "UPSTOX_LIVE_FEED",
+        }
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda self, sym, **kw: [live_candle] * 10)
+        feed = pub.MaahiMarketFeed(access_token="test_token")
+        feed.healthy = True
+
+        mock_quotes = {
+            "NSE_EQ|INE040A01034": {"last_price": 998.20, "net_change": 1.20, "ohlc": {"open": 995.0, "close": 995.0, "high": 999.0, "low": 994.0}},
+        }
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda keys: mock_quotes)
+
+        # Snapshot at 04:23 UTC (past validity window)
+        snap = pub.publish_snapshot(
+            snap_file,
+            market_feed=feed,
+            now_dt=_dt(4, 23),
+            setup_store=setup_store,
+        )
+
+        # In store, setup is expired
+        persisted = setup_store.get_setup(hdfc_setup.setup_id)
+        assert persisted.status == V1SetupStatus.EXPIRED
+
+        # In snapshot, expired setup remains visible in daily_shortlist history
+        history = snap["views"]["daily_shortlist"]["history"]
+        hist_ids = [item["setup_id"] for item in history]
+        assert hdfc_setup.setup_id in hist_ids
+        hist_item = next(item for item in history if item["setup_id"] == hdfc_setup.setup_id)
+        assert hist_item["status"] == "EXPIRED"
+
+        # In final_candidate historical_candidates, expired setup is visible with explicit status
+        hist_cands = snap["views"]["final_candidate"].get("historical_candidates", [])
+        hist_cand_ids = [item["setup_id"] for item in hist_cands]
+        assert hdfc_setup.setup_id in hist_cand_ids
+        hist_cand_entry = next(c for c in hist_cands if c["setup_id"] == hdfc_setup.setup_id)
+        assert hist_cand_entry["status"] == "EXPIRED"
+
+    def test_server_accepts_review_by_setup_id_within_validity_window(self, tmp_path: Path) -> None:
+        from dashboard.server import ManualReviewJournal, ManualReviewStore, controlled_server_clock, record_review
+
+        store_file = tmp_path / "confirmed_setups.jsonl"
+        setup_store = SetupStore(store_file)
+
+        # Create active setup for TCS
+        tcs_setup = ConfirmedSetup.create(
+            symbol="TCS",
+            exchange="NSE",
+            direction=V1Signal.SHORT,
+            entry_price=3450.00,
+            stop_loss_price=3470.00,
+            target_price=3410.00,
+            decision_timestamp=_dt(4, 30),
+            valid_until=_dt(4, 35),
+            entry_trigger="Breakdown below 5m VWAP",
+            strategy_id="v1-momentum-vwap",
+            model_version="phase9-logistic-v1",
+            data_provenance="UPSTOX_LIVE",
+            status=V1SetupStatus.CONFIRMED,
+        )
+        setup_store.save(tcs_setup)
+
+        journal_file = tmp_path / "reviews.jsonl"
+        journal = ManualReviewJournal(ManualReviewStore(journal_file))
+
+        snap_file = tmp_path / "snapshot.json"
+        snap_data = {
+            "mode": "live_market_manual_review",
+            "market": {"status": "LIVE_MARKET_OBSERVED", "is_live": True, "freshness_state": "LIVE"},
+            "gates": {"approved": True, "states": {"data_fresh": True, "tradable": True}},
+            "views": {
+                "final_candidate": {
+                    "status": "VALID_SETUP",
+                    "selected": {"symbol": "TCS"},
+                    "selected_candidates": [
+                        {
+                            "symbol": "TCS",
+                            "direction": "SHORT",
+                            "entry": 3450.00,
+                            "stop_loss": 3470.00,
+                            "target": 3410.00,
+                            "risk_reward": 2.0,
+                            "setup_id": tcs_setup.setup_id,
+                            "status": "CONFIRMED",
+                            "gates": {"approved": True, "states": {"data_fresh": True}},
+                        }
+                    ],
+                },
+                "v1_signals": {
+                    "TCS": {
+                        "signal_id": "SIG-TCS-001",
+                        "symbol": "TCS",
+                        "signal": "SHORT",
+                        "entry": 3450.00,
+                        "stop_loss": 3470.00,
+                        "target": 3410.00,
+                        "risk_reward": 2.0,
+                        "confidence": 0.88,
+                        "valid_until": _dt(4, 35).isoformat(),
+                        "timestamp": _dt(4, 30).isoformat(),
+                        "gates": {"approved": True, "states": {"data_fresh": True}},
+                        "level_reasons": {
+                            "entry": "Breakdown below 5m VWAP",
+                            "stop_loss": "Placed above morning swing high resistance",
+                            "target": "2R extension target",
+                        },
+                        "confirmed_setup": tcs_setup.as_dict(),
+                        "setup_status": "CONFIRMED",
+                    }
+                },
+            },
+        }
+        snap_file.write_text(json.dumps(snap_data), encoding="utf-8")
+
+        # 1. Successful review within validity window
+        with controlled_server_clock(_dt(4, 32)):
+            rec = record_review(
+                snapshot_path=snap_file,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=_dt(4, 32),
+                review_note="Approved valid TCS short setup",
+                symbol="TCS",
+                setup_id=tcs_setup.setup_id,
+                setup_store=setup_store,
+            )
+            assert rec.action.value == "ACCEPT"
+            assert rec.symbol == "TCS"
+
+            # 2. Reject expired setup (server time past valid_until even with backdated reviewed_at)
+            with controlled_server_clock(_dt(4, 36)):
+                with pytest.raises(ValueError, match="expired"):
+                    record_review(
+                        snapshot_path=snap_file,
+                        journal=journal,
+                        action="ACCEPT",
+                        reviewed_at=_dt(4, 32),
+                        review_note="Late approval",
+                        symbol="TCS",
+                        setup_id=tcs_setup.setup_id,
+                        setup_store=setup_store,
+                    )
+
+            # 3. Reject mismatched symbol
+            with pytest.raises(ValueError, match="mismatched review request"):
+                record_review(
+                    snapshot_path=snap_file,
+                    journal=journal,
+                    action="ACCEPT",
+                    reviewed_at=_dt(4, 32),
+                    review_note="Mismatched symbol test",
+                    symbol="ITC",
+                    setup_id=tcs_setup.setup_id,
+                    setup_store=setup_store,
+                )
+
+            # 4. Reject unknown setup_id
+            with pytest.raises(ValueError, match="unknown setup_id"):
+                record_review(
+                    snapshot_path=snap_file,
+                    journal=journal,
+                    action="ACCEPT",
+                    reviewed_at=_dt(4, 32),
+                    review_note="Bogus setup id test",
+                    symbol="TCS",
+                    setup_id="SETUP-BOGUS-999",
+                    setup_store=setup_store,
+                )
+

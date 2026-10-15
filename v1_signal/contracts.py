@@ -76,7 +76,18 @@ class V1SetupStatus(str, Enum):
     TRIGGERED = "TRIGGERED"                        # Entry condition met (price touched or candle confirmed)
     INVALIDATED = "INVALIDATED"                    # Terminated early (e.g. gate fail, stale data, stop breached before entry)
     EXPIRED = "EXPIRED"                            # Reached validity deadline without triggering
+    REPLACED = "REPLACED"                          # Replaced in daily shortlist by an approved higher-priority setup
     NO_TRADE = "NO_TRADE"                          # Terminal: no valid candidate or intentionally rejected
+
+    @classmethod
+    def _missing_(cls, value: object) -> Any:
+        if isinstance(value, str):
+            val_upper = value.strip().upper()
+            if val_upper in ("BLOCKED", "REJECTED", "VETOED"):
+                return cls.NO_TRADE
+            if val_upper in ("REVIEW_REQUIRED", "PENDING"):
+                return cls.PENDING_CONFIRMATION
+        return super()._missing_(value)
 
 
 class IllegalStateTransitionError(ValueError):
@@ -88,6 +99,7 @@ ALLOWED_SETUP_TRANSITIONS: Mapping[V1SetupStatus, frozenset[V1SetupStatus]] = {
         V1SetupStatus.CONFIRMED,
         V1SetupStatus.INVALIDATED,
         V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
         V1SetupStatus.NO_TRADE,
     }),
     V1SetupStatus.CONFIRMED: frozenset({
@@ -95,11 +107,13 @@ ALLOWED_SETUP_TRANSITIONS: Mapping[V1SetupStatus, frozenset[V1SetupStatus]] = {
         V1SetupStatus.TRIGGERED,
         V1SetupStatus.INVALIDATED,
         V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
     }),
     V1SetupStatus.WAITING_TRIGGER: frozenset({
         V1SetupStatus.TRIGGERED,
         V1SetupStatus.INVALIDATED,
         V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
     }),
     V1SetupStatus.TRIGGERED: frozenset({
         V1SetupStatus.INVALIDATED,
@@ -107,6 +121,7 @@ ALLOWED_SETUP_TRANSITIONS: Mapping[V1SetupStatus, frozenset[V1SetupStatus]] = {
     }),
     V1SetupStatus.INVALIDATED: frozenset(),  # Terminal
     V1SetupStatus.EXPIRED: frozenset(),      # Terminal
+    V1SetupStatus.REPLACED: frozenset(),     # Terminal
     V1SetupStatus.NO_TRADE: frozenset(),     # Terminal
 }
 
@@ -205,6 +220,11 @@ class ConfirmedSetup:
                 inval_reason = "Setup validity expired"
             if inval_ts is None:
                 inval_ts = vu_ts
+        elif stat_val is V1SetupStatus.REPLACED:
+            if not inval_reason:
+                inval_reason = "Replaced in daily shortlist"
+            if inval_ts is None:
+                inval_ts = pd.Timestamp.now(tz="UTC")
 
         # Validate numeric levels
         entry = float(self.entry_price)
@@ -286,6 +306,15 @@ class ConfirmedSetup:
         if check.tzinfo is None:
             check = check.tz_localize("UTC")
         return bool(check > self.valid_until)
+
+    def is_active(self, as_of: pd.Timestamp | datetime | None = None) -> bool:
+        if self.status not in (
+            V1SetupStatus.CONFIRMED,
+            V1SetupStatus.WAITING_TRIGGER,
+            V1SetupStatus.TRIGGERED,
+        ):
+            return False
+        return not self.is_expired(as_of)
 
     @property
     def fingerprint(self) -> str:
@@ -494,6 +523,9 @@ class ConfirmedSetup:
             inval_ts = ts
         elif new_st is V1SetupStatus.EXPIRED:
             inval_reason = reason.strip() or "Setup validity expired"
+            inval_ts = ts
+        elif new_st is V1SetupStatus.REPLACED:
+            inval_reason = reason.strip() or "Replaced in daily shortlist"
             inval_ts = ts
 
         return ConfirmedSetup(
@@ -1145,9 +1177,14 @@ def build_v1_signal_from_decision(
         gate_approved = False
 
     # Check M3 News Risk Gate: hard block or unknown fails safe
-    news_risk = getattr(decision, "news_risk_assessment", None)
+    news_risk = getattr(decision, "news_risk_assessment", None) or research_context
     if news_risk is not None:
-        if getattr(news_risk, "is_blocked", False) or getattr(news_risk, "is_unknown", False):
+        gate_status = getattr(news_risk, "gate_status", "")
+        if (
+            getattr(news_risk, "is_blocked", False)
+            or getattr(news_risk, "is_unknown", False)
+            or gate_status in ("BLOCK", "UNKNOWN")
+        ):
             gate_approved = False
 
     # Check M4 canonical DecisionPipeline record if present: only ELIGIBLE_FOR_REVIEW can be actionable
@@ -1376,8 +1413,13 @@ def build_v1_signal_from_decision(
         if risk_status not in ("APPROVED", "MANUAL_BUY_SELL_REQUIRED"):
             calculated_wait_reasons.append(f"Risk status '{risk_status}': {getattr(decision, 'risk_reason', 'Vetoed by risk controls')}")
 
-        if news_risk is not None and (getattr(news_risk, "is_blocked", False) or getattr(news_risk, "is_unknown", False)):
-            calculated_wait_reasons.append(f"News risk gate veto: {getattr(news_risk, 'explanation', 'Blocked by news risk policy')}")
+        if news_risk is not None:
+            is_blk = getattr(news_risk, "is_blocked", False) or getattr(news_risk, "gate_status", "") == "BLOCK"
+            is_unk = getattr(news_risk, "is_unknown", False) or getattr(news_risk, "gate_status", "") == "UNKNOWN"
+            if is_unk:
+                calculated_wait_reasons.append(f"News risk gate unknown/unavailable: {getattr(news_risk, 'explanation', getattr(news_risk, 'reasons', ['News context unavailable or unknown']))}")
+            elif is_blk:
+                calculated_wait_reasons.append(f"News risk gate blocked: {getattr(news_risk, 'explanation', getattr(news_risk, 'reasons', ['Blocked by news risk policy']))}")
 
         if decision_record is not None and getattr(decision_record, "status", None) is not None:
             rec_status = getattr(decision_record.status, "value", str(decision_record.status)).strip().upper()
