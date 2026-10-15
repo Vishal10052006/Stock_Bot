@@ -28,7 +28,11 @@ from .contracts import RiskPositionContext, RiskPositionTransition, RiskReasonCo
 from .contracts import RiskTransitionSizing
 from .correlation import correlation_exposure_allowed
 from .daily_limits import DailyRiskState, daily_loss_limit_reached
-from .exposure import gross_exposure_after, projected_gross_exposure
+from .exposure import (
+    gross_exposure_after,
+    max_quantity_for_exposure,
+    projected_gross_exposure,
+)
 from .kill_switch import KillSwitchState
 from .position_sizing import calculate_position_size, floor_to_step
 from .stop_loss import validate_stop
@@ -281,6 +285,7 @@ class RiskAssessment:
     opening_position_size: float | None = None
     requested_projected_quantity: float | None = None
     approved_projected_quantity: float | None = None
+    effective_risk: float | None = None
 
 
 def _strategy_direction(candidate: TradeCandidate) -> StrategyDirection:
@@ -694,9 +699,10 @@ class RiskEngine:
                     0.0,
                     exposure_limit - value.gross_exposure,
                 )
-                exposure_quantity = floor_to_step(
-                    remaining_exposure / entry,
-                    self.config.quantity_step,
+                exposure_quantity = max_quantity_for_exposure(
+                    available_exposure=remaining_exposure,
+                    entry_price=entry,
+                    quantity_step=self.config.quantity_step,
                 )
                 if exposure_quantity <= 0:
                     return self._reject(
@@ -704,6 +710,17 @@ class RiskEngine:
                         "Maximum gross exposure would be exceeded.",
                         daily_pnl,
                         RiskReasonCode.MAX_GROSS_EXPOSURE,
+                        entry_price=entry,
+                        stop_price=stop,
+                        risk_budget=sizing.risk_budget,
+                        stop_distance=stop_distance,
+                        position_size=quantity,
+                        requested_position_size=requested_quantity,
+                        gross_exposure_after=gross_after,
+                        gross_exposure_before=value.gross_exposure,
+                        gross_exposure_limit=exposure_limit,
+                        proposed_value=proposed_value,
+                        effective_risk=round(quantity * stop_distance, 4),
                     )
                 if reverse_transition and position_context is not None:
                     opening_quantity = min(opening_quantity, exposure_quantity)
@@ -732,6 +749,42 @@ class RiskEngine:
                         entry_price=entry,
                         quantity=quantity,
                     )
+                if quantity <= 0:
+                    return self._reject(
+                        value,
+                        "Maximum gross exposure would be exceeded.",
+                        daily_pnl,
+                        RiskReasonCode.MAX_GROSS_EXPOSURE,
+                        entry_price=entry,
+                        stop_price=stop,
+                        risk_budget=sizing.risk_budget,
+                        stop_distance=stop_distance,
+                        position_size=quantity,
+                        requested_position_size=requested_quantity,
+                        gross_exposure_after=gross_after,
+                        gross_exposure_before=value.gross_exposure,
+                        gross_exposure_limit=exposure_limit,
+                        proposed_value=proposed_value,
+                        effective_risk=0.0,
+                    )
+                # Resizing invariants:
+                if quantity > requested_order_quantity:
+                    raise AssertionError(
+                        f"Resized quantity {quantity} exceeds requested {requested_order_quantity}"
+                    )
+                if gross_after > exposure_limit + 1e-9:
+                    raise AssertionError(
+                        f"Resized gross exposure {gross_after} exceeds limit {exposure_limit}"
+                    )
+                effective_risk_val = (
+                    opening_quantity * stop_distance
+                    if reverse_transition
+                    else quantity * stop_distance
+                )
+                if effective_risk_val > sizing.risk_budget + 1e-6:
+                    raise AssertionError(
+                        f"Resized effective risk {effective_risk_val} exceeds budget {sizing.risk_budget}"
+                    )
             else:
                 return self._reject(
                     value,
@@ -748,6 +801,7 @@ class RiskEngine:
                     gross_exposure_before=value.gross_exposure,
                     gross_exposure_limit=exposure_limit,
                     proposed_value=proposed_value,
+                    effective_risk=round(quantity * stop_distance, 4),
                 )
 
         # 8. Optional concentration/correlation controls. A release replaces
@@ -864,6 +918,13 @@ class RiskEngine:
             approved_projected_quantity=approved_projected_quantity,
         )
 
+        effective_quantity = opening_quantity if reverse_transition else quantity
+        effective_risk = (
+            round(effective_quantity * stop_distance, 4)
+            if (effective_quantity is not None and stop_distance is not None)
+            else None
+        )
+
         return RiskAssessment(
             decision=decision,
             entry_price=entry,
@@ -881,6 +942,7 @@ class RiskEngine:
             opening_position_size=(opening_quantity if reverse_transition else None),
             requested_projected_quantity=requested_projected_quantity,
             approved_projected_quantity=approved_projected_quantity,
+            effective_risk=effective_risk,
         )
 
     def _reject(
@@ -899,6 +961,7 @@ class RiskEngine:
         gross_exposure_before: float | None = None,
         gross_exposure_limit: float | None = None,
         proposed_value: float | None = None,
+        effective_risk: float | None = None,
     ) -> RiskAssessment:
         """Create an auditable rejection with no execution side effects."""
         return RiskAssessment(
@@ -922,7 +985,26 @@ class RiskEngine:
             gross_exposure_limit=gross_exposure_limit,
             proposed_value=proposed_value,
             daily_pnl=daily_pnl,
+            effective_risk=effective_risk,
         )
+
+
+def make_resized_candidate_risk_config(
+    *,
+    risk_version: str = "RISK-v1.1-RESIZED-CANDIDATE",
+    **overrides: object,
+) -> RiskConfig:
+    """Create a research candidate RiskConfig enabling safe proportional resizing.
+
+    Preserves all baseline risk limits (0.5% risk-per-trade, 75% gross exposure cap,
+    1.5% max daily loss, 5 trades/day, 3 open positions) while enabling allow_resize.
+    """
+    values: dict[str, object] = {
+        "allow_resize": True,
+        "risk_version": risk_version,
+    }
+    values.update(overrides)
+    return RiskConfig(**values)
 
 
 __all__ = [
@@ -930,4 +1012,5 @@ __all__ = [
     "RiskConfig",
     "RiskEngine",
     "RiskInput",
+    "make_resized_candidate_risk_config",
 ]

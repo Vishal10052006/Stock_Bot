@@ -12,7 +12,13 @@ from .contracts import (
     RiskPositionTransition,
     RiskReasonCode,
 )
-from .engine import RiskAssessment, RiskConfig, RiskEngine, RiskInput
+from .engine import (
+    RiskAssessment,
+    RiskConfig,
+    RiskEngine,
+    RiskInput,
+    make_resized_candidate_risk_config,
+)
 from .gate import RiskDecision, RiskDecisionStatus, evaluate_strategy_risk
 from .kill_switch import KillSwitchState
 from .news_risk_contracts import (
@@ -62,5 +68,6 @@ __all__ = [
     "compute_assessment_id",
     "evaluate_strategy_candidate_risk",
     "evaluate_strategy_risk",
+    "make_resized_candidate_risk_config",
     "validate_stop",
 ]

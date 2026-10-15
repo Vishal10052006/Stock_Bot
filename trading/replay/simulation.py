@@ -32,6 +32,7 @@ class _OpenPosition:
     direction: str  # BUY or SELL
     entry_time: datetime
     entry_price: float
+    entry_base_price: float
     quantity: float
     stop_loss: float | None
     target: float | None
@@ -158,11 +159,13 @@ class ExecutionSimulator:
 
             # PnL accounting
             if pos.direction == "BUY":
-                gross_pnl = (exit_price - pos.entry_price) * pos.quantity
-                net_pnl = (realized_exit - pos.entry_price) * pos.quantity - (pos.entry_fees + exit_fee)
+                gross_pnl = (exit_price - pos.entry_base_price) * pos.quantity
             else:
-                gross_pnl = (pos.entry_price - exit_price) * pos.quantity
-                net_pnl = (pos.entry_price - realized_exit) * pos.quantity - (pos.entry_fees + exit_fee)
+                gross_pnl = (pos.entry_base_price - exit_price) * pos.quantity
+
+            total_slippage = pos.entry_slippage + (slippage_cost * pos.quantity)
+            total_fees = pos.entry_fees + exit_fee
+            net_pnl = gross_pnl - total_slippage - total_fees
 
             return_pct = (net_pnl / (pos.entry_price * pos.quantity)) * 100.0 if pos.entry_price > 0 else 0.0
 
@@ -262,6 +265,7 @@ class ExecutionSimulator:
             direction=direction_norm,
             entry_time=entry_time,
             entry_price=entry_price,
+            entry_base_price=base_price,
             quantity=quantity,
             stop_loss=float(sl) if sl is not None else None,
             target=float(target) if target is not None else None,

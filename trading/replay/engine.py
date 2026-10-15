@@ -76,8 +76,10 @@ class HistoricalReplayEngine:
         decision_pipeline: DecisionPipeline | None = None,
         news_risk_gate: NewsRiskGate | None = None,
         risk_engine: RiskEngine | None = None,
+        predictions_by_symbol_and_time: Mapping[tuple[str, Any], PredictionContext] | None = None,
     ) -> None:
         self.config = config
+        self.predictions_by_symbol_and_time = predictions_by_symbol_and_time
         self.store = store or ReplayStore()
         self.data_validator = DataQualityValidator()
         self.data_loader = HistoricalReplayDataLoader(validator=self.data_validator)
@@ -297,18 +299,29 @@ class HistoricalReplayEngine:
 
         # Construct point-in-time prediction context
         ts_pd = pd.Timestamp(current_time)
-        pred = PredictionContext(
-            timestamp=ts_pd,
-            symbol=symbol,
-            probabilities=pd.DataFrame(
-                [[0.80, 0.10, 0.10]],
-                columns=["LONG_SUCCESS", "SHORT_SUCCESS", "NO_EDGE"],
-            ),
-            predicted_class="LONG_SUCCESS",
-            model_version=self.config.model_version,
-            feature_version=self.config.feature_version,
-            analysis_version="M5-v1.0",
-        )
+        pred = None
+        if self.predictions_by_symbol_and_time is not None:
+            pred = self.predictions_by_symbol_and_time.get((symbol, current_time))
+            if pred is None:
+                pred = self.predictions_by_symbol_and_time.get((symbol, ts_pd))
+            if pred is None and ts_pd.tzinfo is not None:
+                pred = self.predictions_by_symbol_and_time.get((symbol, ts_pd.tz_convert("Asia/Kolkata")))
+            if pred is None and ts_pd.tzinfo is not None:
+                pred = self.predictions_by_symbol_and_time.get((symbol, ts_pd.tz_convert("UTC")))
+
+        if pred is None:
+            pred = PredictionContext(
+                timestamp=ts_pd,
+                symbol=symbol,
+                probabilities=pd.DataFrame(
+                    [[0.80, 0.10, 0.10]],
+                    columns=["LONG_SUCCESS", "SHORT_SUCCESS", "NO_EDGE"],
+                ),
+                predicted_class="LONG_SUCCESS",
+                model_version=self.config.model_version,
+                feature_version=self.config.feature_version,
+                analysis_version="M5-v1.0",
+            )
 
         # Construct LiveManualRiskContext with current simulator state
         current_eq = self.simulator.current_equity({symbol: latest_candle.close})
@@ -371,6 +384,13 @@ class HistoricalReplayEngine:
         if record.strategy_assessment:
             strat_dir = record.strategy_assessment.get("direction")
 
+        pred_class = pred.predicted_class if pred is not None else "LONG_SUCCESS"
+        pred_conf = (
+            float(pred.probabilities.max(axis=1).iloc[0])
+            if (pred is not None and not pred.probabilities.empty)
+            else 0.80
+        )
+
         step = ReplayDecisionStep(
             timestamp=current_time,
             symbol=symbol,
@@ -380,8 +400,8 @@ class HistoricalReplayEngine:
             news_risk_gate_status=nr_status,
             news_risk_score=nr_score,
             strategy_direction=strat_dir,
-            prediction_class="LONG_SUCCESS",
-            prediction_confidence=0.80,
+            prediction_class=pred_class,
+            prediction_confidence=pred_conf,
             reason_codes=record.reason_codes,
             gate_outcomes=gate_outcomes_dict,
             order_simulated=(order_fill is not None),

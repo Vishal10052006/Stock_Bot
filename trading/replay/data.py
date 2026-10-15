@@ -206,6 +206,35 @@ class HistoricalReplayDataLoader:
 
         return self.validator.validate_candles(candles, symbol)
 
+    def load_candles_from_parquet(
+        self,
+        path: str | Path,
+        symbols: Sequence[str] | None = None,
+        exchange: str = "NSE",
+        timeframe_minutes: int = 5,
+    ) -> dict[str, tuple[Candle, ...]]:
+        """Load and validate candles grouped by symbol from a parquet file."""
+        p = Path(path)
+        if not p.exists():
+            return {}
+        df = pd.read_parquet(p)
+        if df.empty:
+            return {}
+        if symbols:
+            norm_syms = {s.strip().upper() for s in symbols}
+            df = df[df["symbol"].astype(str).str.upper().isin(norm_syms)]
+        res: dict[str, tuple[Candle, ...]] = {}
+        for sym, group in df.groupby("symbol"):
+            records = group.to_dict(orient="records")
+            candles = self.load_candles_from_records(
+                records,
+                symbol=str(sym),
+                exchange=exchange,
+                timeframe_minutes=timeframe_minutes,
+            )
+            res[str(sym).upper()] = candles
+        return res
+
     def load_events(self, path: str | Path) -> tuple[ResearchEvent, ...]:
         """Load research events from JSONL storage."""
         p = Path(path)

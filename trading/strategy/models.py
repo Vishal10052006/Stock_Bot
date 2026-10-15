@@ -182,3 +182,23 @@ class StrategyInput:
         object.__setattr__(self, "symbol", self.symbol.strip().upper())
         object.__setattr__(self, "decision_features", dict(self.decision_features))
         object.__setattr__(self, "versions", dict(self.versions))
+
+
+def make_resized_candidate_strategy_config(
+    *,
+    strategy_id: str = "baseline_trend_v1_resized",
+    strategy_version: str = "STRAT-v1.1-RESIZED-CANDIDATE",
+    **overrides: object,
+) -> StrategyConfig:
+    """Create a candidate StrategyConfig paired with the resizing risk candidate.
+
+    Distinguishes the resizing candidate from baseline_trend_v1 (v1.0) while
+    preserving all base strategy signals and regime filters.
+    """
+    values: dict[str, object] = {
+        "strategy_id": strategy_id,
+        "strategy_version": strategy_version,
+    }
+    values.update(overrides)
+    return StrategyConfig(**values)
+

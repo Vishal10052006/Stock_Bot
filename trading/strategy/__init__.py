@@ -10,6 +10,7 @@ from .models import (
     StrategyDecision,
     StrategyDirection,
     StrategyInput,
+    make_resized_candidate_strategy_config,
 )
 from .policy import expected_value
 from .registry import StrategyRegistration, StrategyRegistry
@@ -33,6 +34,7 @@ __all__ = [
     "evaluate",
     "evaluate_row",
     "expected_value",
+    "make_resized_candidate_strategy_config",
     "validate_strategy_decision",
     "validate_strategy_output",
 ]
