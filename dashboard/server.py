@@ -12,14 +12,64 @@ It never submits, modifies, cancels, or infers broker orders.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import ipaddress
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
+
+_SERVER_CLOCK: Callable[[], datetime] | None = None
+
+
+def get_server_now() -> datetime:
+    """Return authoritative timezone-aware UTC server time. Fails closed if clock is invalid."""
+    if _SERVER_CLOCK is not None:
+        try:
+            dt = _SERVER_CLOCK()
+        except Exception as exc:
+            raise ValueError(f"authoritative server clock failed: {exc}") from exc
+    else:
+        dt = datetime.now(timezone.utc)
+    if dt is None:
+        raise ValueError("authoritative server clock returned None")
+    if not isinstance(dt, datetime):
+        raise ValueError("authoritative server clock returned non-datetime value")
+    if dt.tzinfo is None:
+        raise ValueError("server clock must be timezone-aware")
+    return dt
+
+
+def set_server_clock(clock: Callable[[], datetime] | None) -> None:
+    """Set or reset an injectable server clock for testing."""
+    global _SERVER_CLOCK
+    _SERVER_CLOCK = clock
+
+
+@contextmanager
+def controlled_server_clock(clock_or_dt: Callable[[], datetime] | datetime | None):
+    """Context manager to temporarily set authoritative server clock and restore it afterwards.
+
+    Guarantees restoration of previous clock state even upon assertion or unhandled errors.
+    """
+    old_clock = _SERVER_CLOCK
+    try:
+        if clock_or_dt is None:
+            set_server_clock(None)
+        elif callable(clock_or_dt):
+            set_server_clock(clock_or_dt)
+        elif isinstance(clock_or_dt, datetime):
+            target_dt = clock_or_dt
+            set_server_clock(lambda: target_dt)
+        else:
+            raise TypeError("clock_or_dt must be callable, datetime, or None")
+        yield
+    finally:
+        set_server_clock(old_clock)
+
 
 from dashboard.news_service import NewsDashboardService
 from journal.manual_review import (
@@ -207,8 +257,25 @@ def record_review(
     symbol: str | None = None,
     setup_id: str | None = None,
     setup_store: SetupStore | None = None,
+    server_now: datetime | None = None,
 ):
     snapshot = _read_json(snapshot_path)
+
+    if reviewed_at is None:
+        raise ValueError("reviewed_at timestamp is required")
+    if not isinstance(reviewed_at, datetime) or reviewed_at.tzinfo is None:
+        raise ValueError("reviewed_at must be timezone-aware")
+
+    # Authoritative server clock resolution (strictly NO fallback to client-supplied reviewed_at)
+    if server_now is not None:
+        if not isinstance(server_now, datetime) or server_now.tzinfo is None:
+            raise ValueError("server_now must be timezone-aware")
+        effective_server_now = server_now
+    else:
+        effective_server_now = get_server_now()
+
+    if effective_server_now is None or getattr(effective_server_now, "tzinfo", None) is None:
+        raise ValueError("authoritative server time is unavailable or timezone-naive")
 
     # Validate setup_id binding, status, and validity window if provided or present
     target_setup = None
@@ -260,13 +327,19 @@ def record_review(
             if vu_str:
                 try:
                     setup_valid_until = datetime.fromisoformat(vu_str)
-                    if setup_valid_until.tzinfo is None:
-                        setup_valid_until = setup_valid_until.replace(tzinfo=timezone.utc)
                 except Exception:
                     pass
 
         if setup_valid_until is None:
             raise ValueError(f"setup '{setup_id}' has missing or unparseable validity deadline")
+        if setup_valid_until.tzinfo is None:
+            raise ValueError(f"setup '{setup_id}' validity deadline must be timezone-aware")
+
+        # Authoritative server clock validation (takes precedence over client-supplied reviewed_at)
+        if effective_server_now > setup_valid_until:
+            raise ValueError(
+                f"setup '{setup_id}' has expired (server time {effective_server_now.isoformat()} is past validity deadline {setup_valid_until.isoformat()})"
+            )
         elif reviewed_at > setup_valid_until:
             raise ValueError(f"setup '{setup_id}' has expired (validity ended {setup_valid_until.isoformat()})")
 
@@ -315,23 +388,28 @@ def record_review(
                 f"cannot accept setup with failed market data freshness: feed status {market_status or 'not live'}"
             )
 
-        # 3. Signal expiration and WAIT signal validation
-        if signal.valid_until is None and not signal.is_expired:
-            raise ValueError("cannot accept setup with missing validity deadline")
-        is_expired = (
-            (reviewed_at > signal.valid_until)
-            if (reviewed_at is not None and signal.valid_until is not None)
-            else signal.is_expired
-        )
-        if is_expired:
-            raise ValueError("expired V1 signals cannot be accepted")
+        # 3. WAIT signal and candidate status validation
         if signal.signal.value == "WAIT":
             raise ValueError("WAIT signals cannot be accepted as trade setups")
 
-        # 4. Final candidate setup validity
         if isinstance(final_candidate, dict) and final_candidate:
             if final_candidate.get("status") != "VALID_SETUP":
                 raise ValueError("final V1 candidate status is not a valid setup")
+
+        # 4. Signal expiration
+        if signal.valid_until is None:
+            raise ValueError("cannot accept setup with missing validity deadline")
+        sig_vu = signal.valid_until
+        if hasattr(sig_vu, "to_pydatetime"):
+            sig_vu = sig_vu.to_pydatetime()
+        if sig_vu.tzinfo is None:
+            raise ValueError("signal validity deadline must be timezone-aware")
+
+        # Authoritative server clock validation (takes precedence over client-supplied reviewed_at)
+        if effective_server_now > sig_vu:
+            raise ValueError("expired V1 signals cannot be accepted")
+        if reviewed_at > sig_vu:
+            raise ValueError("expired V1 signals cannot be accepted")
 
         # 5. V1 hard gates overall approval
         for gates in gates_candidates:
@@ -628,14 +706,33 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if action not in {item.value for item in ManualReviewAction}:
                     raise ValueError("action must be ACCEPT or REJECT")
                 setup_id = str(payload.get("setup_id", "")).strip() or None
+                raw_reviewed_at = payload.get("reviewed_at")
+                if not raw_reviewed_at:
+                    raise ValueError("reviewed_at is required")
+                try:
+                    reviewed_at = datetime.fromisoformat(str(raw_reviewed_at))
+                except Exception as exc:
+                    raise ValueError("reviewed_at must be a valid ISO timestamp") from exc
+                if reviewed_at.tzinfo is None:
+                    raise ValueError("reviewed_at must be timezone-aware")
+
+                server_clock = getattr(self, "server_clock", None)
+                if callable(server_clock):
+                    server_now = server_clock()
+                    if not isinstance(server_now, datetime) or server_now.tzinfo is None:
+                        raise ValueError("server clock must be timezone-aware")
+                else:
+                    server_now = get_server_now()
+
                 record = record_review(
                     snapshot_path=self.snapshot_path,
                     journal=self.journal,
                     action=action,
-                    reviewed_at=datetime.fromisoformat(str(payload["reviewed_at"])),
+                    reviewed_at=reviewed_at,
                     review_note=str(payload.get("review_note", "")),
                     symbol=str(payload.get("symbol", "")).strip().upper() or None,
                     setup_id=setup_id,
+                    server_now=server_now,
                 )
                 self._send_json(201, record.to_dict())
                 return

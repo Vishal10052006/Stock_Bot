@@ -60,10 +60,14 @@ def sanitize_url(url: str | None) -> str | None:
 
 class ProviderStatus(str, Enum):
     HEALTHY = "HEALTHY"
+    HEALTHY_WITH_NEW_CONTENT = "HEALTHY_WITH_NEW_CONTENT"
+    HEALTHY_NO_NEW_CONTENT = "HEALTHY_NO_NEW_CONTENT"
     DEGRADED = "DEGRADED"
     STALE = "STALE"
     FAILED = "FAILED"
+    UNAVAILABLE = "UNAVAILABLE"
     UNCONFIGURED = "UNCONFIGURED"
+    NOT_VERIFIED = "NOT_VERIFIED"
 
 
 class FreshnessCategory(str, Enum):

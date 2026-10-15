@@ -218,9 +218,9 @@ class TestDashboardStatePersistence(unittest.TestCase):
                 news_risk_path=risks,
                 replay_base_dir=replay,
             )
-            # Evaluated 1 hour after checkpoint -> HEALTHY
+            # Evaluated 1 hour after checkpoint -> HEALTHY / HEALTHY_WITH_NEW_CONTENT
             health_fresh = svc.get_provider_health(as_of=historical_ts + timedelta(hours=1))
-            self.assertEqual(health_fresh[0].status, ProviderStatus.HEALTHY)
+            self.assertIn(health_fresh[0].status, {ProviderStatus.HEALTHY, ProviderStatus.HEALTHY_WITH_NEW_CONTENT})
 
             # Evaluated 50 hours after checkpoint -> STALE
             health_stale = svc.get_provider_health(as_of=historical_ts + timedelta(hours=50))

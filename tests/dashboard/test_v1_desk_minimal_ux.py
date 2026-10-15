@@ -29,7 +29,10 @@ from dashboard.server import (
     _reviewable_symbols,
     _reviewable_symbol,
     _signal_from_snapshot,
+    controlled_server_clock,
+    get_server_now,
     record_review,
+    set_server_clock,
 )
 from v1_signal.contracts import (
     ConfirmedSetup,
@@ -187,6 +190,7 @@ class TestV1DeskMinimalUX(unittest.TestCase):
         self.temp_path = Path(self.temp_dir.name)
 
     def tearDown(self) -> None:
+        set_server_clock(None)
         self.temp_dir.cleanup()
 
     def test_primary_desk_html_elements_present(self) -> None:
@@ -275,31 +279,31 @@ class TestV1DeskMinimalUX(unittest.TestCase):
 
         journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
 
-        # Review Candidate #1 (TCS - SHORT)
-        rev1 = record_review(
-            snapshot_path=snap_path,
-            journal=journal,
-            action="ACCEPT",
-            reviewed_at=now,
-            review_note="Approved TCS short setup.",
-            symbol="TCS",
-        )
-        self.assertEqual(rev1.symbol, "TCS")
-        self.assertEqual(rev1.signal_id, "SIG-TCS-001")
-        self.assertEqual(rev1.action, ManualReviewAction.ACCEPT)
+        # Review Candidate #1 (TCS - SHORT) and Candidate #2 (HDFCBANK - BUY) within server validity window
+        with controlled_server_clock(now):
+            rev1 = record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=now,
+                review_note="Approved TCS short setup.",
+                symbol="TCS",
+            )
+            self.assertEqual(rev1.symbol, "TCS")
+            self.assertEqual(rev1.signal_id, "SIG-TCS-001")
+            self.assertEqual(rev1.action, ManualReviewAction.ACCEPT)
 
-        # Review Candidate #2 (HDFCBANK - BUY)
-        rev2 = record_review(
-            snapshot_path=snap_path,
-            journal=journal,
-            action="ACCEPT",
-            reviewed_at=now,
-            review_note="Approved HDFCBANK buy setup.",
-            symbol="HDFCBANK",
-        )
-        self.assertEqual(rev2.symbol, "HDFCBANK")
-        self.assertEqual(rev2.signal_id, "SIG-HDFCBANK-001")
-        self.assertEqual(rev2.action, ManualReviewAction.ACCEPT)
+            rev2 = record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=now,
+                review_note="Approved HDFCBANK buy setup.",
+                symbol="HDFCBANK",
+            )
+            self.assertEqual(rev2.symbol, "HDFCBANK")
+            self.assertEqual(rev2.signal_id, "SIG-HDFCBANK-001")
+            self.assertEqual(rev2.action, ManualReviewAction.ACCEPT)
 
     def test_record_review_rejects_unselected_third_symbol(self) -> None:
         """Verify record_review rejects reviewing an unselected 3rd stock."""
@@ -333,16 +337,17 @@ class TestV1DeskMinimalUX(unittest.TestCase):
 
         journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
 
-        with self.assertRaises(ValueError) as ctx:
-            record_review(
-                snapshot_path=snap_path,
-                journal=journal,
-                action="REJECT",
-                reviewed_at=now,
-                review_note="Should fail.",
-                symbol="RELIANCE",
-            )
-        self.assertIn("only the current final V1 candidate may be reviewed", str(ctx.exception))
+        with controlled_server_clock(now):
+            with self.assertRaises(ValueError) as ctx:
+                record_review(
+                    snapshot_path=snap_path,
+                    journal=journal,
+                    action="REJECT",
+                    reviewed_at=now,
+                    review_note="Should fail.",
+                    symbol="RELIANCE",
+                )
+            self.assertIn("only the current final V1 candidate may be reviewed", str(ctx.exception))
 
     def test_broker_execution_locked_safety_invariant(self) -> None:
         """Safety invariant: UI must explicitly declare broker lock and zero broker execution."""
@@ -373,6 +378,7 @@ class TestV1ExpiryUISafetyHardening(unittest.TestCase):
         self.temp_path = Path(self.temp_dir.name)
 
     def tearDown(self) -> None:
+        set_server_clock(None)
         self.temp_dir.cleanup()
 
     def test_exact_expired_badge_and_banner_wording(self) -> None:
@@ -509,16 +515,17 @@ class TestV1ExpiryUISafetyHardening(unittest.TestCase):
         snap_path.write_text(json.dumps(snap_data), encoding="utf-8")
         journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
 
-        with self.assertRaises(ValueError) as ctx:
-            record_review(
-                snapshot_path=snap_path,
-                journal=journal,
-                action="ACCEPT",
-                reviewed_at=now,
-                review_note="Test missing validity.",
-                symbol="TCS",
-            )
-        self.assertIn("missing validity deadline", str(ctx.exception).lower())
+        with controlled_server_clock(now):
+            with self.assertRaises(ValueError) as ctx:
+                record_review(
+                    snapshot_path=snap_path,
+                    journal=journal,
+                    action="ACCEPT",
+                    reviewed_at=now,
+                    review_note="Test missing validity.",
+                    symbol="TCS",
+                )
+            self.assertIn("missing validity deadline", str(ctx.exception).lower())
 
     def test_server_side_expiry_enforcement_remains_active(self) -> None:
         """7. Server-side expiry validation remains strictly enforced."""
@@ -548,16 +555,17 @@ class TestV1ExpiryUISafetyHardening(unittest.TestCase):
         snap_path.write_text(json.dumps(snap_data), encoding="utf-8")
         journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
 
-        with self.assertRaises(ValueError) as ctx:
-            record_review(
-                snapshot_path=snap_path,
-                journal=journal,
-                action="ACCEPT",
-                reviewed_at=now,
-                review_note="Test expired setup.",
-                symbol="TCS",
-            )
-        self.assertIn("expired", str(ctx.exception).lower())
+        with controlled_server_clock(now):
+            with self.assertRaises(ValueError) as ctx:
+                record_review(
+                    snapshot_path=snap_path,
+                    journal=journal,
+                    action="ACCEPT",
+                    reviewed_at=now,
+                    review_note="Test expired setup.",
+                    symbol="TCS",
+                )
+            self.assertIn("expired", str(ctx.exception).lower())
 
     def test_timer_cleanup_prevents_duplicate_active_intervals(self) -> None:
         """8. Timer cleanup prevents duplicate active intervals."""
@@ -583,5 +591,389 @@ class TestV1ExpiryUISafetyHardening(unittest.TestCase):
         return self.html[start_idx:end_idx]
 
 
+
+class TestV1ServerAuthoritativeExpiryEnforcement(unittest.TestCase):
+    """Regression tests for server-authoritative expiry enforcement (SB-LIVE-SETUP-01.6)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.temp_path = Path(self.tmp.name)
+        set_server_clock(None)
+
+    def tearDown(self) -> None:
+        set_server_clock(None)
+        self.tmp.cleanup()
+
+    def _setup_fixture(self, *, valid_until: datetime, decision_ts: datetime, status: str = "CONFIRMED") -> tuple[Path, ManualReviewJournal, dict]:
+        snap_path = self.temp_path / "snapshot.json"
+        sig = {
+            "signal_id": "SIG-TCS-001",
+            "symbol": "TCS",
+            "signal": "SHORT",
+            "entry": 3480.0,
+            "stop_loss": 3510.0,
+            "target": 3420.0,
+            "risk_reward": 2.0,
+            "valid_until": _iso(valid_until),
+            "timestamp": _iso(decision_ts),
+            "authority": "MANUAL_REAL_MONEY_REVIEW",
+            "broker_execution": False,
+            "gates": {"approved": True, "states": {"data_fresh": True, "tradable": True}},
+            "level_reasons": {
+                "entry": "Structure entry reference",
+                "stop_loss": "Structure invalidation reference",
+                "target": "2R extension target",
+            },
+            "confirmed_setup": {
+                "setup_id": "SETUP-TCS-001",
+                "symbol": "TCS",
+                "direction": "SHORT",
+                "entry_price": 3480.0,
+                "stop_loss_price": 3510.0,
+                "target_price": 3420.0,
+                "risk_reward": 2.0,
+                "decision_timestamp": _iso(decision_ts),
+                "valid_until": _iso(valid_until),
+                "entry_trigger": "VWAP breakdown with volume confirmation",
+                "status": status,
+            },
+        }
+        snap_data = _make_sample_snapshot(primary_signal=sig, signals_map={"TCS": sig})
+        snap_path.write_text(json.dumps(snap_data), encoding="utf-8")
+        journal = ManualReviewJournal(ManualReviewStore(self.temp_path / f"journal_{decision_ts.timestamp()}.jsonl"))
+        return snap_path, journal, sig
+
+    def test_direct_record_review_with_expired_deadline_and_backdated_reviewed_at_rejected(self) -> None:
+        """1. Direct record_review() call with an expired deadline and backdated reviewed_at must be rejected."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        # Inject server clock past deadline
+        set_server_clock(lambda: valid_until + timedelta(seconds=15))
+
+        # Direct call without server_now argument; client supplies backdated timestamp
+        backdated_reviewed_at = decision_ts + timedelta(minutes=2)
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=backdated_reviewed_at,
+                review_note="Adversarial backdated review without server_now arg.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+            )
+        self.assertIn("expired", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0, "No review must be recorded in journal on rejection")
+
+    def test_missing_authoritative_server_time_fails_closed(self) -> None:
+        """2. Missing or unavailable authoritative server time must fail closed."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        # Clock returns None
+        set_server_clock(lambda: None)
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Server clock returned None.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+            )
+        self.assertTrue("none" in str(ctx.exception).lower() or "unavailable" in str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+        # Clock raises error
+        def _broken_clock():
+            raise RuntimeError("Clock synchronization lost")
+
+        set_server_clock(_broken_clock)
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Broken clock.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+            )
+        self.assertIn("authoritative server clock failed", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+    def test_timezone_naive_server_clock_fails_closed(self) -> None:
+        """3. Timezone-naive server clock or server_now must fail closed."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        # Naive injected clock
+        set_server_clock(lambda: datetime(2026, 10, 14, 9, 32))
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Naive server clock.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+            )
+        self.assertIn("timezone-aware", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+        # Naive explicit server_now
+        set_server_clock(None)
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Naive explicit server_now.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+                server_now=datetime(2026, 10, 14, 9, 32),
+            )
+        self.assertIn("timezone-aware", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+    def test_valid_setup_remains_reviewable_when_server_time_within_validity_window(self) -> None:
+        """4. Valid setup remains reviewable when authoritative server time is within window."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        within_window = decision_ts + timedelta(minutes=2)
+        set_server_clock(lambda: within_window)
+
+        rec = record_review(
+            snapshot_path=snap_path,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=within_window,
+            review_note="Valid review within window.",
+            symbol="TCS",
+            setup_id="SETUP-TCS-001",
+        )
+        self.assertEqual(rec.action, ManualReviewAction.ACCEPT)
+        self.assertEqual(rec.symbol, "TCS")
+        self.assertEqual(len(journal.reviews()), 1)
+        self.assertEqual(journal.reviews()[0].review_id, rec.review_id)
+
+    def test_both_setup_id_and_signal_level_paths_enforce_server_time(self) -> None:
+        """5. Both setup-ID and signal-level review paths enforce server time."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        expired_time = valid_until + timedelta(seconds=1)
+        set_server_clock(lambda: expired_time)
+
+        # Setup-ID path enforcement
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Setup-ID path expired server time.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+            )
+        self.assertIn("expired", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+        # Signal-level path enforcement (setup_id=None)
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=decision_ts + timedelta(minutes=2),
+                review_note="Signal-level path expired server time.",
+                symbol="TCS",
+                setup_id=None,
+            )
+        self.assertIn("expired", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+    def test_http_endpoint_rejects_backdated_expiry_bypass_attempts(self) -> None:
+        """6. The HTTP endpoint must continue to reject backdated expiry bypass attempts."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        expired_server_time = valid_until + timedelta(seconds=10)
+        backdated_review = decision_ts + timedelta(minutes=2)
+
+        import io
+        from dashboard.server import DashboardHandler
+
+        payload = json.dumps({
+            "action": "ACCEPT",
+            "symbol": "TCS",
+            "setup_id": "SETUP-TCS-001",
+            "reviewed_at": _iso(backdated_review),
+            "review_note": "HTTP adversarial bypass attempt.",
+        }).encode("utf-8")
+
+        class TestHandler(DashboardHandler):
+            def __init__(self, req_data: bytes, snap_file: Path, jnl: ManualReviewJournal, clk):
+                self.rfile = io.BytesIO(req_data)
+                self.wfile = io.BytesIO()
+                self.path = "/api/review"
+                self.command = "POST"
+                self.headers = {"Content-Length": str(len(req_data)), "Content-Type": "application/json"}
+                self.snapshot_path = snap_file
+                self.journal = jnl
+                self.server_clock = clk
+                self.status_code = None
+
+            def send_response(self, code: int, message: str | None = None) -> None:
+                self.status_code = code
+
+            def send_header(self, keyword: str, value: str) -> None:
+                pass
+
+            def end_headers(self) -> None:
+                pass
+
+            def log_message(self, fmt: str, *args) -> None:
+                pass
+
+        handler = TestHandler(payload, snap_path, journal, lambda: expired_server_time)
+        handler.do_POST()
+
+        self.assertEqual(handler.status_code, 400)
+        res_data = json.loads(handler.wfile.getvalue().decode("utf-8"))
+        self.assertIn("expired", res_data.get("error", "").lower())
+        self.assertEqual(len(journal.reviews()), 0, "HTTP rejection must not append review to journal")
+
+    def test_review_timestamp_beyond_valid_until_is_rejected(self) -> None:
+        """7. A review timestamp beyond valid_until is rejected even if server_now is valid."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        server_now = decision_ts + timedelta(minutes=2)
+        client_late = valid_until + timedelta(minutes=1)
+
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=client_late,
+                review_note="Late review timestamp.",
+                symbol="TCS",
+                setup_id="SETUP-TCS-001",
+                server_now=server_now,
+            )
+        self.assertIn("expired", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+    def test_expired_invalidated_and_replaced_setups_remain_unreviewable(self) -> None:
+        """8. EXPIRED, INVALIDATED, and REPLACED setups remain unreviewable."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        server_now = decision_ts + timedelta(minutes=2)
+
+        for terminal_status in ("EXPIRED", "INVALIDATED", "REPLACED"):
+            snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts, status=terminal_status)
+            with self.assertRaises(ValueError) as ctx:
+                record_review(
+                    snapshot_path=snap_path,
+                    journal=journal,
+                    action="ACCEPT",
+                    reviewed_at=server_now,
+                    review_note=f"Review of {terminal_status} setup.",
+                    symbol="TCS",
+                    setup_id="SETUP-TCS-001",
+                    server_now=server_now,
+                )
+            self.assertIn(terminal_status.lower(), str(ctx.exception).lower())
+            self.assertEqual(len(journal.reviews()), 0)
+
+    def test_existing_symbol_and_setup_id_validation_remains_intact(self) -> None:
+        """9. Existing symbol and setup-ID validation remains intact."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        server_now = decision_ts + timedelta(minutes=2)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        # Mismatched symbol
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=server_now,
+                review_note="Mismatched symbol test.",
+                symbol="ITC",
+                setup_id="SETUP-TCS-001",
+                server_now=server_now,
+            )
+        self.assertIn("mismatched review request", str(ctx.exception).lower())
+
+        # Unknown setup ID
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=server_now,
+                review_note="Unknown setup id test.",
+                symbol="TCS",
+                setup_id="SETUP-BOGUS-999",
+                server_now=server_now,
+            )
+        self.assertIn("unknown setup_id", str(ctx.exception).lower())
+        self.assertEqual(len(journal.reviews()), 0)
+
+    def test_broker_execution_remains_disabled_and_no_orders_generated(self) -> None:
+        """10. Broker execution remains disabled and no orders are generated."""
+        decision_ts = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        valid_until = decision_ts + timedelta(minutes=5)
+        server_now = decision_ts + timedelta(minutes=2)
+        snap_path, journal, _ = self._setup_fixture(valid_until=valid_until, decision_ts=decision_ts)
+
+        rec = record_review(
+            snapshot_path=snap_path,
+            journal=journal,
+            action="ACCEPT",
+            reviewed_at=server_now,
+            review_note="Accept check broker isolation.",
+            symbol="TCS",
+            setup_id="SETUP-TCS-001",
+            server_now=server_now,
+        )
+        self.assertFalse(getattr(rec, "broker_execution", False))
+        payload = rec.to_dict()
+        self.assertFalse(payload.get("broker_execution", False))
+
+    def test_controlled_server_clock_restores_state_even_on_failure(self) -> None:
+        """11. controlled_server_clock context manager restores state even when errors occur."""
+        initial_time = datetime(2026, 10, 14, 8, 0, tzinfo=timezone.utc)
+        set_server_clock(lambda: initial_time)
+
+        nested_time = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+
+        try:
+            with controlled_server_clock(nested_time):
+                self.assertEqual(get_server_now(), nested_time)
+                raise RuntimeError("Simulated test failure inside context")
+        except RuntimeError:
+            pass
+
+        self.assertEqual(get_server_now(), initial_time)
+
+
 if __name__ == "__main__":
     unittest.main()
+

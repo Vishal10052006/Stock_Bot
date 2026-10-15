@@ -127,7 +127,14 @@ class NewsDashboardService:
         # Providers
         providers = self.get_provider_health(as_of=now_dt)
         active_providers_count = len(providers)
-        healthy_providers_count = sum(1 for p in providers if p.status == ProviderStatus.HEALTHY)
+        healthy_providers_count = sum(
+            1 for p in providers
+            if p.status in {
+                ProviderStatus.HEALTHY,
+                ProviderStatus.HEALTHY_WITH_NEW_CONTENT,
+                ProviderStatus.HEALTHY_NO_NEW_CONTENT,
+            }
+        )
 
         # Ingestion documents count
         all_docs = [d for d in self.doc_store.read() if as_of is None or d.available_at <= now_dt]
@@ -217,7 +224,7 @@ class NewsDashboardService:
 
             # Determine provider status
             if consecutive_failures >= 3:
-                status = ProviderStatus.FAILED
+                status = ProviderStatus.UNAVAILABLE
             elif consecutive_failures > 0:
                 status = ProviderStatus.DEGRADED
             elif last_attempt is not None:
@@ -225,19 +232,31 @@ class NewsDashboardService:
                 age_hours = (now_dt - last_attempt).total_seconds() / 3600.0
                 if age_hours > 48.0:
                     status = ProviderStatus.STALE
+                elif total_ingested > 0:
+                    status = ProviderStatus.HEALTHY_WITH_NEW_CONTENT
                 else:
-                    status = ProviderStatus.HEALTHY
+                    status = ProviderStatus.HEALTHY_NO_NEW_CONTENT
             elif last_checkpoint is not None:
                 # Check for staleness (> 48 hours without checkpoint)
                 age_hours = (now_dt - last_checkpoint).total_seconds() / 3600.0
                 if age_hours > 48.0:
                     status = ProviderStatus.STALE
+                elif total_ingested > 0:
+                    status = ProviderStatus.HEALTHY_WITH_NEW_CONTENT
                 else:
-                    status = ProviderStatus.HEALTHY
+                    status = ProviderStatus.HEALTHY_NO_NEW_CONTENT
             elif total_ingested > 0:
-                status = ProviderStatus.HEALTHY
+                status = ProviderStatus.HEALTHY_WITH_NEW_CONTENT
             else:
-                status = ProviderStatus.UNCONFIGURED
+                status = ProviderStatus.NOT_VERIFIED
+
+            last_error_desc = None
+            if consecutive_failures > 0:
+                last_error_desc = f"Consecutive failures: {consecutive_failures}"
+            elif status == ProviderStatus.HEALTHY_NO_NEW_CONTENT:
+                last_error_desc = "Polled successfully (0 failures); no new announcements released by source."
+            elif status == ProviderStatus.NOT_VERIFIED:
+                last_error_desc = "Provider configured but not yet verified by polling loop."
 
             results.append(
                 ProviderHealthSummary(
@@ -246,14 +265,18 @@ class NewsDashboardService:
                     status=status,
                     total_documents_ingested=total_ingested,
                     consecutive_failures=consecutive_failures,
-                    last_success_timestamp=last_checkpoint.isoformat() if last_checkpoint else None,
+                    last_success_timestamp=last_checkpoint.isoformat() if last_checkpoint else (last_attempt.isoformat() if last_attempt and consecutive_failures == 0 else None),
                     last_attempt_timestamp=last_attempt.isoformat() if last_attempt else None,
                     last_checkpoint_timestamp=last_checkpoint.isoformat() if last_checkpoint else None,
-                    last_error=None if consecutive_failures == 0 else f"Consecutive failures: {consecutive_failures}",
+                    last_error=last_error_desc,
                     latency_ms=None,
                     details=redact_secrets({
                         "etag": getattr(cp, "last_etag", None),
                         "modified": getattr(cp, "last_modified", None),
+                        "content_state": (
+                            "NEW_CONTENT" if total_ingested > 0
+                            else ("NO_NEW_CONTENT" if last_attempt is not None else "UNVERIFIED")
+                        ),
                     }),
                 )
             )
@@ -788,7 +811,14 @@ class NewsDashboardService:
         providers = self.get_provider_health()
 
         # M1: Ingestion
-        m1_healthy = sum(1 for p in providers if p.status == ProviderStatus.HEALTHY)
+        m1_healthy = sum(
+            1 for p in providers
+            if p.status in {
+                ProviderStatus.HEALTHY,
+                ProviderStatus.HEALTHY_WITH_NEW_CONTENT,
+                ProviderStatus.HEALTHY_NO_NEW_CONTENT,
+            }
+        )
         m1_total = len(providers)
         m1_status = "HEALTHY" if m1_healthy == m1_total and m1_total > 0 else ("DEGRADED" if m1_healthy > 0 else "UNCONFIGURED")
 

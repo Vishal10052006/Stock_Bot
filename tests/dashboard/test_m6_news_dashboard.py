@@ -352,9 +352,9 @@ class TestM6NewsDashboardService(unittest.TestCase):
         providers = self.service.get_provider_health(as_of=_utc(2026, 10, 12, 9, 30))
         p_map = {p.source_id: p for p in providers}
 
-        self.assertEqual(p_map["nse_announcements"].status, ProviderStatus.HEALTHY)
+        self.assertEqual(p_map["nse_announcements"].status, ProviderStatus.HEALTHY_WITH_NEW_CONTENT)
         self.assertEqual(p_map["nse_announcements"].consecutive_failures, 0)
-        self.assertEqual(p_map["failing_feed"].status, ProviderStatus.FAILED)
+        self.assertEqual(p_map["failing_feed"].status, ProviderStatus.UNAVAILABLE)
         self.assertEqual(p_map["failing_feed"].consecutive_failures, 5)
 
     def test_news_feed_filters_and_pagination(self):
@@ -401,7 +401,7 @@ class TestM6NewsDashboardService(unittest.TestCase):
         providers = self.service.get_provider_health(as_of=_utc(2026, 10, 12, 9, 30))
         p_map = {p.source_id: p for p in providers}
         self.assertIn("zero_doc_feed", p_map)
-        self.assertEqual(p_map["zero_doc_feed"].status, ProviderStatus.HEALTHY)
+        self.assertEqual(p_map["zero_doc_feed"].status, ProviderStatus.HEALTHY_NO_NEW_CONTENT)
 
     def test_symbol_news_risk_full_diagnostic_fields(self):
         risk = self.service.get_symbol_news_risk("ITC", as_of=_utc(2026, 10, 12, 9, 30))
