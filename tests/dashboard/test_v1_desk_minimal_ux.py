@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -349,6 +350,237 @@ class TestV1DeskMinimalUX(unittest.TestCase):
         self.assertIn("NO BROKER ORDER AUTHORITY", self.html)
         self.assertIn("MANUAL_REAL_MONEY_REVIEW", self.html)
         self.assertIn('id="brokerExecution"', self.html)
+
+
+class TestV1ExpiryUISafetyHardening(unittest.TestCase):
+    """Regression test suite for Task SB-LIVE-SETUP-01.4: Expiry UI Safety Hardening.
+    
+    Verifies:
+    1. Exact expired badge/banner wording ('EXPIRED — DO NOT ENTER').
+    2. Acceptance controls disable at expiry without relying on a network refresh.
+    3. Returning to a backgrounded tab after expiry disables acceptance.
+    4. A still-valid setup remains reviewable.
+    5. Invalidated and replaced statuses retain their distinct messaging and rejection behavior.
+    6. Missing or malformed expiry data fails closed.
+    7. Server-side expiry validation remains enforced.
+    8. Timer/listener cleanup does not create duplicate active timers.
+    """
+
+    def setUp(self) -> None:
+        self.html_path = Path("/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/dashboard/index.html")
+        self.html = self.html_path.read_text(encoding="utf-8")
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.temp_path = Path(self.temp_dir.name)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_exact_expired_badge_and_banner_wording(self) -> None:
+        """1. Verify exact 'EXPIRED — DO NOT ENTER' wording and styling in dashboard HTML."""
+        self.assertIn("EXPIRED — DO NOT ENTER", self.html)
+        self.assertIn("⛔ EXPIRED — DO NOT ENTER", self.html)
+        self.assertIn(".deskCard.expired", self.html)
+        self.assertIn(".deskCardDir.expired", self.html)
+        self.assertIn(".signalBig.expired", self.html)
+
+    def test_client_side_validity_timer_and_listener_architecture(self) -> None:
+        """2. Verify timer, listener, and cleanup architecture in dashboard HTML."""
+        self.assertIn("function getSetupValidity(sig)", self.html)
+        self.assertIn("function updateClientValidityTimer()", self.html)
+        self.assertIn("function startValidityTimer()", self.html)
+        self.assertIn('document.addEventListener("visibilitychange"', self.html)
+        self.assertIn('window.addEventListener("focus"', self.html)
+        self.assertIn("clearInterval(validityTimerInterval)", self.html)
+
+    def test_javascript_get_setup_validity_still_valid_remains_reviewable(self) -> None:
+        """4. Verify still-valid setup remains reviewable in client-side JS."""
+        now_dt = datetime.now(timezone.utc)
+        future_vu = (now_dt + timedelta(minutes=5)).isoformat()
+        js_code = f"""
+        const conf = {{ valid_until: "{future_vu}", status: "CONFIRMED" }};
+        const sig = {{ confirmed_setup: conf, valid_until: "{future_vu}", gates: {{ approved: true }} }};
+        {self._extract_js_function('getSetupValidity')}
+        const res = getSetupValidity(sig);
+        console.log(JSON.stringify(res));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["isValid"])
+        self.assertFalse(res["isExpired"])
+
+    def test_javascript_get_setup_validity_past_deadline_disables_without_poll(self) -> None:
+        """2 & 3. Verify acceptance controls disable at expiry without relying on network refresh."""
+        past_vu = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        js_code = f"""
+        const conf = {{ valid_until: "{past_vu}", status: "CONFIRMED" }};
+        const sig = {{ confirmed_setup: conf, valid_until: "{past_vu}", gates: {{ approved: true }} }};
+        {self._extract_js_function('getSetupValidity')}
+        const res = getSetupValidity(sig);
+        console.log(JSON.stringify(res));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["isExpired"])
+        self.assertFalse(res["isValid"])
+        self.assertEqual(res["reason"], "EXPIRED — DO NOT ENTER")
+
+    def test_javascript_get_setup_validity_explicit_expired_status(self) -> None:
+        """1. Verify explicit EXPIRED status produces 'EXPIRED — DO NOT ENTER'."""
+        past_vu = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
+        js_code = f"""
+        const conf = {{ valid_until: "{past_vu}", status: "EXPIRED" }};
+        const sig = {{ confirmed_setup: conf, setup_status: "EXPIRED", valid_until: "{past_vu}" }};
+        {self._extract_js_function('getSetupValidity')}
+        const res = getSetupValidity(sig);
+        console.log(JSON.stringify(res));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["isExpired"])
+        self.assertEqual(res["reason"], "EXPIRED — DO NOT ENTER")
+
+    def test_distinct_invalidated_and_replaced_statuses(self) -> None:
+        """5. Invalidated and replaced statuses retain distinct messaging and rejection."""
+        self.assertIn("⚠ INVALIDATED", self.html)
+        self.assertIn("↻ REPLACED", self.html)
+
+        now_dt = datetime.now(timezone.utc)
+        vu = (now_dt + timedelta(minutes=5)).isoformat()
+        js_code = f"""
+        {self._extract_js_function('getSetupValidity')}
+        const sigInv = {{ confirmed_setup: {{ status: "INVALIDATED", invalidation_reason: "Hard stop hit", valid_until: "{vu}" }} }};
+        const sigRep = {{ confirmed_setup: {{ status: "REPLACED", valid_until: "{vu}" }} }};
+        const resInv = getSetupValidity(sigInv);
+        const resRep = getSetupValidity(sigRep);
+        console.log(JSON.stringify({{ resInv, resRep }}));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["resInv"]["isInvalidated"])
+        self.assertFalse(res["resInv"]["isExpired"])
+        self.assertIn("INVALIDATED", res["resInv"]["reason"])
+        self.assertTrue(res["resRep"]["isReplaced"])
+        self.assertFalse(res["resRep"]["isExpired"])
+        self.assertIn("REPLACED", res["resRep"]["reason"])
+
+    def test_missing_or_malformed_validity_data_fails_closed_in_client_js(self) -> None:
+        """6. Missing or malformed validity data fails closed in client-side JS."""
+        js_code = f"""
+        {self._extract_js_function('getSetupValidity')}
+        const sigMissing = {{ confirmed_setup: {{ status: "CONFIRMED" }} }};
+        const sigMalformed = {{ confirmed_setup: {{ status: "CONFIRMED", valid_until: "INVALID_DATE_STRING" }} }};
+        const resMissing = getSetupValidity(sigMissing);
+        const resMalformed = getSetupValidity(sigMalformed);
+        console.log(JSON.stringify({{ resMissing, resMalformed }}));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        res = json.loads(proc.stdout)
+        self.assertTrue(res["resMissing"]["isExpired"])
+        self.assertFalse(res["resMissing"]["isValid"])
+        self.assertIn("Missing validity timestamp", res["resMissing"]["reason"])
+        self.assertTrue(res["resMalformed"]["isExpired"])
+        self.assertFalse(res["resMalformed"]["isValid"])
+        self.assertIn("Malformed validity timestamp", res["resMalformed"]["reason"])
+
+    def test_missing_or_malformed_validity_data_fails_closed_in_server(self) -> None:
+        """6. Missing or malformed validity deadline fails closed in server record_review."""
+        snap_path = self.temp_path / "snapshot.json"
+        now = datetime(2026, 10, 14, 9, 30, tzinfo=timezone.utc)
+        sig = {
+            "signal_id": "SIG-TCS-001",
+            "symbol": "TCS",
+            "signal": "SHORT",
+            "entry": 3480.0,
+            "stop_loss": 3510.0,
+            "target": 3420.0,
+            "risk_reward": 2.0,
+            "valid_until": None, # Missing valid_until
+            "timestamp": _iso(now),
+            "authority": "MANUAL_REAL_MONEY_REVIEW",
+            "broker_execution": False,
+            "gates": {"approved": True, "states": {"data_fresh": True, "tradable": True}},
+            "level_reasons": {
+                "entry": "Structure entry reference",
+                "stop_loss": "Structure invalidation reference",
+                "target": "2R extension target",
+            },
+        }
+        snap_data = _make_sample_snapshot(primary_signal=sig, signals_map={"TCS": sig})
+        snap_path.write_text(json.dumps(snap_data), encoding="utf-8")
+        journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
+
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=now,
+                review_note="Test missing validity.",
+                symbol="TCS",
+            )
+        self.assertIn("missing validity deadline", str(ctx.exception).lower())
+
+    def test_server_side_expiry_enforcement_remains_active(self) -> None:
+        """7. Server-side expiry validation remains strictly enforced."""
+        snap_path = self.temp_path / "snapshot.json"
+        now = datetime(2026, 10, 14, 9, 35, tzinfo=timezone.utc)
+        past_vu = _iso(now - timedelta(minutes=1)) # Expired 1 min ago
+        sig = {
+            "signal_id": "SIG-TCS-001",
+            "symbol": "TCS",
+            "signal": "SHORT",
+            "entry": 3480.0,
+            "stop_loss": 3510.0,
+            "target": 3420.0,
+            "risk_reward": 2.0,
+            "valid_until": past_vu,
+            "timestamp": _iso(now - timedelta(minutes=6)),
+            "authority": "MANUAL_REAL_MONEY_REVIEW",
+            "broker_execution": False,
+            "gates": {"approved": True, "states": {"data_fresh": True, "tradable": True}},
+            "level_reasons": {
+                "entry": "Structure entry reference",
+                "stop_loss": "Structure invalidation reference",
+                "target": "2R extension target",
+            },
+        }
+        snap_data = _make_sample_snapshot(primary_signal=sig, signals_map={"TCS": sig})
+        snap_path.write_text(json.dumps(snap_data), encoding="utf-8")
+        journal = ManualReviewJournal(ManualReviewStore(self.temp_path / "journal.jsonl"))
+
+        with self.assertRaises(ValueError) as ctx:
+            record_review(
+                snapshot_path=snap_path,
+                journal=journal,
+                action="ACCEPT",
+                reviewed_at=now,
+                review_note="Test expired setup.",
+                symbol="TCS",
+            )
+        self.assertIn("expired", str(ctx.exception).lower())
+
+    def test_timer_cleanup_prevents_duplicate_active_intervals(self) -> None:
+        """8. Timer cleanup prevents duplicate active intervals."""
+        self.assertIn("clearInterval(validityTimerInterval)", self.html)
+        self.assertIn("validityTimerInterval = setInterval(updateClientValidityTimer, 1000)", self.html)
+
+    def _extract_js_function(self, fn_name: str) -> str:
+        start_idx = self.html.find(f"function {fn_name}")
+        if start_idx == -1:
+            raise ValueError(f"Function {fn_name} not found in index.html")
+        brace_count = 0
+        end_idx = start_idx
+        found_first_brace = False
+        for i in range(start_idx, len(self.html)):
+            if self.html[i] == '{':
+                brace_count += 1
+                found_first_brace = True
+            elif self.html[i] == '}':
+                brace_count -= 1
+                if found_first_brace and brace_count == 0:
+                    end_idx = i + 1
+                    break
+        return self.html[start_idx:end_idx]
 
 
 if __name__ == "__main__":

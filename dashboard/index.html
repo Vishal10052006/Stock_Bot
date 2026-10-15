@@ -238,6 +238,9 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .deskCardDir.short{background:rgba(255,51,88,0.15);color:var(--red);border:1px solid rgba(255,51,88,0.4)}
 .deskCardDir.wait{background:rgba(251,191,36,0.15);color:var(--yellow);border:1px solid rgba(251,191,36,0.4)}
 .deskCardDir.notrade{background:rgba(148,163,184,0.15);color:#94a3b8;border:1px solid rgba(148,163,184,0.3)}
+.deskCardDir.expired{background:rgba(255,51,88,0.2);color:var(--red);border:1px solid rgba(255,51,88,0.5)}
+.deskCard.expired{background:#15090c;border-color:rgba(255,51,88,0.35);opacity:0.92}
+.signalBig.expired{color:var(--red);border:1.5px solid var(--red);background:#26080e;box-shadow:0 0 24px rgba(255,51,88,0.28)}
 .deskCardLevels{display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;margin-top:6px}
 .deskCardLevels b{color:#ffffff}
 .deskCardTrigger{font-size:10px;color:var(--muted-light);margin-top:5px;line-height:1.3}
@@ -2045,6 +2048,109 @@ function gateSummary(gates){
 function set(id,value){const el=$(id);if(el)el.textContent=value}
 function setHtml(id,value){const el=$(id);if(el)el.innerHTML=value}
 
+let validityTimerInterval = null;
+
+function getSetupValidity(sig){
+  if(!sig) return { hasSetup:false, isExpired:false, isInvalidated:false, isReplaced:false, isValid:false, reason:"No signal available" };
+  const conf = sig.confirmed_setup;
+  const status = conf?.status || sig.setup_status || (sig.is_expired ? "EXPIRED" : null);
+
+  if(status === "EXPIRED"){
+    const vuStr = conf?.valid_until || sig.valid_until;
+    return { hasSetup:true, isExpired:true, isInvalidated:false, isReplaced:false, isValid:false, reason:"EXPIRED — DO NOT ENTER", validUntilDate: vuStr ? new Date(vuStr) : null };
+  }
+  if(status === "INVALIDATED"){
+    return { hasSetup:true, isExpired:false, isInvalidated:true, isReplaced:false, isValid:false, reason:"INVALIDATED: " + (conf?.invalidation_reason || "Hard gates failed") };
+  }
+  if(status === "REPLACED"){
+    return { hasSetup:true, isExpired:false, isInvalidated:false, isReplaced:true, isValid:false, reason:"REPLACED in daily shortlist" };
+  }
+
+  // Authoritative valid_until string check
+  const vuStr = conf?.valid_until || sig.valid_until;
+  if(!vuStr){
+    return { hasSetup:!!conf, isExpired:true, isInvalidated:false, isReplaced:false, isValid:false, reason:"Missing validity timestamp — DO NOT ENTER" };
+  }
+  const vuDate = new Date(vuStr);
+  if(isNaN(vuDate.getTime())){
+    return { hasSetup:!!conf, isExpired:true, isInvalidated:false, isReplaced:false, isValid:false, reason:"Malformed validity timestamp — DO NOT ENTER" };
+  }
+
+  // Deadline check: conservative Date.now() > vuDate.getTime()
+  const nowMs = Date.now();
+  if(nowMs > vuDate.getTime()){
+    return { hasSetup:true, isExpired:true, isInvalidated:false, isReplaced:false, isValid:false, reason:"EXPIRED — DO NOT ENTER", validUntilDate:vuDate };
+  }
+
+  return { hasSetup:true, isExpired:false, isInvalidated:false, isReplaced:false, isValid:true, validUntilDate:vuDate, remainingMs:vuDate.getTime() - nowMs };
+}
+
+function updateClientValidityTimer(){
+  if(!signal) return;
+  const v = getSetupValidity(signal);
+  const acceptBtn = $("acceptBtn");
+  const validUntilEl = $("validUntil");
+
+  if(v.isExpired){
+    if(acceptBtn && !acceptBtn.classList.contains("reviewed-accept")){
+      acceptBtn.disabled = true;
+      acceptBtn.title = "EXPIRED — DO NOT ENTER: Setup validity deadline has passed";
+    }
+    if(validUntilEl){
+      const timeStr = v.validUntilDate && !isNaN(v.validUntilDate.getTime())
+        ? v.validUntilDate.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST"
+        : "ENDED";
+      validUntilEl.innerHTML = '<span style="color:var(--red);font-weight:700">EXPIRED (' + timeStr + ') — DO NOT ENTER</span>';
+    }
+    const currentStatus = $("reviewStatus");
+    if(currentStatus && !currentStatus.textContent.includes("recorded") && !currentStatus.textContent.includes("accepted")){
+      set("reviewStatus", "EXPIRED — DO NOT ENTER: Setup validity deadline passed. Acceptance disabled.");
+    }
+    const signalBig = $("signal");
+    if(signalBig && !signalBig.classList.contains("buy") && !signalBig.classList.contains("short")){
+      signalBig.className = "signalBig wait expired";
+      set("signal", "EXPIRED");
+    }
+    // Update card in deskCardsGrid if present
+    const cSym = cleanSymbol(selectedSymbol || signal.symbol);
+    const cardEl = document.querySelector(`.deskCard[onclick*="${cSym}"]`);
+    if(cardEl){
+      const badge = cardEl.querySelector('.deskCardLevels + div + div > span:last-child');
+      if(badge && !badge.textContent.includes("EXPIRED")){
+        badge.style.color = "var(--red)";
+        badge.innerHTML = "⛔ EXPIRED — DO NOT ENTER";
+      }
+      const dirBadge = cardEl.querySelector('.deskCardDir');
+      if(dirBadge && !dirBadge.textContent.includes("EXPIRED")){
+        dirBadge.className = "deskCardDir expired";
+        dirBadge.textContent = dirBadge.textContent.split("·")[0].trim() + " · EXPIRED — DO NOT ENTER";
+      }
+    }
+  } else if(v.isInvalidated || v.isReplaced){
+    if(acceptBtn && !acceptBtn.classList.contains("reviewed-accept")){
+      acceptBtn.disabled = true;
+      acceptBtn.title = v.reason;
+    }
+  } else if(v.isValid && v.remainingMs != null){
+    if(validUntilEl && v.validUntilDate){
+      const secRem = Math.max(0, Math.floor(v.remainingMs / 1000));
+      const m = Math.floor(secRem / 60);
+      const s = secRem % 60;
+      const timeStr = v.validUntilDate.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST";
+      validUntilEl.textContent = timeStr + " (" + m + "m " + (s < 10 ? "0" : "") + s + "s)";
+    }
+  }
+}
+
+function startValidityTimer(){
+  if(validityTimerInterval){
+    clearInterval(validityTimerInterval);
+    validityTimerInterval = null;
+  }
+  updateClientValidityTimer();
+  validityTimerInterval = setInterval(updateClientValidityTimer, 1000);
+}
+
 function setReviewControls(enabled, message=""){
   const acceptBtn = $("acceptBtn");
   const rejectBtn = $("rejectBtn");
@@ -2089,6 +2195,32 @@ function setReviewControls(enabled, message=""){
   rejectBtn.classList.remove("reviewed-accept", "reviewed-reject");
   acceptBtn.textContent = "✓ Accept setup";
   rejectBtn.textContent = "✕ Reject setup";
+
+  const v = getSetupValidity(signal);
+  if(v.isExpired){
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = !enabled;
+    acceptBtn.title = "EXPIRED — DO NOT ENTER: Setup validity deadline has passed";
+    if(!message) message = "EXPIRED — DO NOT ENTER: Setup validity ended. Acceptance disabled.";
+    set("reviewStatus", message);
+    return;
+  }
+  if(v.isInvalidated || v.isReplaced){
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = !enabled;
+    acceptBtn.title = v.reason;
+    if(!message) message = v.reason;
+    set("reviewStatus", message);
+    return;
+  }
+  if(!v.isValid){
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = !enabled;
+    acceptBtn.title = v.reason || "Accept disabled: Validity could not be established";
+    if(!message) message = v.reason || "Validity could not be established — DO NOT ENTER.";
+    set("reviewStatus", message);
+    return;
+  }
 
   const gates=signal?.gates||snapshot?.gates||{};
   const gateFresh=gates?.states?.data_fresh!==false;
@@ -2734,22 +2866,41 @@ function render(){
       deskCardsGrid.innerHTML = canonicalCandidates.slice(0, 2).map((cand, idx) => {
         const cSym = cleanSymbol(cand.symbol);
         const isActive = (cSym === cleanSymbol(selectedSymbol));
-        const cDir = String(cand.direction || (cand.signal === "SELL" ? "SHORT" : cand.signal) || "BUY").toUpperCase();
-        const dirCls = cDir === "BUY" ? "buy" : (cDir === "SHORT" ? "short" : "wait");
         const cSig = signalMap[cSym] || (cSym === cleanSymbol(snapshot?.v1_signal?.symbol) ? snapshot.v1_signal : null);
-        const confSetup = cSig?.confirmed_setup;
-        const cStatus = confSetup?.status || (cSig?.is_expired ? "EXPIRED" : (cand.gates?.approved ? "CONFIRMED" : "WAITING_TRIGGER"));
+        const confSetup = cand.confirmed_setup || cSig?.confirmed_setup;
+        const rawStatus = cand.status || confSetup?.status || (cSig?.is_expired ? "EXPIRED" : null);
+        const cValidity = getSetupValidity(cSig || {confirmed_setup: confSetup, gates: cand.gates, valid_until: cand.valid_until});
+        const cStatus = cValidity.isExpired ? "EXPIRED" : (rawStatus || (cand.gates?.approved ? "CONFIRMED" : "WAITING_TRIGGER"));
+        const cDir = String(cand.direction || (cand.signal === "SELL" ? "SHORT" : cand.signal) || "BUY").toUpperCase();
+        const dirCls = cStatus === "EXPIRED" ? "expired" : (cDir === "BUY" ? "buy" : (cDir === "SHORT" ? "short" : "wait"));
         const cEntry = confSetup?.entry_price ?? cand.entry ?? cSig?.entry ?? 0;
         const cSl = confSetup?.stop_loss_price ?? cand.stop_loss ?? cSig?.stop_loss ?? 0;
         const cTgt = confSetup?.target_price ?? cand.target ?? cSig?.target ?? 0;
         const cRr = confSetup?.risk_reward ?? cand.risk_reward ?? cSig?.risk_reward;
         const cTrigger = confSetup?.entry_trigger || cand.note || "Breakout / breakdown trigger";
         const cLtp = (scannerRows.find(r => cleanSymbol(r.symbol) === cSym)?.price) ?? (cSym === cleanSymbol(top_symbol) ? top_ltp : cEntry);
+        const setupIdStr = confSetup?.setup_id || cand.setup_id || "";
         
-        return '<div class="deskCard ' + (isActive ? 'active ' + (cDir === 'SHORT' ? 'short' : '') : '') + '" onclick="selectSymbol(\'' + esc(cand.symbol) + '\', true)">' +
+        const statusDirText = (cStatus === "EXPIRED")
+          ? esc(cDir) + " · EXPIRED — DO NOT ENTER"
+          : (cStatus === "INVALIDATED")
+          ? esc(cDir) + " · INVALIDATED"
+          : (cStatus === "REPLACED")
+          ? esc(cDir) + " · REPLACED"
+          : esc(cDir) + " · " + esc(cStatus);
+
+        const statusBadge = (cStatus === "EXPIRED")
+          ? '<span style="color:var(--red);font-weight:700">⛔ EXPIRED — DO NOT ENTER</span>'
+          : (cStatus === "INVALIDATED")
+          ? '<span style="color:var(--red);font-weight:700">⚠ INVALIDATED</span>'
+          : (cStatus === "REPLACED")
+          ? '<span style="color:var(--yellow);font-weight:700">↻ REPLACED</span>'
+          : (cand.gates?.approved ? '<span style="color:var(--green)">✓ GATES APPROVED</span>' : '<span style="color:var(--yellow)">WAIT GATES</span>');
+
+        return '<div class="deskCard ' + (cStatus === 'EXPIRED' ? 'expired ' : '') + (isActive ? 'active ' + (cDir === 'SHORT' ? 'short' : '') : '') + '" onclick="selectSymbol(\'' + esc(cand.symbol) + '\', true)">' +
           '<div class="deskCardHead">' +
-            '<span class="deskCardSymbol">#' + (idx + 1) + ' ' + esc(cand.symbol) + ' <span style="font-size:10px;color:var(--muted-light)">' + (confSetup ? '[SETUP: ' + esc(confSetup.setup_id.slice(-8)) + ']' : '') + '</span></span>' +
-            '<span class="deskCardDir ' + dirCls + '">' + esc(cDir) + ' · ' + esc(cStatus) + '</span>' +
+            '<span class="deskCardSymbol">#' + (idx + 1) + ' ' + esc(cand.symbol) + ' <span style="font-size:10px;color:var(--muted-light)">' + (setupIdStr ? '[SETUP: ' + esc(setupIdStr.slice(-8)) + ']' : '') + '</span></span>' +
+            '<span class="deskCardDir ' + dirCls + '">' + statusDirText + '</span>' +
           '</div>' +
           '<div class="deskCardLevels">' +
             '<span>Entry: <b>' + money(cEntry) + '</b></span>' +
@@ -2760,7 +2911,7 @@ function render(){
           '<div class="deskCardTrigger">🎯 ' + esc(cTrigger) + '</div>' +
           '<div style="font-size:10px;color:#8ea5bb;margin-top:4px;display:flex;justify-content:space-between">' +
             '<span>Live LTP: <b style="color:#ffffff">' + money(cLtp) + '</b></span>' +
-            '<span style="color:' + (cand.gates?.approved ? 'var(--green)' : 'var(--yellow)') + '">' + (cand.gates?.approved ? '✓ GATES APPROVED' : 'WAIT GATES') + '</span>' +
+            statusBadge +
           '</div>' +
         '</div>';
       }).join("");
@@ -2802,11 +2953,23 @@ function render(){
   set("exchangeBadge",snapshot.market?.exchange||snapshot.session?.exchange||"NSE");
   const isSelectedCand = finalCand?.selected?.symbol && (finalCand.selected.symbol === signal.symbol);
   const rankBadge = $("selectionRankBadge");
+  const cValidity = getSetupValidity(signal);
   if(rankBadge){
     if(isSelectedCand){
       rankBadge.style.display = "inline-block";
-      rankBadge.className = "badge green";
-      rankBadge.textContent = "★ SELECTED CANDIDATE (Score: " + (finalCand.selected.final_score != null ? Number(finalCand.selected.final_score).toFixed(3) : "1.0") + (frozenStatus ? " • " + frozenStatus : "") + ")";
+      if(cValidity.isExpired){
+        rankBadge.className = "badge red";
+        rankBadge.textContent = "★ SELECTED CANDIDATE • EXPIRED — DO NOT ENTER";
+      } else if(frozenStatus === "INVALIDATED"){
+        rankBadge.className = "badge red";
+        rankBadge.textContent = "★ SELECTED CANDIDATE • INVALIDATED";
+      } else if(frozenStatus === "REPLACED"){
+        rankBadge.className = "badge yellow";
+        rankBadge.textContent = "★ SELECTED CANDIDATE • REPLACED";
+      } else {
+        rankBadge.className = "badge green";
+        rankBadge.textContent = "★ SELECTED CANDIDATE (Score: " + (finalCand.selected.final_score != null ? Number(finalCand.selected.final_score).toFixed(3) : "1.0") + (frozenStatus ? " • " + frozenStatus : "") + ")";
+      }
     } else {
       const eligibleItem = (finalCand?.eligible || []).find(e => e.symbol === signal.symbol);
       if(eligibleItem){
@@ -2829,8 +2992,16 @@ function render(){
     set("entryTriggerCondition", frozenTrigger);
   }
 
-  $("signal").className="signalBig "+cls; set("signal",uiSignal);
-  set("confidence",pct(signal.confidence)); set("validUntil",new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
+  if(cValidity.isExpired){
+    $("signal").className="signalBig wait expired";
+    set("signal","EXPIRED");
+    setHtml("validUntil",'<span style="color:var(--red);font-weight:700">EXPIRED — DO NOT ENTER</span>');
+  } else {
+    $("signal").className="signalBig "+cls;
+    set("signal",uiSignal);
+    set("confidence",pct(signal.confidence));
+    set("validUntil",signal.valid_until ? (new Date(signal.valid_until).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST") : "—");
+  }
   if(signal.timestamp){
     set("decisionTime",new Date(signal.timestamp).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"})+" IST");
     if($("decisionTimeChip")) $("decisionTimeChip").style.display = "inline-block";
@@ -3786,6 +3957,24 @@ async function submitReview(action){
     openReviewPanel(true);
     return;
   }
+  if(action === "ACCEPT"){
+    const v = getSetupValidity(signal);
+    if(v.isExpired){
+      setReviewControls(false, "Review blocked: EXPIRED — DO NOT ENTER.");
+      openReviewPanel(true);
+      return;
+    }
+    if(v.isInvalidated || v.isReplaced){
+      setReviewControls(false, "Review blocked: " + v.reason);
+      openReviewPanel(true);
+      return;
+    }
+    if(!v.isValid){
+      setReviewControls(false, "Review blocked: " + (v.reason || "Setup validity could not be established."));
+      openReviewPanel(true);
+      return;
+    }
+  }
   const acceptBtn=$("acceptBtn");
   const rejectBtn=$("rejectBtn");
   if(acceptBtn) acceptBtn.disabled=true;
@@ -3803,7 +3992,19 @@ async function submitReview(action){
   }
   set("reviewStatus","Recording "+action+" review...");
   try{
-    const r=await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,symbol:selectedSymbol||signal?.symbol||null,reviewed_at:new Date().toISOString(),review_note:$("reviewNote").value})});
+    const setupId = signal?.confirmed_setup?.setup_id || 
+      (snapshot?.views?.final_candidate?.selected_candidates?.find(c => cleanSymbol(c.symbol) === cleanSymbol(selectedSymbol || signal?.symbol))?.setup_id) || null;
+    const r=await fetch("/api/review",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        action,
+        symbol:selectedSymbol||signal?.symbol||null,
+        setup_id:setupId,
+        reviewed_at:new Date().toISOString(),
+        review_note:$("reviewNote").value
+      })
+    });
     const d=await r.json();if(!r.ok)throw new Error(d.error||"review failed");
     currentReviewId=d.review_id;
     const recorded={
@@ -4519,6 +4720,15 @@ loadInitialState();
 initVoices();
 loadReviewJournal();
 poll();setInterval(poll,1000);
+startValidityTimer();
+document.addEventListener("visibilitychange", ()=>{
+  if(!document.hidden){
+    updateClientValidityTimer();
+  }
+});
+window.addEventListener("focus", ()=>{
+  updateClientValidityTimer();
+});
 </script>
 </body>
 </html>

@@ -29,7 +29,8 @@ from journal.manual_review import (
     ManualReviewJournal,
     ManualReviewStore,
 )
-from v1_signal.contracts import V1SignalContract
+from v1_signal.contracts import ConfirmedSetup, V1SetupStatus, V1SignalContract
+from v1_signal.store import SetupStore
 
 
 class DashboardConfigurationError(RuntimeError):
@@ -110,6 +111,15 @@ def _signal_from_snapshot(
         payload = views.get("v1_signal")
     if not isinstance(payload, dict):
         raise DashboardConfigurationError("snapshot does not contain a canonical v1_signal object")
+    vu = payload.get("valid_until")
+    if vu is None or str(vu).strip() in ("", "None", "null"):
+        raise ValueError("signal has missing validity deadline")
+    try:
+        dt = datetime.fromisoformat(str(vu))
+        if dt.tzinfo is None:
+            raise ValueError("signal has missing validity deadline: must be timezone-aware")
+    except Exception as exc:
+        raise ValueError("signal has missing or unparseable validity deadline") from exc
     return V1SignalContract.from_dict(payload)
 
 
@@ -195,8 +205,71 @@ def record_review(
     reviewed_at: datetime,
     review_note: str,
     symbol: str | None = None,
+    setup_id: str | None = None,
+    setup_store: SetupStore | None = None,
 ):
     snapshot = _read_json(snapshot_path)
+
+    # Validate setup_id binding, status, and validity window if provided or present
+    target_setup = None
+    target_setup_dict = None
+    if setup_store is None:
+        try:
+            setup_store = SetupStore()
+        except Exception:
+            setup_store = None
+
+    if setup_id:
+        if setup_store is not None:
+            try:
+                target_setup = setup_store.get_setup(setup_id)
+            except Exception:
+                target_setup = None
+
+        if target_setup is None:
+            for sig_key, sig_val in snapshot.get("views", {}).get("v1_signals", {}).items():
+                if isinstance(sig_val, dict):
+                    conf = sig_val.get("confirmed_setup")
+                    if isinstance(conf, dict) and conf.get("setup_id") == setup_id:
+                        target_setup_dict = conf
+                        break
+            if target_setup_dict is None:
+                final_cand = snapshot.get("views", {}).get("final_candidate", {})
+                for c in final_cand.get("selected_candidates", []):
+                    if isinstance(c, dict) and c.get("setup_id") == setup_id:
+                        target_setup_dict = c
+                        break
+            if target_setup is None and target_setup_dict is None:
+                raise ValueError(f"unknown setup_id '{setup_id}'")
+
+        setup_sym = target_setup.symbol if target_setup else target_setup_dict.get("symbol")
+        if symbol and setup_sym and symbol.strip().upper() != setup_sym.strip().upper():
+            raise ValueError(
+                f"mismatched review request: setup_id '{setup_id}' belongs to {setup_sym}, not {symbol}"
+            )
+        if not symbol and setup_sym:
+            symbol = setup_sym
+
+        setup_status = target_setup.status.value if target_setup else target_setup_dict.get("status")
+        if setup_status in (V1SetupStatus.EXPIRED.value, V1SetupStatus.INVALIDATED.value, V1SetupStatus.REPLACED.value):
+            raise ValueError(f"setup '{setup_id}' cannot be reviewed: current status is {setup_status}")
+
+        setup_valid_until = target_setup.valid_until if target_setup else None
+        if setup_valid_until is None and target_setup_dict:
+            vu_str = target_setup_dict.get("valid_until")
+            if vu_str:
+                try:
+                    setup_valid_until = datetime.fromisoformat(vu_str)
+                    if setup_valid_until.tzinfo is None:
+                        setup_valid_until = setup_valid_until.replace(tzinfo=timezone.utc)
+                except Exception:
+                    pass
+
+        if setup_valid_until is None:
+            raise ValueError(f"setup '{setup_id}' has missing or unparseable validity deadline")
+        elif reviewed_at > setup_valid_until:
+            raise ValueError(f"setup '{setup_id}' has expired (validity ended {setup_valid_until.isoformat()})")
+
     signal = _signal_from_snapshot(snapshot, symbol=symbol)
     review_action = ManualReviewAction(action)
 
@@ -243,6 +316,8 @@ def record_review(
             )
 
         # 3. Signal expiration and WAIT signal validation
+        if signal.valid_until is None and not signal.is_expired:
+            raise ValueError("cannot accept setup with missing validity deadline")
         is_expired = (
             (reviewed_at > signal.valid_until)
             if (reviewed_at is not None and signal.valid_until is not None)
@@ -552,6 +627,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 action = str(payload.get("action", "")).strip().upper()
                 if action not in {item.value for item in ManualReviewAction}:
                     raise ValueError("action must be ACCEPT or REJECT")
+                setup_id = str(payload.get("setup_id", "")).strip() or None
                 record = record_review(
                     snapshot_path=self.snapshot_path,
                     journal=self.journal,
@@ -559,6 +635,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     reviewed_at=datetime.fromisoformat(str(payload["reviewed_at"])),
                     review_note=str(payload.get("review_note", "")),
                     symbol=str(payload.get("symbol", "")).strip().upper() or None,
+                    setup_id=setup_id,
                 )
                 self._send_json(201, record.to_dict())
                 return
