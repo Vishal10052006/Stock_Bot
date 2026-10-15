@@ -132,8 +132,17 @@ class NewsRiskPolicyEngine:
             cat = str(ev.attributes.get("category", ev.event_type.value))
             sub = str(ev.attributes.get("subtype", ""))
             is_rumor = bool(ev.attributes.get("is_rumor", False))
+            is_ambiguous = bool(
+                ev.attributes.get("is_ambiguous", False)
+                or ev.confidence < 0.60
+                or "AMBIGUOUS_ENTITY" in ev.attributes.get("uncertainty_flags", ())
+            )
             s_score = float(ev.attributes.get("sentiment_score", 0.0))
             importance = float(ev.importance)
+
+            if is_ambiguous:
+                if "AMBIGUOUS_ENTITY" not in flags:
+                    flags.append("AMBIGUOUS_ENTITY")
 
             # A. Regulatory & Government Policy
             if cat == EventCategory.REGULATORY_POLICY.value:
@@ -143,14 +152,20 @@ class NewsRiskPolicyEngine:
                     EventSubtype.RBI_PENALTY.value,
                     EventSubtype.SHOW_CAUSE.value,
                 }:
-                    if self.config.block_on_regulatory:
+                    if is_ambiguous:
+                        warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
+                        max_adverse_importance = max(max_adverse_importance, min(0.40, importance * 0.5))
+                    elif self.config.block_on_regulatory:
                         blocking_reasons.append(NewsRiskReasonCode.REGULATORY_ENFORCEMENT_BLOCK.value)
                         max_adverse_importance = max(max_adverse_importance, importance)
 
             # B. Litigation & Insolvency
             elif cat == EventCategory.LITIGATION_DISPUTES.value:
                 if sub == EventSubtype.NCLT_INSOLVENCY.value:
-                    if self.config.block_on_insolvency:
+                    if is_ambiguous:
+                        warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
+                        max_adverse_importance = max(max_adverse_importance, min(0.40, importance * 0.5))
+                    elif self.config.block_on_insolvency:
                         blocking_reasons.append(NewsRiskReasonCode.INSOLVENCY_NCLT_BLOCK.value)
                         max_adverse_importance = max(max_adverse_importance, importance)
                 elif sub == EventSubtype.TAX_DEMAND.value:
@@ -163,13 +178,20 @@ class NewsRiskPolicyEngine:
             # C. Management & Governance
             elif cat == EventCategory.MANAGEMENT_GOVERNANCE.value:
                 if sub == EventSubtype.AUDITOR_RESIGNATION.value:
-                    if self.config.block_on_governance:
+                    if is_ambiguous:
+                        warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
+                        max_adverse_importance = max(max_adverse_importance, min(0.40, importance * 0.5))
+                    elif self.config.block_on_governance:
                         blocking_reasons.append(NewsRiskReasonCode.AUDITOR_RESIGNATION_BLOCK.value)
                         max_adverse_importance = max(max_adverse_importance, importance)
                 elif sub == EventSubtype.PROMOTER_PLEDGE.value:
                     if s_score < -0.2:
-                        blocking_reasons.append(NewsRiskReasonCode.PROMOTER_CRISIS_BLOCK.value)
-                        max_adverse_importance = max(max_adverse_importance, importance)
+                        if is_ambiguous:
+                            warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
+                            max_adverse_importance = max(max_adverse_importance, min(0.40, importance * 0.5))
+                        else:
+                            blocking_reasons.append(NewsRiskReasonCode.PROMOTER_CRISIS_BLOCK.value)
+                            max_adverse_importance = max(max_adverse_importance, importance)
                     else:
                         warning_reasons.append(NewsRiskReasonCode.MANAGEMENT_CHANGE_WARN.value)
                 elif sub in {EventSubtype.MD_CEO_RESIGNATION.value, EventSubtype.BOARD_CHANGE.value}:
@@ -178,7 +200,10 @@ class NewsRiskPolicyEngine:
 
             # D. Operational Disruptions
             elif cat == EventCategory.OPERATIONAL_DISRUPTIONS.value:
-                if self.config.block_on_severe_disruption:
+                if is_ambiguous:
+                    warning_reasons.append(NewsRiskReasonCode.UNCONFIRMED_RUMOR_WARN.value)
+                    max_adverse_importance = max(max_adverse_importance, min(0.40, importance * 0.5))
+                elif self.config.block_on_severe_disruption:
                     blocking_reasons.append(NewsRiskReasonCode.OPERATIONAL_DISRUPTION_BLOCK.value)
                     max_adverse_importance = max(max_adverse_importance, importance)
 

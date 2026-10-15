@@ -568,3 +568,107 @@ class TestControlledNewsRiskCounterfactualScenarios:
         assert m3_assessment["risk_score"] <= 0.60
         assert "UNCONFIRMED_RUMOR" in m3_assessment["uncertainty_flags"]
         assert record.decision_status == DecisionStatus.REVIEW_REQUIRED
+
+    # -------------------------------------------------------------------------
+    # Scenario 8: Irrelevant news (Unrelated entity / no contagion)
+    # -------------------------------------------------------------------------
+    def test_scenario_8_irrelevant_news_does_not_create_unjustified_block(self):
+        """Scenario 8: Severe adverse news for an unrelated entity.
+        Must NOT block or warn on target symbol if there is no company match or transmission channel.
+        """
+        unrelated_ev = ResearchEvent(
+            event_id="ev-unrelated-foreign-001",
+            document_id="doc-foreign-001",
+            event_type=EventType.REGULATORY,
+            symbol="FOREIGN_CORP",
+            event_time=self.decision_time - timedelta(hours=1),
+            available_at=self.decision_time - timedelta(minutes=45),
+            importance=0.95,
+            confidence=0.98,
+            evidence="Foreign entity regulatory license revoked in overseas jurisdiction.",
+            attributes={
+                "category": EventCategory.REGULATORY_POLICY.value,
+                "subtype": EventSubtype.REGULATORY_BAN.value,
+                "sentiment_label": "BEARISH",
+                "sentiment_score": -0.95,
+            },
+        )
+
+        candle, pred, analysis, risk_eng, risk_ctx, r_ctx = _build_baseline_market_inputs(
+            symbol="RELIANCE",
+            decision_time=self.decision_time,
+            events=(unrelated_ev,),
+            sector="OIL_GAS_ENERGY",
+        )
+
+        record = self.pipeline.evaluate(
+            candle=candle,
+            prediction=pred,
+            analysis_result=analysis,
+            risk_engine=risk_eng,
+            risk_context=risk_ctx,
+            research_context=r_ctx,
+            as_of=self.decision_time,
+            persist=True,
+        )
+
+        m3_assessment = record.news_risk_assessment
+        assert m3_assessment is not None
+        assert m3_assessment["gate_status"] == NewsRiskGateStatus.CLEAR.value
+        assert m3_assessment["risk_score"] <= 0.05
+        assert NewsRiskReasonCode.NO_ADVERSE_EVENTS_CLEAR.value in m3_assessment["reason_codes"]
+        assert record.decision_status == DecisionStatus.ELIGIBLE_FOR_REVIEW
+
+    # -------------------------------------------------------------------------
+    # Scenario 9: Ambiguous entity resolution
+    # -------------------------------------------------------------------------
+    def test_scenario_9_ambiguous_entity_resolution_prevents_unsupported_block(self):
+        """Scenario 9: Severe regulatory headline with ambiguous entity resolution.
+        Low entity confidence (<0.60) or ambiguous identity must NOT create an unsupported hard block.
+        Instead, it flags AMBIGUOUS_ENTITY and safely evaluates to WARN / REVIEW_REQUIRED.
+        """
+        ambiguous_ev = ResearchEvent(
+            event_id="ev-ambiguous-headline-001",
+            document_id="doc-ambig-001",
+            event_type=EventType.REGULATORY,
+            symbol="RELIANCE",
+            event_time=self.decision_time - timedelta(minutes=30),
+            available_at=self.decision_time - timedelta(minutes=20),
+            importance=0.95,
+            confidence=0.45,  # Low confidence entity resolution
+            evidence="Regulatory inquiry initiated into unnamed entity with potential conglomerate links.",
+            attributes={
+                "category": EventCategory.REGULATORY_POLICY.value,
+                "subtype": EventSubtype.SEBI_ORDER.value,
+                "is_ambiguous": True,
+                "entity_resolution_confidence": 0.45,
+                "sentiment_label": "BEARISH",
+                "sentiment_score": -0.80,
+            },
+        )
+
+        candle, pred, analysis, risk_eng, risk_ctx, r_ctx = _build_baseline_market_inputs(
+            symbol="RELIANCE",
+            decision_time=self.decision_time,
+            events=(ambiguous_ev,),
+            sector="OIL_GAS_ENERGY",
+        )
+
+        record = self.pipeline.evaluate(
+            candle=candle,
+            prediction=pred,
+            analysis_result=analysis,
+            risk_engine=risk_eng,
+            risk_context=risk_ctx,
+            research_context=r_ctx,
+            as_of=self.decision_time,
+            persist=True,
+        )
+
+        m3_assessment = record.news_risk_assessment
+        assert m3_assessment is not None
+        # Invariant: Must NOT hard BLOCK when entity confidence is ambiguous
+        assert m3_assessment["gate_status"] == NewsRiskGateStatus.WARN.value
+        assert "AMBIGUOUS_ENTITY" in m3_assessment["uncertainty_flags"]
+        assert record.decision_status == DecisionStatus.REVIEW_REQUIRED
+        assert record.eligibility_status == EligibilityStatus.REVIEW_REQUIRED
