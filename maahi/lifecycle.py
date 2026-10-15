@@ -63,6 +63,15 @@ from .night_research import (
     create_default_dataset_registry,
     resolve_authoritative_hypothesis_status,
 )
+from journal.empirical_engine import (
+    EvaluatedTradeOutcome,
+    ExecutionCategory,
+    TradeOutcomeResult,
+)
+from journal.manual_review import (
+    ManualOutcomeStatus,
+    ManualReviewStore,
+)
 from .voice import MaahiVoice
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -767,12 +776,63 @@ class MaahiLifecycleOrchestrator:
 
         self.research_engine.verify_production_immutability()
 
-        # 1. Daily summary generation
+        # 1. Ingest observed trade outcomes from manual review journal
+        evaluated_outcomes: list[EvaluatedTradeOutcome] = []
+        possible_journal_paths = [
+            runtime_dir / "sessions" / "LOCAL-REVIEW" / "manual_review.jsonl",
+            runtime_dir / "manual_review.jsonl",
+            self.state_dir / "manual_review.jsonl",
+        ]
+        journal_file = next((p for p in possible_journal_paths if p.exists()), None)
+        if journal_file is not None:
+            try:
+                store = ManualReviewStore(journal_file)
+                reviews_by_id = {r.review_id: r for r in store.reviews()}
+                for out in store.outcomes():
+                    rev = reviews_by_id.get(out.review_id)
+                    is_done = out.status == ManualOutcomeStatus.CLOSED
+                    if out.net_pnl is not None and out.net_pnl > 0:
+                        res = TradeOutcomeResult.TARGET_HIT
+                    elif out.net_pnl is not None and out.net_pnl < 0:
+                        res = TradeOutcomeResult.STOP_HIT
+                    elif out.status == ManualOutcomeStatus.CLOSED:
+                        res = TradeOutcomeResult.MANUALLY_CLOSED
+                    else:
+                        res = TradeOutcomeResult.UNKNOWN
+
+                    gross = None
+                    if out.net_pnl is not None:
+                        gross = out.net_pnl + (out.fees or 0.0) + (out.slippage_cost or 0.0)
+
+                    evaluated_outcomes.append(
+                        EvaluatedTradeOutcome(
+                            trade_id=out.outcome_id,
+                            symbol=rev.symbol if rev else "UNKNOWN",
+                            direction=rev.signal if rev else "BUY",
+                            category=ExecutionCategory.ACTUAL_EXECUTION if out.status in (ManualOutcomeStatus.EXECUTED, ManualOutcomeStatus.CLOSED) else ExecutionCategory.RECOMMENDATION,
+                            outcome=res,
+                            entry_price=out.entry_price,
+                            exit_price=out.exit_price,
+                            entry_time=out.execution_timestamp,
+                            exit_time=out.exit_timestamp,
+                            quantity=out.quantity,
+                            gross_pnl=gross,
+                            net_pnl=out.net_pnl,
+                            fees=out.fees,
+                            slippage=out.slippage_cost,
+                            is_complete=is_done,
+                            incomplete_reason=None if is_done else f"Status is {out.status.value}",
+                            strategy_version=(rev.provenance.get("model_version") if rev and rev.provenance else "phase9-logistic-v1") or "phase9-logistic-v1",
+                        )
+                    )
+            except Exception:
+                pass
+
         summary_error: str | None = None
         try:
             self.research_engine.generate_daily_summary(
                 session_date=session_str,
-                evaluated_outcomes=(),
+                evaluated_outcomes=tuple(evaluated_outcomes),
             )
         except Exception as exc:
             summary_error = f"Summary generation failed: {exc}"
@@ -893,7 +953,7 @@ class MaahiLifecycleOrchestrator:
                     try:
                         comparison, cand_rec = runner.run_experiment(hyp.hypothesis_id)
                         break
-                    except (DatasetNotApprovedError, DatasetIntegrityError):
+                    except (DatasetNotApprovedError, DatasetIntegrityError, FileNotFoundError):
                         raise
                     except (TimeoutError, Exception) as exc:
                         last_exc = exc
@@ -936,7 +996,7 @@ class MaahiLifecycleOrchestrator:
                     any_success = True
                 else:
                     any_failed = True
-            except (DatasetNotApprovedError, DatasetIntegrityError) as e:
+            except (DatasetNotApprovedError, DatasetIntegrityError, FileNotFoundError) as e:
                 h_end = self.current_time_ist().isoformat()
                 exp_rec = ExperimentJobRecord(
                     run_id=run_id,
@@ -1234,15 +1294,15 @@ class MaahiLifecycleOrchestrator:
             if act_rec.outcome == "RUNNING":
                 is_dead = False
                 reason = "Interrupted"
-                if act_rec.session_date < today_str:
-                    is_dead = True
-                    reason = "Process interrupted: Session ended without clean market close reconciliation"
-                elif act_rec.process_id is not None and act_rec.process_id != os.getpid():
+                if act_rec.process_id is not None and act_rec.process_id != os.getpid():
                     try:
                         os.kill(act_rec.process_id, 0)
                     except OSError:
                         is_dead = True
                         reason = f"Process crashed or was killed: Owning process (PID {act_rec.process_id}) terminated unexpectedly"
+                if not is_dead and act_rec.session_date < today_str:
+                    is_dead = True
+                    reason = "Process interrupted: Session ended without clean market close reconciliation"
 
                 if is_dead:
                     interrupted_rec = JobRecord(

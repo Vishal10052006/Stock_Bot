@@ -640,6 +640,7 @@ class TestPhase7NightResearchAndControlledSelfLearning(unittest.TestCase):
         pipeline = NightResearchPipeline(
             engine=NightResearchEngine(registry=self.research_registry),
             data_dir=repo_data_dir,
+            artifact_dir=self.temp_path / "pipe_art",
         )
 
         # Execute VWAP hypothesis

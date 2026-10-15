@@ -381,16 +381,17 @@ class TestLifecycleDurationAndPersistence(unittest.TestCase):
         """On orchestrator restart, in-flight jobs from a dead process are classified as INTERRUPTED."""
         # Write an in-flight RUNNING job record with a non-existent PID
         dead_pid = 99999999
+        s_date = str(datetime.now(IST).date())
         stale_record = {
             "run_id": "RUN-CRASHED-01",
-            "job_name": "ACTIVE_MARKET_2026-10-14",
+            "job_name": f"ACTIVE_MARKET_{s_date}",
             "stage": "ACTIVE_MARKET",
-            "session_date": "2026-10-14",
-            "start_time": "2026-10-14T09:15:00+05:30",
+            "session_date": s_date,
+            "start_time": f"{s_date}T09:15:00+05:30",
             "end_time": "",
             "wall_clock_time": "2026-10-14T03:45:00Z",
             "outcome": "RUNNING",
-            "heartbeat_time": "2026-10-14T09:20:00+05:30",
+            "heartbeat_time": f"{s_date}T09:20:00+05:30",
             "process_id": dead_pid,
             "attempt": 1,
             "input_versions": {},
