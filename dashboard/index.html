@@ -175,6 +175,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .chatQuick button{background:#0e1724;border:1px solid #23344b;border-radius:8px;padding:7px 11px;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s}
 .chatQuick button:hover{background:#172538;color:#38bdf8;border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,0.25)}
 @keyframes chatFadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@keyframes livePulse{0%{transform:scale(0.85);opacity:0.6}50%{transform:scale(1.25);opacity:1}100%{transform:scale(0.85);opacity:0.6}}
+.pulseDot{width:8px;height:8px;border-radius:50%;display:inline-block;animation:livePulse 1.4s infinite ease-in-out}
 
 .reviewPanel{display:none}.reviewPanel.open{display:block}
 .field{display:grid;gap:6px;margin-top:10px}
@@ -2725,22 +2727,38 @@ function renderDailyLifecycle(){
     if(stages.length){
       schedTbody.innerHTML = stages.map(s => {
         let stateBadgeCls = "gray";
-        if(s.current_state === "SUCCESS") stateBadgeCls = "green";
-        else if(s.current_state === "RUNNING") stateBadgeCls = "cyan";
-        else if(s.current_state === "FAILED" || s.current_state === "DEGRADED") stateBadgeCls = "red";
-        else if(s.current_state === "WAITING") stateBadgeCls = "yellow";
+        let liveIndicatorHtml = "";
 
-        let schedBadgeCls = "cyan";
-        if(s.schedule_status === "CONFIGURED") schedBadgeCls = "green";
-        else if(s.schedule_status === "EVENT_TRIGGERED") schedBadgeCls = "yellow";
-        else if(s.schedule_status === "MANUAL_CONTROLLED") schedBadgeCls = "gray";
+        const isRunning = (s.current_state === "RUNNING");
+        const isSuccess = (s.current_state === "SUCCESS");
+        const isWaiting = (s.current_state === "WAITING");
+        const isFailed = (s.current_state === "FAILED" || s.current_state === "DEGRADED");
+        const isStandby = (s.current_state === "STANDBY" || s.current_state === "STOPPED");
 
-        return '<tr>' +
-          '<td><b>' + esc(s.letter) + '. ' + esc(s.name) + '</b></td>' +
+        if(isRunning){
+          stateBadgeCls = "cyan";
+          liveIndicatorHtml = '<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(0,245,155,0.14);border:1px solid #00f59b;color:#00f59b;font-size:11px;font-weight:800;padding:4px 10px;border-radius:20px;box-shadow:0 0 14px rgba(0,245,155,0.3)"><span class="pulseDot" style="background:#00f59b"></span>🟢 LIVE • WORK IN PROGRESS</span>';
+        } else if(isSuccess){
+          stateBadgeCls = "green";
+          liveIndicatorHtml = '<span class="badge green" style="font-size:11px;padding:4px 9px">✅ DONE • WORK COMPLETED</span>';
+        } else if(isWaiting){
+          stateBadgeCls = "yellow";
+          liveIndicatorHtml = '<span class="badge yellow" style="font-size:11px;padding:4px 9px">⏳ STANDBY • PENDING WORK</span>';
+        } else if(isFailed){
+          stateBadgeCls = "red";
+          liveIndicatorHtml = '<span class="badge red" style="font-size:11px;padding:4px 9px">⚠️ ' + esc(s.current_state) + '</span>';
+        } else {
+          liveIndicatorHtml = '<span class="badge gray" style="font-size:11px;padding:4px 9px">⚪ ' + esc(s.schedule_status || s.current_state) + '</span>';
+        }
+
+        const activeRowStyle = isRunning ? 'style="background:#071b26;border-left:3px solid #38bdf8;"' : '';
+
+        return '<tr ' + activeRowStyle + '>' +
+          '<td><b>' + esc(s.letter) + '. ' + esc(s.name) + '</b>' + (isRunning ? ' <span class="badge cyan" style="font-size:9px;margin-left:4px">LIVE NOW</span>' : '') + '</td>' +
           '<td><div style="font-weight:600">' + esc(s.schedule_expression) + '</div><div style="font-size:10px;color:var(--muted-light)">Next: ' + esc(s.next_scheduled_execution) + '</div></td>' +
           '<td style="font-size:11px;color:#cbd5e1">' + esc(s.primary_operation) + '</td>' +
           '<td><span class="badge ' + stateBadgeCls + '">' + esc(s.current_state) + '</span>' + (s.last_job_id ? '<br><code style="font-size:9px;color:var(--muted)">' + esc(s.last_job_id) + '</code>' : '') + '</td>' +
-          '<td><span class="badge ' + schedBadgeCls + '">' + esc(s.schedule_status) + '</span></td>' +
+          '<td>' + liveIndicatorHtml + '</td>' +
           '</tr>';
       }).join("");
     } else {
@@ -2878,13 +2896,20 @@ function renderLifecycleHistoryTable(data){
       ? '<button class="btn" style="padding:2px 8px;font-size:10px" onclick="showStageDetail(' + idx + ')">Inspect</button>'
       : '<span style="color:var(--muted);font-size:10px">No record</span>';
 
+    let statusBadgeHtml = '<span class="badge ' + statBadgeCls + '">' + esc(st.final_status) + '</span>';
+    if(st.final_status === "SUCCESS") statusBadgeHtml = '<span class="badge green">✅ SUCCESS (DONE)</span>';
+    else if(st.final_status === "RUNNING") statusBadgeHtml = '<span class="badge cyan" style="box-shadow:0 0 10px rgba(56,189,248,0.4)">🟢 IN PROGRESS</span>';
+    else if(st.final_status === "INTERRUPTED") statusBadgeHtml = '<span class="badge red">⚠️ INTERRUPTED</span>';
+    else if(st.final_status === "FAILED") statusBadgeHtml = '<span class="badge red">❌ FAILED</span>';
+    else if(st.final_status === "UNKNOWN") statusBadgeHtml = '<span class="badge gray">⚪ NO RECORD</span>';
+
     return '<tr>' +
       '<td><b>' + esc(st.letter) + '. ' + esc(st.stage) + '</b></td>' +
       '<td style="font-size:11px;color:#cbd5e1">' + esc(st.primary_operation) + '</td>' +
       '<td>' + startedBadge + '</td>' +
       '<td style="font-size:11px">' + timeRange + '</td>' +
       '<td style="font-size:11px">' + durHtml + '</td>' +
-      '<td><span class="badge ' + statBadgeCls + '">' + esc(st.final_status) + '</span></td>' +
+      '<td>' + statusBadgeHtml + '</td>' +
       '<td>' + Number(st.retries || 0) + '</td>' +
       '<td><div style="display:flex;align-items:center;gap:6px">' + (st.job_id ? '<code style="font-size:10px">' + esc(st.job_id) + '</code>' : '') + detailBtn + '</div></td>' +
       '</tr>';
