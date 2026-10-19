@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CERT-08 paper-soak evidence harness.
+"""CERT-08 paper-soak evidence harness (SB-PAPER-01.5).
 
 The harness validates already-produced virtual-session artifacts. It never
 creates trades, contacts a broker, or fabricates duration/evidence.
@@ -12,89 +12,21 @@ window; overnight time is never counted.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import sys
-from datetime import timedelta
 from pathlib import Path
+import sys
 from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import pandas as pd
-
-from scripts.validate_virtual_session import validate_session
-
-
-def _session_paths(value: Path | Iterable[Path]) -> tuple[Path, ...]:
-    """Normalize one or many session paths."""
-    if isinstance(value, (str, Path)):
-        return (Path(value),)
-    return tuple(Path(item) for item in value)
-
-
-def _load_ledger(session_dir: Path) -> list[dict[str, object]]:
-    """Load one already-persisted account ledger."""
-    path = session_dir / "account_ledger.jsonl"
-    if not path.is_file():
-        raise FileNotFoundError(f"missing account ledger: {path}")
-    rows = [
-        json.loads(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    if not rows:
-        raise ValueError("account ledger is empty")
-    if not all(isinstance(row, dict) for row in rows):
-        raise ValueError("account ledger rows must be JSON objects")
-    return rows
-
-
-def _session_diagnostics(
-    session_dir: Path,
-    *,
-    max_gap_minutes: float | None,
-) -> dict[str, object]:
-    """Validate and summarize one session's observed window and gaps."""
-    validation = validate_session(session_dir)
-    rows = _load_ledger(session_dir)
-    timestamps = pd.to_datetime(
-        [row["timestamp"] for row in rows],
-        utc=True,
-        errors="raise",
-    )
-    deltas = timestamps.to_series().diff().dropna()
-    max_gap_seconds = (
-        float(deltas.dt.total_seconds().max()) if not deltas.empty else 0.0
-    )
-    gap_violation = (
-        max_gap_minutes is not None
-        and max_gap_seconds > max_gap_minutes * 60.0
-    )
-
-    start = timestamps.min().isoformat()
-    end = timestamps.max().isoformat()
-    observed_duration_seconds = (
-        timestamps.max() - timestamps.min()
-    ).total_seconds()
-
-    return {
-        "session_id": validation["session_id"],
-        "session_dir": str(Path(session_dir)),
-        "start": start,
-        "end": end,
-        "observed_duration_seconds": observed_duration_seconds,
-        "ledger_rows": validation["ledger_rows"],
-        "completed_trades": validation["completed_trades"],
-        "final_equity": validation["final_equity"],
-        "realized_pnl": validation["realized_pnl"],
-        "live_broker_orders": validation["live_broker_orders"],
-        "max_gap_seconds": max_gap_seconds,
-        "gap_violation": gap_violation,
-        "validator_status": validation["status"],
-    }
+from trading.paper.campaign_aggregator import (
+    CampaignEvidence,
+    CampaignStatus,
+    MultiSessionCampaignAggregator,
+    aggregate_paper_soak_campaign,
+)
 
 
 def build_cert08_evidence(
@@ -102,91 +34,58 @@ def build_cert08_evidence(
     *,
     required_hours: float,
     max_gap_minutes: float | None = None,
+    allow_partial: bool = False,
 ) -> dict[str, object]:
     """Build aggregate CERT-08 evidence from one or more real paper sessions."""
-    if required_hours <= 0:
-        raise ValueError("required_hours must be positive")
-    if max_gap_minutes is not None and max_gap_minutes <= 0:
-        raise ValueError("max_gap_minutes must be positive when supplied")
-
-    sessions = _session_paths(session_dir)
-    if not sessions:
-        raise ValueError("at least one session directory is required")
-
-    diagnostics = tuple(
-        _session_diagnostics(path, max_gap_minutes=max_gap_minutes)
-        for path in sessions
+    evidence = aggregate_paper_soak_campaign(
+        session_dir,
+        required_hours=required_hours,
+        max_gap_minutes=max_gap_minutes,
+        allow_partial=allow_partial,
     )
-    session_ids = [str(item["session_id"]) for item in diagnostics]
-    if len(set(session_ids)) != len(session_ids):
-        raise ValueError("duplicate session_id in CERT-08 campaign")
-
-    total_duration = sum(
-        float(item["observed_duration_seconds"]) for item in diagnostics
-    )
-    required = timedelta(hours=float(required_hours)).total_seconds()
-    any_gap_violation = any(
-        bool(item["gap_violation"]) for item in diagnostics
-    )
-    any_provider_orders = any(
-        int(item["live_broker_orders"]) != 0 for item in diagnostics
-    )
-
-    payload = {
-        "evidence_kind": "CERT-08-PAPER-SOAK",
-        "status": (
-            "PASS"
-            if total_duration >= required
-            and not any_gap_violation
-            and not any_provider_orders
-            else "PARTIAL"
-        ),
-        "session_count": len(diagnostics),
-        "session_ids": session_ids,
-        "sessions": list(diagnostics),
-        "start": min(str(item["start"]) for item in diagnostics),
-        "end": max(str(item["end"]) for item in diagnostics),
-        "observed_duration_seconds": total_duration,
-        "required_duration_seconds": required,
-        "max_gap_minutes": max_gap_minutes,
-        "live_broker_orders": sum(
-            int(item["live_broker_orders"]) for item in diagnostics
-        ),
-        "ledger_rows": sum(int(item["ledger_rows"]) for item in diagnostics),
-        "completed_trades": sum(
-            int(item["completed_trades"]) for item in diagnostics
-        ),
-        "validator_status": "PASS",
-        "cadence_status": "PARTIAL" if any_gap_violation else "PASS",
-    }
-
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    payload["fingerprint"] = hashlib.sha256(
-        canonical.encode("utf-8")
-    ).hexdigest()
-    return payload
+    return evidence.to_dict()
 
 
 def main() -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("session_dirs", nargs="+", type=Path)
-    parser.add_argument("--required-hours", type=float, required=True)
-    parser.add_argument("--max-gap-minutes", type=float)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("session_dirs", nargs="+", type=Path, help="One or more session directories, campaign folders, or journals")
+    parser.add_argument("--required-hours", type=float, required=True, help="Total minimum aggregated market hours required")
+    parser.add_argument("--max-gap-minutes", type=float, default=None, help="Maximum allowed gap between ticks/marks in minutes")
+    parser.add_argument("--output", type=Path, required=True, help="Path to write JSON evidence output")
+    parser.add_argument("--report-md", type=Path, default=None, help="Optional path to write Markdown certification report")
+    parser.add_argument("--allow-partial", action="store_true", help="Allow unfinalized paper sessions")
+    parser.add_argument("--strict-exit-code", action="store_true", help="Return 2 for PARTIAL, 1 for FAIL, 0 for PASS")
     args = parser.parse_args()
 
-    evidence = build_cert08_evidence(
-        args.session_dirs,
+    aggregator = MultiSessionCampaignAggregator(
         required_hours=args.required_hours,
         max_gap_minutes=args.max_gap_minutes,
+        allow_partial=args.allow_partial,
     )
+    evidence_obj = aggregator.aggregate(args.session_dirs)
+    evidence = evidence_obj.to_dict()
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(evidence, indent=2, sort_keys=True),
         encoding="utf-8",
     )
+
+    if args.report_md:
+        args.report_md.parent.mkdir(parents=True, exist_ok=True)
+        args.report_md.write_text(evidence_obj.to_markdown(), encoding="utf-8")
+
     print(json.dumps(evidence, indent=2, sort_keys=True))
+
+    if args.strict_exit_code:
+        if evidence["status"] == "PASS":
+            return 0
+        elif evidence["status"] == "PARTIAL":
+            return 2
+        else:
+            return 1
+
     return 0 if evidence["status"] == "PASS" else 1
 
 
