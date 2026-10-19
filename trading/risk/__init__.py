@@ -4,6 +4,10 @@ Phase 11 exposes deterministic contracts and risk controls only. Broker
 execution remains outside this package.
 """
 
+from .aggregate_audit import (
+    AggregateAuditResult,
+    audit_aggregate_portfolio_invariants,
+)
 from .contracts import (
     RiskAction,
     RiskCheck,
@@ -39,6 +43,7 @@ from .stop_loss import validate_stop
 from .target import build_target
 
 __all__ = [
+    "AggregateAuditResult",
     "CoverageStatus",
     "DataFreshnessStatus",
     "JsonlNewsRiskStore",
@@ -63,6 +68,7 @@ __all__ = [
     "RiskTransitionSizing",
     "RiskPositionTransition",
     "RiskReasonCode",
+    "audit_aggregate_portfolio_invariants",
     "build_target",
     "calculate_position_size",
     "compute_assessment_id",

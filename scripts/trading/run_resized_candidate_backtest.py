@@ -43,6 +43,10 @@ from trading.risk.engine import (
     RiskEngine,
     make_resized_candidate_risk_config,
 )
+from trading.risk.aggregate_audit import (
+    AggregateAuditResult,
+    audit_aggregate_portfolio_invariants,
+)
 from trading.strategy.models import make_resized_candidate_strategy_config
 
 logging.basicConfig(
@@ -223,6 +227,193 @@ def build_candidate_performance_dict(
     }
 
 
+def render_candidate_audit_markdown(
+    *,
+    report: dict[str, object],
+    verdict: str,
+    strategy_id: str,
+    strategy_version: str,
+    risk_version: str,
+    output_suffix: str | None,
+    total_steps: int,
+    authorized_count: int,
+    base_orders_executed: int,
+    completed_trades: int,
+    base_completed_trades: int,
+    resized_decisions_count: int,
+    unresized_approved_count: int,
+    cand_gross_rejections: int,
+    base_gross_rejections: int,
+    rejection_reduction_pct: float,
+    gross_exposure_violations: int,
+    single_order_exposure_violations: int,
+    position_count_violations: int,
+    daily_trade_violations: int,
+    stop_risk_violations: int,
+    quantity_expansion_violations: int,
+    resizing_audit_records: list[dict[str, object]],
+) -> str:
+    """Render the detailed candidate resizing audit trail markdown."""
+    audit_md = f"""# Phase 11.2A Candidate Resizing Audit Trail
+Generated: {report.get('generated_at_utc', '')}
+Verdict: {verdict}
+
+## 1. Summary of Execution
+- Candidate Strategy: {strategy_id} ({strategy_version})
+- Risk Version: {risk_version} (allow_resize=True)
+- Output Suffix: {output_suffix}
+- Total Signals Evaluated: {total_steps}
+- Orders Executed: {authorized_count} (vs Baseline: {base_orders_executed})
+- Completed Trade Outcomes: {completed_trades} (vs Baseline: {base_completed_trades})
+- Resized Approvals: {resized_decisions_count}
+- Unresized Approvals: {unresized_approved_count}
+- Gross Exposure Rejections: {cand_gross_rejections} (Baseline: {base_gross_rejections}, Reduction: {rejection_reduction_pct:.2f}%)
+
+## 2. Invariant Violations
+- Aggregate Gross Exposure Violations (> ₹75,000): {gross_exposure_violations}
+- Single-Order Gross Exposure Violations (> ₹75,000): {single_order_exposure_violations}
+- Max Open Position Violations (> 3): {position_count_violations}
+- Daily Trade Entry Violations (> 5): {daily_trade_violations}
+- Stop Loss Risk Violations: {stop_risk_violations}
+- Quantity Inflation Violations: {quantity_expansion_violations}
+
+## 3. Sample Resized Decisions
+| Timestamp | Symbol | Direction | Price | Stop | Quantity | Notional | Resized |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+"""
+    for r in resizing_audit_records[:40]:
+        audit_md += f"| {r['timestamp']} | {r['symbol']} | {r['direction']} | ₹{r['entry_price']:.2f} | ₹{r['stop_price']:.2f} | {r['approved_quantity']} | ₹{r['approved_notional']:.2f} | {r['resized']} |\n"
+    return audit_md
+
+
+def render_candidate_comparison_markdown(
+    *,
+    output_suffix: str | None,
+    verdict: str,
+    base_metrics: dict[str, object],
+    cand_perf: dict[str, object],
+    base_decisions: dict[str, object],
+    cand_max_dd_pct: float,
+    cand_win_rate_pct: float,
+    completed_trades: int,
+    authorized_count: int,
+    cand_gross_rejections: int,
+    base_gross_rejections: int,
+    rejection_reduction_pct: float,
+    rejection_reduction_count: int,
+    c1_passed: bool,
+    c2_passed: bool,
+    c3_passed: bool,
+    c4_passed: bool,
+    c5_passed: bool,
+    c6_passed: bool,
+    total_c5_violations: int,
+    total_c6_violations: int,
+) -> str:
+    """Render the candidate vs baseline comparison scorecard markdown."""
+    base_net_pnl = float(base_metrics.get("net_pnl", 0.0))
+    cand_net_pnl = float(cand_perf.get("net_pnl", 0.0))
+    base_gross_pnl = float(base_metrics.get("gross_pnl", 0.0))
+    cand_gross_pnl = float(cand_perf.get("gross_pnl", 0.0))
+    base_pf = float(base_metrics.get("profit_factor", 0.0))
+    cand_pf = float(cand_perf.get("profit_factor", 0.0) or 0.0)
+    base_max_dd = float(base_metrics.get("maximum_drawdown", 0.0))
+    cand_max_dd = float(cand_perf.get("maximum_drawdown", 0.0))
+    base_max_dd_pct = float(base_metrics.get("maximum_drawdown_pct", 0.0))
+    base_completed = int(base_decisions.get("completed_trades", 0))
+    base_orders = int(base_decisions.get("orders_executed", 0))
+    base_win_rate = float(base_metrics.get("win_rate_pct", 0.0))
+    base_avg_win = float(base_metrics.get("average_win", 0.0))
+    cand_avg_win = float(cand_perf.get("average_win", 0.0))
+    base_avg_loss = float(base_metrics.get("average_loss", 0.0))
+    cand_avg_loss = float(cand_perf.get("average_loss", 0.0))
+    base_expectancy = float(base_metrics.get("expectancy", 0.0))
+    cand_expectancy = float(cand_perf.get("expectancy", 0.0))
+    base_slippage = float(base_metrics.get("total_slippage", 0.0))
+    cand_slippage = float(cand_perf.get("total_slippage", 0.0))
+    base_fees = float(base_metrics.get("total_fees", 0.0))
+    cand_fees = float(cand_perf.get("total_fees", 0.0))
+    base_turnover = float(base_metrics.get("turnover", 0.0))
+    cand_turnover = float(cand_perf.get("turnover", 0.0))
+
+    return f"""# Phase 11.2A Development Run Comparison
+**Baseline:** `baseline_trend_v1` (v1.0, allow_resize=False)
+**Candidate:** `baseline_trend_v1_resized` (STRAT-v1.1, allow_resize=True)
+**Output Suffix:** `{output_suffix}`
+**Verdict:** `{verdict}`
+
+## 1. Side-by-Side Performance Comparison
+| Metric | Frozen Baseline | Resized Candidate | Delta |
+| :--- | :--- | :--- | :--- |
+| **Net P&L (₹)** | ₹{base_net_pnl:,.2f} | ₹{cand_net_pnl:,.2f} | ₹{cand_net_pnl - base_net_pnl:+,.2f} |
+| **Gross P&L (₹)** | ₹{base_gross_pnl:,.2f} | ₹{cand_gross_pnl:,.2f} | ₹{cand_gross_pnl - base_gross_pnl:+,.2f} |
+| **Profit Factor** | {base_pf:.3f} | {cand_pf:.3f} | {cand_pf - base_pf:+.3f} |
+| **Max Drawdown (₹)** | ₹{base_max_dd:,.2f} | ₹{cand_max_dd:,.2f} | ₹{cand_max_dd - base_max_dd:+,.2f} |
+| **Max Drawdown (%)** | {base_max_dd_pct:.2f}% | {cand_max_dd_pct:.2f}% | {cand_max_dd_pct - base_max_dd_pct:+.2f}% |
+| **Trade Outcomes** | {base_completed} | {completed_trades} | {completed_trades - base_completed:+d} |
+| **Orders Executed** | {base_orders} | {authorized_count} | {authorized_count - base_orders:+d} |
+| **Win Rate** | {base_win_rate:.2f}% | {cand_win_rate_pct:.2f}% | {cand_win_rate_pct - base_win_rate:+.2f}% |
+| **Average Win (₹)** | ₹{base_avg_win:,.2f} | ₹{cand_avg_win:,.2f} | ₹{cand_avg_win - base_avg_win:+,.2f} |
+| **Average Loss (₹)** | ₹{base_avg_loss:,.2f} | ₹{cand_avg_loss:,.2f} | ₹{cand_avg_loss - base_avg_loss:+,.2f} |
+| **Expectancy (₹)** | ₹{base_expectancy:,.2f} | ₹{cand_expectancy:,.2f} | ₹{cand_expectancy - base_expectancy:+,.2f} |
+| **Slippage (₹)** | ₹{base_slippage:,.2f} | ₹{cand_slippage:,.2f} | ₹{cand_slippage - base_slippage:+,.2f} |
+| **Fees (₹)** | ₹{base_fees:,.2f} | ₹{cand_fees:,.2f} | ₹{cand_fees - base_fees:+,.2f} |
+| **Turnover (₹)** | ₹{base_turnover:,.2f} | ₹{cand_turnover:,.2f} | ₹{cand_turnover - base_turnover:+,.2f} |
+| **Gross Exposure Vetoes** | {base_gross_rejections:,} | {cand_gross_rejections:,} | {cand_gross_rejections - base_gross_rejections:+d} ({rejection_reduction_pct:.2f}%) |
+
+## 2. Pre-Registered Criteria Scorecard
+1. **Net P&L Improvement (> -₹10,914.81):** {'PASS' if c1_passed else 'FAIL'} (₹{cand_net_pnl:,.2f})
+2. **Profit Factor Improvement (> 0.659):** {'PASS' if c2_passed else 'FAIL'} ({cand_pf:.3f})
+3. **Max Drawdown Bounded (≤ ₹15,000 / 15%):** {'PASS' if c3_passed else 'FAIL'} (₹{cand_max_dd:,.2f} / {cand_max_dd_pct:.2f}%)
+4. **Gross Exposure Rejection Reduction (Material):** {'PASS' if c4_passed else 'FAIL'} ({rejection_reduction_pct:.2f}% reduction, {rejection_reduction_count:,} fewer vetoes)
+5. **Zero Gross Exposure & Portfolio Invariant Violations:** {'PASS' if c5_passed else 'FAIL'} ({total_c5_violations} violations)
+6. **Zero Stop Loss Risk Invariant Violations:** {'PASS' if c6_passed else 'FAIL'} ({total_c6_violations} violations)
+
+## 3. Final Conclusion
+**{verdict}**
+"""
+
+
+def write_candidate_reporting_artifacts(
+    *,
+    output_paths: CandidateOutputPaths,
+    report: dict[str, object],
+    audit_md: str,
+    comparison_md: str,
+) -> None:
+    """Safely write candidate reporting artifacts with fail-closed cleanup on error.
+
+    Ensures that if writing any artifact fails, any partially written artifacts
+    for this namespace are removed so that incomplete or misleading success
+    artifacts are never left on disk.
+    """
+    written_files: list[Path] = []
+    try:
+        # Pre-validate JSON serialization before touching any file on disk
+        report_text = json.dumps(report, indent=2)
+
+        output_paths.report_json.write_text(report_text, encoding="utf-8")
+        written_files.append(output_paths.report_json)
+        logger.info("Saved candidate run report to %s", output_paths.report_json)
+
+        output_paths.audit_md.write_text(audit_md, encoding="utf-8")
+        written_files.append(output_paths.audit_md)
+        logger.info("Saved audit markdown to %s", output_paths.audit_md)
+
+        output_paths.comparison_md.write_text(comparison_md, encoding="utf-8")
+        written_files.append(output_paths.comparison_md)
+        logger.info("Saved comparison markdown to %s", output_paths.comparison_md)
+    except Exception as exc:
+        for p in written_files:
+            try:
+                if p.exists():
+                    p.unlink()
+                    logger.warning("Cleaned up partial artifact after failure: %s", p)
+            except OSError:
+                pass
+        raise RuntimeError(f"Failed writing candidate artifacts: {exc}") from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     start_time = time.time()
     logger.info("=" * 80)
@@ -338,8 +529,6 @@ def main(argv: list[str] | None = None) -> int:
     # Detailed resizing invariant audit
     resized_decisions_count = 0
     unresized_approved_count = 0
-    gross_exposure_violations = 0
-    stop_risk_violations = 0
     quantity_expansion_violations = 0
 
     resizing_audit_records: list[dict[str, object]] = []
@@ -359,18 +548,6 @@ def main(argv: list[str] | None = None) -> int:
             if qty <= 0:
                 quantity_expansion_violations += 1
 
-            # Invariant: gross exposure limit check
-            # Note: 75,000 is 75% of 100k
-            if notional > 75000.0 + 1e-6:
-                gross_exposure_violations += 1
-
-            # Effective stop loss risk check
-            if s.stop_price is not None:
-                stop_dist = abs(s.price - s.stop_price)
-                eff_risk = qty * stop_dist
-                if eff_risk > 500.0 + 1e-4:
-                    stop_risk_violations += 1
-
             if len(resizing_audit_records) < 500:  # sample records for audit artifact
                 resizing_audit_records.append({
                     "timestamp": s.timestamp.isoformat(),
@@ -382,6 +559,20 @@ def main(argv: list[str] | None = None) -> int:
                     "approved_notional": notional,
                     "resized": resized,
                 })
+
+    # Comprehensive aggregate and per-trade portfolio invariant audit
+    aggregate_audit = audit_aggregate_portfolio_invariants(
+        result,
+        max_gross_exposure_limit=75000.0,
+        max_open_positions_limit=3,
+        max_trades_per_day_limit=5,
+        risk_per_trade=candidate_risk.risk_per_trade,
+    )
+    gross_exposure_violations = aggregate_audit.gross_exposure_violations
+    single_order_exposure_violations = aggregate_audit.single_order_exposure_violations
+    position_count_violations = aggregate_audit.position_count_violations
+    daily_trade_violations = aggregate_audit.daily_trade_violations
+    stop_risk_violations = aggregate_audit.stop_risk_violations
 
     # Performance metrics
     metrics = calculate_metrics(result.outcomes)
@@ -410,8 +601,20 @@ def main(argv: list[str] | None = None) -> int:
     c2_passed = metrics.profit_factor > base_metrics["profit_factor"]
     c3_passed = metrics.maximum_drawdown <= 15000.0 and cand_max_dd_pct <= 15.0
     c4_passed = rejection_reduction_count > 0 and rejection_reduction_pct > 10.0
-    c5_passed = (gross_exposure_violations == 0)
+    c5_passed = (
+        gross_exposure_violations == 0
+        and single_order_exposure_violations == 0
+        and position_count_violations == 0
+        and daily_trade_violations == 0
+    )
     c6_passed = (stop_risk_violations == 0) and (quantity_expansion_violations == 0)
+    total_c5_violations = (
+        gross_exposure_violations
+        + single_order_exposure_violations
+        + position_count_violations
+        + daily_trade_violations
+    )
+    total_c6_violations = stop_risk_violations + quantity_expansion_violations
 
     all_criteria_met = all([c1_passed, c2_passed, c3_passed, c4_passed, c5_passed, c6_passed])
     verdict = (
@@ -509,11 +712,25 @@ def main(argv: list[str] | None = None) -> int:
             },
             "criterion_5_gross_exposure_invariants": {
                 "passed": c5_passed,
-                "violations_count": gross_exposure_violations,
+                "violations_count": (
+                    gross_exposure_violations
+                    + single_order_exposure_violations
+                    + position_count_violations
+                    + daily_trade_violations
+                ),
+                "aggregate_gross_exposure_violations": gross_exposure_violations,
+                "single_order_exposure_violations": single_order_exposure_violations,
+                "position_count_violations": position_count_violations,
+                "daily_trade_violations": daily_trade_violations,
+                "peak_aggregate_gross_exposure": aggregate_audit.peak_aggregate_gross_exposure,
+                "peak_concurrent_open_positions": aggregate_audit.peak_concurrent_open_positions,
+                "peak_daily_filled_trades": aggregate_audit.peak_daily_filled_trades,
             },
             "criterion_6_stop_risk_invariants": {
                 "passed": c6_passed,
                 "violations_count": stop_risk_violations + quantity_expansion_violations,
+                "stop_risk_violations": stop_risk_violations,
+                "quantity_expansion_violations": quantity_expansion_violations,
             },
         },
         "performance_timing": {
@@ -523,80 +740,63 @@ def main(argv: list[str] | None = None) -> int:
         },
     }
 
-    # Write output report
-    output_paths.report_json.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    logger.info("Saved candidate run report to %s", output_paths.report_json)
+    # Write output artifacts via fail-safe transaction writer
+    audit_md = render_candidate_audit_markdown(
+        report=report,
+        verdict=verdict,
+        strategy_id=candidate_strategy.strategy_id,
+        strategy_version=candidate_strategy.strategy_version,
+        risk_version=candidate_risk.risk_version,
+        output_suffix=parsed_args.output_suffix,
+        total_steps=total_steps,
+        authorized_count=authorized_count,
+        base_orders_executed=int(base_decisions.get("orders_executed", 0)),
+        completed_trades=completed_trades,
+        base_completed_trades=int(base_decisions.get("completed_trades", 0)),
+        resized_decisions_count=resized_decisions_count,
+        unresized_approved_count=unresized_approved_count,
+        cand_gross_rejections=cand_gross_rejections,
+        base_gross_rejections=base_gross_rejections,
+        rejection_reduction_pct=rejection_reduction_pct,
+        gross_exposure_violations=gross_exposure_violations,
+        single_order_exposure_violations=single_order_exposure_violations,
+        position_count_violations=position_count_violations,
+        daily_trade_violations=daily_trade_violations,
+        stop_risk_violations=stop_risk_violations,
+        quantity_expansion_violations=quantity_expansion_violations,
+        resizing_audit_records=resizing_audit_records,
+    )
 
-    # Write audit markdown
-    audit_md = f"""# Phase 11.2A Candidate Resizing Audit Trail
-Generated: {report['generated_at_utc']}
-Verdict: {verdict}
+    comparison_md = render_candidate_comparison_markdown(
+        output_suffix=parsed_args.output_suffix,
+        verdict=verdict,
+        base_metrics=base_metrics,
+        cand_perf=cand_perf,
+        base_decisions=base_decisions,
+        cand_max_dd_pct=cand_max_dd_pct,
+        cand_win_rate_pct=cand_win_rate_pct,
+        completed_trades=completed_trades,
+        authorized_count=authorized_count,
+        cand_gross_rejections=cand_gross_rejections,
+        base_gross_rejections=base_gross_rejections,
+        rejection_reduction_pct=rejection_reduction_pct,
+        rejection_reduction_count=rejection_reduction_count,
+        c1_passed=c1_passed,
+        c2_passed=c2_passed,
+        c3_passed=c3_passed,
+        c4_passed=c4_passed,
+        c5_passed=c5_passed,
+        c6_passed=c6_passed,
+        total_c5_violations=total_c5_violations,
+        total_c6_violations=total_c6_violations,
+    )
 
-## 1. Summary of Execution
-- Candidate Strategy: {candidate_strategy.strategy_id} ({candidate_strategy.strategy_version})
-- Risk Version: {candidate_risk.risk_version} (allow_resize=True)
-- Output Suffix: {parsed_args.output_suffix}
-- Total Signals Evaluated: {total_steps}
-- Orders Executed: {authorized_count} (vs Baseline: {base_decisions['orders_executed']})
-- Completed Trade Outcomes: {completed_trades} (vs Baseline: {base_decisions['completed_trades']})
-- Resized Approvals: {resized_decisions_count}
-- Unresized Approvals: {unresized_approved_count}
-- Gross Exposure Rejections: {cand_gross_rejections} (Baseline: {base_gross_rejections}, Reduction: {rejection_reduction_pct:.2f}%)
-
-## 2. Invariant Violations
-- Gross Exposure Violations (> ₹75,000): {gross_exposure_violations}
-- Stop Loss Risk Violations (> ₹500): {stop_risk_violations}
-- Quantity Inflation Violations: {quantity_expansion_violations}
-
-## 3. Sample Resized Decisions
-| Timestamp | Symbol | Direction | Price | Stop | Quantity | Notional | Resized |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-"""
-    for r in resizing_audit_records[:40]:
-        audit_md += f"| {r['timestamp']} | {r['symbol']} | {r['direction']} | ₹{r['entry_price']:.2f} | ₹{r['stop_price']:.2f} | {r['approved_quantity']} | ₹{r['approved_notional']:.2f} | {r['resized']} |\n"
-
-    output_paths.audit_md.write_text(audit_md, encoding="utf-8")
-    logger.info("Saved audit markdown to %s", output_paths.audit_md)
-
-    # Write comparison markdown
-    comparison_md = f"""# Phase 11.2A Development Run Comparison
-**Baseline:** `baseline_trend_v1` (v1.0, allow_resize=False)  
-**Candidate:** `baseline_trend_v1_resized` (STRAT-v1.1, allow_resize=True)  
-**Output Suffix:** `{parsed_args.output_suffix}`  
-**Verdict:** `{verdict}`  
-
-## 1. Side-by-Side Performance Comparison
-| Metric | Frozen Baseline | Resized Candidate | Delta |
-| :--- | :--- | :--- | :--- |
-| **Net P&L (₹)** | ₹{base_metrics['net_pnl']:,.2f} | ₹{cand_perf['net_pnl']:,.2f} | ₹{float(cand_perf['net_pnl']) - base_metrics['net_pnl']:+,.2f} |
-| **Gross P&L (₹)** | ₹{base_metrics['gross_pnl']:,.2f} | ₹{cand_perf['gross_pnl']:,.2f} | ₹{float(cand_perf['gross_pnl']) - base_metrics['gross_pnl']:+,.2f} |
-| **Profit Factor** | {base_metrics['profit_factor']:.3f} | {cand_perf['profit_factor']:.3f} | {float(cand_perf['profit_factor']) - base_metrics['profit_factor']:+.3f} |
-| **Max Drawdown (₹)** | ₹{base_metrics['maximum_drawdown']:,.2f} | ₹{cand_perf['maximum_drawdown']:,.2f} | ₹{float(cand_perf['maximum_drawdown']) - base_metrics['maximum_drawdown']:+,.2f} |
-| **Max Drawdown (%)** | {base_metrics['maximum_drawdown_pct']:.2f}% | {cand_max_dd_pct:.2f}% | {cand_max_dd_pct - base_metrics['maximum_drawdown_pct']:+.2f}% |
-| **Trade Outcomes** | {base_decisions['completed_trades']} | {completed_trades} | {completed_trades - base_decisions['completed_trades']:+d} |
-| **Orders Executed** | {base_decisions['orders_executed']} | {authorized_count} | {authorized_count - base_decisions['orders_executed']:+d} |
-| **Win Rate** | {base_metrics['win_rate_pct']:.2f}% | {cand_win_rate_pct:.2f}% | {cand_win_rate_pct - base_metrics['win_rate_pct']:+.2f}% |
-| **Average Win (₹)** | ₹{base_metrics['average_win']:,.2f} | ₹{cand_perf['average_win']:,.2f} | ₹{float(cand_perf['average_win']) - base_metrics['average_win']:+,.2f} |
-| **Average Loss (₹)** | ₹{base_metrics['average_loss']:,.2f} | ₹{cand_perf['average_loss']:,.2f} | ₹{float(cand_perf['average_loss']) - base_metrics['average_loss']:+,.2f} |
-| **Expectancy (₹)** | ₹{base_metrics['expectancy']:,.2f} | ₹{cand_perf['expectancy']:,.2f} | ₹{float(cand_perf['expectancy']) - base_metrics['expectancy']:+,.2f} |
-| **Slippage (₹)** | ₹{base_metrics['total_slippage']:,.2f} | ₹{cand_perf['total_slippage']:,.2f} | ₹{float(cand_perf['total_slippage']) - base_metrics['total_slippage']:+,.2f} |
-| **Fees (₹)** | ₹{base_metrics['total_fees']:,.2f} | ₹{cand_perf['total_fees']:,.2f} | ₹{float(cand_perf['total_fees']) - base_metrics['total_fees']:+,.2f} |
-| **Turnover (₹)** | ₹{base_metrics['turnover']:,.2f} | ₹{cand_perf['turnover']:,.2f} | ₹{float(cand_perf['turnover']) - base_metrics['turnover']:+,.2f} |
-| **Gross Exposure Vetoes** | {base_gross_rejections:,} | {cand_gross_rejections:,} | {cand_gross_rejections - base_gross_rejections:+d} ({rejection_reduction_pct:.2f}%) |
-
-## 2. Pre-Registered Criteria Scorecard
-1. **Net P&L Improvement (> -₹10,914.81):** {'PASS' if c1_passed else 'FAIL'} (₹{cand_perf['net_pnl']:,.2f})
-2. **Profit Factor Improvement (> 0.659):** {'PASS' if c2_passed else 'FAIL'} ({cand_perf['profit_factor']:.3f})
-3. **Max Drawdown Bounded (≤ ₹15,000 / 15%):** {'PASS' if c3_passed else 'FAIL'} (₹{cand_perf['maximum_drawdown']:,.2f} / {cand_max_dd_pct:.2f}%)
-4. **Gross Exposure Rejection Reduction (Material):** {'PASS' if c4_passed else 'FAIL'} ({rejection_reduction_pct:.2f}% reduction, {rejection_reduction_count:,} fewer vetoes)
-5. **Zero Gross Exposure Invariant Violations:** {'PASS' if c5_passed else 'FAIL'} ({gross_exposure_violations} violations)
-6. **Zero Stop Loss Risk Invariant Violations:** {'PASS' if c6_passed else 'FAIL'} ({stop_risk_violations + quantity_expansion_violations} violations)
-
-## 3. Final Conclusion
-**{verdict}**
-"""
-    output_paths.comparison_md.write_text(comparison_md, encoding="utf-8")
-    logger.info("Saved comparison markdown to %s", output_paths.comparison_md)
+    write_candidate_reporting_artifacts(
+        output_paths=output_paths,
+        report=report,
+        audit_md=audit_md,
+        comparison_md=comparison_md,
+    )
 
     logger.info("=" * 80)
     logger.info("PHASE 11.2A SINGLE CANDIDATE BACKTEST COMPLETE: %s", verdict)

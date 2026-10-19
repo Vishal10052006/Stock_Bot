@@ -190,3 +190,63 @@ def test_mocked_report_assembly_uses_repaired_backtest_metrics():
     assert perf["win_rate_pct"] == pytest.approx(50.0)
     assert perf["net_pnl"] == -1200.0
     assert perf["profit_factor"] == 1.0
+
+
+def test_candidate_audit_setup_uses_valid_in_scope_candidate_risk():
+    """Verify scripts/trading/run_resized_candidate_backtest.py references valid in-scope risk config.
+
+    Catches undefined or incorrectly scoped risk configurations in the audit setup block
+    (e.g., NameError on 'risk_config' vs 'candidate_risk').
+    """
+    import ast
+    from backtesting.engine import BacktestResult
+    from trading.risk.aggregate_audit import audit_aggregate_portfolio_invariants
+    from trading.risk.engine import make_resized_candidate_risk_config
+
+    script_path = Path(__file__).resolve().parent.parent.parent / "scripts" / "trading" / "run_resized_candidate_backtest.py"
+    source = script_path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    # 1. AST check: verify 'risk_config' is not referenced as a free variable / Name node anywhere
+    name_nodes = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name)]
+    assert "risk_config" not in name_nodes, (
+        "Found undefined reference to 'risk_config' in candidate backtest runner. "
+        "Candidate runner must use in-scope 'candidate_risk'."
+    )
+
+    # 2. Locate audit_aggregate_portfolio_invariants call in AST and check risk_per_trade keyword
+    call_nodes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Name) and node.func.id == "audit_aggregate_portfolio_invariants")
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "audit_aggregate_portfolio_invariants")
+        )
+    ]
+    assert len(call_nodes) == 1, f"Expected exactly 1 audit_aggregate_portfolio_invariants call, found {len(call_nodes)}"
+    audit_call = call_nodes[0]
+    risk_keywords = [kw for kw in audit_call.keywords if kw.arg == "risk_per_trade"]
+    assert len(risk_keywords) == 1, "Expected risk_per_trade keyword in audit call"
+    kw_value = risk_keywords[0].value
+    assert isinstance(kw_value, ast.Attribute), "risk_per_trade value must be an attribute lookup"
+    assert isinstance(kw_value.value, ast.Name) and kw_value.value.id == "candidate_risk", (
+        f"risk_per_trade must be accessed from 'candidate_risk', got '{ast.unparse(kw_value)}'"
+    )
+    assert kw_value.attr == "risk_per_trade"
+
+    # 3. Functional check: invoke audit_aggregate_portfolio_invariants with candidate_risk.risk_per_trade
+    candidate_risk = make_resized_candidate_risk_config()
+    mock_result = BacktestResult(
+        steps=[],
+        outcomes=[],
+        cancellations=[],
+    )
+    audit_res = audit_aggregate_portfolio_invariants(
+        mock_result,
+        max_gross_exposure_limit=75000.0,
+        max_open_positions_limit=3,
+        max_trades_per_day_limit=5,
+        risk_per_trade=candidate_risk.risk_per_trade,
+    )
+    assert audit_res.passed is True
