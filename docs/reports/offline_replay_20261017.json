@@ -1,0 +1,80 @@
+{
+  "breakdowns": {
+    "directions_traded": {
+      "SHORT": 1
+    },
+    "exit_reasons": {
+      "STOP_LOSS": 1
+    },
+    "signal_rejection_reasons": {
+      "Maximum gross exposure would be exceeded.": 143
+    },
+    "symbols_traded": {
+      "TCS": 1
+    }
+  },
+  "claim_boundary": "Deterministic offline paper replay with candle exits; reproduces paper execution, risk gates, and trade settlements without live broker orders.",
+  "configuration": {
+    "allow_resize": false,
+    "code_version": "SB-PAPER-01.3.9",
+    "fee_bps": 2.0,
+    "initial_equity": 100000.0,
+    "market_timezone": "Asia/Kolkata",
+    "max_gross_exposure": 0.75,
+    "max_holding_bars": 75,
+    "risk_per_trade": 0.005,
+    "session_cutoff_time": "15:15",
+    "slippage_bps": 3.0
+  },
+  "dataset": {
+    "dataset_version": "strategy-ready-v2-ohlcv-validated",
+    "ohlcv_path": "data/research_archive/research_ohlcv_validation.parquet",
+    "strategy_ready_path": "data/paper/strategy_ready_20260803_20260915_v2.parquet",
+    "strategy_ready_sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+    "total_rows": 22850
+  },
+  "funnel": {
+    "closed_trades": 1,
+    "fills": 1,
+    "open_positions_end": 0,
+    "orders": 1,
+    "signals": 144,
+    "total_rows": 22850
+  },
+  "outcomes": [
+    {
+      "direction": "SHORT",
+      "entry_price": 2330.20073,
+      "entry_time": "2026-08-12T05:30:00+00:00",
+      "exit_price": 2347.866871219102,
+      "exit_reason": "STOP_LOSS",
+      "exit_time": "2026-08-12T05:35:00+00:00",
+      "fees": 28.068405607314617,
+      "gross_pnl": -487.8816720714394,
+      "holding_minutes": 5.0,
+      "mae": -740.9781000000021,
+      "mfe": 246.02190000000064,
+      "net_pnl": -558.0526421803738,
+      "quantity": 30.0,
+      "slippage_cost": 42.10256450161978,
+      "symbol": "TCS"
+    }
+  ],
+  "performance": {
+    "avg_holding_minutes": 5.0,
+    "ending_equity": 99441.94735781962,
+    "gross_pnl": -487.8816720714394,
+    "loss_count": 1,
+    "max_drawdown": 558.0526421803806,
+    "max_drawdown_pct": 0.005580526421803807,
+    "net_pnl": -558.0526421803738,
+    "profit_factor": 0.0,
+    "scratch_count": 0,
+    "starting_equity": 100000.0,
+    "total_fees": 28.068405607314617,
+    "total_slippage": 42.10256450161978,
+    "win_count": 0,
+    "win_rate": 0.0
+  },
+  "run_id": "fca92ee603175cbc8e2c22ec1acbd08b761ef1092996f5930591fed1d8586359"
+}

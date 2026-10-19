@@ -1,0 +1,99 @@
+{
+  "champion_model_hash": "2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32",
+  "code_version": "SB-PAPER-02.3",
+  "entry_cutoff_time": "15:15:00",
+  "gates": [
+    {
+      "name": "calendar_trading_day_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Target date is an official open NSE equity trading session.",
+      "evidence": "2026-10-19 confirmed open (09:15:00\u201315:30:00 IST)",
+      "details": {
+        "session_date": "2026-10-19"
+      }
+    },
+    {
+      "name": "production_readiness_chain_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Upstream Paper Trading Production Readiness Gate verified PASS (SB-PAPER-02.1).",
+      "evidence": "Readiness status: PASS, ready=True",
+      "details": {
+        "fingerprint": "ffc6aa5b0709431c09a77e3c7752bcf459ed7f47d3e416f7aea557342f6dfbb2"
+      }
+    },
+    {
+      "name": "deployment_governance_chain_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Phase 26 deployment checklist verified and live lock confirmed (SB-PAPER-02.2).",
+      "evidence": "Verdict: GOVERNED_BLOCKED, live_locked=True",
+      "details": {
+        "verdict": "GOVERNED_BLOCKED",
+        "failed_gates": [
+          "live_execution_locked"
+        ]
+      }
+    },
+    {
+      "name": "champion_model_integrity_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Champion model weights hash verified against golden fingerprint.",
+      "evidence": "SHA-256: 2e61b7716570e045...",
+      "details": {
+        "expected": "2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32",
+        "actual": "2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32"
+      }
+    },
+    {
+      "name": "protected_memory_integrity_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Protected long-term memory verified byte-for-byte.",
+      "evidence": "SHA-256: bf8544974573d438...",
+      "details": {
+        "expected": "bf8544974573d438bf462f4ecbffb7f5aca5ea30df308ff3cd4b27ded4e2ae39",
+        "actual": "bf8544974573d438bf462f4ecbffb7f5aca5ea30df308ff3cd4b27ded4e2ae39"
+      }
+    },
+    {
+      "name": "live_broker_lock_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Broker execution disabled and IndependentSafetyGate live lock enforced.",
+      "evidence": "LIVE_BROKER_ENABLED=false, safety_block=SafetyBlock.LIVE_LOCKED",
+      "details": {}
+    },
+    {
+      "name": "session_isolation_scoping_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Session directory isolated with guaranteed collision protection.",
+      "evidence": "Target session: SHADOW_SESSION_20261019 under SHADOW_SESSION_20261019",
+      "details": {
+        "session_id": "SHADOW_SESSION_20261019",
+        "output_dir": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/sessions/SHADOW_SESSION_20261019"
+      }
+    },
+    {
+      "name": "feed_snapshot_contract_validated",
+      "passed": true,
+      "status": "PASS",
+      "description": "Snapshot schema, review mode, and zero-broker order invariants verified.",
+      "evidence": "Valid live_market_manual_review snapshot verified (V1_11_3_LIVE_PREFLIGHT)",
+      "details": {}
+    }
+  ],
+  "is_trading_day": true,
+  "live_locked": true,
+  "market_close_time": "15:30:00",
+  "market_open_time": "09:15:00",
+  "protected_memory_hash": "bf8544974573d438bf462f4ecbffb7f5aca5ea30df308ff3cd4b27ded4e2ae39",
+  "ready": true,
+  "session_output_dir": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/sessions/SHADOW_SESSION_20261019",
+  "status": "READY_FOR_SHADOW",
+  "target_date": "2026-10-19",
+  "fingerprint": "73c04d2107ae12e30993a6f25fa134867dc589f5360f21daf4098c504f2a5563"
+}
