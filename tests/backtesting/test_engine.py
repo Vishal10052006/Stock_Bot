@@ -185,7 +185,7 @@ def test_signal_on_candle_k_does_not_fill_at_candle_k() -> None:
     """A signal on candle k cannot fill at candle k open or close."""
     rows = pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", open=98.0, close=100.0),
-        _row("2026-01-01 09:20:00+05:30", open=102.0, close=103.0),
+        _row("2026-01-01 09:20:00+05:30", open=100.0, close=103.0),
         _row("2026-01-01 09:25:00+05:30", open=103.0, close=103.0),
     ])
     result = HistoricalBacktestEngine().run(rows)
@@ -200,7 +200,7 @@ def test_signal_on_candle_k_does_not_fill_at_candle_k() -> None:
     # Must NOT fill at candle k open (98.0) or candle k close (100.0)
     assert executed_order.fill_price != 98.0
     assert executed_order.fill_price != 100.0
-    assert executed_order.fill_price >= 102.0  # candle k+1 open is 102.0
+    assert executed_order.fill_price >= 100.0  # candle k+1 open is 100.0
 
 
 def test_execution_occurs_at_candle_k_plus_1_open_with_directional_slippage() -> None:
@@ -212,7 +212,7 @@ def test_execution_occurs_at_candle_k_plus_1_open_with_directional_slippage() ->
         )
     )
     rows = pd.DataFrame([
-        _row("2026-01-01 09:15:00+05:30", close=100.0),
+        _row("2026-01-01 09:15:00+05:30", close=105.0),
         _row("2026-01-01 09:20:00+05:30", open=105.0, close=105.0),
         _row("2026-01-01 09:25:00+05:30", open=105.0, close=105.0),
     ])
@@ -224,20 +224,20 @@ def test_execution_occurs_at_candle_k_plus_1_open_with_directional_slippage() ->
 
 
 def test_next_candle_open_is_used_as_reference_fill_on_gap() -> None:
-    """When candle k+1 gaps up, reference fill is candle k+1 open, not candle k close."""
+    """When candle k+1 gaps, reference fill is candle k+1 open, not candle k close."""
     runtime = PaperTradingRuntime(
         config=PaperTradingConfig(slippage_bps=0.0, fee_bps=0.0)
     )
     rows = pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
-        _row("2026-01-01 09:20:00+05:30", open=110.0, close=110.0),
-        _row("2026-01-01 09:25:00+05:30", open=110.0, close=110.0),
+        _row("2026-01-01 09:20:00+05:30", open=99.0, close=100.0),
+        _row("2026-01-01 09:25:00+05:30", open=100.0, close=100.0),
     ])
     result = HistoricalBacktestEngine(runtime=runtime).run(rows)
 
     assert len(result.orders) == 1
-    # With 0 slippage, fill price is strictly the gap open (110.0), not previous close (100.0)
-    assert result.orders[0].fill_price == 110.0
+    # With 0 slippage, fill price is strictly the gap open (99.0), not previous close (100.0)
+    assert result.orders[0].fill_price == 99.0
 
 
 def test_pending_order_expires_across_overnight_boundary() -> None:

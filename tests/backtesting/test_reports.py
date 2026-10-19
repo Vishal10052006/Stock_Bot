@@ -8,14 +8,14 @@ from backtesting.engine import HistoricalBacktestEngine
 from backtesting.reports import build_report
 
 
-def _row(timestamp: str, close: float) -> dict:
+def _row(timestamp: str, close: float, open: float | None = None) -> dict:
     return {
         "timestamp": timestamp,
         "symbol": "ITC",
-        "open": close,
+        "open": open if open is not None else close,
         "close": close,
-        "high": close,
-        "low": close,
+        "high": max(close, open if open is not None else close),
+        "low": min(close, open if open is not None else close),
         "regime": "TREND_UP",
         "regime_probability": 0.90,
         "vwap_distance_pct": 1.0,
@@ -36,8 +36,8 @@ def test_report_is_json_safe() -> None:
         pd.DataFrame(
             [
                 _row("2026-01-01 09:15:00+05:30", 100.0),
-                _row("2026-01-01 09:20:00+05:30", 101.0),
-                _row("2026-01-01 09:25:00+05:30", 102.0),
+                _row("2026-01-01 09:20:00+05:30", 101.0, open=100.0),
+                _row("2026-01-01 09:25:00+05:30", 102.0, open=101.0),
             ]
         )
     )

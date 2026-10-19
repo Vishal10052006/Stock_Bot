@@ -66,12 +66,14 @@ class BrokerSimulator:
         *,
         price: float,
         quantity: float,
+        stop_price: float | None = None,
     ) -> PaperOrder:
         """Simulate one authorized order."""
         return self.runtime.submit(
             authorization,
             price=price,
             quantity=quantity,
+            stop_price=stop_price,
         )
 
     def position(self, symbol: str) -> PaperPosition | None:

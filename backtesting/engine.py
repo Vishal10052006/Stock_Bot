@@ -94,6 +94,9 @@ class BacktestStep:
     order: PaperOrder | None
     target_price: float | None = None
     stop_price: float | None = None
+    open_positions: int = 0
+    gross_exposure: float = 0.0
+    equity: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +105,7 @@ class BacktestResult:
 
     steps: tuple[BacktestStep, ...]
     outcomes: tuple[TradeOutcome, ...]
+    cancellations: tuple[dict[str, object], ...] = ()
 
     @property
     def fingerprint(self) -> str:
@@ -162,6 +166,7 @@ class HistoricalBacktestEngine:
         self._day_start_equity = self.config.starting_equity
         self._active_day: object | None = None
         self._pending_orders: dict[str, _QueuedOrder] = {}
+        self._cancellations: list[dict[str, object]] = []
 
     def run(self, rows: pd.DataFrame) -> BacktestResult:
         working = self._prepare_rows(rows)
@@ -171,7 +176,13 @@ class HistoricalBacktestEngine:
         steps: list[BacktestStep] = []
         session_end_rows = self._session_end_rows(working)
         final_timestamp = working["timestamp"].max()
-        self._pending_orders = {}
+        if not self._pending_orders:
+            self._pending_orders = {}
+        if not self._cancellations:
+            self._cancellations = []
+
+        last_timestamp: pd.Timestamp | None = None
+        timestamp_start_equity: float = self.config.starting_equity
 
         for _, row in working.iterrows():
             timestamp = pd.Timestamp(row["timestamp"])
@@ -181,30 +192,159 @@ class HistoricalBacktestEngine:
             current_day = timestamp.tz_convert("Asia/Kolkata").date()
             session_end = (symbol, timestamp) in session_end_rows
 
+            if last_timestamp != timestamp:
+                last_timestamp = timestamp
+                realized_total = sum(outcome.net_pnl for outcome in self.lifecycle.outcomes)
+                _, unrealized = self._calculate_open_gross_and_unrealized()
+                timestamp_start_equity = max(1e-9, self.config.starting_equity + realized_total + unrealized)
+
             # 1. Fill any pending order queued from preceding candle at current candle open
             executed_order: PaperOrder | None = None
             queued = self._pending_orders.pop(symbol, None)
             if queued is not None:
-                # Causal execution constraints:
-                # - Must be same trading session (intraday only: no overnight execution)
-                # - No new entry on the final session candle
-                # - Symbol must not already have an open trade
-                if (
-                    queued.signal_day == current_day
-                    and not session_end
-                    and self._open_trade(symbol) is None
-                ):
-                    execution_auth = replace(
-                        queued.authorization,
+                # Causal execution constraints & pre-fill capacity revalidation
+                if queued.signal_day != current_day:
+                    self._record_cancellation(
                         timestamp=timestamp,
-                        approved_notional=open_price * queued.authorization.approved_quantity,
+                        symbol=symbol,
+                        reason="EXPIRED_OVERNIGHT",
+                        detail=f"Signal day {queued.signal_day} does not match current day {current_day}",
+                        queued=queued,
                     )
-                    executed_order = self._handle_authorized_decision(
-                        authorization=execution_auth,
-                        price=open_price,
-                        stop_price=queued.stop_price,
-                        target_price=queued.target_price,
+                elif session_end:
+                    self._record_cancellation(
+                        timestamp=timestamp,
+                        symbol=symbol,
+                        reason="SESSION_END_PROHIBITED",
+                        detail="Cannot execute pending entry on final session candle",
+                        queued=queued,
                     )
+                elif self._open_trade(symbol) is not None:
+                    self._record_cancellation(
+                        timestamp=timestamp,
+                        symbol=symbol,
+                        reason="SYMBOL_ALREADY_OPEN",
+                        detail=f"Position already open for {symbol}",
+                        queued=queued,
+                    )
+                else:
+                    direction_sign = (
+                        1.0
+                        if queued.authorization.direction is StrategyDirection.LONG
+                        else -1.0
+                    )
+                    slippage_rate = self.runtime.config.slippage_bps / 10_000.0
+                    fill_price = open_price * (1.0 + direction_sign * slippage_rate)
+                    proposed_notional = fill_price * queued.authorization.approved_quantity
+
+                    gross_open, unrealized = self._calculate_open_gross_and_unrealized()
+                    gross_other_pending = sum(
+                        float(q.authorization.approved_notional)
+                        for q in self._pending_orders.values()
+                    )
+                    projected_gross = gross_open + gross_other_pending + proposed_notional
+
+                    realized_total = sum(outcome.net_pnl for outcome in self.lifecycle.outcomes)
+                    equity = max(1e-9, self.config.starting_equity + realized_total + unrealized)
+                    exposure_limit = equity * self.risk_engine.config.max_gross_exposure
+
+                    projected_positions = len(self.lifecycle._open) + len(self._pending_orders) + 1
+                    max_positions = self.risk_engine.config.max_open_positions
+
+                    filled_today = sum(
+                        1
+                        for o in self.broker.journal
+                        if o.status.value == "FILLED"
+                        and o.timestamp.tz_convert("Asia/Kolkata").date() == current_day
+                    )
+                    pending_today = sum(
+                        1
+                        for q in self._pending_orders.values()
+                        if q.signal_day == current_day
+                    )
+                    projected_trades = filled_today + pending_today + 1
+                    max_trades = self.risk_engine.config.max_trades_per_day
+
+                    # Pre-fill stop risk check
+                    per_trade_risk_limit = timestamp_start_equity * self.risk_engine.config.risk_per_trade
+                    stop_risk_breached = False
+                    stop_risk_reason = "STOP_RISK_CAPACITY_EXCEEDED"
+                    stop_risk_detail = ""
+
+                    if queued.stop_price is None or queued.stop_price <= 0:
+                        stop_risk_breached = True
+                        stop_risk_reason = "MISSING_STOP_PRICE"
+                        stop_risk_detail = "Pending order has no valid stop price"
+                    else:
+                        is_long = queued.authorization.direction is StrategyDirection.LONG
+                        if is_long and fill_price <= queued.stop_price:
+                            stop_risk_breached = True
+                            stop_risk_detail = (
+                                f"Proposed LONG fill price {fill_price:.2f} <= stop price {queued.stop_price:.2f}"
+                            )
+                        elif not is_long and fill_price >= queued.stop_price:
+                            stop_risk_breached = True
+                            stop_risk_detail = (
+                                f"Proposed SHORT fill price {fill_price:.2f} >= stop price {queued.stop_price:.2f}"
+                            )
+                        else:
+                            stop_distance = abs(fill_price - queued.stop_price)
+                            effective_stop_risk = queued.authorization.approved_quantity * stop_distance
+                            expected_slippage_allowance = queued.authorization.approved_quantity * open_price * slippage_rate
+                            allowed_stop_risk = per_trade_risk_limit + expected_slippage_allowance
+                            if effective_stop_risk > allowed_stop_risk + 1e-4:
+                                stop_risk_breached = True
+                                stop_risk_detail = (
+                                    f"Effective stop risk {effective_stop_risk:.2f} exceeds limit {allowed_stop_risk:.2f} "
+                                    f"(fill={fill_price:.2f}, stop={queued.stop_price:.2f})"
+                                )
+
+                    expected_slippage_allowance = queued.authorization.approved_quantity * open_price * slippage_rate
+                    allowed_gross_limit = exposure_limit + expected_slippage_allowance
+                    if projected_gross > allowed_gross_limit + 1e-4:
+                        self._record_cancellation(
+                            timestamp=timestamp,
+                            symbol=symbol,
+                            reason="GROSS_EXPOSURE_CAPACITY_EXCEEDED",
+                            detail=f"Projected gross {projected_gross:.2f} exceeds limit {allowed_gross_limit:.2f}",
+                            queued=queued,
+                        )
+                    elif projected_positions > max_positions:
+                        self._record_cancellation(
+                            timestamp=timestamp,
+                            symbol=symbol,
+                            reason="MAX_OPEN_POSITIONS_EXCEEDED",
+                            detail=f"Projected open positions {projected_positions} exceeds limit {max_positions}",
+                            queued=queued,
+                        )
+                    elif projected_trades > max_trades:
+                        self._record_cancellation(
+                            timestamp=timestamp,
+                            symbol=symbol,
+                            reason="MAX_DAILY_TRADES_EXCEEDED",
+                            detail=f"Projected trades today {projected_trades} exceeds limit {max_trades}",
+                            queued=queued,
+                        )
+                    elif stop_risk_breached:
+                        self._record_cancellation(
+                            timestamp=timestamp,
+                            symbol=symbol,
+                            reason=stop_risk_reason,
+                            detail=stop_risk_detail,
+                            queued=queued,
+                        )
+                    else:
+                        execution_auth = replace(
+                            queued.authorization,
+                            timestamp=timestamp,
+                            approved_notional=open_price * queued.authorization.approved_quantity,
+                        )
+                        executed_order = self._handle_authorized_decision(
+                            authorization=execution_auth,
+                            price=open_price,
+                            stop_price=queued.stop_price,
+                            target_price=queued.target_price,
+                        )
 
             # 2. Manage open trade during current candle using real intrabar high and low
             self._manage_open_trade(row, timestamp)
@@ -287,6 +427,7 @@ class HistoricalBacktestEngine:
                 and timestamp < final_timestamp
                 and authorization.status is ExecutionAuthorizationStatus.AUTHORIZED
                 and self._open_trade(symbol) is None
+                and symbol not in self._pending_orders
             ):
                 self._pending_orders[symbol] = _QueuedOrder(
                     authorization=authorization,
@@ -297,6 +438,7 @@ class HistoricalBacktestEngine:
                 )
 
             # 7. Record BacktestStep with executed_order (if filled at this step)
+            current_open_gross, _ = self._calculate_open_gross_and_unrealized()
             steps.append(
                 BacktestStep(
                     timestamp=timestamp,
@@ -308,6 +450,9 @@ class HistoricalBacktestEngine:
                     order=executed_order,
                     target_price=assessment.target_price,
                     stop_price=assessment.stop_price,
+                    open_positions=len(self.lifecycle._open),
+                    gross_exposure=current_open_gross,
+                    equity=timestamp_start_equity,
                 )
             )
 
@@ -315,6 +460,7 @@ class HistoricalBacktestEngine:
         return BacktestResult(
             steps=tuple(steps),
             outcomes=self.lifecycle.outcomes,
+            cancellations=tuple(self._cancellations),
         )
 
     @staticmethod
@@ -340,17 +486,7 @@ class HistoricalBacktestEngine:
             regime_probability=float(row["regime_probability"]),
         )
 
-    def _portfolio_state(
-        self,
-        *,
-        timestamp: pd.Timestamp,
-        symbol: str,
-    ) -> dict[str, object]:
-        day = timestamp.tz_convert("Asia/Kolkata").date()
-        if self._active_day != day:
-            self._active_day = day
-            self._day_start_equity = self._current_equity()
-
+    def _calculate_open_gross_and_unrealized(self) -> tuple[float, float]:
         open_records = self.lifecycle._open
         gross = 0.0
         unrealized = 0.0
@@ -369,6 +505,47 @@ class HistoricalBacktestEngine:
             )
             unrealized += move * quantity
             unrealized -= float(record.get("entry_fees", 0.0))
+        return gross, unrealized
+
+    def _record_cancellation(
+        self,
+        *,
+        timestamp: pd.Timestamp,
+        symbol: str,
+        reason: str,
+        detail: str,
+        queued: _QueuedOrder,
+    ) -> None:
+        self._cancellations.append({
+            "timestamp": timestamp,
+            "symbol": symbol,
+            "reason": reason,
+            "detail": detail,
+            "approved_quantity": queued.authorization.approved_quantity,
+            "approved_notional": queued.authorization.approved_notional,
+            "signal_timestamp": queued.signal_timestamp,
+            "signal_day": queued.signal_day,
+        })
+
+    def _portfolio_state(
+        self,
+        *,
+        timestamp: pd.Timestamp,
+        symbol: str,
+    ) -> dict[str, object]:
+        day = timestamp.tz_convert("Asia/Kolkata").date()
+        if self._active_day != day:
+            self._active_day = day
+            self._day_start_equity = self._current_equity()
+
+        open_records = self.lifecycle._open
+        gross_open, unrealized = self._calculate_open_gross_and_unrealized()
+
+        gross_pending = sum(
+            float(q.authorization.approved_notional)
+            for q in self._pending_orders.values()
+        )
+        gross = gross_open + gross_pending
 
         realized_total = sum(
             outcome.net_pnl for outcome in self.lifecycle.outcomes
@@ -383,11 +560,23 @@ class HistoricalBacktestEngine:
             for outcome in self.lifecycle.outcomes
             if outcome.exit_time.tz_convert("Asia/Kolkata").date() == day
         )
-        trades_today = sum(
+        filled_trades_today = sum(
             1
             for order in self.broker.journal
             if order.status.value == "FILLED"
             and order.timestamp.tz_convert("Asia/Kolkata").date() == day
+        )
+        pending_trades_today = sum(
+            1
+            for q in self._pending_orders.values()
+            if q.signal_day == day
+        )
+        trades_today = filled_trades_today + pending_trades_today
+
+        open_positions = len(open_records) + len(self._pending_orders)
+        symbol_already_open = (
+            symbol.upper() in {str(item).upper() for item in open_records}
+            or symbol.upper() in self._pending_orders
         )
 
         return {
@@ -395,13 +584,10 @@ class HistoricalBacktestEngine:
             "day_start_equity": self._day_start_equity,
             "realized_pnl": realized_today,
             "unrealized_pnl": unrealized,
-            "open_positions": len(open_records),
+            "open_positions": open_positions,
             "trades_today": trades_today,
             "gross_exposure": gross,
-            "symbol_already_open": (
-                symbol.upper()
-                in {str(item).upper() for item in open_records}
-            ),
+            "symbol_already_open": symbol_already_open,
             "liquidity_available": True,
         }
 
@@ -439,6 +625,7 @@ class HistoricalBacktestEngine:
             authorization,
             price=price,
             quantity=authorization.approved_quantity,
+            stop_price=stop_price,
         )
 
         if order.status.value == "FILLED":
@@ -685,6 +872,7 @@ class HistoricalBacktestEngine:
                 record.get("entry_slippage_cost", order.slippage_cost)
             ),
             reason=order.reason,
+            stop_price=getattr(order, "stop_price", None),
         )
 
     @staticmethod
