@@ -41,9 +41,9 @@ def _rows() -> pd.DataFrame:
             {
                 "timestamp": "2026-09-21T10:05:00+05:30",
                 "symbol": "TEST",
-                "open": 101.0,
+                "open": 100.0,
                 "high": 101.0,
-                "low": 101.0,
+                "low": 100.0,
                 "close": 101.0,
                 "regime": "TREND_UP",
                 "regime_probability": 0.9,

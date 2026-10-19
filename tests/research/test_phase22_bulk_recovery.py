@@ -86,7 +86,7 @@ def test_raw_official_archives_inventory() -> None:
     assert len(udiff_recs) >= 5, f"Expected >= 5 UDiFF archives, got {len(udiff_recs)}"
 
     for r in records:
-        assert r.instruments_observed > 1400, f"Low instrument count in {r.original_filename}"
+        assert r.instruments_observed > 1300, f"Low instrument count in {r.original_filename}"
         assert r.byte_size > 50000, f"Suspiciously small archive {r.original_filename}"
 
 

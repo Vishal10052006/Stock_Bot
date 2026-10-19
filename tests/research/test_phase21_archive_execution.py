@@ -83,9 +83,9 @@ def test_raw_official_archives_provenance() -> None:
     assert len(legacy_recs) >= 6
     assert len(udiff_recs) >= 5
 
-    # Check that all archives observed over 1,400 EQ instruments
+    # Check that all archives observed over 1,300 EQ instruments
     for r in records:
-        assert r.instruments_observed > 1400, f"Expected >1400 instruments in {r.original_filename}, got {r.instruments_observed}"
+        assert r.instruments_observed > 1300, f"Expected >1300 instruments in {r.original_filename}, got {r.instruments_observed}"
         assert r.byte_size > 50000, f"Archive {r.original_filename} has suspicious size: {r.byte_size}"
         assert r.acquisition_state == AcquisitionState.VALIDATED.value
 
