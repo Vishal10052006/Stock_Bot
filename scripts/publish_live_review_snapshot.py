@@ -492,10 +492,10 @@ def _get_live_canonical_decision(
             ),
             GateResult(
                 gate_name=DecisionGateName.STRATEGY_APPROVAL.value,
-                passed=strategy_approved and (signal_type in {"BUY", "SELL"}),
-                blocked=not (strategy_approved and (signal_type in {"BUY", "SELL"})),
-                status="APPROVED" if (strategy_approved and signal_type in {"BUY", "SELL"}) else ("NO_TRADE" if signal_type in {"WAIT", "HOLD"} else "REJECTED"),
-                reason=f"Strategy generated {signal_type} candidate." if (strategy_approved and signal_type in {"BUY", "SELL"}) else f"Strategy generated {signal_type}; candidate not actionable.",
+                passed=strategy_approved and (signal_type in {"BUY", "SELL", "SHORT"}),
+                blocked=not (strategy_approved and (signal_type in {"BUY", "SELL", "SHORT"})),
+                status="APPROVED" if (strategy_approved and signal_type in {"BUY", "SELL", "SHORT"}) else ("NO_TRADE" if signal_type in {"WAIT", "HOLD"} else "REJECTED"),
+                reason=f"Strategy generated {signal_type} candidate." if (strategy_approved and signal_type in {"BUY", "SELL", "SHORT"}) else f"Strategy generated {signal_type}; candidate not actionable.",
             ),
             GateResult(
                 gate_name=DecisionGateName.PORTFOLIO_CONSTRAINTS.value,
@@ -758,16 +758,27 @@ def _get_research_subsystem_health(now_iso: str) -> dict[str, Any]:
     }
 
 
+_NEWS_MONITORING_CACHE: dict[str, Any] = {}
+_NEWS_MONITORING_CACHE_TS: float = 0.0
+
+
 def _get_news_monitoring_snapshot_view(now_dt: datetime) -> dict[str, Any]:
+    global _NEWS_MONITORING_CACHE, _NEWS_MONITORING_CACHE_TS
+    current_time = time.time()
+    if _NEWS_MONITORING_CACHE and (current_time - _NEWS_MONITORING_CACHE_TS) < 30.0:
+        return _NEWS_MONITORING_CACHE
     try:
         from dashboard.news_service import NewsDashboardService
         service = NewsDashboardService()
-        return {
+        res = {
             "overview": service.get_overview(as_of=now_dt).to_dict(),
             "providers": [p.to_dict() for p in service.get_provider_health()],
             "recent_feed": service.get_news_feed(as_of=now_dt, limit=10).to_dict(),
             "diagnostics": service.get_diagnostics(),
         }
+        _NEWS_MONITORING_CACHE = res
+        _NEWS_MONITORING_CACHE_TS = current_time
+        return res
     except Exception as exc:
         return {
             "overview": {
@@ -1243,8 +1254,11 @@ def publish_snapshot(
     setup_store: SetupStore | None = None,
     cycles_store: ShadowCycleStore | None = None,
     cadence_seconds: float = 1.0,
+    validity_minutes: float = 5.0,
+    experimental_metadata: dict[str, Any] | None = None,
 ) -> dict:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    validity_delta = timedelta(minutes=float(validity_minutes))
 
     if setup_store is None:
         setup_store = SetupStore()
@@ -1818,7 +1832,7 @@ def publish_snapshot(
                 stop_loss_price=itc_sl,
                 target_price=itc_target,
                 decision_timestamp=now_dt,
-                valid_until=now_dt + timedelta(minutes=5),
+                valid_until=now_dt + validity_delta,
                 entry_trigger=itc_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
@@ -1834,7 +1848,7 @@ def publish_snapshot(
 
     if is_open and is_data_fresh:
         decision_time = now_iso
-        valid_until = (now_dt + timedelta(minutes=5)).isoformat()
+        valid_until = (now_dt + validity_delta).isoformat()
     else:
         candle_end_iso = (
             latest_candle.get("end_time")
@@ -1847,7 +1861,7 @@ def publish_snapshot(
         except Exception:
             c_dt = now_dt
         decision_time = c_dt.isoformat()
-        valid_until = (c_dt + timedelta(minutes=5)).isoformat()
+        valid_until = (c_dt + validity_delta).isoformat()
 
     itc_contradicting = list(itc_vetos)
     if in_midday_chop:
@@ -1931,7 +1945,7 @@ def publish_snapshot(
             itc_target,
             market_fresh=itc_fresh,
             market_fresh_reason=chart_metadata.get("ITC", {}).get("freshness_reason", "Live market feed active and fresh."),
-            strategy_approved=itc_gates.get("approved", False) and (itc_signal_type in {"BUY", "SELL"}),
+            strategy_approved=itc_gates.get("approved", False) and (itc_signal_type in {"BUY", "SELL", "SHORT"}),
         ),
     }
     _apply_news_risk_gate_to_candidate(itc_gates, itc_signal, itc_news_risk, itc_signal["canonical_decision"], active_itc_setup, setup_store, now_dt)
@@ -2054,7 +2068,7 @@ def publish_snapshot(
                 stop_loss_price=rel_sl,
                 target_price=rel_target,
                 decision_timestamp=now_dt,
-                valid_until=now_dt + timedelta(minutes=5),
+                valid_until=now_dt + validity_delta,
                 entry_trigger=rel_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
@@ -2128,7 +2142,7 @@ def publish_snapshot(
             rel_target,
             market_fresh=rel_fresh,
             market_fresh_reason=chart_metadata.get("RELIANCE", {}).get("freshness_reason", "Live market feed active and fresh."),
-            strategy_approved=rel_gates.get("approved", False) and (rel_signal_type in {"BUY", "SELL"}),
+            strategy_approved=rel_gates.get("approved", False) and (rel_signal_type in {"BUY", "SELL", "SHORT"}),
         ),
     }
     _apply_news_risk_gate_to_candidate(rel_gates, reliance_signal, reliance_news_risk, reliance_signal["canonical_decision"], active_rel_setup, setup_store, now_dt)
@@ -2245,7 +2259,7 @@ def publish_snapshot(
                 stop_loss_price=tcs_sl,
                 target_price=tcs_target,
                 decision_timestamp=now_dt,
-                valid_until=now_dt + timedelta(minutes=5),
+                valid_until=now_dt + validity_delta,
                 entry_trigger=tcs_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
@@ -2319,7 +2333,7 @@ def publish_snapshot(
             tcs_target,
             market_fresh=tcs_fresh,
             market_fresh_reason=chart_metadata.get("TCS", {}).get("freshness_reason", "Live market feed active and fresh."),
-            strategy_approved=tcs_gates.get("approved", False) and (tcs_signal_type in {"BUY", "SELL"}),
+            strategy_approved=tcs_gates.get("approved", False) and (tcs_signal_type in {"BUY", "SELL", "SHORT"}),
         ),
     }
     _apply_news_risk_gate_to_candidate(tcs_gates, tcs_signal, tcs_news_risk, tcs_signal["canonical_decision"], active_tcs_setup, setup_store, now_dt)
@@ -2449,7 +2463,7 @@ def publish_snapshot(
                 stop_loss_price=hdfc_sl,
                 target_price=hdfc_target,
                 decision_timestamp=now_dt,
-                valid_until=now_dt + timedelta(minutes=5),
+                valid_until=now_dt + validity_delta,
                 entry_trigger=hdfc_level_reasons["entry"],
                 strategy_id="v1-momentum-vwap",
                 model_version="phase9-logistic-v1",
@@ -2523,7 +2537,7 @@ def publish_snapshot(
             hdfc_target,
             market_fresh=hdfc_fresh,
             market_fresh_reason=chart_metadata.get("HDFCBANK", {}).get("freshness_reason", "Live market feed active and fresh."),
-            strategy_approved=hdfc_gates.get("approved", False) and (hdfc_signal_type in {"BUY", "SELL"}),
+            strategy_approved=hdfc_gates.get("approved", False) and (hdfc_signal_type in {"BUY", "SELL", "SHORT"}),
         ),
     }
     _apply_news_risk_gate_to_candidate(hdfc_gates, hdfc_signal, hdfc_news_risk, hdfc_signal["canonical_decision"], active_hdfc_setup, setup_store, now_dt)
@@ -2883,6 +2897,8 @@ def publish_snapshot(
             },
             "screen_observation": screen_obs_meta,
             "screen_intelligence": screen_intel_full,
+            "is_canonical": (experimental_metadata is None and float(validity_minutes) == 5.0),
+            **({"experimental_metadata": experimental_metadata} if experimental_metadata else {}),
         },
         "v1_signal": top_signal,
         "views": {
@@ -3092,7 +3108,11 @@ def publish_snapshot(
         "risk": {
             "status": "APPROVED" if (top_candidate and top_candidate["gates"]["approved"]) else "WAIT",
             "reason": (
-                f"Trade risk within 0.5% portfolio limit. R:R {top_candidate['signal']['risk_reward']:.2f}R meets >= 1.5R target threshold."
+                (
+                    f"Trade risk within 0.5% portfolio limit. R:R {top_candidate['signal']['risk_reward']:.2f}R meets >= 1.5R target threshold."
+                    if top_candidate["signal"].get("risk_reward") is not None
+                    else f"Trade risk evaluated: {top_candidate['symbol']} candidate setup pending."
+                )
                 if top_candidate
                 else (
                     hdfc_gates["failure_reasons"].get("strategy_approved")

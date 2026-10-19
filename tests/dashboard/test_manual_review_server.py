@@ -3,7 +3,14 @@ import json
 
 import pytest
 
-from dashboard.server import DashboardConfigurationError, _validate_loopback_host, record_outcome, record_review
+from dashboard.server import (
+    DashboardConfigurationError,
+    _validate_loopback_host,
+    execute_order,
+    record_outcome,
+    record_review,
+    square_off_order,
+)
 from journal.manual_review import ManualOutcomeStatus, ManualReviewJournal, ManualReviewStore
 from v1_signal.contracts import V1Signal, V1SignalContract
 
@@ -270,3 +277,90 @@ def test_dashboard_allows_rejecting_when_market_data_is_closed_or_stale(tmp_path
     assert review.signal_id == "V1-TEST-SERVER"
     assert review.action.value == "REJECT"
     assert journal.reviews()[0] == review
+
+
+def test_execute_order_simulated(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(snapshot, signal)
+
+    payload = {
+        "symbol": "TEST.NS",
+        "side": "BUY",
+        "quantity": 2,
+        "price": 100.0,
+        "stop_loss": 95.0,
+        "target": 110.0,
+        "mode": "SIMULATED",
+    }
+    server_now = datetime(2026, 10, 3, 9, 15, tzinfo=timezone.utc)
+    res = execute_order(snapshot_path=snapshot, payload=payload, server_now=server_now)
+
+    assert res["status"] == "FILLED"
+    assert res["symbol"] == "TEST.NS"
+    assert res["side"] == "BUY"
+    assert res["quantity"] == 2
+    assert res["requested_price"] == 100.0
+    assert res["filled_price"] == 100.05  # 5 bps slippage
+    assert res["mode"] == "SIMULATED"
+    assert res["order_id"].startswith("SIM-TEST.NS-")
+
+    orders_file = tmp_path / "orders.json"
+    assert orders_file.exists()
+    orders = json.loads(orders_file.read_text(encoding="utf-8"))
+    assert len(orders) == 1
+    assert orders[0]["order_id"] == res["order_id"]
+
+
+def test_execute_order_live_fails_when_unconfigured_or_guarded(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(snapshot, signal)
+
+    payload = {
+        "symbol": "TEST.NS",
+        "side": "BUY",
+        "quantity": 1,
+        "mode": "LIVE",
+    }
+    with pytest.raises(ValueError, match="Live broker execution"):
+        execute_order(snapshot_path=snapshot, payload=payload)
+
+
+def test_square_off_order_calculates_pnl_and_records_journal_outcome(tmp_path):
+    snapshot = tmp_path / "snapshot.json"
+    signal = _signal()
+    _snapshot(snapshot, signal)
+    journal = ManualReviewJournal(ManualReviewStore(tmp_path / "journal.jsonl"))
+
+    review = record_review(
+        snapshot_path=snapshot,
+        journal=journal,
+        action="ACCEPT",
+        reviewed_at=datetime(2026, 10, 3, 9, 5, tzinfo=timezone.utc),
+        review_note="Reviewed canonical evidence.",
+    )
+
+    payload = {
+        "symbol": "TEST.NS",
+        "side": "BUY",
+        "quantity": 5,
+        "entry_price": 100.0,
+        "exit_price": 108.0,
+        "reason": "TARGET_HIT",
+        "review_id": review.review_id,
+    }
+    server_now = datetime(2026, 10, 3, 11, 30, tzinfo=timezone.utc)
+    res = square_off_order(snapshot_path=snapshot, payload=payload, journal=journal, server_now=server_now)
+
+    assert res["status"] == "SQUARED_OFF"
+    assert res["symbol"] == "TEST.NS"
+    assert res["gross_pnl"] == 40.0  # (108 - 100) * 5
+    assert res["net_pnl"] < 40.0  # minus fees
+    assert res["journal_recorded"] is True
+
+    outcome = journal.outcome_for_review(review.review_id)
+    assert outcome is not None
+    assert outcome.status is ManualOutcomeStatus.CLOSED
+    assert outcome.exit_price == 108.0
+

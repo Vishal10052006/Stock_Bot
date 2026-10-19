@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import ipaddress
 import json
+import os
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
@@ -515,6 +516,220 @@ def record_outcome(
     return outcome
 
 
+def execute_order(
+    *,
+    snapshot_path: Path,
+    payload: dict[str, Any],
+    journal: ManualReviewJournal | None = None,
+    server_now: datetime | None = None,
+) -> dict[str, Any]:
+    snapshot = _read_json(snapshot_path)
+    symbol = str(payload.get("symbol", "")).strip().upper()
+    if not symbol:
+        symbol = _reviewable_symbol(snapshot)
+    if not symbol:
+        raise ValueError("symbol is required")
+
+    side = str(payload.get("side", "BUY")).strip().upper()
+    if side not in {"BUY", "SELL"}:
+        raise ValueError("side must be BUY or SELL")
+
+    try:
+        quantity = float(payload.get("quantity", 1))
+        if quantity <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValueError("quantity must be a positive number")
+
+    mode = str(payload.get("mode", "SIMULATED")).strip().upper()
+    if mode not in {"SIMULATED", "LIVE"}:
+        raise ValueError("mode must be SIMULATED or LIVE")
+
+    order_type = str(payload.get("order_type", "MARKET")).strip().upper()
+    if order_type not in {"MARKET", "LIMIT"}:
+        raise ValueError("order_type must be MARKET or LIMIT")
+
+    effective_now = server_now or get_server_now()
+
+    price = _parse_optional_float(payload, "price")
+    if price is None or price <= 0:
+        mkt_p = None
+        market = snapshot.get("market", {})
+        if market.get("symbol") == symbol and market.get("price"):
+            mkt_p = market.get("price")
+        if mkt_p is None:
+            v1_sig = snapshot.get("v1_signal", {})
+            if v1_sig.get("symbol") == symbol and v1_sig.get("entry"):
+                mkt_p = v1_sig.get("entry")
+        if mkt_p is None:
+            v1_sigs = snapshot.get("views", {}).get("v1_signals", {})
+            if symbol in v1_sigs and isinstance(v1_sigs[symbol], dict):
+                mkt_p = v1_sigs[symbol].get("entry")
+        price = float(mkt_p) if mkt_p else 100.0
+
+    stop_loss = _parse_optional_float(payload, "stop_loss")
+    target = _parse_optional_float(payload, "target")
+    setup_id = str(payload.get("setup_id", "")).strip() or None
+
+    if mode == "LIVE":
+        token = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
+        if not token:
+            raise ValueError(
+                "Live broker execution rejected: UPSTOX_ACCESS_TOKEN is not configured in the environment. "
+                "Switch to SIMULATED mode for risk-free testing or configure credentials."
+            )
+        raise ValueError(
+            "Live broker execution is guarded: Live trading lock is ACTIVE. "
+            "Please use SIMULATED mode for today's verification."
+        )
+
+    # SIMULATED MODE:
+    # 5 bps slippage, 2 bps fee
+    adverse = 0.0005
+    if side == "BUY":
+        fill_price = round(price * (1.0 + adverse), 2)
+    else:
+        fill_price = round(price * (1.0 - adverse), 2)
+
+    fee = round(fill_price * quantity * 0.0002, 2)
+    slippage_cost = round(abs(fill_price - price) * quantity, 2)
+    order_id = f"SIM-{symbol}-{int(effective_now.timestamp())}"
+
+    record = {
+        "status": "FILLED",
+        "order_id": order_id,
+        "client_order_id": f"CL-{order_id}",
+        "symbol": symbol,
+        "side": side,
+        "quantity": quantity,
+        "order_type": order_type,
+        "requested_price": round(price, 2),
+        "filled_price": fill_price,
+        "stop_loss": stop_loss,
+        "target": target,
+        "fee": fee,
+        "slippage": slippage_cost,
+        "mode": "SIMULATED",
+        "executed_at": effective_now.isoformat(),
+        "setup_id": setup_id,
+        "message": f"Simulated order filled: {side} {quantity} {symbol} @ ₹{fill_price:.2f}",
+    }
+
+    try:
+        orders_file = snapshot_path.parent / "orders.json"
+        orders: list[dict[str, Any]] = []
+        if orders_file.exists():
+            try:
+                orders = json.loads(orders_file.read_text(encoding="utf-8"))
+            except Exception:
+                orders = []
+        orders.append(record)
+        orders_file.write_text(json.dumps(orders, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+    return record
+
+
+def square_off_order(
+    *,
+    snapshot_path: Path,
+    payload: dict[str, Any],
+    journal: ManualReviewJournal | None = None,
+    server_now: datetime | None = None,
+) -> dict[str, Any]:
+    snapshot = _read_json(snapshot_path)
+    symbol = str(payload.get("symbol", "")).strip().upper()
+    if not symbol:
+        symbol = _reviewable_symbol(snapshot)
+    if not symbol:
+        raise ValueError("symbol is required")
+
+    try:
+        quantity = float(payload.get("quantity", 1))
+        if quantity <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValueError("quantity must be a positive number")
+
+    side = str(payload.get("side", "BUY")).strip().upper()
+    entry_price = _parse_optional_float(payload, "entry_price")
+    exit_price = _parse_optional_float(payload, "exit_price")
+
+    if exit_price is None or exit_price <= 0:
+        market = snapshot.get("market", {})
+        if market.get("symbol") == symbol and market.get("price"):
+            exit_price = float(market["price"])
+        elif entry_price:
+            exit_price = entry_price
+        else:
+            exit_price = 100.0
+
+    reason = str(payload.get("reason", "MANUAL_EXIT")).strip()
+    effective_now = server_now or get_server_now()
+
+    gross_pnl = 0.0
+    if entry_price is not None:
+        if side == "BUY":
+            gross_pnl = (exit_price - entry_price) * quantity
+        else:
+            gross_pnl = (entry_price - exit_price) * quantity
+
+    fee = round(exit_price * quantity * 0.0002, 2)
+    net_pnl = round(gross_pnl - fee, 2)
+
+    record = {
+        "status": "SQUARED_OFF",
+        "symbol": symbol,
+        "quantity": quantity,
+        "side": side,
+        "entry_price": entry_price,
+        "exit_price": round(exit_price, 2),
+        "gross_pnl": round(gross_pnl, 2),
+        "fee": fee,
+        "net_pnl": net_pnl,
+        "reason": reason,
+        "squared_off_at": effective_now.isoformat(),
+        "message": f"Position in {symbol} squared off at ₹{exit_price:.2f}. PnL: ₹{net_pnl:+.2f} ({reason})",
+    }
+
+    review_id = str(payload.get("review_id", "")).strip()
+    if review_id and journal is not None:
+        try:
+            outcome_payload = {
+                "review_id": review_id,
+                "status": ManualOutcomeStatus.CLOSED.value,
+                "observed_at": effective_now.isoformat(),
+                "execution_timestamp": payload.get("execution_timestamp") or effective_now.isoformat(),
+                "exit_timestamp": effective_now.isoformat(),
+                "entry_price": entry_price if (entry_price and entry_price > 0) else exit_price,
+                "exit_price": exit_price,
+                "net_pnl": net_pnl,
+                "quantity": quantity,
+                "fees": fee,
+                "note": f"[SEMI_AUTO_DESK] [{reason}] {record['message']}",
+            }
+            record_outcome(journal=journal, payload=outcome_payload)
+            record["journal_recorded"] = True
+        except Exception as e:
+            record["journal_error"] = str(e)
+
+    try:
+        orders_file = snapshot_path.parent / "orders.json"
+        orders: list[dict[str, Any]] = []
+        if orders_file.exists():
+            try:
+                orders = json.loads(orders_file.read_text(encoding="utf-8"))
+            except Exception:
+                orders = []
+        orders.append(record)
+        orders_file.write_text(json.dumps(orders, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+    return record
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     snapshot_path: Path
     journal: ManualReviewJournal
@@ -688,6 +903,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if route == "/api/diagnostics":
                 self._send_json(200, self.get_news_service().get_diagnostics())
                 return
+            if route == "/api/orders":
+                orders_path = self.snapshot_path.parent / "orders.json"
+                orders: list[dict[str, Any]] = []
+                if orders_path.exists():
+                    try:
+                        orders = json.loads(orders_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        orders = []
+                self._send_json(200, {"orders": orders})
+                return
 
             self._send_json(404, {"error": "not_found"})
         except (ValueError, KeyError) as exc:
@@ -740,6 +965,42 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if route == "/api/outcome":
                 record = record_outcome(journal=self.journal, payload=payload)
                 self._send_json(201, record.to_dict())
+                return
+
+            if route == "/api/order/execute":
+                server_clock = getattr(self, "server_clock", None)
+                if callable(server_clock):
+                    server_now = server_clock()
+                    if not isinstance(server_now, datetime) or server_now.tzinfo is None:
+                        raise ValueError("server clock must be timezone-aware")
+                else:
+                    server_now = get_server_now()
+
+                record = execute_order(
+                    snapshot_path=self.snapshot_path,
+                    payload=payload,
+                    journal=self.journal,
+                    server_now=server_now,
+                )
+                self._send_json(201, record)
+                return
+
+            if route == "/api/order/square_off":
+                server_clock = getattr(self, "server_clock", None)
+                if callable(server_clock):
+                    server_now = server_clock()
+                    if not isinstance(server_now, datetime) or server_now.tzinfo is None:
+                        raise ValueError("server clock must be timezone-aware")
+                else:
+                    server_now = get_server_now()
+
+                record = square_off_order(
+                    snapshot_path=self.snapshot_path,
+                    payload=payload,
+                    journal=self.journal,
+                    server_now=server_now,
+                )
+                self._send_json(200, record)
                 return
 
             self._send_json(404, {"error": "not_found"})

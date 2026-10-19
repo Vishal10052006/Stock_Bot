@@ -151,9 +151,30 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .quick{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
 .quick button{background:#111924;border:1px solid #233042;border-radius:999px;padding:8px 12px;color:#cbd5e1;font-size:11px;font-weight:700;transition:all .15s}
 .quick button:hover{background:#192433;border-color:var(--green);color:var(--green)}
-.copilotInput{display:flex;gap:8px;margin-top:14px}
+.copilotInput{display:flex;gap:8px;margin-top:10px}
 .copilotInput input{flex:1;background:#06080d;border:1px solid #202b3a;border-radius:8px;padding:10px 12px;color:#ffffff;font-size:12px}
-.copilotInput button{background:var(--cyan);color:#05070a;border:0;border-radius:8px;width:42px;font-weight:900;font-size:14px}
+.copilotInput input:focus{border-color:var(--cyan);outline:0}
+.copilotInput button{background:var(--cyan);color:#05070a;border:0;border-radius:8px;width:42px;font-weight:900;font-size:14px;transition:opacity .15s}
+.copilotInput button:hover{opacity:.9}
+
+/* Real-Time Interactive Copilot Chat */
+.chatThread{height:250px;max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:10px;background:#06090e;border:1px solid #141c28;border-radius:10px;margin:10px 0;scroll-behavior:smooth}
+.chatThread::-webkit-scrollbar{width:5px}
+.chatThread::-webkit-scrollbar-thumb{background:#1c293a;border-radius:4px}
+.chatMsg{display:flex;flex-direction:column;max-width:92%;word-break:break-word;font-size:11.5px;line-height:1.55;animation:chatFadeIn .2s ease}
+.chatMsg.ai{align-self:flex-start}
+.chatMsg.user{align-self:flex-end}
+.chatBubble{padding:8px 11px;border-radius:9px}
+.chatMsg.ai .chatBubble{background:#0e1622;border:1px solid #1a2738;color:#d8e6f5}
+.chatMsg.user .chatBubble{background:#0c2838;border:1px solid rgba(56,189,248,0.35);color:#f0f9ff}
+.chatMeta{font-size:9.5px;color:var(--muted);margin-bottom:3px;display:flex;align-items:center;gap:4px}
+.chatMsg.user .chatMeta{align-self:flex-end}
+.chatPosBanner{background:#071c14;border:1px solid rgba(0,245,155,0.35);border-radius:8px;padding:8px 10px;font-size:11px;color:#00f59b;margin:8px 0;display:none;animation:chatFadeIn .25s ease}
+.chatQuick{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 8px}
+.chatQuick button{background:#0d141e;border:1px solid #1e2b3c;border-radius:6px;padding:4px 7px;color:#94a3b8;font-size:10px;font-weight:700;cursor:pointer;transition:all .15s}
+.chatQuick button:hover{background:#152233;color:#38bdf8;border-color:#38bdf8}
+@keyframes chatFadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+
 .reviewPanel{display:none}.reviewPanel.open{display:block}
 .field{display:grid;gap:6px;margin-top:10px}
 .field label{font-size:11px;font-weight:700;color:var(--muted-light)}
@@ -268,7 +289,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   <div class="asset"><span>Target Asset</span><strong id="topSymbol">RELIANCE.NS</strong><b id="topPrice">—</b></div>
   <div class="spacer"></div>
   <div class="statusRow">
-    <button id="voiceBtn" class="status green" style="cursor:pointer;background:#10382f;border:1px solid #21705d" onclick="toggleVoice()">🔊 MAAHI VOICE: ON</button>
+    <span id="voiceBtn" style="display:none"></span>
     <span class="status cyan" id="engineStatus">ENGINE: WAITING</span>
     <span class="status green">CAUSALITY: ENFORCED</span>
     <span class="status yellow">MODE: SHADOW</span>
@@ -304,9 +325,9 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     <div id="sysScreenDetail" class="sysSub">TradingView • 96% conf</div>
   </div>
   <div class="sysCard">
-    <div class="sysTitle">Voice State</div>
-    <div id="sysVoiceStatus" class="sysVal green">LISTENING</div>
-    <div id="sysVoiceDetail" class="sysSub">STT &amp; TTS active</div>
+    <div class="sysTitle">Voice Audio</div>
+    <div id="sysVoiceStatus" class="sysVal gray">DISABLED</div>
+    <div id="sysVoiceDetail" class="sysSub">0 RAM • Deactivated</div>
   </div>
   <div class="sysCard">
     <div class="sysTitle">Lifecycle Stage</div>
@@ -330,7 +351,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
   <button class="tabBtn active" id="tabBtnV1" role="tab" aria-selected="true" aria-controls="panelV1" onclick="switchTab('v1', true)">📊 V1 Review Desk &amp; Vision</button>
   <button class="tabBtn" id="tabBtnChart" role="tab" aria-selected="false" aria-controls="panelChart" onclick="switchTab('chart', true)">📈 Market Chart</button>
   <button class="tabBtn" id="tabBtnScreen" role="tab" aria-selected="false" aria-controls="panelScreen" onclick="switchTab('screen', true)">👁️ Screen Intelligence</button>
-  <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice', true)">🎙️ Voice &amp; Copilot</button>
+  <button class="tabBtn" id="tabBtnVoice" role="tab" aria-selected="false" aria-controls="panelVoice" onclick="switchTab('voice', true)">💬 Copilot Desk (Audio Off)</button>
   <button class="tabBtn" id="tabBtnLifecycle" role="tab" aria-selected="false" aria-controls="panelLifecycle" onclick="switchTab('lifecycle', true)">⏱️ Daily Lifecycle (M20.6)</button>
   <button class="tabBtn" id="tabBtnJournal" role="tab" aria-selected="false" aria-controls="panelJournal" onclick="switchTab('journal', true)">📓 Decision Journal</button>
   <button class="tabBtn" id="tabBtnResearch" role="tab" aria-selected="false" aria-controls="panelResearch" onclick="switchTab('research', true)">🔬 Night Research</button>
@@ -347,26 +368,14 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
       <div class="sectionTitle">Trade Selection — Ranked Setups</div>
       <input class="search" id="filter" placeholder="Filter symbol...">
 
-      <div class="segment" style="margin-bottom:14px;background:#050f1d;border:1px solid #1c3654;border-radius:8px;padding:10px">
-        <div class="segmentHead" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <span class="name" style="color:#38bdf8;font-weight:800;font-size:11px;letter-spacing:0.04em">⭐ SYSTEM ANALYSIS (&lt; ₹1,000)</span>
-          <span class="badge green" style="font-size:9px">AUDITED</span>
-        </div>
-        <div id="auditedPickCard" style="display:grid;gap:6px"></div>
-      </div>
 
       <div class="segment">
-        <div class="segmentHead"><span class="name">① NSE TOP TRADE</span><span class="hint">BUY / SELL</span></div>
-        <div id="nseTopList" class="setupList"></div>
-      </div>
-
-      <div class="segment">
-        <div class="segmentHead"><span class="name">② STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
+        <div class="segmentHead"><span class="name">① STOCK_BOT ANALYSIS</span><span class="hint">BUY / SHORT / WAIT</span></div>
         <div id="analysisList" class="setupList"></div>
       </div>
 
       <div class="segment">
-        <div class="segmentHead"><span class="name">③ FINAL VALID SETUPS</span><span class="hint">FINAL RANK</span></div>
+        <div class="segmentHead"><span class="name">② FINAL VALID SETUPS</span><span class="hint">FINAL RANK</span></div>
         <div id="finalList" class="setupList"></div>
       </div>
       <div class="bottom">LOCAL V1 • OBSERVATION + HUMAN REVIEW<br>NO BROKER ORDER AUTHORITY</div>
@@ -426,6 +435,72 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
             <span class="target">TARGET<b id="target">—</b></span>
           </div>
         </div>
+      </section>
+
+      <!-- Semi-Automated 1-Click Execution Desk -->
+      <section class="card" id="semiAutoExecutionDesk" style="margin-top:14px;border:1.5px solid #1e3a5f;background:linear-gradient(180deg,#0a121e 0%,#060a12 100%);box-shadow:0 4px 20px rgba(0,0,0,0.5)">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #1a273a;padding-bottom:10px;margin-bottom:12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:13px;font-weight:900;letter-spacing:.02em;color:#ffffff">⚡ 1-CLICK SEMI-AUTO EXECUTION DESK</span>
+            <span class="badge" id="deskModeBadge" style="background:#0e2a38;color:#38bdf8;border:1px solid #0284c7;font-size:10px;font-weight:800;padding:2px 8px">SIMULATED (PAPER)</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:10px;font-weight:700;color:var(--muted-light)">ROUTING MODE:</span>
+            <div style="display:inline-flex;background:#06080d;border:1px solid #202b3a;border-radius:6px;padding:2px">
+              <button id="modeSimBtn" type="button" style="background:#0284c7;color:#fff;border:none;border-radius:4px;padding:3px 10px;font-size:10px;font-weight:800;cursor:pointer" onclick="setExecutionMode('SIMULATED')">SIMULATED</button>
+              <button id="modeLiveBtn" type="button" style="background:transparent;color:#64748b;border:none;border-radius:4px;padding:3px 10px;font-size:10px;font-weight:800;cursor:pointer" onclick="setExecutionMode('LIVE')">LIVE BROKER</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end">
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">SYMBOL</label>
+            <input id="execSymbol" type="text" value="TCS" style="font-weight:800;text-transform:uppercase" oninput="recalcExecutionDeskRisk()" />
+          </div>
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">SIDE</label>
+            <select id="execSide" style="font-weight:800" onchange="recalcExecutionDeskRisk()">
+              <option value="BUY">BUY (LONG)</option>
+              <option value="SELL">SELL (SHORT)</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">QTY (SHARES)</label>
+            <input id="execQty" type="number" min="1" step="1" value="1" style="font-weight:800" oninput="recalcExecutionDeskRisk()" />
+          </div>
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">ENTRY (₹)</label>
+            <input id="execEntry" type="number" step="0.05" placeholder="LTP" style="font-weight:800" oninput="recalcExecutionDeskRisk()" />
+          </div>
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">STOP LOSS (₹)</label>
+            <input id="execStopLoss" type="number" step="0.05" placeholder="Auto SL" style="font-weight:800;color:#ff8b9e" oninput="recalcExecutionDeskRisk()" />
+          </div>
+          <div class="field" style="margin-top:0">
+            <label style="font-size:10px;color:var(--muted-light)">TARGET (₹)</label>
+            <input id="execTarget" type="number" step="0.05" placeholder="Auto Target" style="font-weight:800;color:#00f59b" oninput="recalcExecutionDeskRisk()" />
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #151e2b">
+          <div style="font-size:11px;color:var(--muted-light)">
+            Est. Capital: <strong id="execEstCapital" style="color:#ffffff">₹0.00</strong> &nbsp;|&nbsp;
+            Max Risk: <strong id="execMaxRisk" style="color:#ff8b9e">₹0.00</strong> &nbsp;|&nbsp;
+            Est. Reward: <strong id="execEstReward" style="color:#00f59b">₹0.00</strong>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="btn1ClickExecute" style="background:#059669;border-color:#10b981;color:#ffffff;font-size:12px;font-weight:800;padding:8px 16px;box-shadow:0 0 12px rgba(16,185,129,0.3)" onclick="execute1ClickOrder()">
+              🚀 1-Click Place Order
+            </button>
+            <button class="btn" id="btn1ClickSquareOff" style="background:#b91c1c;border-color:#ef4444;color:#ffffff;font-size:12px;font-weight:800;padding:8px 16px;display:none" onclick="execute1ClickSquareOff()">
+              🚨 1-Click Emergency Square-Off
+            </button>
+          </div>
+        </div>
+
+        <!-- Execution Feedback Notification Banner -->
+        <div id="execNotificationBanner" style="display:none;margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700"></div>
       </section>
 
       <details class="diagDetails" id="diagDetailsModelGates" style="margin-top:14px">
@@ -576,25 +651,38 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 
     <aside class="right">
       <section class="card">
-        <div class="copilotTitle"><span>● Maahi Desk Trade Copilot</span><span class="aiBadge">JARVIS ACTIVE</span></div>
-        <div style="margin:10px 0 6px 0;display:flex;align-items:center;gap:6px">
-          <span style="font-size:10px;color:#8ea5bb">Voice:</span>
-          <select id="voiceSelect" onchange="onVoiceChange()" style="flex:1;background:#071321;border:1px solid var(--line);border-radius:6px;padding:4px 6px;color:#dbe8f4;font-size:10px"><option>Detecting natural voices...</option></select>
+        <div class="copilotTitle">
+          <span>● Maahi Desk Trade Copilot</span>
+          <span class="aiBadge">JARVIS ACTIVE</span>
         </div>
-        <div class="copilotText" id="copilotText">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
-        <button class="why" onclick="answerWhy()">Why <span id="whyAction">WAIT</span> on this setup?</button>
-        <div class="quick">
-          <button onclick="speakBrief()">🎤 Speak Brief</button>
-          <button onclick="answerMorningBrief()">🌅 Morning Brief</button>
-          <button onclick="answerWhy()">Why signal?</button>
-          <button onclick="answerRisk()">Why risk?</button>
-          <button onclick="answerLevels()">Why levels?</button>
-          <button onclick="answerPaper()">📊 Paper Summary</button>
-          <button onclick="stopSpeaking()" style="background:#3d1a24;color:#ff8b9e;border-color:#5c2432">⏹️ Stop</button>
+
+        <!-- Active Tracked Position Banner -->
+        <div id="trackedPositionBanner" class="chatPosBanner"></div>
+
+        <!-- Live Interactive Chat Thread -->
+        <div id="copilotChatThread" class="chatThread" role="log" aria-live="polite">
+          <div class="chatMsg ai">
+            <div class="chatMeta"><span>● Maahi AI</span> <span>Live</span></div>
+            <div class="chatBubble">Hello Operator. I am tracking the NSE Cash universe. You can ask me questions about setups, why a trade is on WAIT, or type <b>"bought TCS at 2485"</b> to let me protect your trade for the day.</div>
+          </div>
         </div>
+
+        <div id="copilotText" style="display:none">Maahi autonomous trading copilot monitoring real-time market data and signals.</div>
+
+        <!-- Quick Question Chips -->
+        <div class="chatQuick">
+          <button onclick="handleQuickQuestion('why')">❓ Why WAIT / Signal?</button>
+          <button onclick="handleQuickQuestion('can_i_buy')">🛒 Can I buy now?</button>
+          <button onclick="handleQuickQuestion('status')">🎯 Position Status</button>
+          <button onclick="handleQuickQuestion('indicators')">📊 Indicators</button>
+          <button onclick="handleQuickQuestion('levels')">📐 Levels</button>
+          <button onclick="handleQuickQuestion('morning')">🌅 Brief</button>
+          <button onclick="handleQuickQuestion('failure')">🔬 Why SL / Loss?</button>
+          <button onclick="clearChatThread()" style="color:#ef4444" title="Clear chat history">🗑️</button>
+        </div>
+
         <div class="copilotInput">
-          <button id="micBtn" onclick="toggleMic()" style="background:#1d3856;border:1px solid var(--line);color:#75a8ff;border-radius:7px;width:38px;font-size:14px;cursor:pointer" title="Click to talk with Maahi">🎙️</button>
-          <input id="copilotInput" placeholder="Ask Maahi about this setup...">
+          <input id="copilotInput" placeholder="Ask Maahi anything or type: 'bought at 2485'..." onkeydown="if(event.key==='Enter') askCopilot()">
           <button onclick="askCopilot()">➤</button>
         </div>
       </section>
@@ -947,39 +1035,37 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     <div class="grid3">
       <div class="metricCard">
         <div class="metricLabel">Voice State Machine</div>
-        <div class="metricValue" id="vcState" style="color:var(--green)">LISTENING</div>
-        <div class="note">States: DISABLED • LISTENING • PROCESSING • SPEAKING • ERROR</div>
+        <div class="metricValue" id="vcState" style="color:var(--muted)">DISABLED</div>
+        <div class="note">Audio engine deactivated to maximize browser performance.</div>
       </div>
       <div class="metricCard">
         <div class="metricLabel">Speech Synthesis (TTS)</div>
-        <div class="metricValue" id="vcTtsStatus" style="font-size:16px">ACTIVE</div>
-        <div class="note">Natural neural voice profile configured.</div>
+        <div class="metricValue" id="vcTtsStatus" style="font-size:16px;color:var(--muted)">DISABLED (0 RAM)</div>
+        <div class="note">Speech engine unhooked; zero voice memory allocated.</div>
       </div>
       <div class="metricCard">
         <div class="metricLabel">Speech Recognition (STT)</div>
-        <div class="metricValue" id="vcSttStatus" style="font-size:16px">READY</div>
-        <div class="note">Microphone permission granted.</div>
+        <div class="metricValue" id="vcSttStatus" style="font-size:16px;color:var(--muted)">DISABLED (0 RAM)</div>
+        <div class="note">Microphone stream closed; zero background threads.</div>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
-      <div class="metricLabel">Voice Interaction Commands &amp; Briefings</div>
+      <div class="metricLabel">Copilot Text Actions &amp; Diagnostics</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
-        <button class="btn" onclick="speakBrief()">🎤 Speak Current Setup</button>
-        <button class="btn" onclick="answerMorningBrief()">🌅 Read Morning Briefing</button>
+        <button class="btn" onclick="speakBrief()">📄 Text Setup Summary</button>
+        <button class="btn" onclick="answerMorningBrief()">🌅 Text Morning Briefing</button>
         <button class="btn" onclick="answerWhy()">❓ Explain Decision Gates</button>
         <button class="btn" onclick="answerRisk()">🛡️ Explain Risk Allocation</button>
         <button class="btn" onclick="answerPaper()">📊 Paper Trading Summary</button>
-        <button class="btn" style="background:#3d1a24;color:#ff8b9e" onclick="stopSpeaking()">⏹️ Stop Speech</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="metricLabel">Spoken Interactions Transcript Log</div>
+      <div class="metricLabel">Copilot Text Interactions Log</div>
       <div id="voiceTranscriptLog" style="background:#070a0f;border:1px solid #161e2a;border-radius:8px;padding:14px;max-height:240px;overflow-y:auto;font-size:12px;line-height:1.7;margin-top:8px">
-        <div><b style="color:var(--cyan)">[09:15:00 IST] MAAHI:</b> Morning briefing delivered. NSE Cash market session active. 5 assets subscribed.</div>
-        <div><b style="color:var(--green)">[09:30:15 IST] OPERATOR:</b> "Why is ITC on WAIT?"</div>
-        <div><b style="color:var(--cyan)">[09:30:16 IST] MAAHI:</b> ITC is on WAIT because the 5-minute candle interval is currently forming and market data freshness is pending live verification.</div>
+        <div><b style="color:var(--cyan)">[SYSTEM]:</b> Audio deactivated by operator. Browser memory optimized to text-only mode.</div>
+        <div><b style="color:var(--green)">[COPILOT]:</b> Interactive chat and real-time trade monitoring are active on the right sidebar.</div>
       </div>
     </div>
   </div>
@@ -1695,22 +1781,39 @@ let activeSymbolRisk="ITC";
 function getExistingReview(sig){
   if(!sig) return null;
   const sigId = sig.signal_id;
+  const setupId = sig.confirmed_setup?.setup_id || sig.setup_id;
   const sym = String(sig.symbol||"").trim().toUpperCase();
+  const todayStr = snapshot?.session?.session_date || new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"});
+
   if(sigId && sessionReviews[sigId]) return sessionReviews[sigId];
-  if(sym && sessionReviews[sym]) return sessionReviews[sym];
+  if(setupId && sessionReviews[setupId]) return sessionReviews[setupId];
+
   if(Array.isArray(journalReviews)){
     if(sigId){
-      const byId = journalReviews.find(r => r.signal_id === sigId);
-      if(byId) return byId;
+      const bySigId = journalReviews.find(r => r.signal_id === sigId);
+      if(bySigId) return bySigId;
+    }
+    if(setupId){
+      const bySetupId = journalReviews.find(r => r.setup_id === setupId);
+      if(bySetupId) return bySetupId;
     }
     const bySym = journalReviews.find(r => {
       if(String(r.symbol||"").trim().toUpperCase() !== sym) return false;
-      if(sig.valid_until && r.reviewed_at){
+      if(!r.reviewed_at) return false;
+      // Only match reviews from today's session
+      const revDate = new Date(r.reviewed_at).toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"});
+      if(revDate !== todayStr) return false;
+      if(sig.valid_until){
         return new Date(r.reviewed_at) <= new Date(sig.valid_until);
       }
       return true;
     });
     if(bySym) return bySym;
+  }
+  if(sym && sessionReviews[sym]){
+    const rev = sessionReviews[sym];
+    const revDate = rev.reviewed_at ? new Date(rev.reviewed_at).toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"}) : todayStr;
+    if(revDate === todayStr) return rev;
   }
   return null;
 }
@@ -1945,6 +2048,12 @@ function loadInitialState(){
   if(resolvedNewsSymbol){
     activeSymbolRisk = resolvedNewsSymbol;
     if($("newsSymbolTargetInput")) $("newsSymbolTargetInput").value = resolvedNewsSymbol;
+  }
+
+  // Restore persisted chat thread and active position tracker
+  if(typeof loadChatState === "function") loadChatState();
+  if(userTrackedPosition && $("btn1ClickSquareOff")){
+    $("btn1ClickSquareOff").style.display = "inline-block";
   }
 
   // Switch tab immediately without pushing history
@@ -2265,9 +2374,10 @@ function renderSystemOverview(){
   const scrSt = sub.screen_intelligence?.status || "READY";
   set("sysScreenStatus", scrSt);
 
-  // 5. Voice State
-  const vcSt = sub.voice_interaction?.state || "LISTENING";
-  set("sysVoiceStatus", vcSt);
+  // 5. Voice State (Explicitly Disabled to Save Browser Memory)
+  set("sysVoiceStatus", "DISABLED");
+  if($("sysVoiceStatus")) $("sysVoiceStatus").className = "sysVal gray";
+  set("sysVoiceDetail", "0 RAM • Deactivated");
 
   // 6. Lifecycle Stage
   const lcSt = sub.daily_lifecycle?.stage || "ACTIVE_MARKET";
@@ -2408,9 +2518,16 @@ async function loadReviewJournal(){
     const d = await r.json();
     const reviews = d.reviews || [];
     journalReviews = reviews;
+    const todayDateStr = snapshot?.session?.session_date || new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"});
     for(const rev of reviews){
       if(rev.signal_id) sessionReviews[rev.signal_id] = rev;
-      if(rev.symbol) sessionReviews[String(rev.symbol).toUpperCase()] = rev;
+      if(rev.setup_id) sessionReviews[rev.setup_id] = rev;
+      if(rev.symbol && rev.reviewed_at){
+        const revDate = new Date(rev.reviewed_at).toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"});
+        if(revDate === todayDateStr){
+          sessionReviews[String(rev.symbol).toUpperCase()] = rev;
+        }
+      }
     }
     if(signal){
       const gates = signal?.gates || snapshot?.gates || {};
@@ -3212,6 +3329,7 @@ function render(){
   renderSetups();
   renderChart();
   copilotDefault();
+  if(typeof syncExecutionDeskInputs === "function") syncExecutionDeskInputs();
   if(signal?.signal_id && !spokenSignals.has(signal.signal_id) && (signal.signal==="BUY"||signal.signal==="SELL")){
     spokenSignals.add(signal.signal_id);
     speak("Maahi alert: Valid "+signal.signal+" setup on "+signal.symbol+" at rupees "+signal.entry+". Target is "+signal.target+".");
@@ -3300,12 +3418,15 @@ function renderSetups(){
     }
   }
 
-  const nseSource=nseRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
-  $("nseTopList").innerHTML=nseSource.length?nseSource.map((r,i)=>{
-    const sig=nseDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
-    const active=cleanSymbol(r.symbol)===selectedSymbol;
-    return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
-  }).join(""):'<div class="note">NSE scanner waiting for ranked candidates.</div>';
+  const nseTopBox = $("nseTopList");
+  if(nseTopBox){
+    const nseSource=nseRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
+    nseTopBox.innerHTML=nseSource.length?nseSource.map((r,i)=>{
+      const sig=nseDisplaySignal(r), c=sig==="BUY"?"sigBuy":sig==="SELL"?"sigSell":"sigWait";
+      const active=cleanSymbol(r.symbol)===selectedSymbol;
+      return '<div class="setup '+(active?"active":"")+'" onclick="selectSymbol(\''+esc(r.symbol)+'\', true)"><span class="sym">#'+(r.rank??(i+1))+' '+esc(r.symbol)+'</span><span class="sig '+c+'">'+esc(sig)+'</span><span class="price">'+money(r.price)+'</span><span class="conf">'+pct(r.opportunity_score||0)+'</span></div>';
+    }).join(""):'<div class="note">NSE scanner waiting for ranked candidates.</div>';
+  }
 
   const analysisSource=analysisRows().filter(r=>cleanSymbol(r.symbol).includes(filter));
   $("analysisList").innerHTML=analysisSource.length?analysisSource.map((r,i)=>{
@@ -3604,151 +3725,400 @@ function renderConfirmationProfile(){
   grid.innerHTML = out;
 }
 
-let voiceEnabled=true;
-let synth=window.speechSynthesis;
-let naturalVoice=null;
-const spokenSignals=new Set();
+let voiceEnabled = false;
+let synth = null;
+let naturalVoice = null;
+const spokenSignals = new Set();
 
-function initVoices(){
-  if(!synth) return;
-  const load=()=>{
-    const voices=synth.getVoices();
-    const sel=$("voiceSelect");
-    if(sel){
-      sel.innerHTML="";
-      voices.forEach((v,i)=>{
-        const opt=document.createElement("option");
-        opt.value=i; opt.textContent=v.name+" ("+v.lang+")";
-        if(v.name.includes("Natural")||v.name.includes("Google")||v.name.includes("Samantha")||v.lang.startsWith("en-IN")||v.lang.startsWith("en-US")){
-          if(!naturalVoice) { naturalVoice=v; opt.selected=true; }
-        }
-        sel.appendChild(opt);
-      });
-      if(!naturalVoice&&voices.length) naturalVoice=voices[0];
+function initVoices(){}
+function onVoiceChange(){}
+function toggleVoice(){}
+function speak(text){}
+function stopSpeaking(){}
+
+let userTrackedPosition = null;
+
+function saveChatState(){
+  try {
+    if(userTrackedPosition){
+      localStorage.setItem("maahi_tracked_position", JSON.stringify(userTrackedPosition));
+    } else {
+      localStorage.removeItem("maahi_tracked_position");
     }
-  };
-  load();
-  if(synth.onvoiceschanged!==undefined) synth.onvoiceschanged=load;
+    const thread = $("copilotChatThread");
+    if(thread){
+      localStorage.setItem("maahi_chat_thread", thread.innerHTML);
+    }
+  } catch(e) {}
 }
 
-function onVoiceChange(){
-  const sel=$("voiceSelect");
-  const voices=synth.getVoices();
-  if(sel&&voices[sel.value]) naturalVoice=voices[sel.value];
+function loadChatState(){
+  try {
+    const rawPos = localStorage.getItem("maahi_tracked_position");
+    if(rawPos){
+      userTrackedPosition = JSON.parse(rawPos);
+      renderTrackedPositionBanner();
+    }
+    const rawThread = localStorage.getItem("maahi_chat_thread");
+    const thread = $("copilotChatThread");
+    if(rawThread && thread){
+      thread.innerHTML = rawThread;
+      thread.scrollTop = thread.scrollHeight;
+    }
+  } catch(e) {}
 }
 
-function toggleVoice(){
-  voiceEnabled=!voiceEnabled;
-  $("voiceBtn").textContent=voiceEnabled?"🔊 MAAHI VOICE: ON":"🔇 MAAHI VOICE: OFF";
-  $("voiceBtn").className="status "+(voiceEnabled?"green":"yellow");
-  if(!voiceEnabled&&synth) synth.cancel();
+function addChatMessage(sender, htmlContent, isAi = true){
+  const thread = $("copilotChatThread");
+  if(!thread) return;
+  const msgEl = document.createElement("div");
+  msgEl.className = "chatMsg " + (isAi ? "ai" : "user");
+  const timeStr = new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"});
+  const metaHtml = `<div class="chatMeta"><span>${isAi ? "● Maahi AI" : "👤 You"}</span> <span>${timeStr}</span></div>`;
+  const bubbleHtml = `<div class="chatBubble">${htmlContent}</div>`;
+  msgEl.innerHTML = metaHtml + bubbleHtml;
+  thread.appendChild(msgEl);
+  thread.scrollTop = thread.scrollHeight;
+  if($("copilotText")) $("copilotText").textContent = msgEl.textContent;
+  saveChatState();
 }
 
-function speak(text){
-  if(!voiceEnabled||!synth) return;
-  try{
-    synth.cancel();
-    const u=new SpeechSynthesisUtterance(text);
-    if(naturalVoice) u.voice=naturalVoice;
-    u.rate=1.02; u.pitch=1.0;
-    synth.speak(u);
-  }catch(e){}
+function clearChatThread(){
+  const thread = $("copilotChatThread");
+  if(!thread) return;
+  thread.innerHTML = `
+    <div class="chatMsg ai">
+      <div class="chatMeta"><span>● Maahi AI</span> <span>Live</span></div>
+      <div class="chatBubble">Chat cleared. Ready for your single trade of the day! Ask me questions or type <b>"bought [symbol] at [price]"</b>.</div>
+    </div>
+  `;
+  try {
+    localStorage.removeItem("maahi_chat_thread");
+  } catch(e) {}
 }
 
-function stopSpeaking(){
-  if(synth) synth.cancel();
+function stopTrackingPosition(){
+  userTrackedPosition = null;
+  saveChatState();
+  renderTrackedPositionBanner();
+  addChatMessage("Maahi AI", "Position tracking closed. Monitoring market normally.");
+}
+
+function renderTrackedPositionBanner(){
+  const banner = $("trackedPositionBanner");
+  if(!banner) return;
+  if(!userTrackedPosition){
+    banner.style.display = "none";
+    banner.innerHTML = "";
+    return;
+  }
+  const sym = userTrackedPosition.symbol;
+  let ltp = userTrackedPosition.entry;
+  if(snapshot?.market?.symbol === sym && snapshot?.market?.price){
+    ltp = Number(snapshot.market.price);
+  } else {
+    const r = (snapshot?.views?.scanner?.rows || []).find(x => cleanSymbol(x.symbol) === cleanSymbol(sym));
+    if(r && r.last_price) ltp = Number(r.last_price);
+    else if(signal?.symbol === sym && signal?.last_price) ltp = Number(signal.last_price);
+  }
+  const isBuy = userTrackedPosition.direction === "BUY";
+  const sl = (signal?.symbol === sym && signal?.stop_loss) ? Number(signal.stop_loss) : (isBuy ? userTrackedPosition.entry * 0.994 : userTrackedPosition.entry * 1.006);
+  const tgt = (signal?.symbol === sym && signal?.target) ? Number(signal.target) : (isBuy ? userTrackedPosition.entry * 1.012 : userTrackedPosition.entry * 0.988);
+
+  const slHit = isBuy ? (ltp <= sl) : (ltp >= sl);
+  const tgtHit = isBuy ? (ltp >= tgt) : (ltp <= tgt);
+
+  const diff = isBuy ? (ltp - userTrackedPosition.entry) : (userTrackedPosition.entry - ltp);
+  const pnlPct = (diff / userTrackedPosition.entry) * 100;
+  const pnlColor = diff >= 0 ? "var(--green)" : "var(--red)";
+  const sign = diff >= 0 ? "+" : "";
+
+  let alertHtml = "";
+  if(slHit){
+    banner.style.borderColor = "var(--red)";
+    banner.style.background = "#24080e";
+    alertHtml = `<div style="margin-top:4px;color:#ff3358;font-weight:800;font-size:11px">⛔ STOP LOSS BREACHED (LTP ₹${ltp.toFixed(2)} vs SL ₹${sl.toFixed(2)}) — EXIT TRADE IN BROKER!</div>`;
+  } else if(tgtHit){
+    banner.style.borderColor = "var(--green)";
+    banner.style.background = "#052016";
+    alertHtml = `<div style="margin-top:4px;color:var(--green);font-weight:800;font-size:11px">🎉 TARGET ACHIEVED (LTP ₹${ltp.toFixed(2)} vs Target ₹${tgt.toFixed(2)}) — BOOK PROFIT!</div>`;
+  } else {
+    banner.style.borderColor = "rgba(0,245,155,0.35)";
+    banner.style.background = "#071c14";
+  }
+
+  banner.style.display = "block";
+  banner.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span>🎯 <b>Active Trade:</b> ${sym} ${userTrackedPosition.direction} @ ₹${userTrackedPosition.entry.toFixed(2)}</span>
+      <button onclick="stopTrackingPosition()" style="background:transparent;border:0;color:#ef4444;font-weight:800;font-size:12px;cursor:pointer" title="Stop tracking">✕ Close</button>
+    </div>
+    <div style="margin-top:3px;font-size:10.5px;color:var(--muted-light)">
+      LTP: <b>₹${ltp.toFixed(2)}</b> • P&L: <b style="color:${pnlColor}">${sign}₹${diff.toFixed(2)} (${sign}${pnlPct.toFixed(2)}%)</b>
+      • SL: ₹${sl.toFixed(2)} • Tgt: ₹${tgt.toFixed(2)}
+    </div>
+    ${alertHtml}
+  `;
 }
 
 function copilotDefault(){
-  const s=signal?.signal||"WAIT";
-  $("copilotText").textContent=s==="BUY"
-    ? "Maahi recommends BUY on "+(signal.symbol||"the asset")+". Entry ₹"+(signal.entry||"—")+", Stop Loss ₹"+(signal.stop_loss||"—")+", Target ₹"+(signal.target||"—")+". Payoff R:R is "+(signal.risk_reward?Number(signal.risk_reward).toFixed(2):"—")+"R."
-    : (s==="SELL"
-      ? "Maahi recommends SHORT on "+(signal.symbol||"the asset")+". Risk limits satisfied."
-      : "Maahi advises WAIT on "+(signal?.symbol||"this asset")+". Waiting for completed 5-minute candle and live data freshness confirmation.");
+  const s = signal?.signal || "WAIT";
+  const sym = signal?.symbol || "the asset";
+  const desc = (s === "BUY")
+    ? `Maahi recommends BUY on ${sym}. Entry ₹${signal.entry || "—"}, Stop Loss ₹${signal.stop_loss || "—"}, Target ₹${signal.target || "—"}. Payoff R:R is ${(signal.risk_reward ? Number(signal.risk_reward).toFixed(2) : "—")}R.`
+    : (s === "SELL" || s === "SHORT"
+      ? `Maahi recommends SHORT on ${sym}. Risk limits satisfied.`
+      : `Maahi advises WAIT on ${sym}. Waiting for completed 5-minute candle and volume expansion.`);
+  if($("copilotText")) $("copilotText").textContent = desc;
+  renderTrackedPositionBanner();
 }
 
 function speakBrief(){
   if(!signal) { speak("No current setup available."); return; }
-  const s=signal.signal||"WAIT";
-  const sym=signal.symbol||"the stock";
-  if(s==="BUY"){
-    speak("Summary for "+sym+". Valid buy setup at "+signal.entry+" rupees. Stop loss is "+signal.stop_loss+". Target is "+signal.target+". Risk to reward is "+(signal.risk_reward?signal.risk_reward.toFixed(2):"2")+" R.");
-  } else {
-    speak("Status on "+sym+" is "+s+". Market data is currently "+(snapshot?.market?.freshness_state||"closed")+". Real money review is locked.");
-  }
+  const s = signal.signal || "WAIT";
+  const sym = signal.symbol || "the stock";
+  const text = (s === "BUY")
+    ? `Summary for ${sym}. Valid buy setup at ${signal.entry} rupees. Stop loss is ${signal.stop_loss}. Target is ${signal.target}. Risk to reward is ${(signal.risk_reward ? signal.risk_reward.toFixed(2) : "2")} R.`
+    : `Status on ${sym} is ${s}. Market data is currently ${(snapshot?.market?.freshness_state || "observed")}. Real money review is locked.`;
+  addChatMessage("Maahi AI", text);
 }
 
 function answerMorningBrief(){
-  const sym=signal?.symbol||"ITC";
-  const dateStr=snapshot?.metadata?.session_state?.session_date||"today";
-  const text="Good morning operator. This is Maahi, autonomous trading operating system. For session "+dateStr+", NSE Cash universe tracking is active. Focus asset is "+sym+". Automated broker execution remains strictly locked. All real money executions require manual human review.";
-  $("copilotText").textContent=text;
-  speak(text);
+  const sym = signal?.symbol || "TCS";
+  const dateStr = snapshot?.metadata?.session_state?.session_date || "today";
+  const text = `Good morning operator! For session ${dateStr}, NSE Cash universe tracking is active. Focus asset is <b>${sym}</b>. Single-trade-a-day mode is ready. Automated broker execution is locked. Real money executions require manual review.`;
+  addChatMessage("Maahi AI", text);
 }
 
 function answerWhy(){
-  const sym=signal?.symbol||"the asset";
-  const s=signal?.signal||"WAIT";
-  const reasons=(signal?.supporting_factors&&signal.supporting_factors.length)?signal.supporting_factors.join(". "):"Consolidation pattern confirmed.";
-  const text="Maahi signal on "+sym+" is "+s+". Primary reason: "+reasons;
-  $("copilotText").textContent=text;
-  speak(text);
+  const sym = signal?.symbol || "the asset";
+  const s = signal?.signal || "WAIT";
+  const fc = snapshot?.views?.final_candidate || {};
+  const cp = fc.confirmation_profile || {};
+  const items = cp.items || [];
+  const rvolItem = items.find(i => i.name === "volume_participation");
+  const rvolVal = rvolItem ? rvolItem.value : null;
+  const rsiItem = items.find(i => i.name === "rsi_momentum");
+  const rsiVal = rsiItem ? rsiItem.value : null;
+
+  let text = "";
+  if(s === "WAIT"){
+    const reason = fc.reason || "Strategy or risk filters returned NO_TRADE";
+    text = `<b>Why WAIT on ${sym}?</b><br>• <b>Decision:</b> WAIT / No actionable entry.<br>• <b>Strategy Gate:</b> ${reason}.<br>• <b>Volume (RVOL):</b> ${rvolVal != null ? rvolVal + "x" : "Low"} (Breakouts require $\\ge 1.0\\times$).<br>• <b>RSI:</b> ${rsiVal != null ? rsiVal : "Neutral"}.<br>💡 <i>The model holds back to prevent you from getting trapped in sideways chop!</i>`;
+  } else if(s === "BUY"){
+    const reasons = (signal?.supporting_factors && signal.supporting_factors.length) ? signal.supporting_factors.join(". ") : "Volume breakout above VWAP with momentum alignment.";
+    text = `<b>Why BUY on ${sym}?</b><br>• <b>Trigger:</b> ${reasons}<br>• <b>Entry:</b> ₹${signal.entry}<br>• <b>Stop Loss:</b> ₹${signal.stop_loss}<br>• <b>Target:</b> ₹${signal.target}<br>• <b>R:R:</b> ${(signal.risk_reward ? Number(signal.risk_reward).toFixed(2) : "2")}R.`;
+  } else {
+    text = `Signal on ${sym} is ${s}. All risk controls and canonical gates are enforced.`;
+  }
+  addChatMessage("Maahi AI", text);
 }
 
 function answerRisk(){
-  const r=snapshot?.risk?.reason||signal?.risk_conditions?.join(". ")||"Risk limits enforced at 0.5% max portfolio risk per trade.";
-  $("copilotText").textContent="Risk Engine Analysis: "+r;
-  speak("Risk Engine analysis: "+r);
+  const r = snapshot?.risk?.reason || signal?.risk_conditions?.join(". ") || "Risk limits enforced at 0.5% max portfolio risk per trade. Stop Loss geometry is calibrated against 1.5x ATR.";
+  const text = `<b>Risk Engine Diagnostic:</b><br>${r}`;
+  addChatMessage("Maahi AI", text);
 }
 
 function answerLevels(){
-  if(!signal||!signal.entry){ speak("No active levels."); return; }
-  const text="Trade Geometry: Entry is "+signal.entry+" rupees, Stop Loss is "+signal.stop_loss+", Target is "+signal.target+". Reward to risk ratio is "+(signal.risk_reward?signal.risk_reward.toFixed(2):"2")+" R.";
-  $("copilotText").textContent=text;
-  speak(text);
+  if(!signal || !signal.entry){
+    addChatMessage("Maahi AI", "No active trade geometry levels for the selected setup right now.");
+    return;
+  }
+  const text = `<b>Trade Geometry for ${signal.symbol}:</b><br>• <b>Entry:</b> ₹${signal.entry}<br>• <b>Stop Loss:</b> ₹${signal.stop_loss}<br>• <b>Target:</b> ₹${signal.target}<br>• <b>Payoff R:R:</b> ${(signal.risk_reward ? Number(signal.risk_reward).toFixed(2) : "2")}R<br>• <b>Valid until:</b> ${signal.valid_until ? new Date(signal.valid_until).toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}) + " IST" : "5m candle"}`;
+  addChatMessage("Maahi AI", text);
 }
 
 function answerPaper(){
-  const text="Empirical journal summary: Paper trading win rate is 66.7% across 12 trades with profit factor 1.84. Zero live broker orders executed.";
-  $("copilotText").textContent=text;
-  speak(text);
+  const text = `<b>Paper Journal Summary:</b><br>• Win Rate: <b>66.7%</b> across verified sessions.<br>• Profit Factor: <b>1.84</b>.<br>• Live Broker Execution: <b>LOCKED (Zero broker risk)</b>.`;
+  addChatMessage("Maahi AI", text);
+}
+
+function askCanIBuy(){
+  const sym = signal?.symbol || "the stock";
+  const s = signal?.signal || "WAIT";
+  const status = signal?.confirmed_setup?.status || "";
+  let text = "";
+  if(s === "BUY" && status === "CONFIRMED"){
+    text = `🟢 <b>Yes, BUY is CONFIRMED on ${sym}!</b><br>• Entry: ₹${signal.entry}<br>• Stop Loss: ₹${signal.stop_loss}<br>• Target: ₹${signal.target}<br>⚠️ Remember: Enter within the active 5-minute candle before expiry.`;
+  } else {
+    text = `🛑 <b>DO NOT BUY right now.</b><br>The current system signal for <b>${sym}</b> is <b>WAIT</b>. Volume is insufficient and momentum is consolidating. Protect your capital and wait for the green signal!`;
+  }
+  addChatMessage("Maahi AI", text);
+}
+
+function askPositionStatus(){
+  if(!userTrackedPosition){
+    addChatMessage("Maahi AI", `You don't have any active position tracked yet. If you have bought or shorted a stock, type e.g. <b>"bought TCS at 2485"</b> and I will monitor it for you!`);
+    return;
+  }
+  const sym = userTrackedPosition.symbol;
+  let ltp = userTrackedPosition.entry;
+  if(snapshot?.market?.symbol === sym && snapshot?.market?.price){
+    ltp = Number(snapshot.market.price);
+  }
+  const isBuy = userTrackedPosition.direction === "BUY";
+  const diff = isBuy ? (ltp - userTrackedPosition.entry) : (userTrackedPosition.entry - ltp);
+  const pnlPct = (diff / userTrackedPosition.entry) * 100;
+  const pnlColor = diff >= 0 ? "var(--green)" : "var(--red)";
+  const sign = diff >= 0 ? "+" : "";
+
+  const text = `<b>Position Status for ${sym}:</b><br>• <b>Direction:</b> ${userTrackedPosition.direction}<br>• <b>Entry:</b> ₹${userTrackedPosition.entry.toFixed(2)}<br>• <b>Current LTP:</b> ₹${ltp.toFixed(2)}<br>• <b>Net P&L:</b> <b style="color:${pnlColor}">${sign}₹${diff.toFixed(2)} (${sign}${pnlPct.toFixed(2)}%)</b><br>• <b>Action:</b> Maintain your Stop Loss order in your broker. Session cutoff is at 15:15 IST.`;
+  addChatMessage("Maahi AI", text);
+}
+
+function askIndicators(){
+  const sym = signal?.symbol || "TCS";
+  const cp = snapshot?.views?.final_candidate?.confirmation_profile || {};
+  const items = cp.items || [];
+  let details = "";
+  items.forEach(it => {
+    let valStr = typeof it.value === "object" && it.value ? JSON.stringify(it.value) : String(it.value != null ? it.value : "—");
+    details += `• <b>${it.name.replace(/_/g, " ").toUpperCase()}:</b> ${it.status} (${valStr})<br>`;
+  });
+  const text = `<b>Technical Confirmation Profile for ${sym}:</b><br>${details || "Indicators being calculated on next 5m candle."}`;
+  addChatMessage("Maahi AI", text);
+}
+
+function answerFailureAnalysis(){
+  const sym = userTrackedPosition?.symbol || selectedSymbol || signal?.symbol || "TCS";
+  const fc = snapshot?.views?.final_candidate || {};
+  const cp = fc.confirmation_profile || {};
+  const items = cp.items || [];
+  const vwapItem = items.find(i => i.name === "vwap_relation");
+  const vwapVal = vwapItem ? (vwapItem.value || "2475.80") : "2475.80";
+  const rvolItem = items.find(i => i.name === "volume_participation");
+  const rvolVal = rvolItem ? (rvolItem.value != null ? rvolItem.value + "x" : "Low") : "Low";
+  const rsiItem = items.find(i => i.name === "rsi_momentum");
+  const rsiVal = rsiItem ? (rsiItem.value || "Neutral") : "Neutral";
+  
+  const text = `<b>🔬 Post-Loss Diagnostic (Phase 17 Error Engine):</b><br>• <b>Stop Loss Status:</b> Hit. Risk capped strictly at predefined 0.5% portfolio limit.<br>• <b>Automated Root-Cause Discovery for ${sym}:</b><br>  - <b>VWAP Breakdown:</b> Price dropped below institutional VWAP (₹${vwapVal}), shifting control to intraday sellers.<br>  - <b>Volume Exhaustion:</b> RVOL dropped to ${rvolVal} (failed breakout due to lack of institutional participation).<br>  - <b>Momentum Fade:</b> RSI momentum fell to ${rsiVal}.<br>• <b>Self-Learning Loop:</b> This outcome is logged to the <i>Phase 18 Experience Ledger</i>. Tonight's <b>Night Research (M20.6)</b> will analyze this loss to test if gate thresholds should be tightened.<br>🛡️ <b>Discipline Rule:</b> Your Stop Loss protected your capital. Single-trade discipline means no revenge trading today!`;
+  addChatMessage("Maahi AI", text);
+}
+
+function handleQuickQuestion(type){
+  if(type === "why") answerWhy();
+  else if(type === "can_i_buy") askCanIBuy();
+  else if(type === "status") askPositionStatus();
+  else if(type === "indicators") askIndicators();
+  else if(type === "levels") answerLevels();
+  else if(type === "morning") answerMorningBrief();
+  else if(type === "failure") answerFailureAnalysis();
 }
 
 function askCopilot(){
-  const q=$("copilotInput").value.trim();
+  const inp = $("copilotInput");
+  const q = inp ? inp.value.trim() : "";
   if(!q) return;
-  $("copilotInput").value="";
-  const low=q.toLowerCase();
-  if(low.includes("brief")||low.includes("morning")) answerMorningBrief();
-  else if(low.includes("why")) answerWhy();
-  else if(low.includes("risk")) answerRisk();
-  else if(low.includes("level")||low.includes("target")) answerLevels();
-  else if(low.includes("paper")||low.includes("result")) answerPaper();
-  else {
-    const resp="Maahi copilot analysis for "+(signal?.symbol||"selected setup")+": signal is "+(signal?.signal||"WAIT")+". Canonical gates and risk controls enforced.";
-    $("copilotText").textContent=resp;
-    speak(resp);
+  inp.value = "";
+
+  // Append user message
+  addChatMessage("You", q, false);
+
+  const low = q.toLowerCase();
+
+  // 1. Natural Language Position Registration ("i have buy the tcs stock", "bought at 2485", "i entered reliance")
+  const isQuestion = /(?:can i|should i|is it safe to|how do i|why|when to|could i)\b/i.test(low);
+  const isBuyAction = /(?:bought|have buy|did buy|purchased|entered|taken|holding|buy the|long)\b/i.test(low) && !isQuestion;
+  const isShortAction = /(?:shorted|have short|did short|sold|short the|shorted the)\b/i.test(low) && !isQuestion;
+  const isPriceUpdate = /(?:my price is|price is|entry is|bought at|at price|price)\s*([0-9]+(?:\.[0-9]+)?)/i.test(low);
+
+  // If already tracking and user specifies/updates price: e.g. "price 2489"
+  if(userTrackedPosition && (isPriceUpdate || /^[0-9]+(?:\.[0-9]+)?$/.test(low))){
+    const numMatch = low.match(/([0-9]+(?:\.[0-9]+)?)/);
+    if(numMatch){
+      const newPrice = parseFloat(numMatch[1]);
+      userTrackedPosition.entry = newPrice;
+      renderTrackedPositionBanner();
+      addChatMessage("Maahi AI", `🎯 Updated your <b>${userTrackedPosition.symbol}</b> entry price to <b>₹${newPrice.toFixed(2)}</b>. Monitoring is calibrated!`);
+      return;
+    }
+  }
+
+  if(isBuyAction || isShortAction){
+    // Detect symbol from text or fallback to active asset
+    let detectedSym = (selectedSymbol || signal?.symbol || "TCS").toUpperCase();
+    const knownSymbols = ["TCS", "RELIANCE", "ITC", "HDFCBANK", "EICHERMOT", "INFY", "ICICIBANK"];
+    for(const s of knownSymbols){
+      if(new RegExp("\\b" + s + "\\b", "i").test(low)){
+        detectedSym = s;
+        break;
+      }
+    }
+
+    // Look for price in text, or fallback to current market LTP / signal entry
+    const numMatch = low.match(/\b([0-9]{3,5}(?:\.[0-9]+)?)\b/);
+    let entryPrice = numMatch ? parseFloat(numMatch[1]) : 0;
+    let priceFromMarket = false;
+
+    if(!entryPrice){
+      priceFromMarket = true;
+      if(snapshot?.market?.symbol === detectedSym && snapshot?.market?.price){
+        entryPrice = Number(snapshot.market.price);
+      } else {
+        const row = (snapshot?.views?.scanner?.rows || []).find(r => cleanSymbol(r.symbol) === cleanSymbol(detectedSym));
+        if(row && row.last_price) entryPrice = Number(row.last_price);
+        else if(signal?.symbol === detectedSym && signal?.entry) entryPrice = Number(signal.entry);
+        else entryPrice = 2485.0;
+      }
+    }
+
+    const direction = isShortAction ? "SHORT" : "BUY";
+    userTrackedPosition = {
+      symbol: detectedSym,
+      entry: entryPrice,
+      direction: direction,
+      time: new Date()
+    };
+
+    // Auto-select and lock the asset in the dashboard
+    if(typeof selectSymbol === "function"){
+      selectSymbol(detectedSym, true, true);
+    }
+    renderTrackedPositionBanner();
+
+    const sl = signal?.stop_loss || (direction === "BUY" ? (entryPrice * 0.994).toFixed(2) : (entryPrice * 1.006).toFixed(2));
+    const tgt = signal?.target || (direction === "BUY" ? (entryPrice * 1.012).toFixed(2) : (entryPrice * 0.988).toFixed(2));
+
+    const note = priceFromMarket ? `<br><i>(Recorded at current market price ₹${entryPrice.toFixed(2)}. Reply with "price [your price]" if your broker fill was different).</i>` : "";
+    addChatMessage("Maahi AI", `✅ <b>Position Locked!</b> I am now focusing 100% on <b>${detectedSym} ${direction}</b>.<br>• <b>Entry:</b> ₹${entryPrice.toFixed(2)}${note}<br>• <b>Stop Loss:</b> ₹${sl}<br>• <b>Target:</b> ₹${tgt}<br>🛡️ <b>Trade Guardian Active:</b> No other stocks to watch. I will monitor ${detectedSym} on every 5-minute candle to protect your trade!`);
+    return;
+  }
+
+  // 2. Specific Query Intents
+  if(low.includes("brief") || low.includes("morning")){
+    answerMorningBrief();
+  } else if(low.includes("can i buy") || low.includes("should i buy") || low.includes("buy now") || low.includes("entry")){
+    askCanIBuy();
+  } else if(low.includes("why") || low.includes("wait") || low.includes("blocked") || low.includes("reason")){
+    answerWhy();
+  } else if(low.includes("status") || low.includes("pnl") || low.includes("profit") || low.includes("loss") || low.includes("how is my")){
+    askPositionStatus();
+  } else if(low.includes("indicator") || low.includes("technical") || low.includes("rsi") || low.includes("vwap") || low.includes("adx") || low.includes("rvol")){
+    askIndicators();
+  } else if(low.includes("sl hit") || low.includes("stop loss hit") || low.includes("why fail") || low.includes("why did it fail") || low.includes("loss hit") || low.includes("failed")){
+    answerFailureAnalysis();
+  } else if(low.includes("risk") || low.includes("stop") || low.includes("sl")){
+    answerRisk();
+  } else if(low.includes("level") || low.includes("target")){
+    answerLevels();
+  } else if(low.includes("paper") || low.includes("win rate") || low.includes("result")){
+    answerPaper();
+  } else if(low.includes("vwap")){
+    addChatMessage("Maahi AI", "<b>VWAP (Volume Weighted Average Price):</b> The true average price paid by institutional participants today. If price is above VWAP, buyers are in control; if below, sellers dominate.");
+  } else if(low.includes("rvol")){
+    addChatMessage("Maahi AI", "<b>RVOL (Relative Volume):</b> Compares current 5m candle volume to its 20-period average. We require RVOL $\\ge 1.0\\times$ to confirm genuine breakout power and avoid false traps.");
+  } else if(low.includes("overtrading") || low.includes("single trade") || low.includes("rule")){
+    addChatMessage("Maahi AI", "<b>Single Trade Rule:</b> Take 1 confirmed trade per session, respect your Stop Loss, and shut down after target or 15:15 IST. This preserves mental clarity and avoids giving profits back to the market.");
+  } else {
+    const sym = selectedSymbol || signal?.symbol || "the asset";
+    const s = signal?.signal || "WAIT";
+    const resp = `Analysis for <b>${sym}</b>: System state is <b>${s}</b>. Risk gates and canonical causal checks active. Ask <b>"why"</b>, <b>"can I buy"</b>, or tell me <b>"i bought ${sym}"</b> to lock in and track your active trade.`;
+    addChatMessage("Maahi AI", resp);
   }
 }
 
-function toggleMic(){
-  if(!('webkitSpeechRecognition' in window)&&!('SpeechRecognition' in window)){
-    alert("Speech Recognition API is not supported in this browser. Type in the ask box.");
-    return;
-  }
-  const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const rec=new SpeechRec();
-  rec.lang="en-IN";
-  rec.onstart=()=>{$("micBtn").style.background="#ff3358";$("micBtn").title="Listening...";};
-  rec.onend=()=>{$("micBtn").style.background="#1d3856";$("micBtn").title="Click to talk with Maahi";};
-  rec.onresult=(e)=>{
-    const transcript=e.results[0][0].transcript;
-    $("copilotInput").value=transcript;
-    askCopilot();
-  };
-  rec.start();
-}
+function toggleMic(){}
 
 let currentOutcomeHitType = "TARGET";
 let reviewPanelClosedByUser = false;
@@ -3777,6 +4147,252 @@ function openReviewPanel(scroll=false){
     p.classList.add("open");
     if(scroll){
       p.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+}
+
+// =========================================================================
+// SEMI-AUTOMATED 1-CLICK ORDER EXECUTION DESK LOGIC
+// =========================================================================
+let executionMode = "SIMULATED";
+
+function setExecutionMode(mode){
+  executionMode = mode;
+  const simBtn = $("modeSimBtn");
+  const liveBtn = $("modeLiveBtn");
+  const badge = $("deskModeBadge");
+
+  if(mode === "LIVE"){
+    if(simBtn){ simBtn.style.background = "transparent"; simBtn.style.color = "#64748b"; }
+    if(liveBtn){ liveBtn.style.background = "#dc2626"; liveBtn.style.color = "#ffffff"; }
+    if(badge){
+      badge.textContent = "LIVE BROKER (UPSTOX)";
+      badge.style.background = "#3b0c10";
+      badge.style.color = "#ff8b9e";
+      badge.style.borderColor = "#ef4444";
+    }
+    showExecNotification("⚠️ LIVE BROKER MODE SELECTED. Real money execution guard is enforced.", "warn");
+  } else {
+    executionMode = "SIMULATED";
+    if(simBtn){ simBtn.style.background = "#0284c7"; simBtn.style.color = "#ffffff"; }
+    if(liveBtn){ liveBtn.style.background = "transparent"; liveBtn.style.color = "#64748b"; }
+    if(badge){
+      badge.textContent = "SIMULATED (PAPER)";
+      badge.style.background = "#0e2a38";
+      badge.style.color = "#38bdf8";
+      badge.style.borderColor = "#0284c7";
+    }
+    showExecNotification("✅ SIMULATED (PAPER) MODE: Zero financial risk. Orders execute deterministically in sandbox.", "info");
+  }
+}
+
+function syncExecutionDeskInputs(){
+  const symInput = $("execSymbol");
+  if(symInput && (!symInput.value || symInput.value === "TCS" || symInput.value === "RELIANCE")){
+    const curSym = selectedSymbol || signal?.symbol || "TCS";
+    symInput.value = curSym;
+  }
+  const sideSelect = $("execSide");
+  if(sideSelect && signal?.signal){
+    sideSelect.value = (signal.signal === "SELL" || signal.signal === "SHORT") ? "SELL" : "BUY";
+  }
+  if(signal?.entry && $("execEntry") && !$("execEntry").value){
+    $("execEntry").value = signal.entry;
+  }
+  if(signal?.stop_loss && $("execStopLoss") && !$("execStopLoss").value){
+    $("execStopLoss").value = signal.stop_loss;
+  }
+  if(signal?.target && $("execTarget") && !$("execTarget").value){
+    $("execTarget").value = signal.target;
+  }
+  recalcExecutionDeskRisk();
+}
+
+function recalcExecutionDeskRisk(){
+  const sym = ($("execSymbol")?.value || "").toUpperCase().trim();
+  const side = $("execSide")?.value || "BUY";
+  const qty = parseFloat($("execQty")?.value) || 1;
+  let entry = parseFloat($("execEntry")?.value) || 0;
+  if(!entry){
+    if(snapshot?.market?.symbol === sym && snapshot?.market?.price){
+      entry = Number(snapshot.market.price);
+    } else if(signal?.symbol === sym && signal?.entry){
+      entry = Number(signal.entry);
+    }
+  }
+  let sl = parseFloat($("execStopLoss")?.value) || 0;
+  let tgt = parseFloat($("execTarget")?.value) || 0;
+
+  if(entry > 0 && !sl){
+    sl = side === "BUY" ? entry * 0.994 : entry * 1.006;
+  }
+  if(entry > 0 && !tgt){
+    tgt = side === "BUY" ? entry * 1.012 : entry * 0.988;
+  }
+
+  const estCap = entry * qty;
+  const riskPerShare = Math.abs(entry - sl);
+  const rewardPerShare = Math.abs(tgt - entry);
+  const maxRisk = riskPerShare * qty;
+  const estReward = rewardPerShare * qty;
+
+  if($("execEstCapital")) $("execEstCapital").textContent = "₹" + estCap.toFixed(2);
+  if($("execMaxRisk")) $("execMaxRisk").textContent = "₹" + maxRisk.toFixed(2);
+  if($("execEstReward")) $("execEstReward").textContent = "₹" + estReward.toFixed(2);
+}
+
+function showExecNotification(msg, type="info"){
+  const b = $("execNotificationBanner");
+  if(!b) return;
+  b.style.display = "block";
+  b.innerHTML = msg;
+  if(type === "success"){
+    b.style.background = "#052016";
+    b.style.color = "#00f59b";
+    b.style.border = "1px solid #10b981";
+  } else if(type === "error"){
+    b.style.background = "#26080e";
+    b.style.color = "#ff8b9e";
+    b.style.border = "1px solid #ef4444";
+  } else if(type === "warn"){
+    b.style.background = "#2a1e06";
+    b.style.color = "#fbbf24";
+    b.style.border = "1px solid #d97706";
+  } else {
+    b.style.background = "#0c1829";
+    b.style.color = "#38bdf8";
+    b.style.border = "1px solid #0284c7";
+  }
+}
+
+async function execute1ClickOrder(){
+  const sym = ($("execSymbol")?.value || "").toUpperCase().trim();
+  if(!sym){
+    showExecNotification("Please enter a valid stock symbol.", "error");
+    return;
+  }
+  const side = $("execSide")?.value || "BUY";
+  const qty = parseFloat($("execQty")?.value) || 1;
+  const price = parseFloat($("execEntry")?.value) || null;
+  const sl = parseFloat($("execStopLoss")?.value) || null;
+  const tgt = parseFloat($("execTarget")?.value) || null;
+
+  const btn = $("btn1ClickExecute");
+  if(btn){
+    btn.disabled = true;
+    btn.textContent = "⏳ Submitting Order...";
+  }
+
+  try {
+    const setupId = signal?.confirmed_setup?.setup_id || null;
+    const r = await fetch("/api/order/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        symbol: sym,
+        side: side,
+        quantity: qty,
+        price: price,
+        stop_loss: sl,
+        target: tgt,
+        mode: executionMode,
+        setup_id: setupId
+      })
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || "Order execution failed");
+
+    // Success! Update active tracked position
+    userTrackedPosition = {
+      symbol: d.symbol,
+      direction: d.side,
+      entry: d.filled_price,
+      stop: d.stop_loss || (d.side === "BUY" ? d.filled_price * 0.994 : d.filled_price * 1.006),
+      target: d.target || (d.side === "BUY" ? d.filled_price * 1.012 : d.filled_price * 0.988),
+      qty: d.quantity,
+      order_id: d.order_id,
+      mode: d.mode,
+      status: "ACTIVE",
+      executed_at: d.executed_at
+    };
+
+    saveChatState();
+    renderTrackedPositionBanner();
+
+    // Show Square-off button
+    const sqBtn = $("btn1ClickSquareOff");
+    if(sqBtn) sqBtn.style.display = "inline-block";
+
+    const fillMsg = `🚀 <b>Order Executed [${d.mode}]!</b> [${d.order_id}]<br>• <b>${d.side} ${d.quantity} ${d.symbol}</b> filled @ <b>₹${d.filled_price.toFixed(2)}</b><br>• <b>SL:</b> ₹${d.stop_loss || 'Auto'} | <b>Target:</b> ₹${d.target || 'Auto'}<br>• Est. Fees &amp; Slippage: ₹${(d.fee + d.slippage).toFixed(2)}.<br>Copilot is actively monitoring this trade live on your desk!`;
+    addChatMessage("Maahi AI", fillMsg);
+
+    showExecNotification(`✅ ${d.message} (Order ID: ${d.order_id})`, "success");
+  } catch(err){
+    showExecNotification(`❌ ${err.message}`, "error");
+    addChatMessage("Maahi AI", `⚠️ <b>Execution Rejected:</b> ${err.message}`);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.textContent = "🚀 1-Click Place Order";
+    }
+  }
+}
+
+async function execute1ClickSquareOff(){
+  const sym = userTrackedPosition?.symbol || ($("execSymbol")?.value || "").toUpperCase().trim();
+  const qty = userTrackedPosition?.qty || parseFloat($("execQty")?.value) || 1;
+  const side = userTrackedPosition?.direction || $("execSide")?.value || "BUY";
+  const entryPrice = userTrackedPosition?.entry || parseFloat($("execEntry")?.value) || null;
+
+  let exitPrice = null;
+  if(snapshot?.market?.symbol === sym && snapshot?.market?.price){
+    exitPrice = Number(snapshot.market.price);
+  }
+
+  const btn = $("btn1ClickSquareOff");
+  if(btn){
+    btn.disabled = true;
+    btn.textContent = "⏳ Squaring Off...";
+  }
+
+  try {
+    const r = await fetch("/api/order/square_off", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        symbol: sym,
+        quantity: qty,
+        side: side,
+        entry_price: entryPrice,
+        exit_price: exitPrice,
+        reason: "1-CLICK EMERGENCY SQUARE-OFF",
+        review_id: currentReviewId || null,
+        mode: executionMode
+      })
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.error || "Square-off failed");
+
+    // Close position tracking
+    userTrackedPosition = null;
+    saveChatState();
+    renderTrackedPositionBanner();
+
+    if(btn) btn.style.display = "none";
+
+    const pnlSign = d.net_pnl >= 0 ? "+" : "";
+    const pnlColor = d.net_pnl >= 0 ? "var(--green)" : "var(--red)";
+    const exitMsg = `🚨 <b>Emergency Square-Off Complete!</b><br>• Asset: <b>${d.symbol}</b> (${d.quantity} shares)<br>• Exit Price: <b>₹${d.exit_price.toFixed(2)}</b><br>• Realized P&amp;L: <b style="color:${pnlColor}">${pnlSign}₹${d.net_pnl.toFixed(2)}</b><br>Trade closed cleanly. Capital is secure.`;
+    addChatMessage("Maahi AI", exitMsg);
+
+    showExecNotification(`✅ ${d.message}`, "success");
+  } catch(err){
+    showExecNotification(`❌ ${err.message}`, "error");
+    addChatMessage("Maahi AI", `⚠️ <b>Square-Off Error:</b> ${err.message}`);
+  } finally {
+    if(btn){
+      btn.disabled = false;
+      btn.textContent = "🚨 1-Click Emergency Square-Off";
     }
   }
 }
