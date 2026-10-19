@@ -143,6 +143,10 @@ class SecretRedactor:
 
         return redacted
 
+    def redact(self, text: str) -> str:
+        """Alias for redact_text."""
+        return self.redact_text(text)
+
     def sanitize(self, data: Any) -> Any:
         """Recursively sanitize nested dictionaries, lists, tuples, and exceptions."""
         if isinstance(data, str):

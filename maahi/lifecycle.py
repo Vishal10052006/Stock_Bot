@@ -222,6 +222,73 @@ class JobRecord:
         )
 
 
+TERMINAL_OUTCOMES: frozenset[str] = frozenset({
+    "SUCCESS",
+    "FAILED",
+    "SKIPPED",
+    "RETRIED",
+    "BLOCKED",
+    "INCONCLUSIVE",
+    "INTERRUPTED",
+    "CANCELLED",
+    "TIMED_OUT",
+    "DEGRADED",
+})
+
+
+def canonical_job_dict(rec: JobRecord | Mapping[str, Any]) -> dict[str, Any]:
+    """Extract canonical business fields for deterministic identity comparison.
+
+    Excludes generated runtime metadata such as process_id, wall_clock_time,
+    heartbeat_time, and duration_ms.
+    """
+    if isinstance(rec, JobRecord):
+        d = rec.to_dict()
+    else:
+        d = dict(rec)
+
+    canonical_experiments = []
+    for exp in d.get("experiments", []):
+        if isinstance(exp, ExperimentJobRecord):
+            e_dict = exp.to_dict()
+        elif isinstance(exp, Mapping):
+            e_dict = dict(exp)
+        else:
+            e_dict = {}
+        canonical_experiments.append({
+            "hypothesis_id": str(e_dict.get("hypothesis_id", "")),
+            "challenger_version": str(e_dict.get("challenger_version", "")),
+            "dataset_version": str(e_dict.get("dataset_version", "")),
+            "dataset_hash": str(e_dict.get("dataset_hash", "")),
+            "outcome": str(e_dict.get("outcome", "")),
+            "decision": str(e_dict.get("decision", "")),
+            "sample_size": int(e_dict.get("sample_size", 0)),
+            "artifact_path": str(e_dict.get("artifact_path")) if e_dict.get("artifact_path") else None,
+            "artifact_sha256": str(e_dict.get("artifact_sha256")) if e_dict.get("artifact_sha256") else None,
+            "failure_reason": str(e_dict.get("failure_reason")) if e_dict.get("failure_reason") else None,
+            "execution_mode": str(e_dict.get("execution_mode", "PRODUCTION")),
+            "is_simulated": bool(e_dict.get("is_simulated", False)),
+        })
+    canonical_experiments.sort(key=lambda e: str(e.get("hypothesis_id", "")))
+
+    return {
+        "run_id": str(d.get("run_id", "")),
+        "job_name": str(d.get("job_name", "")),
+        "stage": str(d.get("stage", "")),
+        "session_date": str(d.get("session_date", "")),
+        "start_time": str(d.get("start_time", "")),
+        "end_time": str(d.get("end_time", "")),
+        "input_versions": dict(d.get("input_versions", {})),
+        "outcome": str(d.get("outcome", "")),
+        "failure_reason": str(d.get("failure_reason")) if d.get("failure_reason") else None,
+        "retries_used": int(d.get("retries_used", 0)),
+        "execution_mode": str(d.get("execution_mode", "PRODUCTION")),
+        "is_simulated": bool(d.get("is_simulated", False)),
+        "attempt": int(d.get("attempt", 1)),
+        "experiments": canonical_experiments,
+    }
+
+
 @dataclass
 class ComponentStatus:
     name: str
@@ -273,7 +340,12 @@ class MaahiLifecycleOrchestrator:
 
         self.is_simulated = self._injected_clock or (self.execution_mode == "SIMULATED_TEST")
 
-        self.state_dir = state_dir or (self.repo_root / ".stock_bot_runtime" / "lifecycle")
+        if state_dir is not None:
+            self.state_dir = Path(state_dir)
+        elif self.is_simulated:
+            self.state_dir = self.repo_root / ".stock_bot_runtime" / "simulated_lifecycle"
+        else:
+            self.state_dir = self.repo_root / ".stock_bot_runtime" / "lifecycle"
         self.state_dir.mkdir(parents=True, exist_ok=True)
 
         self.market_feed = market_feed or MaahiMarketFeed(calendar=self.calendar)
@@ -301,6 +373,11 @@ class MaahiLifecycleOrchestrator:
 
     @property
     def stage(self) -> LifecycleStage:
+        """Current operational stage of the lifecycle state machine.
+
+        Distinct from job execution outcome: stage reflects whether the state machine
+        is in PRE_OPEN, ACTIVE_MARKET, MARKET_CLOSE, NIGHT_RESEARCH, DEGRADED, or STOPPED.
+        """
         return self._stage
 
     @property
@@ -309,7 +386,20 @@ class MaahiLifecycleOrchestrator:
 
     @property
     def job_history(self) -> tuple[JobRecord, ...]:
+        """Chronologically ordered audit trail of completed and active job executions."""
         return tuple(self._job_history)
+
+    @property
+    def last_job_outcome(self) -> str | None:
+        """Outcome of the most recently recorded lifecycle job in job_history.
+
+        Ordering semantics:
+        - self._job_history maintains chronological insertion / completion order.
+        - Returns self._job_history[-1].outcome if job_history is non-empty, else None.
+        - Strictly distinct from self.stage: an active stage (e.g. PRE_OPEN) is not a
+          job outcome, and a job outcome (e.g. SUCCESS) is not an active lifecycle stage.
+        """
+        return self._job_history[-1].outcome if self._job_history else None
 
     def current_time_ist(self) -> datetime:
         """Return the current system or injected clock time in Asia/Kolkata."""
@@ -464,10 +554,16 @@ class MaahiLifecycleOrchestrator:
         )
 
         if outcome == "SUCCESS":
-            self._degraded_reasons.clear()
+            # Clear transient pre-open check failures, preserving storage and journal diagnostics
+            self._degraded_reasons = [
+                r for r in self._degraded_reasons
+                if "lifecycle" in r or "Corrupted" in r or "Duplicate" in r or "Storage" in r
+            ]
             self._transition_to(LifecycleStage.PRE_OPEN)
         else:
-            self._degraded_reasons.extend(failure_reasons)
+            for reason in failure_reasons:
+                if reason not in self._degraded_reasons:
+                    self._degraded_reasons.append(reason)
             self._transition_to(LifecycleStage.DEGRADED)
 
     # =========================================================================
@@ -1184,6 +1280,9 @@ class MaahiLifecycleOrchestrator:
             attempt=attempt,
             process_id=process_id if process_id is not None else os.getpid(),
         )
+        # Persist first under process lock; reject invalid state regressions or conflicts
+        self._append_persisted_job(record)
+
         matched_idx = next((i for i, j in enumerate(self._job_history) if j.run_id == run_id), None)
         if matched_idx is not None:
             self._job_history[matched_idx] = record
@@ -1194,7 +1293,6 @@ class MaahiLifecycleOrchestrator:
             f"{job_name}:{session_date}:{outcome}",
             {"run_id": run_id, "stage": stage, "outcome": outcome, "execution_mode": self.execution_mode},
         )
-        self._append_persisted_job(record)
         return record
 
     def _append_persisted_job(self, record: JobRecord) -> None:
@@ -1206,24 +1304,75 @@ class MaahiLifecycleOrchestrator:
                 fcntl.flock(f.fileno(), fcntl.LOCK_EX)
             except Exception:
                 pass
-            f.seek(0, os.SEEK_END)
-            size = f.tell()
-            if size > 0:
-                f.seek(size - 1)
-                last_char = f.read(1)
-                if last_char != "\n":
-                    f.write("\n")
-            f.write(json.dumps(payload, sort_keys=True) + "\n")
-            f.flush()
             try:
-                os.fsync(f.fileno())
-            except Exception:
-                pass
-            try:
-                import fcntl
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-            except Exception:
-                pass
+                # Process-safe idempotency and state transition validation
+                f.seek(0)
+                matching_records: list[dict[str, Any]] = []
+                for line in f:
+                    line_s = line.strip()
+                    if not line_s:
+                        continue
+                    try:
+                        existing = json.loads(line_s)
+                        if existing.get("run_id") == record.run_id:
+                            matching_records.append(existing)
+                    except Exception:
+                        pass
+
+                if matching_records:
+                    latest_matching = matching_records[-1]
+
+                    # 1. Truly identical duplicate: idempotent no-op
+                    if canonical_job_dict(latest_matching) == canonical_job_dict(record):
+                        return
+
+                    # 2. Legitimate state transition: RUNNING -> terminal / different outcome
+                    if latest_matching.get("outcome") == "RUNNING" and record.outcome != "RUNNING":
+                        pass  # Allow appending completion record
+
+                    # 3. Terminal state regression: terminal -> RUNNING
+                    elif latest_matching.get("outcome") in TERMINAL_OUTCOMES and record.outcome == "RUNNING":
+                        msg = (
+                            f"Invalid state regression for run_id '{record.run_id}': "
+                            f"cannot transition from terminal '{latest_matching.get('outcome')}' to 'RUNNING'"
+                        )
+                        if msg not in self._degraded_reasons:
+                            self._degraded_reasons.append(msg)
+                        raise ValueError(msg)
+
+                    # 4. Conflicting terminal outcomes (differing terminal states)
+                    elif (
+                        latest_matching.get("outcome") in TERMINAL_OUTCOMES
+                        and record.outcome in TERMINAL_OUTCOMES
+                        and latest_matching.get("outcome") != record.outcome
+                    ):
+                        msg = (
+                            f"Conflicting terminal outcome for run_id '{record.run_id}': "
+                            f"existing '{latest_matching.get('outcome')}' conflicts with '{record.outcome}'"
+                        )
+                        if msg not in self._degraded_reasons:
+                            self._degraded_reasons.append(msg)
+                        raise ValueError(msg)
+
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                if size > 0:
+                    f.seek(size - 1)
+                    last_char = f.read(1)
+                    if last_char != "\n":
+                        f.write("\n")
+                f.write(json.dumps(payload, sort_keys=True) + "\n")
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except Exception:
+                    pass
+            finally:
+                try:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+                except Exception:
+                    pass
 
     def _save_state(self) -> None:
         state_file = self.state_dir / "lifecycle_state.json"
@@ -1247,21 +1396,28 @@ class MaahiLifecycleOrchestrator:
                 if saved_stage in LifecycleStage.__members__:
                     self._stage = LifecycleStage(saved_stage)
                 self._processed_sessions = set(data.get("processed_sessions", []))
-                self._degraded_reasons = list(data.get("degraded_reasons", []))
+                for r in data.get("degraded_reasons", []):
+                    if r not in self._degraded_reasons:
+                        self._degraded_reasons.append(r)
                 raw_active = data.get("active_jobs", {})
                 if isinstance(raw_active, dict):
                     for k, v in raw_active.items():
                         try:
                             self._active_jobs[k] = JobRecord.from_dict(v)
-                        except Exception:
-                            pass
-            except Exception:
-                pass
+                        except Exception as exc:
+                            msg = f"Corrupted active job entry in lifecycle_state.json for session '{k}': {self.redactor.redact(str(exc))}"
+                            if msg not in self._degraded_reasons:
+                                self._degraded_reasons.append(msg)
+            except Exception as err:
+                msg = f"Storage error reading lifecycle_state.json: {self.redactor.redact(str(err))}"
+                if msg not in self._degraded_reasons:
+                    self._degraded_reasons.append(msg)
 
         # Load persisted job history from jsonl
         jobs_file = self.state_dir / "lifecycle_jobs.jsonl"
         if jobs_file.exists():
             try:
+                seen_records_by_run: dict[str, JobRecord] = {}
                 for line in jobs_file.read_text(encoding="utf-8").splitlines():
                     line = line.strip()
                     if not line:
@@ -1275,17 +1431,50 @@ class MaahiLifecycleOrchestrator:
                         else:
                             self._job_history.append(rec)
 
+                        # Explicit anomaly and duplicate detection
+                        prev_rec = seen_records_by_run.get(rec.run_id)
+                        if prev_rec is not None:
+                            # 1. Truly identical duplicate
+                            if canonical_job_dict(prev_rec) == canonical_job_dict(rec):
+                                msg = f"Duplicate persisted job record encountered for run_id '{rec.run_id}' in lifecycle_jobs.jsonl"
+                                if msg not in self._degraded_reasons:
+                                    self._degraded_reasons.append(msg)
+                            # 2. State regression (terminal followed by RUNNING)
+                            elif prev_rec.outcome in TERMINAL_OUTCOMES and rec.outcome == "RUNNING":
+                                msg = (
+                                    f"Invalid state regression encountered for run_id '{rec.run_id}': "
+                                    f"terminal '{prev_rec.outcome}' followed by 'RUNNING' in lifecycle_jobs.jsonl"
+                                )
+                                if msg not in self._degraded_reasons:
+                                    self._degraded_reasons.append(msg)
+                            # 3. Conflicting outcomes (differing terminal states)
+                            elif (
+                                prev_rec.outcome in TERMINAL_OUTCOMES
+                                and rec.outcome in TERMINAL_OUTCOMES
+                                and prev_rec.outcome != rec.outcome
+                            ):
+                                msg = (
+                                    f"Conflicting terminal outcome encountered for run_id '{rec.run_id}': "
+                                    f"'{prev_rec.outcome}' vs '{rec.outcome}' in lifecycle_jobs.jsonl"
+                                )
+                                if msg not in self._degraded_reasons:
+                                    self._degraded_reasons.append(msg)
+
+                        seen_records_by_run[rec.run_id] = rec
+
                         if rec.outcome == "RUNNING":
                             self._active_jobs[rec.session_date] = rec
                         elif rec.session_date in self._active_jobs and self._active_jobs[rec.session_date].run_id == rec.run_id:
                             self._active_jobs.pop(rec.session_date, None)
                     except Exception as err:
-                        msg = f"Corrupted or partial job record encountered in lifecycle_jobs.jsonl: {err}"
+                        msg = f"Corrupted or partial job record encountered in lifecycle_jobs.jsonl: {self.redactor.redact_text(str(err))}"
                         if msg not in self._degraded_reasons:
                             self._degraded_reasons.append(msg)
                         continue
-            except Exception:
-                pass
+            except Exception as err:
+                msg = f"Storage error reading lifecycle_jobs.jsonl: {self.redactor.redact_text(str(err))}"
+                if msg not in self._degraded_reasons:
+                    self._degraded_reasons.append(msg)
 
         # Check for interrupted jobs in _active_jobs
         now_ist = self.current_time_ist()
@@ -1779,6 +1968,7 @@ class MaahiLifecycleOrchestrator:
 
     def health_report(self) -> dict[str, Any]:
         """Observability health report for M20.6."""
+        last_job = self._job_history[-1] if self._job_history else None
         return {
             "runtime": "MAAHI_LIFECYCLE_ORCHESTRATOR",
             "version": "M20.6-v1",
@@ -1790,6 +1980,8 @@ class MaahiLifecycleOrchestrator:
             "dry_run": self.dry_run,
             "jobs_executed": len(self._job_history),
             "processed_sessions": list(self._processed_sessions),
+            "last_job_outcome": last_job.outcome if last_job else None,
+            "last_job_id": last_job.run_id if last_job else None,
         }
 
 

@@ -27,13 +27,18 @@ class MetricsCollector:
             raise ValueError("max_samples must be positive")
         self.max_samples = int(max_samples)
         self._samples: list[MetricSample] = []
+        self._metric_names: set[str] = set()
 
     def record(self, name: str, value: float, *, labels: dict[str, str] | None = None, timestamp: str | None = None) -> MetricSample:
         sample = MetricSample(name, value, timestamp or datetime.now(timezone.utc).isoformat(), labels)
         self._samples.append(sample)
+        self._metric_names.add(name)
         if len(self._samples) > self.max_samples:
             del self._samples[:len(self._samples) - self.max_samples]
         return sample
+
+    def unique_count(self) -> int:
+        return len(self._metric_names)
 
     def snapshot(self) -> tuple[MetricSample, ...]:
         return tuple(self._samples)

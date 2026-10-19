@@ -60,18 +60,29 @@ class MonitoringRuntime:
     def engine(self) -> MonitoringEngine:
         return self.pipeline.engine
 
+    def _metric_count(self) -> int:
+        metrics = getattr(self.engine, "metrics", None)
+        if metrics is not None and hasattr(metrics, "unique_count"):
+            return metrics.unique_count()
+        return len(self.engine.snapshot().metrics)
+
+    def _alert_count(self) -> int:
+        alerts = getattr(self.engine, "alerts", None)
+        if alerts is not None and hasattr(alerts, "_alerts"):
+            return len(alerts._alerts)
+        return len(self.engine.snapshot().alerts)
+
     def _result(self, component: str, before_metrics: int, before_alerts: int) -> RuntimeTelemetryResult:
-        current = self.engine.snapshot()
         return RuntimeTelemetryResult(
             component,
             True,
-            len(current.metrics) - before_metrics,
-            len(current.alerts) - before_alerts,
+            self._metric_count() - before_metrics,
+            self._alert_count() - before_alerts,
         )
 
     def observe_market(self, metrics: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.record_health(market_health(metrics))
         if getattr(metrics, "quality", None) is not None:
             self.pipeline.record_metric("market.quality", float(metrics.quality))
@@ -79,8 +90,8 @@ class MonitoringRuntime:
         return self._result("market_bot", before_metrics, before_alerts)
 
     def observe_analysis(self, metrics: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.record_health(analysis_health(metrics))
         self.pipeline.record_metric("analysis.feature_count", float(metrics.feature_count))
         self.pipeline.record_metric("analysis.missing_or_invalid", float(metrics.missing_or_invalid))
@@ -88,27 +99,27 @@ class MonitoringRuntime:
         return self._result("analysis_bot", before_metrics, before_alerts)
 
     def observe_data_quality(self, snapshot: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_system(data_quality_snapshot(snapshot))
         return self._result("market_data", before_metrics, before_alerts)
 
     def observe_analysis_quality(self, metrics: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_features(analysis_feature_snapshot(metrics))
         return self._result("analysis_features", before_metrics, before_alerts)
 
     def observe_model(self, snapshot: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_model(snapshot)
         return self._result("model", before_metrics, before_alerts)
 
     def observe_prediction(self, telemetry: Any) -> RuntimeTelemetryResult:
         """Observe one prediction event without granting model or trade authority."""
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         probabilities = (
             float(telemetry.long_probability),
             float(telemetry.short_probability),
@@ -125,32 +136,32 @@ class MonitoringRuntime:
         return self._result("prediction", before_metrics, before_alerts)
 
     def observe_strategy(self, snapshot: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_strategy(snapshot)
         return self._result("strategy", before_metrics, before_alerts)
 
     def observe_risk(self, snapshot: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_risk(snapshot)
         return self._result("risk", before_metrics, before_alerts)
 
     def observe_execution(self, snapshot: Any) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_execution(snapshot)
         return self._result("execution", before_metrics, before_alerts)
 
     def observe_performance(self, snapshot: PerformanceMonitoringSnapshot) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_performance(snapshot)
         return self._result("performance", before_metrics, before_alerts)
 
     def observe_regime(self, snapshot: RegimeMonitoringSnapshot) -> RuntimeTelemetryResult:
-        before_metrics = len(self.engine.snapshot().metrics)
-        before_alerts = len(self.engine.snapshot().alerts)
+        before_metrics = self._metric_count()
+        before_alerts = self._alert_count()
         self.pipeline.evaluate_regime(snapshot)
         return self._result("regime", before_metrics, before_alerts)
 
