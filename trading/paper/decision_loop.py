@@ -11,6 +11,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 import hashlib
 import json
+from typing import Mapping
 
 import pandas as pd
 
@@ -20,7 +21,9 @@ from execution.trading_execution import (
     authorize_risk_decision,
 )
 from paper.runtime import PaperOrder, PaperTradingRuntime
-from trading.risk.engine import RiskAssessment, RiskEngine
+from trading.paper.exit_engine import ExitReason, PaperExitEngine
+from trading.paper.lifecycle import TradeOutcome
+from trading.risk.engine import RiskAssessment, RiskConfig, RiskEngine
 from trading.risk.gate import RiskDecision, RiskDecisionStatus
 from trading.risk.pipeline import evaluate_strategy_candidate_risk
 from trading.strategy.engine import StrategyEngine
@@ -50,6 +53,7 @@ class PaperDecisionRun:
     """Immutable result of a chronological paper decision run."""
 
     steps: tuple[PaperDecisionStep, ...]
+    outcomes: tuple[TradeOutcome, ...] = ()
 
     @property
     def run_id(self) -> str:
@@ -77,16 +81,43 @@ class PaperDecisionLoop:
         *,
         runtime: PaperTradingRuntime | None = None,
         strategy_config: StrategyConfig | BaselineStrategyConfig | None = None,
+        risk_config: RiskConfig | None = None,
+        risk_engine: RiskEngine | None = None,
         risk_enabled: bool = True,
         monitoring: MonitoringRuntime | None = None,
+        exit_engine: PaperExitEngine | None = None,
+        candle_exits: bool | None = None,
+        session_cutoff_time: str | None = None,
+        market_timezone: str = "Asia/Kolkata",
+        max_holding_bars: int = 75,
+        auto_finalize: bool = True,
     ) -> None:
         self.runtime = runtime or PaperTradingRuntime()
         self.strategy_engine = StrategyEngine(
             self._coerce_strategy_config(strategy_config)
         )
-        self.risk_engine = RiskEngine()
+        if risk_engine is not None:
+            self.risk_engine = risk_engine
+        elif risk_config is not None:
+            self.risk_engine = RiskEngine(config=risk_config)
+        else:
+            self.risk_engine = RiskEngine()
         self.risk_enabled = risk_enabled
         self.monitoring = monitoring or MonitoringRuntime()
+        self.candle_exits = candle_exits
+        self.session_cutoff_time = session_cutoff_time
+        self.market_timezone = market_timezone
+        self.max_holding_bars = max_holding_bars
+        self.auto_finalize = auto_finalize
+        self.exit_engine = exit_engine or PaperExitEngine(
+            fee_bps=self.runtime.config.fee_bps,
+            slippage_bps=self.runtime.config.slippage_bps,
+            max_holding_bars=self.max_holding_bars,
+            session_cutoff_time=self.session_cutoff_time,
+            market_timezone=self.market_timezone,
+        )
+        self._last_timestamp: pd.Timestamp | None = None
+        self._last_prices: dict[str, float] = {}
 
     @staticmethod
     def _coerce_strategy_config(
@@ -102,6 +133,27 @@ class PaperDecisionLoop:
         raise TypeError(
             "strategy_config must be StrategyConfig, BaselineStrategyConfig, or None"
         )
+
+    def finalize(
+        self,
+        *,
+        timestamp: pd.Timestamp | None = None,
+        price_lookup: Mapping[str, float] | None = None,
+    ) -> list[TradeOutcome]:
+        """Close any remaining open positions at final prices. Idempotent."""
+        if not self.exit_engine.all_open_positions():
+            return []
+        ts = timestamp or self._last_timestamp or pd.Timestamp.now(tz="UTC")
+        prices = price_lookup or self._last_prices
+        outcomes = self.exit_engine.close_all(
+            timestamp=ts,
+            price_lookup=prices,
+            reason=ExitReason.SESSION_CLOSE,
+            require_prices=True,
+        )
+        for outcome in outcomes:
+            self.runtime.apply_exit(outcome)
+        return outcomes
 
     def run(
         self,
@@ -119,7 +171,7 @@ class PaperDecisionLoop:
         if not isinstance(rows, pd.DataFrame):
             raise TypeError("rows must be a pandas DataFrame")
         if rows.empty:
-            return PaperDecisionRun(steps=())
+            return PaperDecisionRun(steps=(), outcomes=())
         if price_column not in rows.columns:
             raise ValueError(f"rows must contain {price_column!r}")
         if quantity <= 0:
@@ -127,12 +179,50 @@ class PaperDecisionLoop:
         if "timestamp" not in rows.columns:
             raise ValueError("rows must contain 'timestamp'")
 
+        ohlc_cols = {"open", "high", "low", "close"}
+        has_ohlc = ohlc_cols.issubset(rows.columns)
+        if self.candle_exits is True and not has_ohlc:
+            missing_cols = sorted(ohlc_cols - set(rows.columns))
+            raise ValueError(
+                f"candle_exits=True requires valid OHLC columns; missing: {missing_cols}"
+            )
+        active_candle_exits = (
+            self.candle_exits if self.candle_exits is not None else has_ohlc
+        )
+
         working = rows.copy()
         working["timestamp"] = pd.to_datetime(working["timestamp"], utc=True)
+        if working["timestamp"].isna().any():
+            raise ValueError("rows contain invalid timestamps")
+
+        if active_candle_exits:
+            for col in ("open", "high", "low", "close"):
+                vals = pd.to_numeric(working[col], errors="coerce")
+                if vals.isna().any():
+                    raise ValueError(f"OHLC column {col!r} contains invalid non-numeric values")
+                if (vals <= 0).any():
+                    raise ValueError(f"OHLC column {col!r} must contain positive finite values")
+            high_s = working["high"].astype(float)
+            low_s = working["low"].astype(float)
+            open_s = working["open"].astype(float)
+            close_s = working["close"].astype(float)
+            if (high_s < open_s).any() or (high_s < close_s).any():
+                raise ValueError("high price must be greater than or equal to open and close")
+            if (low_s > open_s).any() or (low_s > close_s).any():
+                raise ValueError("low price must be less than or equal to open and close")
+            if (low_s > high_s).any():
+                raise ValueError("low price must be less than or equal to high price")
+
         working = working.sort_values(
             ["timestamp", "symbol"] if "symbol" in working.columns else ["timestamp"],
             kind="stable",
         ).reset_index(drop=True)
+
+        cutoff_hour: int | None = None
+        cutoff_minute: int | None = None
+        if self.session_cutoff_time is not None:
+            cutoff_hour = int(self.session_cutoff_time.split(":")[0])
+            cutoff_minute = int(self.session_cutoff_time.split(":")[1])
 
         steps: list[PaperDecisionStep] = []
         last_prices: dict[str, float] = {}
@@ -154,7 +244,28 @@ class PaperDecisionLoop:
             price = float(row[price_column])
             symbol = str(row["symbol"]).upper()
             timestamp = pd.Timestamp(row["timestamp"])
+            self._last_timestamp = timestamp
+
+            # -----------------------------------------------------------------
+            # 1. Causal Exit Processing: evaluate existing position before new entry
+            # -----------------------------------------------------------------
+            if active_candle_exits and self.exit_engine.has_open_position(symbol):
+                pos = self.exit_engine.get_open_position(symbol)
+                if pos is not None and timestamp > pos.entry_time:
+                    candle_dict = {
+                        "symbol": symbol,
+                        "timestamp": timestamp,
+                        "open": float(row["open"]),
+                        "high": float(row["high"]),
+                        "low": float(row["low"]),
+                        "close": float(row["close"]),
+                    }
+                    closed_outcomes = self.exit_engine.process_candle(candle_dict)
+                    for outcome in closed_outcomes:
+                        self.runtime.apply_exit(outcome)
+
             last_prices[symbol] = price
+            self._last_prices[symbol] = price
 
             equity, realized_total, unrealized_pnl, gross_exposure = (
                 self.runtime.account_snapshot(last_prices)
@@ -169,9 +280,16 @@ class PaperDecisionLoop:
 
             daily_realized = realized_total - day_start_realized
             open_positions = len(self.runtime.positions)
-            symbol_already_open = (
-                self.runtime.position(symbol) is not None
-            )
+            symbol_already_open = self.runtime.has_open_position(symbol)
+
+            # Check intraday session cutoff for entries
+            is_after_cutoff = False
+            if active_candle_exits and cutoff_hour is not None and cutoff_minute is not None:
+                ts_local = timestamp.tz_convert(self.market_timezone) if timestamp.tzinfo else timestamp
+                is_after_cutoff = (
+                    ts_local.hour > cutoff_hour
+                    or (ts_local.hour == cutoff_hour and ts_local.minute >= cutoff_minute)
+                )
 
             strategy_input = self._strategy_input_from_row(row)
             strategy, _trace = self.strategy_engine.decide(strategy_input)
@@ -199,25 +317,39 @@ class PaperDecisionLoop:
                 row["liquidity_available"]
             ) if "liquidity_available" in row.index else True
 
-            assessment = evaluate_strategy_candidate_risk(
-                strategy,
-                row,
-                self.risk_engine,
-                available_equity=equity,
-                day_start_equity=day_start_equity,
-                realized_pnl=daily_realized,
-                unrealized_pnl=unrealized_pnl,
-                open_positions=open_positions,
-                trades_today=trades_today,
-                gross_exposure=gross_exposure,
-                symbol_already_open=symbol_already_open,
-                liquidity_available=liquidity_available,
-                risk_enabled=self.risk_enabled,
-            )
+            if is_after_cutoff and strategy.direction.value != "NO_TRADE":
+                risk_decision = RiskDecision(
+                    timestamp=timestamp,
+                    symbol=symbol,
+                    status=RiskDecisionStatus.REJECTED,
+                    strategy_direction=strategy.direction,
+                    reason="New entries suppressed after session cutoff.",
+                )
+                assessment = RiskAssessment(
+                    decision=risk_decision,
+                    entry_price=price,
+                    gross_exposure_before=gross_exposure,
+                    gross_exposure_after=gross_exposure,
+                    daily_pnl=float(equity - day_start_equity),
+                )
+            else:
+                assessment = evaluate_strategy_candidate_risk(
+                    strategy,
+                    row,
+                    self.risk_engine,
+                    available_equity=equity,
+                    day_start_equity=day_start_equity,
+                    realized_pnl=daily_realized,
+                    unrealized_pnl=unrealized_pnl,
+                    open_positions=open_positions,
+                    trades_today=trades_today,
+                    gross_exposure=gross_exposure,
+                    symbol_already_open=symbol_already_open,
+                    liquidity_available=liquidity_available,
+                    risk_enabled=self.risk_enabled,
+                )
             risk = assessment.decision
-            daily_monitoring_pnl = (
-                float(equity - day_start_equity)
-            )
+            daily_monitoring_pnl = float(equity - day_start_equity)
             self.monitoring.observe_risk(
                 RiskMonitoringSnapshot(
                     equity=float(equity),
@@ -247,9 +379,36 @@ class PaperDecisionLoop:
                 order = self.runtime.submit(
                     authorization,
                     price=price,
+                    stop_price=assessment.stop_price,
+                    target_price=assessment.target_price,
                 )
                 if order.status.value == "FILLED":
                     trades_today += 1
+                    if (
+                        active_candle_exits
+                        and assessment.stop_price is not None
+                        and assessment.target_price is not None
+                    ):
+                        trade_idx = (
+                            len(self.exit_engine.completed_outcomes)
+                            + len(self.exit_engine.all_open_positions())
+                            + 1
+                        )
+                        trade_id = (
+                            f"{symbol}:{timestamp.strftime('%Y%m%d%H%M%S')}:{trade_idx:03d}"
+                        )
+                        self.exit_engine.open_position(
+                            order,
+                            stop_price=assessment.stop_price,
+                            target_price=assessment.target_price,
+                            trade_id=trade_id,
+                            strategy_version=(
+                                getattr(strategy, "strategy_version", "STRAT-v1.0")
+                                or "STRAT-v1.0"
+                            ),
+                            risk_version=getattr(risk, "risk_version", "v1.0") or "v1.0",
+                            regime=getattr(strategy, "regime", None),
+                        )
 
             if order is not None:
                 if order.status.value == "FILLED":
@@ -277,8 +436,6 @@ class PaperDecisionLoop:
                     )
                 )
 
-            # Record authoritative paper-account equity after this decision.
-            # Only prices observed at or before this row are used.
             equity_after, _, _, _ = self.runtime.account_snapshot(last_prices)
 
             steps.append(
@@ -292,7 +449,27 @@ class PaperDecisionLoop:
                 )
             )
 
-        return PaperDecisionRun(steps=tuple(steps))
+        # -----------------------------------------------------------------
+        # Finalization: close any remaining open positions
+        # -----------------------------------------------------------------
+        if (
+            active_candle_exits
+            and self.auto_finalize
+            and self.exit_engine.all_open_positions()
+        ):
+            last_ts = working["timestamp"].iloc[-1]
+            final_outcomes = self.exit_engine.close_all(
+                timestamp=last_ts,
+                price_lookup=last_prices,
+                reason=ExitReason.SESSION_CLOSE,
+            )
+            for outcome in final_outcomes:
+                self.runtime.apply_exit(outcome)
+
+        return PaperDecisionRun(
+            steps=tuple(steps),
+            outcomes=tuple(self.exit_engine.completed_outcomes),
+        )
 
     def run_and_persist_evidence(
         self,

@@ -18,6 +18,7 @@ from trading.paper.paper_journal import (
     JournalEventType,
     PaperJournalReader,
     PaperJournalWriter,
+    REQUIRED_SESSION_CONFIG_KEYS,
 )
 from trading.paper.snapshot_adapter import (
     PaperEntryIntent,
@@ -212,6 +213,7 @@ class ShortlistPaperController:
         self._pending_setups: dict[str, AcceptedCandidate] = {}
         self._expired_setup_ids: set[str] = set()
         self._invalidated_setup_ids: set[str] = set()
+        self._is_finalized: bool = False
 
         if self._journal is not None:
             if self._journal.is_finalized:
@@ -238,10 +240,17 @@ class ShortlistPaperController:
             elif self._journal.last_seq > 0:
                 self._recover_from_journal(session_config=session_config)
 
+    @property
+    def is_finalized(self) -> bool:
+        """True if the controller session is finalized (in-memory or journaled)."""
+        return self._is_finalized or (self._journal is not None and self._journal.is_finalized)
+
     def _now(self) -> datetime:
         clock_val = self._clock()
         if clock_val.tzinfo is None:
-            return clock_val.replace(tzinfo=timezone.utc)
+            raise ValueError(
+                f"Authoritative clock must return timezone-aware datetime, got naive {clock_val!r}"
+            )
         return clock_val.astimezone(timezone.utc)
 
     def _recover_from_journal(self, session_config: Mapping[str, Any] | None = None) -> None:
@@ -257,11 +266,21 @@ class ShortlistPaperController:
         if not events:
             return
 
-        # 1. Validate SESSION_INIT config if expected session_config provided
+        # 1. Validate SESSION_INIT config
         init_event = events[0]
+        for req_k in REQUIRED_SESSION_CONFIG_KEYS:
+            if req_k not in init_event.payload:
+                raise IncompatibleSessionError(
+                    f"Journal SESSION_INIT missing required configuration key '{req_k}'"
+                )
+
         if session_config is not None:
             for k, expected_v in session_config.items():
-                if k in init_event.payload and init_event.payload[k] != expected_v:
+                if k not in init_event.payload:
+                    raise IncompatibleSessionError(
+                        f"Expected session configuration key '{k}' missing from journal SESSION_INIT"
+                    )
+                if init_event.payload[k] != expected_v:
                     raise IncompatibleSessionError(
                         f"Session configuration mismatch for '{k}': expected {expected_v}, journal has {init_event.payload[k]}"
                     )
@@ -311,6 +330,15 @@ class ShortlistPaperController:
                 if setup_id in self._pending_setups:
                     del self._pending_setups[setup_id]
 
+            elif ev_type is JournalEventType.SESSION_FINALIZE:
+                self._is_finalized = True
+
+        # 3. Post-recovery expiry evaluation against authoritative clock (F-03)
+        now = self._now()
+        for sid, cand in list(self._pending_setups.items()):
+            if now > cand.valid_until:
+                self.expire_setup(sid, reason="Validity deadline passed prior to recovery", timestamp=now)
+
     @property
     def processed_setup_count(self) -> int:
         """Total distinct setup IDs admitted by this controller instance."""
@@ -353,12 +381,35 @@ class ShortlistPaperController:
         reason: str = "Validity deadline passed",
         timestamp: datetime | None = None,
     ) -> bool:
-        """Expire a pending setup. Durably persists SETUP_EXPIRED before memory mutation."""
+        """Expire a pending setup. Durably persists SETUP_EXPIRED before memory mutation.
+
+        Returns:
+            True if setup was pending and transitioned to expired.
+            False if setup was already terminal (expired or invalidated) - idempotent no-op.
+
+        Raises:
+            IncompatibleSessionError: If the controller session is finalized.
+            KeyError: If setup_id was never processed.
+        """
+        if self.is_finalized:
+            raise IncompatibleSessionError(
+                f"Session '{self._journal.session_id if self._journal else 'UNJOURNALED'}' is finalized; cannot expire setup"
+            )
+
         sid = str(setup_id).strip()
         if sid not in self._processed_setup_ids:
             raise KeyError(f"Setup ID '{sid}' is not recognized")
 
+        # Idempotent check: if already terminal, do not append duplicate events
+        if sid in self._expired_setup_ids or sid in self._invalidated_setup_ids:
+            return False
+
+        if sid not in self._pending_setups:
+            return False
+
         candidate = self._pending_setups.get(sid)
+        if candidate is None:
+            candidate = next((c for c in self._accepted_history if c.setup_id == sid), None)
         symbol = candidate.symbol if candidate else "UNKNOWN"
         ts = timestamp or self._now()
 
@@ -386,12 +437,35 @@ class ShortlistPaperController:
         reason: str = "Invalidated",
         timestamp: datetime | None = None,
     ) -> bool:
-        """Invalidate a pending setup. Durably persists SETUP_INVALIDATED before memory mutation."""
+        """Invalidate a pending setup. Durably persists SETUP_INVALIDATED before memory mutation.
+
+        Returns:
+            True if setup was pending and transitioned to invalidated.
+            False if setup was already terminal (expired or invalidated) - idempotent no-op.
+
+        Raises:
+            IncompatibleSessionError: If the controller session is finalized.
+            KeyError: If setup_id was never processed.
+        """
+        if self.is_finalized:
+            raise IncompatibleSessionError(
+                f"Session '{self._journal.session_id if self._journal else 'UNJOURNALED'}' is finalized; cannot invalidate setup"
+            )
+
         sid = str(setup_id).strip()
         if sid not in self._processed_setup_ids:
             raise KeyError(f"Setup ID '{sid}' is not recognized")
 
+        # Idempotent check: if already terminal, do not append duplicate events
+        if sid in self._invalidated_setup_ids or sid in self._expired_setup_ids:
+            return False
+
+        if sid not in self._pending_setups:
+            return False
+
         candidate = self._pending_setups.get(sid)
+        if candidate is None:
+            candidate = next((c for c in self._accepted_history if c.setup_id == sid), None)
         symbol = candidate.symbol if candidate else "UNKNOWN"
         ts = timestamp or self._now()
 
@@ -424,6 +498,10 @@ class ShortlistPaperController:
         timestamp: datetime | None = None,
     ) -> None:
         """Finalize the paper session. Persists SESSION_FINALIZE and marks session terminal."""
+        if self.is_finalized:
+            raise IncompatibleSessionError(
+                f"Session '{self._journal.session_id if self._journal else 'UNJOURNALED'}' is already finalized"
+            )
         ts = timestamp or self._now()
         if self._journal is not None:
             self._journal.append(
@@ -439,6 +517,7 @@ class ShortlistPaperController:
                 },
                 timestamp=ts,
             )
+        self._is_finalized = True
 
     def process_snapshot(
         self,
@@ -447,9 +526,9 @@ class ShortlistPaperController:
         """Ingest, validate, and coordinate candidates from the snapshot at path."""
         snapshot_path = Path(path).resolve()
 
-        if self._journal is not None and self._journal.is_finalized:
+        if self.is_finalized:
             raise IncompatibleSessionError(
-                f"Session '{self._journal.session_id}' is finalized; no further snapshots can be processed"
+                f"Session '{self._journal.session_id if self._journal else 'UNJOURNALED'}' is finalized; no further snapshots can be processed"
             )
 
         # 1. Authoritative evaluation time

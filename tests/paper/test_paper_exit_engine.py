@@ -160,3 +160,107 @@ def test_exit_engine_tracks_mae_and_mfe():
     })
     assert pos.mfe == 30.0   # (103 - 100) * 10
     assert pos.mae == -10.0  # (99 - 100) * 10
+
+
+def test_exit_engine_utc_cutoff_triggers_session_close():
+    """Requirement 6: A UTC timestamp at 09:45 UTC triggers the same cutoff behavior as 15:15 IST."""
+    engine = PaperExitEngine(session_cutoff_time="15:15", fee_bps=0.0, slippage_bps=0.0)
+    order = _filled_order(direction=StrategyDirection.LONG, fill_price=100.0, timestamp="2026-09-29 09:00:00+00:00")
+    pos = engine.open_position(order, stop_price=95.0, target_price=110.0)
+
+    # 09:45:00 UTC is exactly 15:15:00 IST
+    candle_utc = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 09:45:00+00:00"),
+        "open": 101.0,
+        "high": 102.0,
+        "low": 100.5,
+        "close": 101.5,
+    }
+    outcomes = engine.process_candle(candle_utc)
+    assert len(outcomes) == 1
+    assert outcomes[0].exit_price == 101.5
+    assert engine.exit_reasons[pos.trade_id] == ExitReason.SESSION_CLOSE
+
+
+def test_exit_engine_utc_and_ist_equivalent_timestamps_identical():
+    """Requirement 7: Equivalent UTC and IST timestamps yield identical exit decisions."""
+    # Pre-cutoff: 09:40 UTC == 15:10 IST (position should remain open)
+    engine_ist = PaperExitEngine(session_cutoff_time="15:15", fee_bps=0.0, slippage_bps=0.0)
+    order_ist = _filled_order(direction=StrategyDirection.LONG, fill_price=100.0, timestamp="2026-09-29 14:00:00+05:30")
+    engine_ist.open_position(order_ist, stop_price=95.0, target_price=110.0)
+
+    engine_utc = PaperExitEngine(session_cutoff_time="15:15", fee_bps=0.0, slippage_bps=0.0)
+    order_utc = _filled_order(direction=StrategyDirection.LONG, fill_price=100.0, timestamp="2026-09-29 08:30:00+00:00")
+    engine_utc.open_position(order_utc, stop_price=95.0, target_price=110.0)
+
+    candle_ist = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 15:10:00+05:30"),
+        "open": 101.0, "high": 102.0, "low": 100.5, "close": 101.2,
+    }
+    candle_utc = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 09:40:00+00:00"),
+        "open": 101.0, "high": 102.0, "low": 100.5, "close": 101.2,
+    }
+    assert len(engine_ist.process_candle(candle_ist)) == 0
+    assert len(engine_utc.process_candle(candle_utc)) == 0
+
+    # At-cutoff: 09:45 UTC == 15:15 IST (both close with SESSION_CLOSE)
+    candle_ist_cutoff = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 15:15:00+05:30"),
+        "open": 101.0, "high": 102.0, "low": 100.5, "close": 101.8,
+    }
+    candle_utc_cutoff = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 09:45:00+00:00"),
+        "open": 101.0, "high": 102.0, "low": 100.5, "close": 101.8,
+    }
+    outcomes_ist = engine_ist.process_candle(candle_ist_cutoff)
+    outcomes_utc = engine_utc.process_candle(candle_utc_cutoff)
+    assert len(outcomes_ist) == 1
+    assert len(outcomes_utc) == 1
+    assert outcomes_ist[0].exit_price == outcomes_utc[0].exit_price == 101.8
+    assert outcomes_ist[0].net_pnl == outcomes_utc[0].net_pnl
+
+
+def test_exit_engine_naive_timestamps_rejected():
+    """Requirement 8: Naive timestamps follow the established validation contract (raise ValueError)."""
+    engine = PaperExitEngine()
+    order = _filled_order(direction=StrategyDirection.LONG, fill_price=100.0)
+    engine.open_position(order, stop_price=95.0, target_price=110.0)
+
+    # Naive timestamp in process_candle
+    with pytest.raises(ValueError, match="candle timestamp must be timezone-aware"):
+        engine.process_candle({
+            "symbol": "RELIANCE",
+            "timestamp": pd.Timestamp("2026-09-29 15:15:00"),
+            "open": 101.0, "high": 102.0, "low": 100.5, "close": 101.5,
+        })
+
+    # Naive timestamp in close_all
+    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
+        engine.close_all(timestamp=pd.Timestamp("2026-09-29 15:15:00"))
+
+
+def test_exit_engine_stop_target_precedence_at_cutoff_time():
+    """Requirement 9: Stop/target triggers take precedence over cutoff when touched at 15:15 IST."""
+    engine = PaperExitEngine(session_cutoff_time="15:15", fee_bps=0.0, slippage_bps=0.0)
+    order = _filled_order(direction=StrategyDirection.LONG, fill_price=100.0)
+    pos = engine.open_position(order, stop_price=95.0, target_price=110.0)
+
+    # Candle reaches target 110.0 exactly at 15:15 IST: TARGET must take precedence over SESSION_CLOSE
+    candle = {
+        "symbol": "RELIANCE",
+        "timestamp": pd.Timestamp("2026-09-29 15:15:00+05:30"),
+        "open": 101.0,
+        "high": 111.0,
+        "low": 100.0,
+        "close": 109.0,
+    }
+    outcomes = engine.process_candle(candle)
+    assert len(outcomes) == 1
+    assert outcomes[0].exit_price == 110.0
+    assert engine.exit_reasons[pos.trade_id] == ExitReason.TARGET

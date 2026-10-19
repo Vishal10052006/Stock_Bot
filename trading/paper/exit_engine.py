@@ -82,7 +82,8 @@ class PaperExitEngine:
         fee_bps: float = 5.0,
         slippage_bps: float = 2.0,
         max_holding_bars: int = 75,
-        session_cutoff_time: str = "15:15",
+        session_cutoff_time: str | None = "15:15",
+        market_timezone: str = "Asia/Kolkata",
     ) -> None:
         if fee_bps < 0 or slippage_bps < 0:
             raise ValueError("fee_bps and slippage_bps must be non-negative")
@@ -92,8 +93,14 @@ class PaperExitEngine:
         self.fee_bps = fee_bps
         self.slippage_bps = slippage_bps
         self.max_holding_bars = max_holding_bars
-        self.session_cutoff_hour = int(session_cutoff_time.split(":")[0])
-        self.session_cutoff_minute = int(session_cutoff_time.split(":")[1])
+        self.session_cutoff_time = session_cutoff_time
+        if session_cutoff_time is not None:
+            self.session_cutoff_hour: int | None = int(session_cutoff_time.split(":")[0])
+            self.session_cutoff_minute: int | None = int(session_cutoff_time.split(":")[1])
+        else:
+            self.session_cutoff_hour = None
+            self.session_cutoff_minute = None
+        self.market_timezone = market_timezone
 
         self._open_positions: dict[str, PaperPosition] = {}
         self._completed_outcomes: list[TradeOutcome] = []
@@ -186,8 +193,21 @@ class PaperExitEngine:
         low_p = float(getattr(candle, "low", None) if hasattr(candle, "low") else candle["low"])
         close_p = float(getattr(candle, "close", None) if hasattr(candle, "close") else candle["close"])
 
+        if timestamp.tzinfo is None:
+            raise ValueError("candle timestamp must be timezone-aware")
+
         if timestamp < position.entry_time:
             raise ValueError("candle timestamp cannot precede position entry time")
+
+        end_time_raw = getattr(candle, "end_timestamp", None) or getattr(candle, "end_time", None) or (
+            candle.get("end_timestamp") or candle.get("end_time") if isinstance(candle, Mapping) else None
+        )
+        if end_time_raw is not None:
+            end_time = pd.Timestamp(end_time_raw)
+            if end_time.tzinfo is None:
+                raise ValueError("candle end_timestamp must be timezone-aware")
+            if end_time <= position.entry_time:
+                raise ValueError("candle end_timestamp cannot precede or equal position entry time")
 
         position.bars_held += 1
 
@@ -214,9 +234,13 @@ class PaperExitEngine:
             stop_hit = high_p >= position.stop_price
 
         # Check intraday session cutoff (NSE 15:15 IST)
+        ts_local = timestamp.tz_convert(self.market_timezone)
         time_cutoff_hit = force_session_close or (
-            timestamp.hour > self.session_cutoff_hour
-            or (timestamp.hour == self.session_cutoff_hour and timestamp.minute >= self.session_cutoff_minute)
+            self.session_cutoff_hour is not None
+            and (
+                ts_local.hour > self.session_cutoff_hour
+                or (ts_local.hour == self.session_cutoff_hour and ts_local.minute >= self.session_cutoff_minute)
+            )
         )
         max_bars_hit = position.bars_held >= self.max_holding_bars
 
@@ -263,20 +287,32 @@ class PaperExitEngine:
         timestamp: pd.Timestamp,
         price_lookup: Callable[[str], float] | Mapping[str, float] | None = None,
         reason: ExitReason = ExitReason.SESSION_CLOSE,
+        require_prices: bool = False,
     ) -> list[TradeOutcome]:
         """Gracefully close all open positions at current market prices."""
         timestamp = pd.Timestamp(timestamp)
+        if timestamp.tzinfo is None:
+            raise ValueError("timestamp must be timezone-aware")
         outcomes: list[TradeOutcome] = []
 
-        symbols = list(self._open_positions.keys())
+        symbols = sorted(self._open_positions.keys())
         for symbol in symbols:
             position = self._open_positions[symbol]
             if callable(price_lookup):
                 exit_price = float(price_lookup(symbol))
             elif isinstance(price_lookup, Mapping) and symbol in price_lookup:
                 exit_price = float(price_lookup[symbol])
+            elif require_prices:
+                raise ValueError(
+                    f"Missing or invalid exit price for open position symbol: {symbol}"
+                )
             else:
                 exit_price = position.fill_price
+
+            if not math.isfinite(exit_price) or exit_price <= 0:
+                raise ValueError(
+                    f"Missing or invalid exit price for open position symbol: {symbol}"
+                )
 
             outcome = self._close_position(
                 position,
@@ -336,6 +372,8 @@ class PaperExitEngine:
             mae=position.mae,
             mfe=position.mfe,
             status=TradeLifecycleStatus.CLOSED,
+            initial_stop_price=position.stop_price,
+            exit_reason=reason.value if hasattr(reason, "value") else str(reason),
         )
 
 

@@ -40,6 +40,12 @@ class TradeOutcome:
     mae: float
     mfe: float
     status: TradeLifecycleStatus = TradeLifecycleStatus.CLOSED
+    initial_stop_price: float | None = None
+    exit_reason: str | None = None
+
+    @property
+    def stop_price(self) -> float | None:
+        return self.initial_stop_price
 
     def __post_init__(self) -> None:
         if self.entry_time.tzinfo is None or self.exit_time.tzinfo is None:
@@ -69,6 +75,9 @@ class TradeOutcome:
             raise ValueError("fees and slippage_cost must be non-negative")
         if self.mae > 0 or self.mfe < 0:
             raise ValueError("MAE must be <= 0 and MFE must be >= 0")
+        if self.initial_stop_price is not None:
+            if not math.isfinite(float(self.initial_stop_price)) or self.initial_stop_price <= 0:
+                raise ValueError("initial_stop_price must be positive and finite")
 
 
 class PaperTradeLifecycle:
@@ -211,6 +220,7 @@ class PaperTradeLifecycle:
             holding_minutes=(timestamp - order.timestamp).total_seconds() / 60.0,
             mae=float(record["mae"]),
             mfe=float(record["mfe"]),
+            initial_stop_price=getattr(order, "stop_price", None),
         )
         self._outcomes.append(outcome)
 

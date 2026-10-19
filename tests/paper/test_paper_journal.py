@@ -306,12 +306,18 @@ def test_flush_and_fsync_invocation(journal_path: Path, session_init_payload: di
 
 def test_io_failure_bubbles_up(journal_path: Path, session_init_payload: dict):
     writer = PaperJournalWriter(journal_path, session_id="SESSION-IO-FAIL")
+    assert not writer.is_poisoned
     with patch("os.fsync", side_effect=OSError("Disk write error")):
         with pytest.raises(JournalIOError, match="Failed to append and fsync"):
             writer.append(JournalEventType.SESSION_INIT, session_init_payload)
 
-    # Verify memory state was NOT updated on failure
+    # Verify memory state was NOT updated on failure and writer is poisoned
     assert writer.last_seq == 0
+    assert writer.is_poisoned
+
+    # Subsequent append on the poisoned writer instance immediately fails closed without disk write
+    with pytest.raises(JournalIOError, match="writer is in a poisoned state following prior I/O failure"):
+        writer.append(JournalEventType.SESSION_INIT, session_init_payload)
 
 
 def test_corrupt_middle_record_fails_closed(journal_path: Path, session_init_payload: dict):

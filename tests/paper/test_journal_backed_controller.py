@@ -380,9 +380,20 @@ def test_journal_io_failure_blocks_admission(
         with pytest.raises(JournalIOError, match="Failed to append and fsync"):
             controller.process_snapshot(snapshot_file)
 
-    # In-memory registry must NOT be mutated on failure
+    # In-memory registry must NOT be mutated on failure and writer is poisoned
     assert controller.processed_setup_count == 0
     assert controller.pending_setup_count == 0
+    assert writer.is_poisoned
+
+    # A second append attempt on the poisoned writer must immediately fail closed without writing
+    records_before = journal_path.read_text(encoding="utf-8").count("\n")
+    with pytest.raises(JournalIOError, match="writer is in a poisoned state"):
+        writer.append(
+            JournalEventType.SETUP_EXPIRED,
+            {"setup_id": "SETUP-TEST", "symbol": "ITC", "reason": "Test"},
+        )
+    records_after = journal_path.read_text(encoding="utf-8").count("\n")
+    assert records_before == records_after
 
 
 def test_corrupt_journal_blocks_startup(
@@ -470,3 +481,258 @@ def test_session_finalize_prevents_subsequent_operations(
     writer2 = PaperJournalWriter(journal_path, session_id=session_id)
     with pytest.raises(IncompatibleSessionError, match="is finalized; cannot resume controller"):
         ShortlistPaperController(journal=writer2, clock=clock)
+
+
+def test_controller_finalization_without_journal_blocks_operations(snapshot_file: Path):
+    clock = lambda: _utc(9, 30, 0)
+    controller = ShortlistPaperController(journal=None, clock=clock)
+    assert not controller.is_finalized
+
+    controller.finalize_session(
+        final_equity=100_000.0,
+        realized_pnl=0.0,
+        unrealized_pnl=0.0,
+        gross_exposure=0.0,
+        open_positions=0,
+        completed_trades=0,
+    )
+    assert controller.is_finalized
+
+    # Calling finalize_session again raises IncompatibleSessionError
+    with pytest.raises(IncompatibleSessionError, match="is already finalized"):
+        controller.finalize_session()
+
+    # Process snapshot on finalized unjournaled controller must fail closed
+    with pytest.raises(IncompatibleSessionError, match="is finalized; no further snapshots can be processed"):
+        controller.process_snapshot(snapshot_file)
+
+    # Lifecycle mutations must fail closed
+    with pytest.raises(IncompatibleSessionError, match="is finalized; cannot expire setup"):
+        controller.expire_setup("ANY-SETUP")
+
+    with pytest.raises(IncompatibleSessionError, match="is finalized; cannot invalidate setup"):
+        controller.invalidate_setup("ANY-SETUP")
+
+
+def test_recovery_expiry_evaluation_strict_boundary(
+    journal_path: Path,
+):
+    session_id = "SESSION-RECOVERY-EXPIRY"
+    t_start = _utc(9, 30, 0)
+    writer = PaperJournalWriter(journal_path, session_id=session_id)
+    writer.append(
+        JournalEventType.SESSION_INIT,
+        {
+            "initial_equity": 100_000.0,
+            "fee_bps": 5.0,
+            "slippage_bps": 2.0,
+            "session_cutoff_time": "15:15",
+            "market_timezone": "Asia/Kolkata",
+        },
+        timestamp=t_start,
+    )
+
+    # 1. SETUP-PAST: deadline at 09:40:00 (strictly past at 09:45:00)
+    writer.append(
+        JournalEventType.SETUP_ADMITTED,
+        {
+            "setup_id": "SETUP-PAST",
+            "symbol": "ITC",
+            "direction": "BUY",
+            "entry_price": 260.0,
+            "stop_loss": 255.0,
+            "target": 270.0,
+            "risk_reward": 2.0,
+            "valid_until": _utc(9, 40, 0).isoformat(),
+            "status": "CONFIRMED",
+        },
+        timestamp=t_start,
+    )
+
+    # 2. SETUP-EXACT: deadline exactly at 09:45:00 (boundary test: now == valid_until is NOT expired)
+    writer.append(
+        JournalEventType.SETUP_ADMITTED,
+        {
+            "setup_id": "SETUP-EXACT",
+            "symbol": "TCS",
+            "direction": "BUY",
+            "entry_price": 3200.0,
+            "stop_loss": 3150.0,
+            "target": 3300.0,
+            "risk_reward": 2.0,
+            "valid_until": _utc(9, 45, 0).isoformat(),
+            "status": "CONFIRMED",
+        },
+        timestamp=t_start,
+    )
+
+    # 3. SETUP-FUTURE: deadline at 09:50:00 (future valid)
+    writer.append(
+        JournalEventType.SETUP_ADMITTED,
+        {
+            "setup_id": "SETUP-FUTURE",
+            "symbol": "INFY",
+            "direction": "BUY",
+            "entry_price": 1800.0,
+            "stop_loss": 1780.0,
+            "target": 1840.0,
+            "risk_reward": 2.0,
+            "valid_until": _utc(9, 50, 0).isoformat(),
+            "status": "CONFIRMED",
+        },
+        timestamp=t_start,
+    )
+
+    # Restart controller at authoritative time 09:45:00
+    t_restart = _utc(9, 45, 0)
+    writer_restarted = PaperJournalWriter(journal_path, session_id=session_id)
+    ctrl = ShortlistPaperController(
+        journal=writer_restarted,
+        clock=lambda: t_restart,
+        session_config={
+            "initial_equity": 100_000.0,
+            "fee_bps": 5.0,
+            "slippage_bps": 2.0,
+            "session_cutoff_time": "15:15",
+            "market_timezone": "Asia/Kolkata",
+        },
+    )
+
+    # SETUP-PAST must be expired automatically during recovery
+    assert ctrl.is_setup_expired("SETUP-PAST")
+    assert not ctrl.is_setup_pending("SETUP-PAST")
+
+    # SETUP-EXACT must remain pending (now == valid_until is NOT expired)
+    assert ctrl.is_setup_pending("SETUP-EXACT")
+    assert not ctrl.is_setup_expired("SETUP-EXACT")
+
+    # SETUP-FUTURE must remain pending
+    assert ctrl.is_setup_pending("SETUP-FUTURE")
+    assert not ctrl.is_setup_expired("SETUP-FUTURE")
+
+    assert ctrl.pending_setup_count == 2
+    assert ctrl.processed_setup_count == 3
+
+
+def test_session_configuration_missing_keys_and_typos_fail_closed(journal_path: Path):
+    session_id = "SESSION-CONFIG-STRICT"
+    writer = PaperJournalWriter(journal_path, session_id=session_id)
+    ShortlistPaperController(
+        journal=writer,
+        session_config={
+            "initial_equity": 100_000.0,
+            "fee_bps": 5.0,
+            "slippage_bps": 2.0,
+            "session_cutoff_time": "15:15",
+            "market_timezone": "Asia/Kolkata",
+        },
+    )
+
+    # 1. Typo in expected config key
+    writer2 = PaperJournalWriter(journal_path, session_id=session_id)
+    with pytest.raises(IncompatibleSessionError, match="missing from journal SESSION_INIT"):
+        ShortlistPaperController(
+            journal=writer2,
+            session_config={
+                "initial_capital": 100_000.0,  # Typo!
+                "fee_bps": 5.0,
+                "slippage_bps": 2.0,
+                "session_cutoff_time": "15:15",
+                "market_timezone": "Asia/Kolkata",
+            },
+        )
+
+    # 2. Expected custom key missing from journal SESSION_INIT
+    writer3 = PaperJournalWriter(journal_path, session_id=session_id)
+    with pytest.raises(IncompatibleSessionError, match="Expected session configuration key 'strategy_version' missing from journal SESSION_INIT"):
+        ShortlistPaperController(
+            journal=writer3,
+            session_config={
+                "initial_equity": 100_000.0,
+                "fee_bps": 5.0,
+                "slippage_bps": 2.0,
+                "session_cutoff_time": "15:15",
+                "market_timezone": "Asia/Kolkata",
+                "strategy_version": "STRAT-v2.0",  # Missing in journal!
+            },
+        )
+
+    # 3. Journal record missing a required schema key fails closed with CorruptJournalRecordError
+    corrupt_journal_path = journal_path.parent / "corrupt_init_journal.jsonl"
+    corrupt_event = {
+        "schema_version": CURRENT_SCHEMA_VERSION,
+        "session_id": "SESSION-CORRUPT-INIT",
+        "seq": 1,
+        "event_id": "EVT-CORRUPT-01",
+        "event_type": JournalEventType.SESSION_INIT.value,
+        "timestamp": _utc(9, 30, 0).isoformat(),
+        "payload": {
+            "initial_equity": 100_000.0,
+            # fee_bps missing!
+            "slippage_bps": 2.0,
+            "session_cutoff_time": "15:15",
+            "market_timezone": "Asia/Kolkata",
+        },
+    }
+    corrupt_journal_path.write_text(json.dumps(corrupt_event) + "\n", encoding="utf-8")
+    with pytest.raises(CorruptJournalRecordError, match="SESSION_INIT payload missing required field 'fee_bps'"):
+        PaperJournalWriter(corrupt_journal_path, session_id="SESSION-CORRUPT-INIT")
+
+
+def test_lifecycle_transitions_are_idempotent(journal_path: Path, snapshot_file: Path):
+    session_id = "SESSION-IDEMPOTENT-LIFECYCLE"
+    writer = PaperJournalWriter(journal_path, session_id=session_id)
+    clock = lambda: _utc(9, 30, 0)
+    controller = ShortlistPaperController(journal=writer, clock=clock)
+
+    controller.process_snapshot(snapshot_file)
+    assert controller.is_setup_pending("SETUP-ITC-001")
+    assert controller.is_setup_pending("SETUP-RELIANCE-002")
+    seq_after_admit = writer.last_seq
+
+    # 1. First expiry returns True and appends event
+    assert controller.expire_setup("SETUP-ITC-001") is True
+    assert writer.last_seq == seq_after_admit + 1
+    assert controller.is_setup_expired("SETUP-ITC-001")
+    assert not controller.is_setup_pending("SETUP-ITC-001")
+
+    # 2. Repeated expiry returns False (idempotent) and appends NO event
+    assert controller.expire_setup("SETUP-ITC-001") is False
+    assert writer.last_seq == seq_after_admit + 1
+
+    # 3. Invalidation on already expired setup returns False and appends NO event
+    assert controller.invalidate_setup("SETUP-ITC-001") is False
+    assert writer.last_seq == seq_after_admit + 1
+
+    # 4. First invalidation on RELIANCE returns True and appends event
+    assert controller.invalidate_setup("SETUP-RELIANCE-002") is True
+    assert writer.last_seq == seq_after_admit + 2
+    assert controller.is_setup_invalidated("SETUP-RELIANCE-002")
+    assert not controller.is_setup_pending("SETUP-RELIANCE-002")
+
+    # 5. Repeated invalidation returns False (idempotent) and appends NO event
+    assert controller.invalidate_setup("SETUP-RELIANCE-002") is False
+    assert writer.last_seq == seq_after_admit + 2
+
+    # 6. Expiry on already invalidated setup returns False and appends NO event
+    assert controller.expire_setup("SETUP-RELIANCE-002") is False
+    assert writer.last_seq == seq_after_admit + 2
+
+
+def test_strict_clock_contract_rejects_naive_datetime(snapshot_file: Path):
+    # Timezone-aware clock passes
+    aware_clock = lambda: _utc(9, 30, 0)
+    ctrl_ok = ShortlistPaperController(clock=aware_clock)
+    assert ctrl_ok._now().tzinfo is not None
+
+    # Timezone-naive clock on controller raises ValueError
+    naive_clock = lambda: datetime(2026, 10, 15, 9, 30, 0)
+    ctrl_naive = ShortlistPaperController(clock=naive_clock)
+    with pytest.raises(ValueError, match="Authoritative clock must return timezone-aware datetime"):
+        ctrl_naive.process_snapshot(snapshot_file)
+
+    # Timezone-naive clock on SnapshotAdapter fails closed with error
+    adapter = SnapshotAdapter(clock=naive_clock)
+    res = adapter.read_snapshot(snapshot_file)
+    assert not res.success
+    assert "clock provider returned timezone-naive datetime" in res.errors

@@ -33,6 +33,7 @@ class JournalEventType(str, Enum):
     SETUP_INVALIDATED = "SETUP_INVALIDATED"
     POSITION_OPENED = "POSITION_OPENED"
     CANDLE_INGESTED = "CANDLE_INGESTED"
+    CANDLE_EVALUATED = "CANDLE_EVALUATED"
     POSITION_CLOSED = "POSITION_CLOSED"
     SESSION_FINALIZE = "SESSION_FINALIZE"
 
@@ -89,6 +90,15 @@ def _parse_iso_timestamp(ts: Any, field_name: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+REQUIRED_SESSION_CONFIG_KEYS: tuple[str, ...] = (
+    "initial_equity",
+    "fee_bps",
+    "slippage_bps",
+    "session_cutoff_time",
+    "market_timezone",
+)
+
+
 def validate_event_payload(event_type: JournalEventType, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Validate payload fields and types strictly per event type. Returns clean dictionary."""
     if not isinstance(payload, Mapping):
@@ -97,8 +107,7 @@ def validate_event_payload(event_type: JournalEventType, payload: Mapping[str, A
     data = dict(payload)
 
     if event_type is JournalEventType.SESSION_INIT:
-        req = ("initial_equity", "fee_bps", "slippage_bps", "session_cutoff_time", "market_timezone")
-        for f in req:
+        for f in REQUIRED_SESSION_CONFIG_KEYS:
             if f not in data:
                 raise CorruptJournalRecordError(f"SESSION_INIT payload missing required field '{f}'")
         for num_f in ("initial_equity", "fee_bps", "slippage_bps"):
@@ -209,11 +218,27 @@ def validate_event_payload(event_type: JournalEventType, payload: Mapping[str, A
                 raise CorruptJournalRecordError(f"CANDLE_INGESTED '{p}' price must be positive and finite")
         if not _is_finite_number(data["volume"]) or data["volume"] < 0:
             raise CorruptJournalRecordError("CANDLE_INGESTED volume must be non-negative and finite")
+        if "is_bootstrap" in data and not isinstance(data["is_bootstrap"], bool):
+            raise CorruptJournalRecordError("CANDLE_INGESTED 'is_bootstrap' must be boolean")
         o, h, l, c = float(data["open"]), float(data["high"]), float(data["low"]), float(data["close"])
         if h < max(o, c) or l > min(o, c) or h < l:
             raise CorruptJournalRecordError(
                 f"CANDLE_INGESTED invalid OHLC geometry: O={o}, H={h}, L={l}, C={c}"
             )
+
+    elif event_type is JournalEventType.CANDLE_EVALUATED:
+        req = ("symbol", "candle_timestamp")
+        for f in req:
+            if f not in data:
+                raise CorruptJournalRecordError(f"CANDLE_EVALUATED payload missing required field '{f}'")
+        if not str(data["symbol"]).strip():
+            raise CorruptJournalRecordError("symbol must not be empty")
+        ts_dt = _parse_iso_timestamp(data["candle_timestamp"], "candle_timestamp")
+        data["candle_timestamp"] = ts_dt.isoformat()
+        if "setups_evaluated" in data and (
+            not isinstance(data["setups_evaluated"], int) or data["setups_evaluated"] < 0
+        ):
+            raise CorruptJournalRecordError("setups_evaluated must be a non-negative integer")
 
     elif event_type is JournalEventType.POSITION_CLOSED:
         req = (
@@ -342,8 +367,10 @@ class PaperJournalWriter:
 
         self._lock = threading.RLock()
         self._last_seq = 0
+        self._last_timestamp: datetime | None = None
         self._seen_event_ids: set[str] = set()
         self._is_finalized = False
+        self._is_poisoned = False
 
         if auto_create_parent:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -353,6 +380,7 @@ class PaperJournalWriter:
             events = PaperJournalReader.read_events(self.path, expected_session_id=self.session_id)
             if events:
                 self._last_seq = events[-1].seq
+                self._last_timestamp = events[-1].timestamp
                 self._seen_event_ids = {e.event_id for e in events}
                 if any(e.event_type is JournalEventType.SESSION_FINALIZE for e in events):
                     self._is_finalized = True
@@ -367,6 +395,11 @@ class PaperJournalWriter:
         with self._lock:
             return self._is_finalized
 
+    @property
+    def is_poisoned(self) -> bool:
+        with self._lock:
+            return self._is_poisoned
+
     def append(
         self,
         event_type: JournalEventType | str,
@@ -380,6 +413,10 @@ class PaperJournalWriter:
         Durability guarantee: Disk write and fsync succeed BEFORE memory sequence advances.
         """
         with self._lock:
+            if self._is_poisoned:
+                raise JournalIOError(
+                    f"Session '{self.session_id}' writer is in a poisoned state following prior I/O failure; cannot append new events"
+                )
             if self._is_finalized:
                 raise IncompatibleSessionError(
                     f"Session '{self.session_id}' is finalized; no further operational events may be appended"
@@ -398,10 +435,17 @@ class PaperJournalWriter:
         utc_ts = ts.astimezone(timezone.utc)
 
         with self._lock:
+            if self._is_poisoned:
+                raise JournalIOError(
+                    f"Session '{self.session_id}' writer is in a poisoned state following prior I/O failure; cannot append new events"
+                )
             if self._is_finalized:
                 raise IncompatibleSessionError(
                     f"Session '{self.session_id}' is finalized; no further operational events may be appended"
                 )
+
+            if self._last_timestamp is not None and utc_ts < self._last_timestamp:
+                utc_ts = self._last_timestamp
 
             next_seq = self._last_seq + 1
 
@@ -438,12 +482,14 @@ class PaperJournalWriter:
                     handle.flush()
                     os.fsync(handle.fileno())
             except Exception as exc:
+                self._is_poisoned = True
                 raise JournalIOError(
                     f"Failed to append and fsync event seq={next_seq} to {self.path}: {exc}"
                 ) from exc
 
             # Memory update happens only after successful disk sync
             self._last_seq = next_seq
+            self._last_timestamp = utc_ts
             self._seen_event_ids.add(resolved_id)
             if resolved_type is JournalEventType.SESSION_FINALIZE:
                 self._is_finalized = True
@@ -623,5 +669,6 @@ __all__ = [
     "NonMonotonicSequenceError",
     "PaperJournalReader",
     "PaperJournalWriter",
+    "REQUIRED_SESSION_CONFIG_KEYS",
     "validate_event_payload",
 ]
