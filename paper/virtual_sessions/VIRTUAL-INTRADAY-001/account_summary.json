@@ -1,0 +1,13 @@
+{
+  "account_ledger": "paper/virtual_sessions/VIRTUAL-INTRADAY-001/account_ledger.jsonl",
+  "completed_trades": 2,
+  "final_equity": 100000.0,
+  "fingerprint": "8e187398812a2b35f44817023d09a5e0b1997b9855ba941640a216dbc90b12ee",
+  "gross_exposure": 0.0,
+  "initial_equity": 100000.0,
+  "live_broker_orders": 0,
+  "open_positions": 0,
+  "realized_pnl": 0.0,
+  "session_id": "VIRTUAL-INTRADAY-001",
+  "unrealized_pnl": 0.0
+}

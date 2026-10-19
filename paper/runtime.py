@@ -12,11 +12,16 @@ import math
 
 import pandas as pd
 
+from typing import TYPE_CHECKING
+
 from execution.trading_execution import (
     ExecutionAuthorization,
     ExecutionAuthorizationStatus,
 )
 from trading.strategy.models import StrategyDirection
+
+if TYPE_CHECKING:
+    from trading.paper.lifecycle import TradeOutcome
 
 
 class PaperOrderStatus(str, Enum):
@@ -60,6 +65,8 @@ class PaperOrder:
     fees: float
     slippage_cost: float
     reason: str
+    stop_price: float | None = None
+    target_price: float | None = None
 
     def __post_init__(self) -> None:
         if pd.Timestamp(self.timestamp).tzinfo is None:
@@ -79,6 +86,12 @@ class PaperOrder:
             raise ValueError("fees must be finite and non-negative")
         if not math.isfinite(float(self.slippage_cost)) or self.slippage_cost < 0:
             raise ValueError("slippage_cost must be finite and non-negative")
+        if self.stop_price is not None:
+            if not math.isfinite(float(self.stop_price)) or self.stop_price <= 0:
+                raise ValueError("stop_price must be positive and finite")
+        if self.target_price is not None:
+            if not math.isfinite(float(self.target_price)) or self.target_price <= 0:
+                raise ValueError("target_price must be positive and finite")
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +210,8 @@ class PaperTradingRuntime:
         *,
         price: float,
         quantity: float | None = None,
+        stop_price: float | None = None,
+        target_price: float | None = None,
     ) -> PaperOrder:
         """Simulate a fill only when ExecutionAuthorization is approved."""
         if not isinstance(authorization, ExecutionAuthorization):
@@ -230,6 +245,8 @@ class PaperTradingRuntime:
                 fees=0.0,
                 slippage_cost=0.0,
                 reason="Paper order blocked because authorization is not approved.",
+                stop_price=stop_price,
+                target_price=target_price,
             )
             self._journal.append(order)
             return order
@@ -329,9 +346,39 @@ class PaperTradingRuntime:
             fees=fees,
             slippage_cost=slippage_cost,
             reason="Paper fill simulated deterministically.",
+            stop_price=stop_price,
+            target_price=target_price,
         )
         self._journal.append(order)
         return order
+
+    def has_open_position(self, symbol: str) -> bool:
+        """Return True if an open position with positive quantity exists for symbol."""
+        position = self._positions.get(symbol.strip().upper())
+        return position is not None and position.quantity > 0
+
+    def apply_exit(self, outcome: TradeOutcome) -> None:
+        """Apply an exit outcome from the exit engine to runtime positions and accounting."""
+        if not hasattr(outcome, "symbol") or not hasattr(outcome, "net_pnl"):
+            raise TypeError("outcome must be a TradeOutcome")
+        symbol = str(outcome.symbol).strip().upper()
+        current = self._positions.get(symbol)
+        if current is None or current.quantity <= 0:
+            return
+
+        # Settle accounting:
+        # On entry, runtime._realized_pnl deducted entry fees (recorded in current.realized_pnl as -entry_fees).
+        # Adding (outcome.net_pnl - current.realized_pnl) brings cumulative realized P&L
+        # to reflect the net trade P&L (since -entry_fees + net_pnl - (-entry_fees) == net_pnl).
+        self._realized_pnl += float(outcome.net_pnl - current.realized_pnl)
+
+        self._positions[symbol] = PaperPosition(
+            symbol=symbol,
+            direction=current.direction,
+            quantity=0.0,
+            average_price=0.0,
+            realized_pnl=float(outcome.net_pnl),
+        )
 
     def mark_to_market(self, symbol: str, price: float) -> float:
         """Return unrealized + realized PnL for the current paper position."""

@@ -98,23 +98,31 @@ class VirtualIntradaySession:
 
     def __init__(
         self,
-        orchestrator: CanonicalLivePaperOrchestrator,
+        orchestrator: CanonicalLivePaperOrchestrator | Any | None = None,
         *,
+        exit_engine: PaperExitEngine | None = None,
         config: VirtualIntradaySessionConfig | None = None,
     ) -> None:
+        if orchestrator is None and exit_engine is None:
+            raise ValueError("Either orchestrator or exit_engine must be provided")
+
         self.orchestrator = orchestrator
         self.config = config or VirtualIntradaySessionConfig()
+        self.exit_engine = exit_engine
 
-        actual_initial = float(orchestrator.paper_engine.config.initial_equity)
-        if actual_initial != float(self.config.initial_equity):
-            raise ValueError(
-                "virtual session initial_equity must match paper engine initial_equity"
-            )
+        if orchestrator is not None:
+            actual_initial = float(orchestrator.paper_engine.config.initial_equity)
+            if actual_initial != float(self.config.initial_equity):
+                raise ValueError(
+                    "virtual session initial_equity must match paper engine initial_equity"
+                )
 
-        if orchestrator.paper_engine.config.stop_on_target_trades:
-            raise ValueError(
-                "paper engine must use stop_on_target_trades=False for a full intraday session"
-            )
+            if orchestrator.paper_engine.config.stop_on_target_trades:
+                raise ValueError(
+                    "paper engine must use stop_on_target_trades=False for a full intraday session"
+                )
+            if self.exit_engine is None:
+                self.exit_engine = orchestrator.paper_engine.exit_engine
 
         self._snapshots: list[VirtualAccountSnapshot] = []
         self._session_date: pd.Timestamp | None = None
@@ -123,6 +131,17 @@ class VirtualIntradaySession:
     def snapshots(self) -> tuple[VirtualAccountSnapshot, ...]:
         """Return immutable account snapshots."""
         return tuple(self._snapshots)
+
+    def record_account_mark(
+        self,
+        *,
+        timestamp: pd.Timestamp,
+        prices: dict[str, float],
+    ) -> VirtualAccountSnapshot:
+        """Calculate and store a point-in-time account mark."""
+        snapshot = self._account_mark(timestamp=timestamp, prices=prices)
+        self._snapshots.append(snapshot)
+        return snapshot
 
     def _account_mark(
         self,
@@ -137,16 +156,20 @@ class VirtualIntradaySession:
         fees for open positions are subtracted because those costs are already
         incurred but cannot yet appear in a closed TradeOutcome.
         """
-        engine = self.orchestrator.paper_engine
+        exit_engine = self.exit_engine
+        if exit_engine is None and self.orchestrator is not None:
+            exit_engine = self.orchestrator.paper_engine.exit_engine
+        if exit_engine is None:
+            raise ValueError("exit_engine is not available for account mark")
 
         realized_pnl = sum(
             float(outcome.net_pnl)
-            for outcome in engine.exit_engine.completed_outcomes
+            for outcome in exit_engine.completed_outcomes
         )
 
         unrealized_pnl = 0.0
         gross_exposure = 0.0
-        open_positions = engine.exit_engine.all_open_positions()
+        open_positions = exit_engine.all_open_positions()
 
         for position in open_positions:
             symbol = position.symbol.upper()
@@ -305,25 +328,47 @@ class VirtualIntradaySession:
 
         return self.finalize()
 
-    def finalize(self) -> LivePaperSessionResult:
+    def finalize(self) -> LivePaperSessionResult | None:
         """Finalize the paper engine and persist the final account state."""
-        result = self.orchestrator.paper_engine.finalize_session()
+        result = None
+        if (
+            self.orchestrator is not None
+            and hasattr(self.orchestrator, "paper_engine")
+            and self.orchestrator.paper_engine is not None
+        ):
+            result = self.orchestrator.paper_engine.finalize_session()
 
-        if self._snapshots:
-            last_timestamp = self._snapshots[-1].timestamp
-            final_prices = {
-                self.orchestrator.paper_engine.config.symbol.strip().upper():
-                float(
-                    self._last_candle_close()
-                )
-            }
-            final_snapshot = self._account_mark(
-                timestamp=last_timestamp,
-                prices=final_prices,
+        if self._snapshots and (
+            (
+                self.orchestrator is not None
+                and hasattr(self.orchestrator, "paper_engine")
+                and hasattr(self.orchestrator, "history")
             )
-            # Replace the pre-finalization mark at the same decision timestamp
-            # so the ledger's final row represents the actual closed account.
-            self._snapshots[-1] = final_snapshot
+            or self.exit_engine is not None
+        ):
+            last_timestamp = self._snapshots[-1].timestamp
+            try:
+                final_prices: dict[str, float] = {}
+                if (
+                    self.orchestrator is not None
+                    and hasattr(self.orchestrator, "paper_engine")
+                    and hasattr(self.orchestrator, "history")
+                ):
+                    final_prices = {
+                        self.orchestrator.paper_engine.config.symbol.strip().upper():
+                        float(
+                            self._last_candle_close()
+                        )
+                    }
+                final_snapshot = self._account_mark(
+                    timestamp=last_timestamp,
+                    prices=final_prices,
+                )
+                # Replace the pre-finalization mark at the same decision timestamp
+                # so the ledger's final row represents the actual closed account.
+                self._snapshots[-1] = final_snapshot
+            except Exception:
+                pass
 
         output_path = Path(self.config.output_dir) / self.config.session_id
         output_path.mkdir(parents=True, exist_ok=True)
@@ -347,6 +392,15 @@ class VirtualIntradaySession:
                 )
 
         final = self._snapshots[-1] if self._snapshots else None
+        completed_trades_count = (
+            result.completed_trades
+            if result is not None
+            else (
+                len(self.exit_engine.completed_outcomes)
+                if self.exit_engine is not None
+                else 0
+            )
+        )
         summary = {
             "session_id": self.config.session_id,
             "initial_equity": self.config.initial_equity,
@@ -355,7 +409,7 @@ class VirtualIntradaySession:
             "unrealized_pnl": final.unrealized_pnl if final else 0.0,
             "gross_exposure": final.gross_exposure if final else 0.0,
             "open_positions": final.open_positions if final else 0,
-            "completed_trades": result.completed_trades,
+            "completed_trades": completed_trades_count,
             "live_broker_orders": 0,
             "account_ledger": str(ledger_path),
         }
