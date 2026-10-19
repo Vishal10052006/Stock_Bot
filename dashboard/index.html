@@ -72,7 +72,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 #panelChart .indPanelHeader .val{font-size:11px}
 @media(max-width:700px){#panelChart .panelContent{padding:8px}#panelChart .card{padding:10px}#panelChart .chart{height:360px}}
 
-.layout{display:grid;grid-template-columns:260px minmax(500px,1fr) 340px;min-height:calc(100vh - 170px)}
+.layout{display:grid;grid-template-columns:250px minmax(460px,1fr) 420px;min-height:calc(100vh - 170px)}
 .left,.right{background:#070a0f;border-right:1px solid var(--line)}.right{border-right:0;border-left:1px solid var(--line)}
 .left{padding:18px 14px}.right{padding:18px 16px}
 .sectionTitle{font-size:11px;color:var(--muted-light);text-transform:uppercase;letter-spacing:.09em;margin:4px 6px 14px;font-weight:800}
@@ -144,35 +144,36 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
 .note{font-size:11px;color:var(--muted-light);line-height:1.5;margin-top:9px}
 .right .card{padding:18px;box-shadow:none;background:#0a0e15;border:1px solid #18202c}
-.copilotTitle{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:14px;color:#ffffff}
-.aiBadge{font:10px ui-monospace,monospace;font-weight:800;color:var(--cyan);border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.08);padding:4px 8px;border-radius:6px}
-.copilotText{font-size:12px;line-height:1.65;color:#d5e1ee;margin:14px 0}
-.why{background:#111924;border:1px solid #233042;border-radius:12px;padding:10px 14px;color:#ffffff;font-size:11px;font-weight:700;margin:10px 0 12px;text-align:left;width:100%}
-.quick{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
-.quick button{background:#111924;border:1px solid #233042;border-radius:999px;padding:8px 12px;color:#cbd5e1;font-size:11px;font-weight:700;transition:all .15s}
+.copilotTitle{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:16px;color:#ffffff}
+.aiBadge{font:11px ui-monospace,monospace;font-weight:800;color:var(--cyan);border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.1);padding:4px 10px;border-radius:6px}
+.copilotText{font-size:13px;line-height:1.7;color:#d5e1ee;margin:14px 0}
+.why{background:#111924;border:1px solid #233042;border-radius:12px;padding:12px 16px;color:#ffffff;font-size:13px;font-weight:700;margin:10px 0 12px;text-align:left;width:100%}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.quick button{background:#111924;border:1px solid #233042;border-radius:999px;padding:9px 14px;color:#cbd5e1;font-size:12px;font-weight:700;transition:all .15s}
 .quick button:hover{background:#192433;border-color:var(--green);color:var(--green)}
-.copilotInput{display:flex;gap:8px;margin-top:10px}
-.copilotInput input{flex:1;background:#06080d;border:1px solid #202b3a;border-radius:8px;padding:10px 12px;color:#ffffff;font-size:12px}
-.copilotInput input:focus{border-color:var(--cyan);outline:0}
-.copilotInput button{background:var(--cyan);color:#05070a;border:0;border-radius:8px;width:42px;font-weight:900;font-size:14px;transition:opacity .15s}
-.copilotInput button:hover{opacity:.9}
+.copilotInput{display:flex;gap:10px;margin-top:12px}
+.copilotInput input{flex:1;background:#06080d;border:1.5px solid #202b3a;border-radius:10px;padding:12px 15px;color:#ffffff;font-size:14px}
+.copilotInput input:focus{border-color:var(--cyan);outline:0;box-shadow:0 0 12px rgba(56,189,248,0.25)}
+.copilotInput button{background:var(--cyan);color:#05070a;border:0;border-radius:10px;width:50px;font-weight:900;font-size:18px;cursor:pointer;transition:all .15s}
+.copilotInput button:hover{opacity:.9;box-shadow:0 0 14px rgba(56,189,248,0.4)}
 
 /* Real-Time Interactive Copilot Chat */
-.chatThread{height:250px;max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;padding:10px;background:#06090e;border:1px solid #141c28;border-radius:10px;margin:10px 0;scroll-behavior:smooth}
-.chatThread::-webkit-scrollbar{width:5px}
-.chatThread::-webkit-scrollbar-thumb{background:#1c293a;border-radius:4px}
-.chatMsg{display:flex;flex-direction:column;max-width:92%;word-break:break-word;font-size:11.5px;line-height:1.55;animation:chatFadeIn .2s ease}
+.chatThread{height:390px;max-height:480px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:14px;background:#05080e;border:1.5px solid #162234;border-radius:12px;margin:12px 0;scroll-behavior:smooth}
+.chatThread::-webkit-scrollbar{width:6px}
+.chatThread::-webkit-scrollbar-thumb{background:#23344b;border-radius:4px}
+.chatMsg{display:flex;flex-direction:column;max-width:95%;word-break:break-word;font-size:14px;line-height:1.65;animation:chatFadeIn .2s ease}
 .chatMsg.ai{align-self:flex-start}
 .chatMsg.user{align-self:flex-end}
-.chatBubble{padding:8px 11px;border-radius:9px}
-.chatMsg.ai .chatBubble{background:#0e1622;border:1px solid #1a2738;color:#d8e6f5}
-.chatMsg.user .chatBubble{background:#0c2838;border:1px solid rgba(56,189,248,0.35);color:#f0f9ff}
-.chatMeta{font-size:9.5px;color:var(--muted);margin-bottom:3px;display:flex;align-items:center;gap:4px}
+.chatBubble{padding:12px 15px;border-radius:11px;font-size:14px;line-height:1.65}
+.chatMsg.ai .chatBubble{background:#0d1624;border:1px solid #1e2e44;color:#e8f0f8}
+.chatMsg.user .chatBubble{background:#0c2a3d;border:1px solid rgba(56,189,248,0.45);color:#ffffff}
+.chatBubble b, .chatBubble strong{color:#38bdf8;font-weight:700}
+.chatMeta{font-size:11px;color:#8fa2b6;margin-bottom:4px;display:flex;align-items:center;gap:6px;font-weight:600}
 .chatMsg.user .chatMeta{align-self:flex-end}
-.chatPosBanner{background:#071c14;border:1px solid rgba(0,245,155,0.35);border-radius:8px;padding:8px 10px;font-size:11px;color:#00f59b;margin:8px 0;display:none;animation:chatFadeIn .25s ease}
-.chatQuick{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 8px}
-.chatQuick button{background:#0d141e;border:1px solid #1e2b3c;border-radius:6px;padding:4px 7px;color:#94a3b8;font-size:10px;font-weight:700;cursor:pointer;transition:all .15s}
-.chatQuick button:hover{background:#152233;color:#38bdf8;border-color:#38bdf8}
+.chatPosBanner{background:#071c14;border:1px solid rgba(0,245,155,0.45);border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;color:#00f59b;margin:10px 0;display:none;animation:chatFadeIn .25s ease}
+.chatQuick{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 12px}
+.chatQuick button{background:#0e1724;border:1px solid #23344b;border-radius:8px;padding:7px 11px;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s}
+.chatQuick button:hover{background:#172538;color:#38bdf8;border-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,0.25)}
 @keyframes chatFadeIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 
 .reviewPanel{display:none}.reviewPanel.open{display:block}
