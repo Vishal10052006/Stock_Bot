@@ -51,11 +51,13 @@ class StrategyEngine:
         self._validate_input(strategy_input)
         stages = ["INPUT_VALIDATION", "CONTEXT_VALIDATION"]
 
-        row = pd.Series(dict(strategy_input.decision_features))
-        row["timestamp"] = strategy_input.timestamp
-        row["symbol"] = strategy_input.symbol
-        row["regime"] = strategy_input.regime
-        row["regime_probability"] = strategy_input.regime_probability
+        row = pd.Series({
+            **strategy_input.decision_features,
+            "timestamp": strategy_input.timestamp,
+            "symbol": strategy_input.symbol,
+            "regime": strategy_input.regime,
+            "regime_probability": strategy_input.regime_probability,
+        })
 
         pred_cls, pred_prob, pred_margin, pred_error = prediction_evidence(
             strategy_input.prediction,

@@ -9,7 +9,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
-from typing import Sequence
+from typing import Sequence, Any
 import pandas as pd
 
 from trading.decision.contracts import CanonicalDecisionRecord
@@ -28,9 +28,72 @@ def _require_aware(dt: datetime | pd.Timestamp, name: str) -> datetime:
 class JsonlDecisionStore:
     """Thread-safe, append-only persistent storage for CanonicalDecisionRecords."""
 
+    _PATH_CACHE: dict[str, dict[str, Any]] = {}
+    _GLOBAL_LOCK: Lock = Lock()
+
     def __init__(self, path: str | Path = ".stock_bot_runtime/decisions/canonical_decisions.jsonl") -> None:
-        self.path = Path(path)
+        self.path = Path(path).resolve()
         self._lock = Lock()
+
+    def _get_cache(self) -> dict[str, Any]:
+        key = str(self.path)
+        with self._GLOBAL_LOCK:
+            if key not in self._PATH_CACHE:
+                self._PATH_CACHE[key] = {
+                    "records": [],
+                    "dedup_map": {},
+                    "known_ids": set(),
+                    "last_offset": 0,
+                    "last_size": 0,
+                    "last_mtime": 0.0,
+                }
+            return self._PATH_CACHE[key]
+
+    def _sync_cache(self) -> None:
+        cache = self._get_cache()
+        if not self.path.exists():
+            cache["records"] = []
+            cache["dedup_map"] = {}
+            cache["known_ids"] = set()
+            cache["last_offset"] = 0
+            cache["last_size"] = 0
+            cache["last_mtime"] = 0.0
+            return
+
+        stat = self.path.stat()
+        ino = getattr(stat, "st_ino", None)
+        if (
+            stat.st_size == cache["last_size"]
+            and stat.st_mtime == cache["last_mtime"]
+            and ino == cache.get("last_ino")
+        ):
+            return
+
+        if stat.st_size < cache["last_size"] or (cache.get("last_ino") is not None and ino != cache.get("last_ino")):
+            cache["records"] = []
+            cache["dedup_map"] = {}
+            cache["known_ids"] = set()
+            cache["last_offset"] = 0
+
+        with self.path.open("r", encoding="utf-8") as handle:
+            if cache["last_offset"] > 0:
+                handle.seek(cache["last_offset"])
+            for line in handle:
+                line_str = line.strip()
+                if not line_str:
+                    continue
+                try:
+                    payload = json.loads(line_str)
+                    record = CanonicalDecisionRecord.from_dict(payload)
+                    cache["records"].append(record)
+                    cache["dedup_map"][record.decision_id] = record
+                    cache["known_ids"].add(record.decision_id)
+                except Exception:
+                    continue
+            cache["last_offset"] = handle.tell()
+        cache["last_size"] = stat.st_size
+        cache["last_mtime"] = stat.st_mtime
+        cache["last_ino"] = ino
 
     def append(self, record: CanonicalDecisionRecord) -> None:
         self.append_batch((record,))
@@ -53,6 +116,7 @@ class JsonlDecisionStore:
         with self._lock:
             with self.path.open("a", encoding="utf-8") as handle:
                 handle.writelines(lines)
+            self._sync_cache()
 
         return len(records)
 
@@ -61,44 +125,52 @@ class JsonlDecisionStore:
         if not records:
             return 0
 
-        existing_ids = {r.decision_id for r in self.read()}
-        novel = [r for r in records if r.decision_id not in existing_ids]
-        return self.append_batch(novel)
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            existing_ids = cache["known_ids"]
+            novel = [r for r in records if r.decision_id not in existing_ids]
+            if not novel:
+                return 0
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            lines = []
+            for r in novel:
+                payload = r.to_dict()
+                lines.append(json.dumps(payload, sort_keys=True) + "\n")
+
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.writelines(lines)
+            self._sync_cache()
+            return len(novel)
 
     def read(self) -> tuple[CanonicalDecisionRecord, ...]:
         """Read all decision records from disk, skipping malformed lines gracefully."""
-        if not self.path.exists():
-            return ()
-
-        rows: list[CanonicalDecisionRecord] = []
         with self._lock:
-            with self.path.open("r", encoding="utf-8") as handle:
-                for line_number, line in enumerate(handle, start=1):
-                    if not line.strip():
-                        continue
-                    try:
-                        payload = json.loads(line)
-                        rows.append(CanonicalDecisionRecord.from_dict(payload))
-                    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
-                        continue
-
-        return tuple(rows)
+            self._sync_cache()
+            cache = self._get_cache()
+            return tuple(cache["records"])
 
     def deduplicated(self) -> tuple[CanonicalDecisionRecord, ...]:
         """Deduplicate records by decision_id, retaining the latest record."""
-        seen: dict[str, CanonicalDecisionRecord] = {}
-        for r in self.read():
-            seen[r.decision_id] = r
-        return tuple(seen.values())
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            return tuple(cache["dedup_map"].values())
 
     def count(self) -> int:
         """Return total number of records currently written to store."""
-        return len(self.read())
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            return len(cache["records"])
 
     def get(self, decision_id: str) -> CanonicalDecisionRecord | None:
         """Retrieve a specific decision record by its decision_id."""
-        matches = self.query(decision_id=decision_id)
-        return matches[0] if matches else None
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            return cache["dedup_map"].get(decision_id)
 
     def query(
         self,

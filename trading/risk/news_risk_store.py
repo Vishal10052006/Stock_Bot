@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
-from typing import Sequence
+from typing import Sequence, Any
 
 from trading.risk.news_risk_contracts import NewsRiskAssessment
 
@@ -19,9 +19,74 @@ def _require_aware(dt: datetime, name: str) -> datetime:
 class JsonlNewsRiskStore:
     """Persistent storage for NewsRiskAssessments supporting point-in-time causal queries."""
 
+    _PATH_CACHE: dict[str, dict[str, Any]] = {}
+    _GLOBAL_LOCK: Lock = Lock()
+
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+        self.path = Path(path).resolve()
         self._lock = Lock()
+
+    def _get_cache(self) -> dict[str, Any]:
+        key = str(self.path)
+        with self._GLOBAL_LOCK:
+            if key not in self._PATH_CACHE:
+                self._PATH_CACHE[key] = {
+                    "records": [],
+                    "dedup_map": {},
+                    "known_ids": set(),
+                    "last_offset": 0,
+                    "last_size": 0,
+                    "last_mtime": 0.0,
+                }
+            return self._PATH_CACHE[key]
+
+    def _sync_cache(self) -> None:
+        cache = self._get_cache()
+        if not self.path.exists():
+            cache["records"] = []
+            cache["dedup_map"] = {}
+            cache["known_ids"] = set()
+            cache["last_offset"] = 0
+            cache["last_size"] = 0
+            cache["last_mtime"] = 0.0
+            return
+
+        stat = self.path.stat()
+        ino = getattr(stat, "st_ino", None)
+        if (
+            stat.st_size == cache["last_size"]
+            and stat.st_mtime == cache["last_mtime"]
+            and ino == cache.get("last_ino")
+        ):
+            return
+
+        if stat.st_size < cache["last_size"] or (cache.get("last_ino") is not None and ino != cache.get("last_ino")):
+            cache["records"] = []
+            cache["dedup_map"] = {}
+            cache["known_ids"] = set()
+            cache["last_offset"] = 0
+
+        with self.path.open("r", encoding="utf-8") as handle:
+            if cache["last_offset"] > 0:
+                handle.seek(cache["last_offset"])
+            line_number = len(cache["records"])
+            for line in handle:
+                line_number += 1
+                line_str = line.strip()
+                if not line_str:
+                    continue
+                try:
+                    payload = json.loads(line_str)
+                    record = NewsRiskAssessment.from_dict(payload)
+                    cache["records"].append(record)
+                    cache["dedup_map"][record.assessment_id] = record
+                    cache["known_ids"].add(record.assessment_id)
+                except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                    raise ValueError(f"invalid news risk JSONL at line {line_number}") from exc
+            cache["last_offset"] = handle.tell()
+        cache["last_size"] = stat.st_size
+        cache["last_mtime"] = stat.st_mtime
+        cache["last_ino"] = ino
 
     def append(self, assessment: NewsRiskAssessment) -> None:
         self.append_batch((assessment,))
@@ -44,6 +109,7 @@ class JsonlNewsRiskStore:
         with self._lock:
             with self.path.open("a", encoding="utf-8") as handle:
                 handle.writelines(lines)
+            self._sync_cache()
 
         return len(assessments)
 
@@ -52,35 +118,38 @@ class JsonlNewsRiskStore:
         if not assessments:
             return 0
 
-        existing_ids = {a.assessment_id for a in self.read()}
-        novel = [a for a in assessments if a.assessment_id not in existing_ids]
-        return self.append_batch(novel)
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            existing_ids = cache["known_ids"]
+            novel = [a for a in assessments if a.assessment_id not in existing_ids]
+            if not novel:
+                return 0
+
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            lines = []
+            for a in novel:
+                payload = a.to_dict()
+                lines.append(json.dumps(payload, sort_keys=True) + "\n")
+
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.writelines(lines)
+            self._sync_cache()
+            return len(novel)
 
     def read(self) -> tuple[NewsRiskAssessment, ...]:
         """Read all assessments from disk, recovering gracefully if file does not exist."""
-        if not self.path.exists():
-            return ()
-
-        rows: list[NewsRiskAssessment] = []
         with self._lock:
-            with self.path.open("r", encoding="utf-8") as handle:
-                for line_number, line in enumerate(handle, start=1):
-                    if not line.strip():
-                        continue
-                    try:
-                        payload = json.loads(line)
-                        rows.append(NewsRiskAssessment.from_dict(payload))
-                    except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
-                        raise ValueError(f"invalid news risk JSONL at line {line_number}") from exc
-
-        return tuple(rows)
+            self._sync_cache()
+            cache = self._get_cache()
+            return tuple(cache["records"])
 
     def deduplicated(self) -> tuple[NewsRiskAssessment, ...]:
         """Deduplicate records by assessment_id, retaining the latest record."""
-        seen: dict[str, NewsRiskAssessment] = {}
-        for a in self.read():
-            seen[a.assessment_id] = a
-        return tuple(seen.values())
+        with self._lock:
+            self._sync_cache()
+            cache = self._get_cache()
+            return tuple(cache["dedup_map"].values())
 
     def query(
         self,
