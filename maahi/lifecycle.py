@@ -1397,6 +1397,10 @@ class MaahiLifecycleOrchestrator:
                     self._stage = LifecycleStage(saved_stage)
                 self._processed_sessions = set(data.get("processed_sessions", []))
                 for r in data.get("degraded_reasons", []):
+                    # Do not resurrect lifecycle_jobs.jsonl diagnostics; these are
+                    # re-evaluated deterministically from the current jobs ledger below.
+                    if "in lifecycle_jobs.jsonl" in r:
+                        continue
                     if r not in self._degraded_reasons:
                         self._degraded_reasons.append(r)
                 raw_active = data.get("active_jobs", {})
