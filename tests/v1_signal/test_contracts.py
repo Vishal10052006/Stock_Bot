@@ -170,6 +170,7 @@ def test_scanner_consumes_canonical_v1_contract():
     assert row.target_reference == contract.target
     assert row.authority == "OBSERVATION_ONLY"
 
+
 @pytest.mark.parametrize(
     ("field", "value"),
     (
