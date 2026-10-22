@@ -31,6 +31,18 @@ def test_empirical_loader_requires_preordered_rows(tmp_path: Path) -> None:
         _load_rows(path)
 
 
+def test_empirical_loader_requires_symbol_order_for_equal_timestamps(tmp_path: Path) -> None:
+    path = tmp_path / "rows.parquet"
+    pd.DataFrame(
+        [
+            _row("2026-09-21T10:00:00Z") | {"symbol": "RELIANCE"},
+            _row("2026-09-21T10:00:00Z") | {"symbol": "ITC"},
+        ]
+    ).to_parquet(path)
+    with pytest.raises(ValueError, match="ordered by timestamp and symbol"):
+        _load_rows(path)
+
+
 def test_empirical_loader_rejects_duplicate_symbol_timestamp(tmp_path: Path) -> None:
     path = tmp_path / "rows.parquet"
     pd.DataFrame(
