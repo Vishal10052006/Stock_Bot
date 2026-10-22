@@ -89,6 +89,16 @@ def test_sidecar_rejects_negative_indexes() -> None:
         )
 
 
+def test_sidecar_rejects_duplicate_json_keys(tmp_path: Path) -> None:
+    path = tmp_path / "evidence.json"
+    path.write_text(
+        '{"false_signals": {"1": true, "1": false}}',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        _load_sidecar(path)
+
+
 def test_sidecar_must_be_object(tmp_path: Path) -> None:
     path = tmp_path / "evidence.json"
     path.write_text("[]", encoding="utf-8")
