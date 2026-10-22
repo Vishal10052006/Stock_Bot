@@ -112,8 +112,10 @@ class V1SignalContract:
             raise ValueError("stop_loss must be finite")
         if self.target is not None and not _finite(self.target, "target"):
             raise ValueError("target must be finite")
-        if self.confidence is not None and not 0.0 <= self.confidence <= 1.0:
-            raise ValueError("confidence must be in [0, 1]")
+        if self.confidence is not None:
+            _finite(self.confidence, "confidence")
+            if not 0.0 <= float(self.confidence) <= 1.0:
+                raise ValueError("confidence must be in [0, 1]")
         if self.signal is V1Signal.WAIT:
             # WAIT is allowed to carry contextual levels, but never a broker
             # execution authority or a fabricated risk/reward ratio.
@@ -137,8 +139,10 @@ class V1SignalContract:
                 if item.timestamp > ts:
                     raise ValueError("future V1 evidence rejected")
 
-        if self.risk_reward is not None and self.risk_reward < 0:
-            raise ValueError("risk_reward must be non-negative")
+        if self.risk_reward is not None:
+            _finite(self.risk_reward, "risk_reward")
+            if float(self.risk_reward) < 0:
+                raise ValueError("risk_reward must be non-negative")
 
         object.__setattr__(self, "timestamp", ts)
         object.__setattr__(self, "valid_until", valid_until)
