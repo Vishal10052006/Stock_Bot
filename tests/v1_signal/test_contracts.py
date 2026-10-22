@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pandas as pd
 import pytest
 
@@ -167,3 +169,22 @@ def test_scanner_consumes_canonical_v1_contract():
     assert row.stop_reference == contract.stop_loss
     assert row.target_reference == contract.target
     assert row.authority == "OBSERVATION_ONLY"
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    (
+        ("confidence", float("nan")),
+        ("confidence", float("inf")),
+        ("risk_reward", float("nan")),
+        ("risk_reward", float("inf")),
+    ),
+)
+def test_non_finite_confidence_and_risk_reward_are_rejected(field, value):
+    contract = build_v1_signal(
+        _live_signal(),
+        valid_until=pd.Timestamp("2026-09-27T09:35:00Z"),
+    )
+
+    with pytest.raises(ValueError, match=field):
+        replace(contract, **{field: value})
+
