@@ -69,6 +69,19 @@ def _load_rows(path: str | Path) -> pd.DataFrame:
     if frame.duplicated(["timestamp", "symbol"]).any():
         raise ValueError("paper input contains duplicate timestamp/symbol rows")
 
+    # PaperDecisionLoop processes rows by (timestamp, symbol). Require the
+    # same ordering here so sidecar step indexes cannot attach evidence to a
+    # different symbol when multiple instruments share one timestamp.
+    keys = frame.loc[:, ["timestamp", "symbol"]]
+    expected_keys = keys.sort_values(
+        ["timestamp", "symbol"], kind="stable"
+    ).reset_index(drop=True)
+    if not keys.reset_index(drop=True).equals(expected_keys):
+        raise ValueError(
+            "paper input must already be ordered by timestamp and symbol; "
+            "refusing to reorder empirical observations"
+        )
+
     return frame
 
 
