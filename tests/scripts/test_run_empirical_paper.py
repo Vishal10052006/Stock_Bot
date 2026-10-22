@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scripts.trading.run_empirical_paper import _load_rows, _load_sidecar
+from scripts.trading.run_empirical_paper import _indexed_map, _load_rows, _load_sidecar
 
 
 def _row(timestamp: str) -> dict[str, object]:
@@ -48,6 +48,33 @@ def test_empirical_loader_normalizes_symbol_and_timestamp(tmp_path: Path) -> Non
     frame = _load_rows(path)
     assert frame.loc[0, "symbol"] == "RELIANCE"
     assert str(frame.loc[0, "timestamp"].tz) == "UTC"
+
+
+def test_sidecar_index_must_be_within_decision_rows() -> None:
+    with pytest.raises(ValueError, match="outside valid range"):
+        _indexed_map(
+            {"fill_timestamps": {"2": "2026-09-21T10:00:01Z"}},
+            "fill_timestamps",
+            step_count=2,
+        )
+
+
+def test_sidecar_rejects_duplicate_normalized_indexes() -> None:
+    with pytest.raises(ValueError, match="duplicate normalized step index"):
+        _indexed_map(
+            {"false_signals": {"1": True, "01": False}},
+            "false_signals",
+            step_count=2,
+        )
+
+
+def test_sidecar_rejects_negative_indexes() -> None:
+    with pytest.raises(ValueError, match="negative step index"):
+        _indexed_map(
+            {"equity_observations": {"-1": 100000.0}},
+            "equity_observations",
+            step_count=2,
+        )
 
 
 def test_sidecar_must_be_object(tmp_path: Path) -> None:
