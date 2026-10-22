@@ -85,10 +85,25 @@ def _load_rows(path: str | Path) -> pd.DataFrame:
     return frame
 
 
+def _reject_duplicate_json_keys(
+    pairs: list[tuple[str, Any]],
+) -> dict[str, Any]:
+    """Reject duplicate keys before JSON parsing can silently overwrite them."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"evidence sidecar contains duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
 def _load_sidecar(path: str | Path | None) -> dict[str, Any]:
     if path is None:
         return {}
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    payload = json.loads(
+        Path(path).read_text(encoding="utf-8"),
+        object_pairs_hook=_reject_duplicate_json_keys,
+    )
     if not isinstance(payload, dict):
         raise ValueError("evidence sidecar must be a JSON object")
     return payload
