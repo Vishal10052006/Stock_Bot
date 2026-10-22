@@ -91,6 +91,12 @@ Observations that cannot be established by the deterministic paper loop must be
 provided explicitly. The system does not invent latency, calibration, false
 signals, equity, or operational measurements.
 
+Evidence-sidecar observations are keyed by chronological decision-step index. The
+runner rejects negative, out-of-range, and duplicate normalized indexes rather
+than silently dropping or overwriting supplied observations. Journal reload also
+fails closed if a run identity appears more than once, including an exact duplicate
+record line.
+
 ## Completion rule
 
 Phase 22 must **not** be marked empirically complete merely because tests pass.
