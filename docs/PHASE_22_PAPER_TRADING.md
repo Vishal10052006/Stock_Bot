@@ -91,11 +91,13 @@ Observations that cannot be established by the deterministic paper loop must be
 provided explicitly. The system does not invent latency, calibration, false
 signals, equity, or operational measurements.
 
-Evidence-sidecar observations are keyed by chronological decision-step index. The
-runner rejects negative, out-of-range, and duplicate normalized indexes rather
-than silently dropping or overwriting supplied observations. Journal reload also
-fails closed if a run identity appears more than once, including an exact duplicate
-record line.
+Evidence-sidecar observations are keyed by decision-step index after the
+runner's required timestamp/symbol ordering. Inputs must already be ordered by
+timestamp and symbol; the runner refuses to reorder them, preserving deterministic
+sidecar-to-step identity. It also rejects negative, out-of-range, and duplicate
+normalized indexes rather than silently dropping or overwriting observations.
+Journal reload fails closed if a run identity appears more than once, including
+an exact duplicate record line.
 
 ## Completion rule
 
