@@ -3,24 +3,32 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
+
+import pandas as pd
 
 from experiments.definition import ExperimentDefinition
 from experiments.record import ExperimentRecord
 from experiments.runner import ExperimentExecution, ExperimentRunner
-from learning.models import LearningExperience
+from learning.models import LearningExperience, LearningPattern, ErrorClass
 from trading.strategy.models import BaselineStrategyConfig, StrategyConfig
 
+from .evaluator import CandidateEvaluator
 from .models import (
     ALLOWED_CHANGE_FIELDS,
+    CandidateChangeField,
+    CandidateComparisonReport,
+    CandidateEvaluationSpec,
     CandidateExperimentBinding,
     CandidateExperimentExecution,
     CandidateImprovementProposal,
     CandidateStatus,
     CandidateValidation,
 )
+from .store import CandidateImprovementStore
 
 
 class CandidateImprovementEngine:
@@ -39,6 +47,14 @@ class CandidateImprovementEngine:
         parameter_changes: Mapping[str, object],
         experiment_definition: ExperimentDefinition,
         candidate_id: str,
+        parent_version: str = "STRAT-v1.0",
+        dataset_version: str = "",
+        feature_version: str = "",
+        model_version: str = "",
+        strategy_version: str = "",
+        causal_cutoff: str = "",
+        source_evidence_ids: tuple[str, ...] = (),
+        created_at: str | None = None,
     ) -> CandidateImprovementProposal:
         if not isinstance(experience, LearningExperience):
             raise TypeError("experience must be a LearningExperience")
@@ -84,6 +100,9 @@ class CandidateImprovementEngine:
             "degrading the frozen baseline under the defined experiment."
         )
 
+        dataset_ver = dataset_version or getattr(experiment_definition, "dataset_version", "")
+        code_ver = getattr(experiment_definition, "code_version", "")
+
         return CandidateImprovementProposal(
             candidate_id=candidate_id.strip(),
             status=CandidateStatus.PROPOSED,
@@ -96,7 +115,198 @@ class CandidateImprovementEngine:
             experiment_definition_fingerprint=expected_experiment,
             evidence_confidence=experience.confidence,
             evidence_count=experience.evidence_count,
+            parent_version=parent_version,
+            dataset_version=dataset_ver,
+            feature_version=feature_version,
+            model_version=model_version,
+            strategy_version=strategy_version,
+            experiment_id=experiment_definition.experiment_id,
+            created_at=created_at or "",
+            causal_cutoff=causal_cutoff,
+            source_evidence_ids=source_evidence_ids,
         )
+
+    def propose_from_error_analysis(
+        self,
+        finding: Any,
+        *,
+        baseline_strategy: StrategyConfig,
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        parameter_changes: Mapping[str, object] | None = None,
+        causal_cutoff: str = "",
+        parent_version: str | None = None,
+    ) -> CandidateImprovementProposal:
+        """Create a candidate proposal from Phase 17 error analysis evidence."""
+        pattern_type = getattr(finding, "pattern_type", None)
+        pattern_val = getattr(pattern_type, "value", str(pattern_type or "UNKNOWN"))
+        source_trades = tuple(getattr(finding, "source_trade_ids", ()))
+        if not source_trades:
+            raise ValueError("finding must contain non-empty source_trade_ids")
+
+        detail = getattr(finding, "detail", "Phase 17 error analysis finding")
+        conditions = tuple(getattr(finding, "conditions", ()))
+        ev_count = int(getattr(finding, "evidence_count", len(source_trades)))
+        pop_count = int(getattr(finding, "population_count", ev_count))
+        occ_rate = float(getattr(finding, "occurrence_rate", 1.0))
+        avg_pnl = float(getattr(finding, "average_net_pnl", 0.0))
+        tot_pnl = float(getattr(finding, "total_net_pnl", 0.0))
+
+        # Map finding pattern type to LearningPattern enum if possible
+        try:
+            lp = LearningPattern(pattern_val)
+        except Exception:
+            lp = LearningPattern.LOSS
+
+        experience = LearningExperience(
+            pattern=lp,
+            error_class=ErrorClass.CONTEXT_LOSS_CLUSTER,
+            evidence_count=ev_count,
+            population_count=pop_count,
+            occurrence_rate=occ_rate,
+            confidence=round(min(1.0, max(0.1, occ_rate)), 4),
+            average_reward=avg_pnl,
+            total_reward=tot_pnl,
+            source_trade_ids=source_trades,
+            rationale=f"Phase 17 error finding {pattern_val}: {detail}",
+            conditions=conditions,
+            average_net_pnl=avg_pnl,
+            total_net_pnl=tot_pnl,
+            detail=detail,
+        )
+
+        changes = parameter_changes
+        if changes is None:
+            # Deterministic parameter adaptation based on observed failure pattern
+            allowed = set(experiment_definition.allowed_change)
+            if "baseline.minimum_rvol" in allowed:
+                changes = {"baseline.minimum_rvol": round(baseline_strategy.baseline.minimum_rvol + 0.15, 2)}
+            elif "baseline.minimum_regime_probability" in allowed:
+                changes = {"baseline.minimum_regime_probability": round(min(0.95, baseline_strategy.baseline.minimum_regime_probability + 0.10), 2)}
+            elif "prediction_min_probability" in allowed:
+                changes = {"prediction_min_probability": round(min(0.95, baseline_strategy.prediction_min_probability + 0.05), 2)}
+            elif "max_cost_fraction" in allowed:
+                changes = {"max_cost_fraction": round(max(0.0001, baseline_strategy.max_cost_fraction * 0.8), 5)}
+            else:
+                raise ValueError("cannot deduce candidate parameter changes from experiment definition")
+
+        baseline_fp = self.strategy_config_fingerprint(baseline_strategy)
+        parent_ver = parent_version or baseline_strategy.strategy_version
+
+        return self.propose(
+            experience,
+            baseline_strategy_fingerprint=baseline_fp,
+            parameter_changes=changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_ver,
+            causal_cutoff=causal_cutoff,
+            strategy_version=baseline_strategy.strategy_version,
+            source_evidence_ids=(f"finding_{pattern_val}",),
+        )
+
+    def propose_from_learning_evidence(
+        self,
+        evidence: Any,
+        *,
+        baseline_strategy: StrategyConfig,
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        parameter_changes: Mapping[str, object],
+        causal_cutoff: str = "",
+        parent_version: str | None = None,
+    ) -> CandidateImprovementProposal:
+        """Create a candidate proposal from Phase 18 learning evidence."""
+        pattern = str(getattr(evidence, "pattern", "UNKNOWN"))
+        source_trades = tuple(getattr(evidence, "source_trade_ids", ()))
+        ev_id = str(getattr(evidence, "evidence_id", "EV-UNKNOWN"))
+        ev_count = int(getattr(evidence, "evidence_count", len(source_trades) or 1))
+        confidence = float(getattr(evidence, "confidence", 0.5))
+        rationale = str(getattr(evidence, "rationale", "Phase 18 learning evidence"))
+
+        try:
+            lp = LearningPattern(pattern)
+        except Exception:
+            lp = LearningPattern.LOSS
+
+        pop_count = max(ev_count, int(getattr(evidence, "population_count", ev_count)))
+        experience = LearningExperience(
+            pattern=lp,
+            error_class=ErrorClass.CONTEXT_LOSS_CLUSTER,
+            evidence_count=ev_count,
+            population_count=pop_count,
+            confidence=confidence,
+            source_trade_ids=source_trades,
+            rationale=rationale,
+        )
+
+        baseline_fp = self.strategy_config_fingerprint(baseline_strategy)
+        parent_ver = parent_version or baseline_strategy.strategy_version
+
+        return self.propose(
+            experience,
+            baseline_strategy_fingerprint=baseline_fp,
+            parameter_changes=parameter_changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_ver,
+            causal_cutoff=causal_cutoff,
+            strategy_version=baseline_strategy.strategy_version,
+            source_evidence_ids=(ev_id,),
+        )
+
+    def evaluate_proposal(
+        self,
+        candidate: CandidateImprovementProposal,
+        baseline_config: StrategyConfig,
+        dataset: pd.DataFrame,
+        *,
+        feature_columns: tuple[str, ...] = (),
+        evaluator: CandidateEvaluator | None = None,
+        store: CandidateImprovementStore | None = None,
+        custom_backtest_fn: Callable[[StrategyConfig, pd.DataFrame], Sequence[Mapping[str, Any]]] | None = None,
+    ) -> tuple[CandidateImprovementProposal, CandidateComparisonReport]:
+        """Perform comparative evaluation between candidate and baseline.
+
+        Updates candidate status to ELIGIBLE_FOR_REVIEW, REJECTED, or BLOCKED.
+        Never promotes or mutates the production strategy.
+        """
+        if candidate.status is not CandidateStatus.PROPOSED:
+            raise ValueError(f"candidate must be in PROPOSED state to evaluate (got {candidate.status.value})")
+
+        actual_baseline_fp = self.strategy_config_fingerprint(baseline_config)
+        if candidate.baseline_strategy_fingerprint != actual_baseline_fp:
+            raise ValueError("candidate baseline fingerprint does not match provided baseline_config")
+
+        research_config = self.materialize_strategy_config(candidate, baseline_config)
+        ev = evaluator or CandidateEvaluator()
+
+        report = ev.evaluate(
+            candidate,
+            baseline_config,
+            research_config,
+            dataset,
+            feature_columns=feature_columns,
+            custom_backtest_fn=custom_backtest_fn,
+        )
+
+        updated_candidate = candidate.with_status(
+            report.decision,
+            rejection_reasons=report.rejection_reasons,
+            validation_fingerprints=(report.fingerprint,),
+        )
+
+        if store is not None:
+            store.save_proposal(candidate)
+            store.save_evaluation(report)
+            store.update_proposal_status(
+                candidate.candidate_id,
+                report.decision,
+                rejection_reasons=report.rejection_reasons,
+                validation_fingerprints=(report.fingerprint,),
+            )
+
+        return updated_candidate, report
 
     @staticmethod
     def bind_to_experiment(

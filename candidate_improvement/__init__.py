@@ -1,23 +1,85 @@
-"""Phase-19 candidate improvement contracts."""
+"""Phase-19 and Phase-20 candidate improvement, evaluation, and promotion governance."""
 
+from .champion_controller import (
+    ChampionController,
+    GovernanceApprovalError,
+    LiveTradingLockedError,
+    PromotionStateError,
+    assert_live_broker_locked,
+)
 from .engine import CandidateImprovementEngine
+from .evaluator import CandidateEvaluator
 from .models import (
     ALLOWED_CHANGE_FIELDS,
     CandidateChangeField,
+    CandidateComparisonMetrics,
+    CandidateComparisonReport,
+    CandidateEvaluationSpec,
     CandidateExperimentBinding,
     CandidateExperimentExecution,
     CandidateImprovementProposal,
     CandidateStatus,
     CandidateValidation,
+    ChampionRecord,
+    HumanApproval,
+    HumanApprovalRole,
+    PRODUCTION_PROMOTION_POLICY,
+    PromotionDecisionRecord,
+    PromotionDecisionState,
+    PromotionPolicy,
+    RESEARCH_PROMOTION_POLICY,
+    ReleaseHealthMetrics,
+    create_production_promotion_policy,
+    create_research_promotion_policy,
+)
+from .promotion_gate import PromotionGate
+from .provenance import (
+    LineageVerificationResult,
+    create_candidate_proposal_from_experiment,
+    verify_proposal_lineage,
+)
+from .store import (
+    CandidateImprovementStore,
+    CandidateNotFoundError,
+    DuplicateCandidateError,
+    DuplicateEvaluationError,
 )
 
 __all__ = [
     "ALLOWED_CHANGE_FIELDS",
     "CandidateChangeField",
+    "CandidateComparisonMetrics",
+    "CandidateComparisonReport",
+    "CandidateEvaluationSpec",
+    "CandidateEvaluator",
     "CandidateExperimentBinding",
     "CandidateExperimentExecution",
     "CandidateImprovementEngine",
     "CandidateImprovementProposal",
+    "CandidateImprovementStore",
+    "CandidateNotFoundError",
     "CandidateStatus",
     "CandidateValidation",
+    "ChampionController",
+    "ChampionRecord",
+    "DuplicateCandidateError",
+    "DuplicateEvaluationError",
+    "GovernanceApprovalError",
+    "HumanApproval",
+    "HumanApprovalRole",
+    "LineageVerificationResult",
+    "LiveTradingLockedError",
+    "PRODUCTION_PROMOTION_POLICY",
+    "PromotionDecisionRecord",
+    "PromotionDecisionState",
+    "PromotionGate",
+    "PromotionPolicy",
+    "PromotionStateError",
+    "RESEARCH_PROMOTION_POLICY",
+    "ReleaseHealthMetrics",
+    "assert_live_broker_locked",
+    "create_candidate_proposal_from_experiment",
+    "create_production_promotion_policy",
+    "create_research_promotion_policy",
+    "verify_proposal_lineage",
 ]
