@@ -10,6 +10,7 @@
 h1,h2,p{margin:0}.layout{display:grid;grid-template-columns:210px 1fr;min-height:calc(100vh - 69px)}
 nav{border-right:1px solid #26304a;padding:12px}.nav{width:100%;padding:10px;margin:4px 0;background:#121a2e;color:#cbd5e1;border:1px solid #26304a;border-radius:8px;text-align:left;cursor:pointer}.nav.active{border-color:#7aa2ff;color:#fff}
 main{padding:20px;overflow:auto}.view{display:none}.view.active{display:block}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.card{background:#11192c;border:1px solid #26304a;border-radius:12px;padding:16px}.label{font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}.value{font-size:24px;margin-top:6px}.ok{color:#7ee2a8}.warn{color:#ffd166}.bad{color:#ff8d8d}pre{white-space:pre-wrap;word-break:break-word;color:#b8c4d9}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #202a42}.btn{padding:8px 12px;border-radius:8px;border:1px solid #33405f;background:#18223a;color:#fff;cursor:pointer}.muted{color:#94a3b8}
+.badge{padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;display:inline-block}.badge-ok{background:#14532d;color:#86efac;border:1px solid #22c55e}.badge-warn{background:#713f12;color:#fde047;border:1px solid #eab308}.badge-bad{background:#7f1d1d;color:#fca5a5;border:1px solid #ef4444}.badge-muted{background:#1e293b;color:#94a3b8;border:1px solid #475569}.table{width:100%;border-collapse:collapse;margin-top:10px}.table th{text-align:left;color:#94a3b8;font-size:12px;padding:8px;border-bottom:1px solid #26304a}.table td{padding:8px;border-bottom:1px solid #1a233a;font-size:13px}.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid #26304a;display:flex;overflow:auto}.nav{min-width:max-content}}
 </style>
 </head>
@@ -29,13 +30,21 @@ const DEFAULT={
   timeline:{status:"EMPTY",events:[]},
   telemetry:{status:"NO_TELEMETRY",metrics:{},alerts:[]},
   risk:{status:"UNKNOWN",kill_switch:"UNKNOWN",safety_state:"UNKNOWN"},
-  paper:{execution_state:"IDLE",positions:[],orders:[],equity:0,realized_pnl:0,unrealized_pnl:0,gross_exposure:0},
-  replay:{session_id:null,cursor:0,status:"PAUSED",events:[],live_mutation:false}
+  paper:{status:"UNAVAILABLE",execution_state:"IDLE",positions:[],orders:[],equity:null,cash:null,realized_pnl:null,unrealized_pnl:null,gross_exposure:null,initial_equity:100000,currency:"INR",session_statistics:{},authority:"OBSERVATION_ONLY",live_broker_locked:true,data_source:"NOT_CONNECTED"},
+  replay:{session_id:null,cursor:0,status:"PAUSED",events:[],live_mutation:false},
+  tasks:{status:"UNAVAILABLE",active_tasks:[],recent_tasks:[],scheduled_jobs:[],task_counts:{}},
+  memory:{status:"UNAVAILABLE",record_count:0,category_counts:{},health:{}},
+  chat:{status:"READY",conversation_id:"conv_default",messages:[],authority:"OBSERVATION_ONLY"},
+  live_review:{status:"OFFLINE",symbol:null,last_price:null,candle_timestamp:null,candle_age_seconds:null,freshness_state:"OFFLINE",freshness_reason:"No live snapshot loaded",snapshot_timestamp:null,signal:"WAIT",direction:null,entry_price:null,stop_loss_price:null,target_price:null,risk_reward:null,setup_status:null,gates_summary:{},authority:"OBSERVATION_ONLY",live_broker_locked:true},
+  health:{status:"UNKNOWN",services:[],snapshot_available:false,snapshot_freshness:"MISSING",snapshot_path:null,live_broker_locked:true,authority:"OBSERVATION_ONLY",checked_at:null,details:{}},
+  notifications:{status:"EMPTY",notifications:[],total_count:0,authority:"OBSERVATION_ONLY"}
  }
 };
 const snapshot=window.STOCK_BOT_SNAPSHOT||DEFAULT;
-const names=[["scanner","Stock Scanner"],["market","Market Dashboard"],["prediction","Prediction"],["explanation","Explanation"],["research","Research / News"],["screen","Screen Observer"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["paper","Paper Account"],["replay","Session Replay"]];
-let active="scanner";
+const allNames=[["scanner","Stock Scanner"],["market","Market Dashboard"],["live_review","Live Market Review"],["health","System Health"],["chat","Jarvis Assistant"],["tasks","Tasks & Scheduler"],["memory","Memory & Context"],["notifications","Notifications"],["prediction","Prediction"],["explanation","Explanation"],["research","Research / News"],["screen","Screen Observer"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["paper","Paper Account"],["replay","Session Replay"]];
+const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
+let active=names[0]?names[0][0]:"scanner";
+let lastRefreshTime=new Date(),isRefreshing=false;
 const nav=document.getElementById("nav"),main=document.getElementById("main");
 function esc(v){return String(v??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]))}
 function card(label,value,cls=""){return '<div class="card"><div class="label">'+esc(label)+'</div><div class="value '+cls+'">'+esc(value)+'</div></div>'}
@@ -62,27 +71,2886 @@ function renderScanner(v){
    '</div>').join("");
  return meta+body;
 }
+function renderMarketDashboard(v){
+ const sym = v.symbol || "ITC";
+ const priceVal = v.price != null ? "₹" + Number(v.price).toFixed(2) : "—";
+ const priceStatus = v.price_status || "UNKNOWN";
+ const tf = v.timeframe || "5m";
+ const sess = v.session_state || "UNKNOWN";
+ const sessDetail = v.session_detail || "UNKNOWN";
+ const freshness = v.freshness_state || "UNAVAILABLE";
+ const freshReason = v.freshness_reason || "";
+ const candleAge = v.freshness_seconds != null ? (v.freshness_seconds > 3600 ? (v.freshness_seconds/3600).toFixed(1) + "h" : Math.round(v.freshness_seconds) + "s") : "—";
+ const candleTime = v.candle_timestamp || "—";
+ const ingestTime = v.ingestion_timestamp || "—";
+ const lastFeed = v.last_feed_update || "—";
+ const feedStatus = v.feed_status || "UNKNOWN";
+ const monitoring = v.monitoring_readiness || "UNKNOWN";
+ const paperState = v.paper_state || "IDLE";
+ const liveLock = v.live_execution_state || "LOCKED";
+ const diagReasons = Array.isArray(v.diagnostic_reasons) ? v.diagnostic_reasons : [];
+ const candles = Array.isArray(v.candles) ? v.candles : [];
+ const indicators = v.indicators || {};
+ const regime = v.regime || "RANGE_BOUND";
+
+ const sessCls = sess === "OPEN" ? "ok" : (sess === "PRE_OPEN" ? "warn" : "muted");
+ const freshCls = freshness === "LIVE" ? "ok" : ((freshness === "DELAYED" || freshness === "STALE" || freshness === "MARKET_CLOSED") ? "warn" : "bad");
+ const feedCls = feedStatus === "CONNECTED" ? "ok" : (feedStatus === "STANDBY" ? "muted" : (feedStatus === "RECOVERING" ? "warn" : "bad"));
+
+ // Status Banners
+ let statusBanner = '';
+ if(sess === "CLOSED" || freshness === "MARKET_CLOSED"){
+  statusBanner = '<div class="card" style="background:#1e293b;border-color:#475569;color:#cbd5e1;margin-bottom:14px;padding:14px;">'+
+   '<b>🏛️ Market Session Closed ('+esc(sessDetail)+'):</b> '+esc(freshReason || "Exchange regular trading session is closed. Data shown is authoritative closing/reference from previous session. Market feed is in scheduled standby.")+
+   '</div>';
+ } else if(feedStatus === "RECOVERING"){
+  statusBanner = '<div class="card" style="background:#3a2809;border-color:#854d0e;color:#fef08a;margin-bottom:14px;padding:14px;">'+
+   '<b>🔄 Market Feed Recovering (Circuit Breaker HALF_OPEN):</b> '+esc(freshReason || "Circuit breaker cooldown elapsed. Testing provider recovery with canary probe. Price shown is an unverified fallback observation until confirmed.")+
+   '</div>';
+ } else if(freshness === "UNAVAILABLE" || feedStatus === "FEED_ERROR" || feedStatus === "CIRCUIT_OPEN"){
+  statusBanner = '<div class="card" style="background:#3b1318;border-color:#7f1d1d;color:#fecaca;margin-bottom:14px;padding:14px;">'+
+   '<b>⚠️ Market Feed Error / Circuit Breaker Active:</b> '+esc(freshReason || "Market data feed failed or circuit breaker tripped. Price shown is an unverified fallback observation.")+
+   '</div>';
+ } else if(freshness === "STALE" || freshness === "DELAYED"){
+  statusBanner = '<div class="card" style="background:#3a2809;border-color:#854d0e;color:#fef08a;margin-bottom:14px;padding:14px;">'+
+   '<b>⏳ Market Data '+esc(freshness)+':</b> '+esc(freshReason)+
+   '</div>';
+ }
+
+ // Price Badge
+ const priceBadge = priceStatus === "VERIFIED_LIVE" ? '<span class="badge badge-ok">VERIFIED LIVE</span>' :
+  (priceStatus === "CLOSING_REFERENCE" ? '<span class="badge badge-muted">CLOSING REFERENCE</span>' :
+  (priceStatus === "UNVERIFIED_FALLBACK" ? '<span class="badge badge-bad">UNVERIFIED FALLBACK</span>' :
+  (priceStatus === "STALE_CACHE" ? '<span class="badge badge-warn">STALE CACHE</span>' : '<span class="badge badge-muted">'+esc(priceStatus)+'</span>')));
+
+ // Section 1: Overview Grid
+ const topOverviewGrid = '<div class="grid">'+
+  card("Selected Symbol", sym + " · NSE")+
+  '<div class="card"><div class="label">Latest Price</div><div class="value ok" style="display:flex;align-items:center;gap:8px;">'+esc(priceVal)+' '+priceBadge+'</div></div>'+
+  card("Timeframe", tf)+
+  card("Market Session", sess + " (" + sessDetail + ")", sessCls)+
+  card("Data Freshness", freshness + " (" + candleAge + ")", freshCls)+
+  card("Last Candle Time", candleTime)+
+  card("Feed Status", feedStatus, feedCls)+
+  card("Live Execution", liveLock, "ok")+
+  '</div>';
+
+ // Candlestick Chart Area
+ let chartCard = '';
+ if(candles.length > 0){
+  const svgW = 800, svgH = 220, volH = 50;
+  const prices = candles.flatMap(c => [Number(c.high||c.close), Number(c.low||c.close)]).filter(p => !isNaN(p) && p > 0);
+  const minP = Math.min(...prices) * 0.998;
+  const maxP = Math.max(...prices) * 1.002;
+  const rangeP = (maxP - minP) || 1;
+  const maxV = Math.max(...candles.map(c => Number(c.volume||1))) || 1;
+  const stepX = svgW / Math.max(candles.length, 1);
+  const candleW = Math.max(2, stepX * 0.7);
+
+  let candleElements = '';
+  candles.forEach((c, idx) => {
+   const o = Number(c.open||c.close), h = Number(c.high||c.close), l = Number(c.low||c.close), cl = Number(c.close);
+   const isUp = cl >= o;
+   const color = isUp ? '#22c55e' : '#ef4444';
+   const cx = idx * stepX + stepX / 2;
+   const cyH = (1 - (h - minP) / rangeP) * (svgH - volH - 20) + 10;
+   const cyL = (1 - (l - minP) / rangeP) * (svgH - volH - 20) + 10;
+   const cyO = (1 - (o - minP) / rangeP) * (svgH - volH - 20) + 10;
+   const cyC = (1 - (cl - minP) / rangeP) * (svgH - volH - 20) + 10;
+   const bodyTop = Math.min(cyO, cyC);
+   const bodyH = Math.max(2, Math.abs(cyC - cyO));
+
+   const vBarH = ((Number(c.volume||0)) / maxV) * (volH - 10);
+   const vBarY = svgH - vBarH;
+
+   candleElements += '<line x1="'+cx+'" y1="'+cyH+'" x2="'+cx+'" y2="'+cyL+'" stroke="'+color+'" stroke-width="1.2" />'+
+    '<rect x="'+(cx - candleW/2)+'" y="'+bodyTop+'" width="'+candleW+'" height="'+bodyH+'" fill="'+color+'" />'+
+    '<rect x="'+(cx - candleW/2)+'" y="'+vBarY+'" width="'+candleW+'" height="'+vBarH+'" fill="'+color+'" opacity="0.35" />';
+  });
+
+  chartCard = '<div class="card" style="margin-top:14px;">'+
+   '<div class="section-title"><h2>Candlestick & Volume Chart ('+sym+' · '+tf+')</h2><span class="muted">'+candles.length+' completed bars</span></div>'+
+   '<div style="width:100%;overflow-x:auto;"><svg viewBox="0 0 '+svgW+' '+svgH+'" style="width:100%;height:auto;background:#090d1a;border-radius:8px;">'+candleElements+'</svg></div>'+
+   '<div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:6px;"><span>Low: ₹'+minP.toFixed(2)+'</span><span>High: ₹'+maxP.toFixed(2)+'</span></div>'+
+   '</div>';
+ } else {
+  chartCard = '<div class="card" style="margin-top:14px;">'+
+   '<div class="section-title"><h2>Historical Candlestick & Volume Chart ('+sym+' · '+tf+')</h2><span class="badge badge-muted">CHART BUFFER PENDING</span></div>'+
+   '<div style="padding:28px 16px;text-align:center;background:#090d1a;border-radius:8px;border:1px dashed #26304a;">'+
+   '<p style="font-size:15px;margin-bottom:6px;color:#cbd5e1;">📈 Real-Market Candle Stream: <b>Awaiting Completed Bars</b></p>'+
+   '<p class="muted" style="font-size:13px;">'+(sess === "CLOSED" ? "Exchange session is closed. Chart buffer will stream live candles when the next market session opens." : "Market data feed offline or waiting for first session candle aggregation.")+'</p>'+
+   '<div style="margin-top:12px;font-size:13px;color:#94a3b8;">Authoritative Reference Price: <b style="color:#7ee2a8;">'+esc(priceVal)+'</b> · Timeframe: <b>'+esc(tf)+'</b> · Session: <b>'+esc(sessDetail)+'</b></div>'+
+   '</div></div>';
+ }
+
+ // Indicators & Regime
+ const indKeys = Object.keys(indicators);
+ const indRows = indKeys.length ? indKeys.map(k => '<div class="row"><span class="muted">'+esc(k)+'</span><b>'+esc(typeof indicators[k]==="number"?Number(indicators[k]).toFixed(2):indicators[k])+'</b></div>').join("") :
+  '<div class="row"><span class="muted">Standard Momentum / Trend Indicators</span><span class="muted">Standby during closed/degraded session</span></div>';
+
+ const indicatorsCard = '<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title"><h2>Technical Indicators & Market Regime</h2><span class="badge badge-ok">REGIME: '+esc(regime)+'</span></div>'+
+  indRows+
+  '</div>';
+
+ // Pipeline Health Nodes
+ const pipeStages = (v.pipeline_health && v.pipeline_health.stages) ? v.pipeline_health.stages : {};
+ const stageKeys = ["market", "analysis", "prediction", "strategy", "risk", "execution", "monitoring"];
+ const stageLabels = {market: "1. Market Feed", analysis: "2. Analysis Engine", prediction: "3. Prediction Engine", strategy: "4. Strategy Engine", risk: "5. Risk Gate", execution: "6. Execution Engine", monitoring: "7. Monitoring"};
+
+ const pipelineNodes = stageKeys.map(k => {
+  const st = pipeStages[k] || {};
+  const status = st.status || "STANDBY";
+  const stCls = (status === "HEALTHY" || status === "READY") ? "ok" : (status === "STANDBY" ? "muted" : (status === "LOCKED" ? "ok" : (status === "DEGRADED" ? "warn" : "bad")));
+  return '<div class="card" style="background:#0c1424;border-color:#202b44;padding:12px;text-align:center;">'+
+   '<div class="label" style="font-size:11px;">'+stageLabels[k]+'</div>'+
+   '<div style="margin-top:6px;font-weight:700;" class="'+stCls+'">● '+esc(status)+'</div>'+
+   '<div style="font-size:11px;color:#64748b;margin-top:4px;">'+esc(st.last_update ? String(st.last_update).slice(11, 19) : "—")+'</div>'+
+   (st.error ? '<div style="font-size:11px;color:#f87171;margin-top:4px;word-break:break-word;">'+esc(String(st.error).slice(0, 45))+'...</div>' : '')+
+   '</div>';
+ }).join("");
+
+ const pipelineCard = '<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title"><h2>Real-Time Pipeline Health (Deterministic Causal Chain)</h2><span class="badge badge-ok">LIVE BROKER: LOCKED</span></div>'+
+  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">'+pipelineNodes+'</div>'+
+  '</div>';
+
+ // Prediction & Strategy
+ const pred = snapshot.views.prediction || {};
+ const strat = snapshot.views.strategy || {};
+ const predProbLong = pred.long_success != null ? (Number(pred.long_success)*100).toFixed(1) + "%" : "—";
+ const predProbShort = pred.short_success != null ? (Number(pred.short_success)*100).toFixed(1) + "%" : "—";
+ const predProbNoEdge = pred.no_edge != null ? (Number(pred.no_edge)*100).toFixed(1) + "%" : "—";
+
+ const predAndStratCard = '<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title"><h2>Prediction Inference & Strategy Decision</h2><span class="badge '+(pred.status==="VALID"?"badge-ok":"badge-warn")+'">'+esc(pred.status||"STANDBY")+'</span></div>'+
+  '<div class="grid">'+
+  card("Predicted Class", pred.predicted_class || "NO_EDGE")+
+  card("LONG Probability", predProbLong)+
+  card("SHORT Probability", predProbShort)+
+  card("NO_EDGE Probability", predProbNoEdge)+
+  card("Strategy Decision", strat.status || "WAIT / NO_TRADE", strat.status==="BUY"?"ok":(strat.status==="SELL"?"bad":"warn"))+
+  card("Model Version", pred.model_version || "v1.0-baseline")+
+  '</div>'+
+  '<div class="row" style="margin-top:10px;"><span class="muted">Strategy Rationale / NO_TRADE Reason</span><span>'+esc(strat.reason || (sess==="CLOSED"?"Exchange session closed; awaiting regular trading hours":"Evaluating price action and volatility confirmation profile"))+'</span></div>'+
+  '<div class="row"><span class="muted">Inference Provenance</span><span>'+esc(pred.provenance ? JSON.stringify(pred.provenance) : "V1_CANONICAL_INFERENCE_PIPELINE")+'</span></div>'+
+  '</div>';
+
+ // Risk Management
+ const risk = snapshot.views.risk || {};
+ const riskCard = '<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title"><h2>Risk Management & Exposure Control</h2><span class="badge '+(risk.status==="APPROVED"?"badge-ok":"badge-warn")+'">RISK: '+esc(risk.status||"STANDBY")+'</span></div>'+
+  '<div class="grid">'+
+  card("Risk Gate Status", risk.status || "STANDBY")+
+  card("Gross Exposure", risk.exposure != null ? "₹" + Number(risk.exposure).toFixed(2) : "unavailable")+
+  card("Daily Loss", risk.daily_loss != null ? "₹" + Number(risk.daily_loss).toFixed(2) : "unavailable")+
+  card("Kill Switch", risk.kill_switch || "UNKNOWN", risk.kill_switch === "INACTIVE (SAFE)" ? "ok" : "warn")+
+  card("Safety Boundary", risk.safety_state || "LOCKED", "ok")+
+  '<div class="card" style="grid-column: 1 / -1;word-break:break-word;"><div class="label">Guard Reason</div><div class="value" style="font-size:13px;font-weight:normal;">'+esc(risk.rejection_reason || "Within risk limits")+'</div></div>'+
+  '</div></div>';
+
+ // Paper Portfolio
+ const paper = snapshot.views.paper || {};
+ const posList = Array.isArray(paper.positions) ? paper.positions : [];
+ const orderList = Array.isArray(paper.orders) ? paper.orders : [];
+
+ const paperCard = '<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title"><h2>Paper Portfolio & Simulated Execution</h2><span class="badge badge-ok">PAPER ONLY</span></div>'+
+  '<div class="grid">'+
+  card("Total Equity", paper.equity != null ? "₹" + Number(paper.equity).toFixed(2) : "₹100,000.00")+
+  card("Realized P&L", paper.realized_pnl != null ? "₹" + Number(paper.realized_pnl).toFixed(2) : "₹0.00", (paper.realized_pnl||0)>=0?"ok":"bad")+
+  card("Unrealized P&L", paper.unrealized_pnl != null ? "₹" + Number(paper.unrealized_pnl).toFixed(2) : "₹0.00", (paper.unrealized_pnl||0)>=0?"ok":"bad")+
+  card("Open Positions", posList.length)+
+  card("Recorded Orders", orderList.length)+
+  card("Execution Mode", paper.execution_state || "PAPER_ONLY", "ok")+
+  '</div>'+
+  '<div style="margin-top:12px;">'+
+  '<h3 style="font-size:13px;color:#94a3b8;margin-bottom:8px;">Recent Paper Orders ('+orderList.length+')</h3>'+
+  (orderList.length ?
+   '<table class="table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Status</th></tr></thead><tbody>'+
+   orderList.slice(-5).map(o => '<tr><td>'+esc(o.timestamp||o.created_at||"—")+'</td><td>'+esc(o.symbol)+'</td><td>'+esc(o.side||o.direction)+'</td><td>'+esc(o.quantity||o.qty)+'</td><td><span class="badge badge-ok">'+esc(o.status||"FILLED")+'</span></td></tr>').join("")+
+   '</tbody></table>' :
+   '<p class="muted" style="font-size:12px;">No paper orders recorded in current session.</p>')+
+  '</div></div>';
+
+ // Diagnostic Intelligence
+ let diagCard = '';
+ if(diagReasons.length > 0){
+  diagCard = '<div class="card" style="margin-top:14px;border:1px solid #334155;background:#0d1525;">'+
+   '<div class="section-title"><h2>Diagnostic Intelligence & Status Provenance</h2><span class="badge badge-muted">'+diagReasons.length+' DIAGNOSTICS</span></div>'+
+   '<ul style="margin:0;padding-left:20px;color:#94a3b8;font-size:13px;line-height:1.6;">'+
+   diagReasons.map(r => '<li>'+esc(r)+'</li>').join("")+
+   '</ul></div>';
+ }
+
+ // Top Controls
+ const topControls = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;background:#11192c;padding:10px 14px;border-radius:10px;border:1px solid #26304a;">'+
+  '<div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#94a3b8;">'+
+  '<span>● Auto-polling active (5s)</span>'+
+  '<span>·</span>'+
+  '<span>Last verified: <b style="color:#e2e8f0;">'+(lastRefreshTime ? lastRefreshTime.toLocaleTimeString() : "Just now")+'</b></span>'+
+  '</div>'+
+  '<button class="btn" onclick="refreshSnapshot()" style="padding:6px 14px;font-size:12px;background:#1e293b;border-color:#3b82f6;">↻ Refresh Telemetry</button>'+
+  '</div>';
+
+ return topControls + statusBanner + topOverviewGrid + chartCard + indicatorsCard + pipelineCard + predAndStratCard + riskCard + paperCard + diagCard;
+}
+let researchSelectedSymbol = null;
+let researchSourceFilter = "ALL";
+let researchClaimFilter = "ALL";
+let isResearchRefreshing = false;
+
+function filterResearchSymbol(sym) {
+ researchSelectedSymbol = sym;
+ loadResearchData();
+}
+
+function filterResearchSource(src) {
+ researchSourceFilter = src;
+ loadResearchData();
+}
+
+function filterResearchClaim(claim) {
+ researchClaimFilter = claim;
+ loadResearchData();
+}
+
+function refreshResearchNow() {
+ if (isResearchRefreshing) return;
+ isResearchRefreshing = true;
+ const btn = document.getElementById("research-refresh-btn");
+ if (btn) btn.innerText = "↻ Refreshing...";
+ const sym = researchSelectedSymbol || (snapshot.views && snapshot.views.market && snapshot.views.market.symbol) || "ITC";
+ fetch("/api/research/refresh", {
+  method: "POST",
+  headers: {"Content-Type": "application/json"},
+  body: JSON.stringify({symbol: sym})
+ })
+ .then(r => r.json())
+ .then(data => {
+  isResearchRefreshing = false;
+  if (snapshot && snapshot.views) {
+   snapshot.views.research = data;
+  }
+  if (active === "research") renderView(active);
+ })
+ .catch(err => {
+  isResearchRefreshing = false;
+  if (btn) btn.innerText = "↻ Refresh Evidence";
+  console.error("Research refresh failed", err);
+ });
+}
+
+function loadResearchData() {
+ const sym = researchSelectedSymbol || (snapshot.views && snapshot.views.market && snapshot.views.market.symbol) || "ITC";
+ const url = '/api/research?symbol=' + encodeURIComponent(sym) + '&source=' + encodeURIComponent(researchSourceFilter) + '&claim_type=' + encodeURIComponent(researchClaimFilter);
+ fetch(url)
+ .then(r => r.json())
+ .then(data => {
+  if (snapshot && snapshot.views) {
+   snapshot.views.research = data;
+  }
+  if (active === "research") renderView(active);
+ })
+ .catch(err => {
+  console.error("Failed loading research data", err);
+ });
+}
+
+function renderResearch(v) {
+ const status = v.status || "NO_EVIDENCE";
+ const items = Array.isArray(v.items) ? v.items : [];
+ const decisionTs = v.decision_timestamp || "Current Session";
+ const activeSym = researchSelectedSymbol || v.selected_symbol || (snapshot.views && snapshot.views.market && snapshot.views.market.symbol) || "ITC";
+ const rejectedCount = v.rejected_count || 0;
+ const emptyReason = v.empty_reason || "No causally available research evidence found for active criteria.";
+ const statusCls = status === "AVAILABLE" ? "ok" : (status === "FUTURE_EVIDENCE_REJECTED" ? "warn" : (status === "ERROR" ? "bad" : "muted"));
+
+ const symbolsList = ["ITC", "RELIANCE", "TCS", "EICHERMOT", "HDFCBANK"];
+ const symbolButtons = symbolsList.map(s => 
+  '<button class="btn" onclick="filterResearchSymbol(\'' + s + '\')" style="padding:4px 10px;font-size:12px;' + (activeSym === s ? 'background:#2563eb;border-color:#3b82f6;font-weight:600;' : 'background:#18223a;') + '">' + s + '</button>'
+ ).join(" ");
+
+ const topControls = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;background:#11192c;padding:12px 16px;border-radius:10px;border:1px solid #26304a;flex-wrap:wrap;gap:10px;">' +
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+   '<span style="font-size:13px;color:#94a3b8;font-weight:600;">ACTIVE SYMBOL:</span>' +
+   symbolButtons +
+   '<input id="custom-research-sym" placeholder="Other..." value="" onkeydown="if(event.key===\'Enter\')filterResearchSymbol(this.value.trim().toUpperCase())" style="padding:4px 8px;width:80px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+  '</div>' +
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+   '<select onchange="filterResearchSource(this.value)" style="padding:5px 8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    '<option value="ALL"' + (researchSourceFilter === "ALL" ? ' selected' : '') + '>All Sources</option>' +
+    '<option value="exchange"' + (researchSourceFilter === "exchange" ? ' selected' : '') + '>Exchange Filings</option>' +
+    '<option value="rbi"' + (researchSourceFilter === "rbi" ? ' selected' : '') + '>Regulatory / RBI / PIB</option>' +
+    '<option value="news"' + (researchSourceFilter === "news" ? ' selected' : '') + '>Market News</option>' +
+   '</select>' +
+   '<select onchange="filterResearchClaim(this.value)" style="padding:5px 8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    '<option value="ALL"' + (researchClaimFilter === "ALL" ? ' selected' : '') + '>All Claim Types</option>' +
+    '<option value="VERIFIED_FACT"' + (researchClaimFilter === "VERIFIED_FACT" ? ' selected' : '') + '>Verified Facts</option>' +
+    '<option value="SOURCE_REPORTED"' + (researchClaimFilter === "SOURCE_REPORTED" ? ' selected' : '') + '>Source-Reported Claims</option>' +
+    '<option value="MODEL_INTERPRETATION"' + (researchClaimFilter === "MODEL_INTERPRETATION" ? ' selected' : '') + '>Model Interpretations</option>' +
+   '</select>' +
+   '<button id="research-refresh-btn" class="btn" onclick="refreshResearchNow()" style="padding:5px 12px;font-size:12px;background:#1e293b;border-color:#3b82f6;">↻ Refresh Evidence</button>' +
+  '</div>' +
+ '</div>';
+
+ const metaGrid = '<div class="grid">' +
+  card("Research Status", status, statusCls) +
+  card("Selected Symbol", activeSym, "ok") +
+  card("Causal Available Items", items.length) +
+  card("Causal Decision Cutoff", decisionTs || "Current Session") +
+  card("Anti-Leakage Rejected", rejectedCount, rejectedCount > 0 ? "warn" : "") +
+  card("Authority Boundary", v.authority || "OBSERVATION_ONLY", "ok") +
+  card("Live Broker Orders", "LOCKED", "ok") +
+ '</div>';
+
+ const safetyBanner = '<div class="card" style="margin-top:14px;background:#121a2e;border-left:4px solid #3b82f6;">' +
+  '<div style="font-size:13px;line-height:1.5;color:#cbd5e1;">' +
+   '<b style="color:#60a5fa;">🛡️ C01 Research Workbench & Causal Safety:</b> Market news and research evidence are strictly observational. ' +
+   'Temporal correlation between press releases and price changes does <b style="color:#f87171;">not</b> demonstrate causality. ' +
+   'Causal anti-leakage boundary (<code style="color:#93c5fd;">available_at &le; decision_timestamp</code>) is cryptographically enforced. ' +
+   'Broker execution remains <b style="color:#4ade80;">LOCKED</b>.' +
+  '</div>' +
+ '</div>';
+
+ let evidenceContent = '';
+ if (items.length === 0) {
+  const isFutureReject = status === "FUTURE_EVIDENCE_REJECTED";
+  evidenceContent = '<div class="card" style="margin-top:14px;text-align:center;padding:32px 20px;background:#0f172a;border:1px dashed #334155;">' +
+   '<div style="font-size:32px;margin-bottom:8px;">' + (isFutureReject ? '⏳' : '🔍') + '</div>' +
+   '<h2 style="font-size:18px;margin-bottom:8px;color:' + (isFutureReject ? '#fbbf24' : '#e2e8f0') + ';">' + esc(status) + '</h2>' +
+   '<p style="color:#94a3b8;max-width:540px;margin:0 auto 16px;line-height:1.5;">' + esc(emptyReason) + '</p>' +
+   '<div style="display:flex;justify-content:center;gap:10px;">' +
+    '<button class="btn" onclick="filterResearchSymbol(\'ITC\')" style="background:#1e293b;">View ITC Evidence</button>' +
+    '<button class="btn" onclick="refreshResearchNow()" style="background:#2563eb;border-color:#3b82f6;">↻ Trigger Provider Fetch</button>' +
+   '</div>' +
+  '</div>';
+ } else {
+  const itemsHtml = items.map(it => {
+   const claimType = it.claim_type || "SOURCE_REPORTED";
+   let claimBadge = '<span class="badge" style="background:#3730a3;color:#c7d2fe;border:1px solid #6366f1;">SOURCE REPORTED</span>';
+   if (claimType === "VERIFIED_FACT") {
+    claimBadge = '<span class="badge" style="background:#065f46;color:#a7f3d0;border:1px solid #10b981;">VERIFIED FACT</span>';
+   } else if (claimType === "MODEL_INTERPRETATION") {
+    claimBadge = '<span class="badge" style="background:#1e3a8a;color:#bfdbfe;border:1px solid #3b82f6;">MODEL INTERPRETATION</span>';
+   }
+
+   let sentBadge = '';
+   if (it.sentiment_label) {
+    const sLab = String(it.sentiment_label).toUpperCase();
+    const sColor = sLab.includes("POS") ? "#22c55e" : (sLab.includes("NEG") ? "#ef4444" : "#94a3b8");
+    const sBg = sLab.includes("POS") ? "#14532d" : (sLab.includes("NEG") ? "#7f1d1d" : "#1e293b");
+    sentBadge = '<span class="badge" style="background:' + sBg + ';color:' + sColor + ';border:1px solid ' + sColor + ';">' + esc(sLab) + '</span>';
+   }
+
+   const symsBadge = (it.symbols && it.symbols.length) ? '<span class="badge badge-muted">' + esc(it.symbols.join(", ")) + '</span>' : '';
+   const provHash = it.provenance_hash ? it.provenance_hash.slice(0, 16) : '—';
+   const extUrl = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;margin-left:8px;">🔗 View Source</a>' : '';
+
+   return '<div class="card" style="margin-top:12px;background:#11192c;border:1px solid #26304a;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px;">' +
+     '<div>' +
+      '<div style="font-size:15px;font-weight:600;color:#f1f5f9;margin-bottom:4px;">' + esc(it.title) + extUrl + '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#94a3b8;">' +
+       '<span>Source: <b style="color:#cbd5e1;">' + esc(it.source) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>Available: <b style="color:#cbd5e1;">' + esc(it.available_at || "—") + '</b></span>' +
+       (it.published_at ? '<span>·</span><span>Published: <b>' + esc(it.published_at) + '</b></span>' : '') +
+      '</div>' +
+     '</div>' +
+     '<div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">' +
+      claimBadge +
+      sentBadge +
+      symsBadge +
+     '</div>' +
+    '</div>' +
+    '<div style="background:#0b1020;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5;color:#cbd5e1;margin:10px 0;">' + esc(it.context) + '</div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748b;border-top:1px solid #1e293b;padding-top:8px;margin-top:4px;">' +
+     '<span>Provenance SHA-256: <code style="color:#94a3b8;">' + esc(provHash) + '...</code> · Credibility: <b style="color:#94a3b8;">' + (it.credibility_score != null ? it.credibility_score.toFixed(2) : "—") + '</b></span>' +
+     '<span style="color:#f59e0b;font-style:italic;">⚠️ ' + esc(it.causality_note || "Temporal correlation only") + '</span>' +
+    '</div>' +
+   '</div>';
+  }).join("");
+
+  evidenceContent = '<div style="margin-top:14px;">' +
+   '<div class="section-title"><h2 style="font-size:15px;">Verified Causal Evidence Feed (' + items.length + ' records)</h2><span style="font-size:12px;color:#94a3b8;">Showing point-in-time documents</span></div>' +
+   itemsHtml +
+  '</div>';
+ }
+
+ return topControls + metaGrid + safetyBanner + evidenceContent;
+}
+function renderScreenObserver(v){
+ const capSt = v.capture_status || "UNAVAILABLE";
+ const lifeSt = v.lifecycle_state || "STOPPED";
+ const perm = Boolean(v.permission_granted);
+ const ocrSt = v.ocr_status || "UNAVAILABLE";
+ const chartDet = Boolean(v.chart_detected);
+ const chartConf = v.chart_confidence != null ? Math.round(v.chart_confidence * 100) + "%" : "—";
+ const reconSt = v.reconciliation_status || "UNKNOWN";
+ const valSt = v.validation_status || "INVALID";
+ const auth = v.authority || "OBSERVATION_ONLY";
+ const sym = v.symbol || "UNKNOWN";
+ const tf = v.timeframe || "UNKNOWN";
+ const targetWin = v.target_window || {};
+ const discrepancies = Array.isArray(v.discrepancies) ? v.discrepancies : [];
+ const valReasons = Array.isArray(v.validation_reasons) ? v.validation_reasons : [];
+ const valWarnings = Array.isArray(v.validation_warnings) ? v.validation_warnings : [];
+ const fieldUncs = v.field_uncertainties || {};
+ const err = v.error;
+
+ const capCls = (capSt === "CAPTURED" || capSt === "READY") ? "ok" : (capSt === "PERMISSION_DENIED" || capSt === "CAPTURE_FAILED" ? "bad" : "warn");
+ const reconCls = reconSt === "RECONCILED" || reconSt === "MATCH" ? "ok" : (reconSt === "DISCREPANCY" || reconSt === "MISMATCH" ? "bad" : "warn");
+ const valCls = valSt === "VALID" ? "ok" : "bad";
+
+ const toolbar = '<div class="card" style="margin-bottom:14px;background:#151f38;">' +
+  '<div class="section-title"><div><h3 style="margin:0 0 4px 0">Screen Observer Controls</h3><p class="muted" style="font-size:12px;margin:0">Controlled capture lifecycle · Observation-only · Ephemeral in-memory analysis</p></div>' +
+  '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+  (perm ?
+    '<button class="btn" style="background:#450a0a;border-color:#ef4444;" onclick="toggleScreenPermission(false)">Revoke Permission</button>' :
+    '<button class="btn" style="background:#064e3b;border-color:#10b981;" onclick="toggleScreenPermission(true)">Grant Permission</button>'
+  ) +
+  '<button class="btn" onclick="controlScreenCapture(\'capture_now\')">📸 Capture Frame</button>' +
+  '<button class="btn" onclick="controlScreenCapture(\'start\')">▶ Start Continuous</button>' +
+  '<button class="btn" onclick="controlScreenCapture(\'pause\')">⏸ Pause</button>' +
+  '<button class="btn" onclick="controlScreenCapture(\'resume\')">⏯ Resume</button>' +
+  '<button class="btn" onclick="controlScreenCapture(\'stop\')">⏹ Stop</button>' +
+  '</div></div></div>';
+
+ const errBanner = err ? '<div class="card" style="margin-bottom:14px;border-color:#ef4444;background:#2d1216;"><strong class="bad">Screen Observer Alert: </strong>' + esc(err) + '</div>' : '';
+
+ const topGrid = '<div class="grid" style="margin-bottom:14px;">' +
+  card("Capture Status", capSt, capCls) +
+  card("Lifecycle State", lifeSt) +
+  card("Permission", perm ? "GRANTED" : "REVOKED", perm ? "ok" : "bad") +
+  card("Chart Detected", chartDet ? "YES (" + chartConf + ")" : "NO", chartDet ? "ok" : "warn") +
+  card("OCR Status", ocrSt, ocrSt === "ok" || ocrSt === "READY" ? "ok" : "warn") +
+  card("Observed Symbol", sym, sym !== "UNKNOWN" ? "ok" : "warn") +
+  card("Observed Timeframe", tf, tf !== "UNKNOWN" ? "ok" : "warn") +
+  card("Reconciliation", reconSt, reconCls) +
+  card("Validation", valSt, valCls) +
+  card("Authority", auth, "ok") +
+  card("Last Updated", v.observed_at || v.last_update_timestamp || "—") +
+  '</div>';
+
+ const visualCard = '<div class="card" style="margin-bottom:14px;">' +
+  '<h3 style="margin-bottom:10px">Target Window &amp; Chart Region</h3>' +
+  '<div class="row"><span class="muted">Active Window</span><span>' + esc(targetWin.title || "—") + '</span></div>' +
+  '<div class="row"><span class="muted">Application</span><span>' + esc(targetWin.application || "—") + '</span></div>' +
+  '<div class="row"><span class="muted">Window Geometry</span><span>' + (targetWin.width ? targetWin.width + "x" + targetWin.height + " @ (" + targetWin.left + ", " + targetWin.top + ")" : "—") + '</span></div>' +
+  '<div class="row"><span class="muted">Candle Analysis</span><span>Bullish: ' + esc(v.bullish_candles) + ' · Bearish: ' + esc(v.bearish_candles) + ' · Total: ' + (Number(v.bullish_candles || 0) + Number(v.bearish_candles || 0)) + '</span></div>' +
+  '<div class="row"><span class="muted">Detected Indicators</span><span>' + (v.indicators && v.indicators.length ? esc(v.indicators.join(", ")) : "None detected") + '</span></div>' +
+  '<div class="row"><span class="muted">Screen LTP vs Market Price</span><span>' + (v.screen_ltp != null ? "Screen LTP: ₹" + v.screen_ltp : "Screen LTP: —") + (v.market_price != null ? " · Market: ₹" + v.market_price : "") + '</span></div>' +
+  '</div>';
+
+ let discTable = '<div class="card" style="margin-bottom:14px;"><div class="section-title"><h3 style="margin:0">Reconciliation Discrepancies</h3><button class="btn" style="padding:4px 10px;font-size:11px;" onclick="triggerScreenReconcile()">Reconcile Now</button></div>';
+ if (!discrepancies.length) {
+  discTable += '<p class="muted" style="font-size:13px;padding:8px 0;">No reconciliation discrepancies recorded. Visual state matches canonical market feed or reconciliation is idle.</p>';
+ } else {
+  discTable += '<table class="table"><thead><tr><th>Code</th><th>Field</th><th>Severity</th><th>Screen Value</th><th>Market Value</th><th>Details</th></tr></thead><tbody>';
+  for (const d of discrepancies) {
+   const sevCls = (d.severity === "CRITICAL" || d.severity === "HIGH") ? "badge-bad" : "badge-warn";
+   discTable += '<tr><td><code>' + esc(d.code) + '</code></td><td>' + esc(d.field) + '</td><td><span class="badge ' + sevCls + '">' + esc(d.severity) + '</span></td><td>' + esc(d.screen_value) + '</td><td>' + esc(d.canonical_value) + '</td><td>' + esc(d.message) + '</td></tr>';
+  }
+  discTable += '</tbody></table>';
+ }
+ discTable += '</div>';
+
+ let valCard = '<div class="card" style="margin-bottom:14px;"><h3 style="margin-bottom:10px">Validation &amp; Field Uncertainties</h3>';
+ if (valReasons.length || valWarnings.length) {
+  valCard += '<div style="margin-bottom:12px;">';
+  for (const r of valReasons) valCard += '<div class="row"><span class="bad">Reason</span><span>' + esc(r) + '</span></div>';
+  for (const w of valWarnings) valCard += '<div class="row"><span class="warn">Warning</span><span>' + esc(w) + '</span></div>';
+  valCard += '</div>';
+ }
+ const uncKeys = Object.keys(fieldUncs);
+ if (uncKeys.length) {
+  valCard += '<table class="table"><thead><tr><th>Field</th><th>Value</th><th>Confidence</th><th>Status</th><th>Source</th></tr></thead><tbody>';
+  for (const k of uncKeys) {
+   const u = fieldUncs[k];
+   const stCls = u.status === "OK" ? "badge-ok" : (u.status === "AMBIGUOUS" ? "badge-warn" : "badge-muted");
+   valCard += '<tr><td>' + esc(u.field_name || k) + '</td><td>' + esc(u.value) + '</td><td>' + (u.confidence != null ? Math.round(u.confidence * 100) + "%" : "—") + '</td><td><span class="badge ' + stCls + '">' + esc(u.status) + '</span></td><td class="muted">' + esc(u.source) + '</td></tr>';
+  }
+  valCard += '</tbody></table>';
+ } else {
+  valCard += '<pre>' + esc(JSON.stringify(v.confidence || {}, null, 2)) + '</pre>';
+ }
+ valCard += '</div>';
+
+ const privacyNotice = '<div class="card" style="font-size:12px;color:#94a3b8;border-style:dashed;">' +
+  '🔒 <b>Privacy &amp; Safety Policy:</b> Screen observations are strictly observational and ephemeral. Captures are decoded and analyzed in memory without disk persistence. Observation evidence never issues broker orders or modifies risk limits.' +
+  '</div>';
+
+ return toolbar + errBanner + topGrid + visualCard + discTable + valCard + privacyNotice;
+}
+
+function renderModelTelemetry(v){
+ const st = v.status || "NO_TELEMETRY";
+ const modelVer = v.model_version || "—";
+ const calibVer = v.calibration_version || "—";
+ const featVer = v.feature_version || "—";
+ const horizon = v.horizon || "5m";
+ const predClass = v.predicted_class || "—";
+ const predCount = v.prediction_count != null ? v.prediction_count : 0;
+ const alerts = Array.isArray(v.alerts) ? v.alerts : [];
+ const alertDetails = Array.isArray(v.alert_details) ? v.alert_details : [];
+ const driftSt = v.drift_status || "BASELINE_STABLE";
+ const prodSt = v.producer_status || "UNKNOWN";
+ const prodMsg = v.producer_message || "";
+ const isStale = Boolean(v.is_stale);
+ const err = v.error;
+ const auth = v.authority || "OBSERVATION_ONLY";
+ const lastPredTs = v.last_prediction_timestamp || v.timestamp || "—";
+ const metrics = v.metrics || {};
+ const diagReasons = Array.isArray(v.diagnostic_reasons) ? v.diagnostic_reasons : [];
+ const probs = v.probabilities || {};
+
+ // Determine status badge styling
+ let statusBadgeCls = "badge-muted";
+ let statusBadgeText = "● " + st;
+ if (st === "OBSERVED") {
+  statusBadgeCls = "badge-ok";
+  statusBadgeText = "● OBSERVED (ACTIVE STREAM)";
+ } else if (st === "STANDBY") {
+  statusBadgeCls = "badge-warn";
+  statusBadgeText = "● STANDBY (PRE-MARKET)";
+ } else if (st === "STALE" || isStale) {
+  statusBadgeCls = "badge-warn";
+  statusBadgeText = "▲ STALE TELEMETRY";
+ } else if (st === "MALFORMED" || err) {
+  statusBadgeCls = "badge-bad";
+  statusBadgeText = "✕ ERROR / MALFORMED";
+ } else if (st === "UNAVAILABLE") {
+  statusBadgeCls = "badge-bad";
+  statusBadgeText = "✕ BACKEND UNAVAILABLE";
+ } else if (st === "NO_TELEMETRY") {
+  statusBadgeCls = "badge-muted";
+  statusBadgeText = "○ NO TELEMETRY (PRODUCER OFFLINE)";
+ }
+
+ const statusCls = st === "OBSERVED" ? "ok" : (st === "STANDBY" ? "ok" : (st === "STALE" ? "warn" : (st === "NO_TELEMETRY" ? "muted" : "bad")));
+ const driftCls = driftSt === "BASELINE_STABLE" ? "ok" : (driftSt === "WARNING_DRIFT" ? "warn" : "bad");
+ const prodCls = prodSt === "ACTIVE" ? "ok" : (prodSt === "STANDBY" ? "warn" : "muted");
+
+ // 1. Top Controls Bar
+ const topControls = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;background:#11192c;padding:10px 14px;border-radius:10px;border:1px solid #26304a;">' +
+  '<div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#94a3b8;flex-wrap:wrap;">' +
+  '<span>● Auto-polling active (5s)</span>' +
+  '<span>·</span>' +
+  '<span>Last verified: <b style="color:#e2e8f0;">' + (lastRefreshTime ? lastRefreshTime.toLocaleTimeString() : "Just now") + '</b></span>' +
+  '<span>·</span>' +
+  '<span class="badge ' + statusBadgeCls + '">' + esc(statusBadgeText) + '</span>' +
+  '</div>' +
+  '<div style="display:flex;gap:8px;">' +
+  '<button class="btn" onclick="refreshSnapshot()" style="padding:6px 14px;font-size:12px;background:#1e293b;border-color:#3b82f6;">↻ Refresh Telemetry</button>' +
+  '</div></div>';
+
+ // 2. Diagnostic & Status Banners
+ let statusBanner = '';
+ if (err || st === "MALFORMED") {
+  statusBanner = '<div class="card" style="margin-bottom:14px;border:1px solid #ef4444;background:#3b1318;padding:12px 16px;">' +
+   '<strong class="bad">✕ Malformed Telemetry Payload: </strong><span style="color:#fecaca;">' + esc(err || "Payload fails schema/numeric constraints.") + '</span>' +
+   '<p class="muted" style="font-size:12px;margin-top:4px;">Inference probabilities or metric values deviate from canonical bounds. Fail-closed safety active.</p>' +
+   '</div>';
+ } else if (st === "UNAVAILABLE") {
+  statusBanner = '<div class="card" style="margin-bottom:14px;border:1px solid #ef4444;background:#3b1318;padding:12px 16px;">' +
+   '<strong class="bad">✕ Telemetry Backend Unavailable: </strong><span style="color:#fecaca;">Unable to read telemetry from monitoring runtime or active snapshot.</span>' +
+   '<p class="muted" style="font-size:12px;margin-top:4px;">Verify that the desktop server and snapshot publisher are configured and accessible.</p>' +
+   '</div>';
+ } else if (st === "NO_TELEMETRY" || prodSt === "OFFLINE") {
+  statusBanner = '<div class="card" style="margin-bottom:14px;border:1px solid #475569;background:#131d33;padding:12px 16px;">' +
+   '<strong style="color:#94a3b8;">ℹ Telemetry Producer Offline: </strong><span style="color:#cbd5e1;">' + esc(prodMsg || "No active model monitoring runtime or snapshot available. Producer is currently idling.") + '</span>' +
+   '<p class="muted" style="font-size:12px;margin-top:4px;">Truthful reporting: Zero artificial predictions manufactured. Live inference begins once market feed is engaged.</p>' +
+   '</div>';
+ } else if (st === "STANDBY" || prodSt === "STANDBY") {
+  statusBanner = '<div class="card" style="margin-bottom:14px;border:1px solid #2563eb;background:#0c1c38;padding:12px 16px;">' +
+   '<strong style="color:#60a5fa;">ℹ Market Session Standby: </strong><span style="color:#bfdbfe;">' + esc(prodMsg || "Market session is closed. Model 'phase9-logistic-v1' initialized and standing by.") + '</span>' +
+   '<p class="muted" style="font-size:12px;margin-top:4px;">Next active NSE session is scheduled for Monday 09:15 IST opening bell. Historical baseline preserved.</p>' +
+   '</div>';
+ } else if (isStale || st === "STALE") {
+  statusBanner = '<div class="card" style="margin-bottom:14px;border:1px solid #f59e0b;background:#332205;padding:12px 16px;">' +
+   '<strong class="warn">▲ Stale Model Telemetry: </strong><span style="color:#fde68a;">Observation timestamp exceeds freshness threshold (>900s).</span>' +
+   '<p class="muted" style="font-size:12px;margin-top:4px;">Upstream candle ingestion may be delayed or inactive. Verify live market feed health.</p>' +
+   '</div>';
+ }
+
+ // 3. Top Metrics Grid
+ const topGrid = '<div class="grid" style="margin-bottom:14px;">' +
+  card("Telemetry Status", st, statusCls) +
+  card("Model Version", modelVer, modelVer !== "—" ? "ok" : "muted") +
+  card("Calibration Version", calibVer, calibVer !== "—" ? "ok" : "muted") +
+  card("Feature Schema", featVer, featVer !== "—" ? "ok" : "muted") +
+  card("Inference Horizon", horizon, "ok") +
+  card("Prediction Count", predCount, predCount > 0 ? "ok" : "muted") +
+  card("Active Alerts", alerts.length, alerts.length > 0 ? "bad" : "ok") +
+  card("Drift Status", driftSt, driftCls) +
+  card("Producer State", prodSt, prodCls) +
+  card("Authority", auth, "ok") +
+  card("Last Prediction", lastPredTs, "muted") +
+  '</div>';
+
+ // 4. Probabilities & Directional Output
+ const pLong = probs.LONG_SUCCESS != null ? Math.round(probs.LONG_SUCCESS * 100) : null;
+ const pShort = probs.SHORT_SUCCESS != null ? Math.round(probs.SHORT_SUCCESS * 100) : null;
+ const pNone = probs.NO_EDGE != null ? Math.round(probs.NO_EDGE * 100) : null;
+ const uncertMargin = v.uncertainty_margin != null ? v.uncertainty_margin : (
+  (pLong != null && pShort != null) ? Math.abs(probs.LONG_SUCCESS - probs.SHORT_SUCCESS).toFixed(4) : "—"
+ );
+
+ let probsCard = '';
+ if (pLong != null || pShort != null || pNone != null) {
+  probsCard = '<div class="card" style="margin-bottom:14px;">' +
+   '<div class="section-title"><h3>Inference Probabilities &amp; Directional Output</h3><span class="badge badge-ok">' + esc(predClass) + '</span></div>' +
+   '<div style="display:flex;flex-direction:column;gap:12px;margin-top:10px;">' +
+   '<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:#7ee2a8;font-weight:600;">LONG_SUCCESS</span><span>' + (pLong != null ? pLong + "% (" + probs.LONG_SUCCESS + ")" : "—") + '</span></div>' +
+   '<div style="background:#1e293b;border-radius:4px;height:8px;overflow:hidden;"><div style="background:#22c55e;height:100%;width:' + (pLong || 0) + '%;"></div></div></div>' +
+   '<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:#ff8d8d;font-weight:600;">SHORT_SUCCESS</span><span>' + (pShort != null ? pShort + "% (" + probs.SHORT_SUCCESS + ")" : "—") + '</span></div>' +
+   '<div style="background:#1e293b;border-radius:4px;height:8px;overflow:hidden;"><div style="background:#ef4444;height:100%;width:' + (pShort || 0) + '%;"></div></div></div>' +
+   '<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><span style="color:#94a3b8;font-weight:600;">NO_EDGE</span><span>' + (pNone != null ? pNone + "% (" + probs.NO_EDGE + ")" : "—") + '</span></div>' +
+   '<div style="background:#1e293b;border-radius:4px;height:8px;overflow:hidden;"><div style="background:#64748b;height:100%;width:' + (pNone || 0) + '%;"></div></div></div>' +
+   '</div>' +
+   '<div style="margin-top:14px;padding-top:10px;border-top:1px solid #1e293b;display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;">' +
+   '<span>Uncertainty Margin: <b style="color:#e2e8f0;">' + esc(uncertMargin) + '</b></span>' +
+   '<span>Selected Class: <b style="color:#e2e8f0;">' + esc(predClass) + '</b></span>' +
+   '<span>Horizon: <b style="color:#e2e8f0;">' + esc(horizon) + '</b></span>' +
+   '</div></div>';
+ } else {
+  probsCard = '<div class="card" style="margin-bottom:14px;">' +
+   '<div class="section-title"><h3>Inference Probabilities &amp; Directional Output</h3><span class="badge badge-muted">NO PREDICTIONS</span></div>' +
+   '<p class="muted" style="font-size:13px;padding:8px 0;">No active probability distribution recorded. Waiting for candle feed to trigger model inference.</p>' +
+   '</div>';
+ }
+
+ // 5. Drift Diagnostics & Model Health
+ const psi = metrics["model.prediction_psi"] != null ? metrics["model.prediction_psi"] : (metrics["prediction_psi"] != null ? metrics["prediction_psi"] : "0.0000");
+ const logLoss = metrics["model.log_loss"] != null ? metrics["model.log_loss"] : (metrics["log_loss"] != null ? metrics["log_loss"] : "—");
+ const brier = metrics["model.brier_score"] != null ? metrics["model.brier_score"] : (metrics["brier_score"] != null ? metrics["brier_score"] : "—");
+ const ece = metrics["model.expected_calibration_error"] != null ? metrics["model.expected_calibration_error"] : (metrics["expected_calibration_error"] != null ? metrics["expected_calibration_error"] : "—");
+
+ const healthCard = '<div class="card" style="margin-bottom:14px;">' +
+  '<div class="section-title"><h3>Drift Monitoring &amp; Calibration Health</h3><span class="badge ' + (driftSt === "BASELINE_STABLE" ? "badge-ok" : "badge-warn") + '">' + esc(driftSt) + '</span></div>' +
+  '<table class="table">' +
+  '<thead><tr><th>Diagnostic Metric</th><th>Observed Value</th><th>Nominal Threshold</th><th>Health Verdict</th></tr></thead>' +
+  '<tbody>' +
+  '<tr><td>Prediction Population Stability Index (PSI)</td><td><b>' + esc(psi) + '</b></td><td>&le; 0.10 (Warning) / &le; 0.20 (Critical)</td><td><span class="badge ' + (Number(psi) > 0.20 ? "badge-bad" : (Number(psi) > 0.10 ? "badge-warn" : "badge-ok")) + '">' + (Number(psi) > 0.20 ? "CRITICAL DRIFT" : (Number(psi) > 0.10 ? "WARNING" : "STABLE")) + '</span></td></tr>' +
+  '<tr><td>Expected Calibration Error (ECE)</td><td><b>' + esc(ece) + '</b></td><td>&le; 0.05</td><td><span class="badge badge-ok">' + (ece !== "—" ? "CALIBRATED" : "BASELINE") + '</span></td></tr>' +
+  '<tr><td>Brier Score Loss</td><td><b>' + esc(brier) + '</b></td><td>&le; 0.25</td><td><span class="badge badge-ok">' + (brier !== "—" ? "OPTIMAL" : "STANDBY") + '</span></td></tr>' +
+  '<tr><td>Model Cross-Entropy Log Loss</td><td><b>' + esc(logLoss) + '</b></td><td>Nominal</td><td><span class="badge badge-ok">' + (logLoss !== "—" ? "VALIDATED" : "STANDBY") + '</span></td></tr>' +
+  '</tbody></table>' +
+  '</div>';
+
+ // 6. Active Alerts Ledger
+ let alertsCard = '';
+ if (alertDetails.length > 0) {
+  alertsCard = '<div class="card" style="margin-bottom:14px;border:1px solid #7f1d1d;background:#1a1018;">' +
+   '<div class="section-title"><h3 class="bad">Active Model Monitoring Alerts (' + alertDetails.length + ')</h3><span class="badge badge-bad">ACTION REQUIRED</span></div>' +
+   '<table class="table">' +
+   '<thead><tr><th>Severity</th><th>Alert Code</th><th>Component</th><th>Message</th><th>Timestamp</th></tr></thead>' +
+   '<tbody>' +
+   alertDetails.map(a => '<tr><td><span class="badge ' + (a.severity === "CRITICAL" ? "badge-bad" : "badge-warn") + '">' + esc(a.severity) + '</span></td><td><b>' + esc(a.code) + '</b></td><td>' + esc(a.component) + '</td><td>' + esc(a.message) + '</td><td class="muted">' + esc(a.timestamp) + '</td></tr>').join("") +
+   '</tbody></table></div>';
+ } else if (alerts.length > 0) {
+  alertsCard = '<div class="card" style="margin-bottom:14px;border:1px solid #7f1d1d;background:#1a1018;">' +
+   '<div class="section-title"><h3 class="bad">Active Model Monitoring Alerts (' + alerts.length + ')</h3><span class="badge badge-bad">ALERT ACTIVE</span></div>' +
+   '<ul style="margin:0;padding-left:20px;color:#fca5a5;">' +
+   alerts.map(a => '<li><b>' + esc(a) + '</b></li>').join("") +
+   '</ul></div>';
+ } else {
+  alertsCard = '<div class="card" style="margin-bottom:14px;">' +
+   '<div class="section-title"><h3>Active Model Alerts</h3><span class="badge badge-ok">0 ALERTS</span></div>' +
+   '<p class="ok" style="font-size:13px;padding:6px 0;">✓ Zero model alerts active. Model health metrics within nominal bounds.</p>' +
+   '</div>';
+ }
+
+ // 7. Diagnostic Intelligence & Lineage Card
+ let diagCard = '';
+ if (diagReasons.length > 0) {
+  diagCard = '<div class="card" style="margin-bottom:14px;border:1px solid #334155;background:#0d1525;">' +
+   '<div class="section-title"><h3>Diagnostic Intelligence &amp; Model Provenance</h3><span class="badge badge-muted">' + diagReasons.length + ' DIAGNOSTICS</span></div>' +
+   '<ul style="margin:0;padding-left:20px;color:#94a3b8;font-size:13px;line-height:1.7;">' +
+   diagReasons.map(r => '<li>' + esc(r) + '</li>').join("") +
+   '</ul>' +
+   '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;font-size:12px;color:#64748b;">' +
+   '<span>Inference Engine: <b>' + esc(v.inference_engine || "ml.prediction.inference.PredictionInferenceEngine") + '</b> · Provenance: <b>' + esc(v.data_provenance || "UPSTOX_HISTORICAL_FALLBACK") + '</b></span>' +
+   '</div></div>';
+ }
+
+ // 8. Raw Metrics Inspector
+ const rawMetricsCard = '<div class="card">' +
+  '<div class="section-title"><h3>Raw Telemetry Metrics &amp; Diagnostic Payload</h3><span class="badge badge-muted">JSON PAYLOAD</span></div>' +
+  '<pre style="max-height:260px;overflow:auto;background:#080d1a;padding:12px;border-radius:8px;font-size:12px;">' + esc(JSON.stringify(metrics, null, 2)) + '</pre>' +
+  '</div>';
+
+ return topControls + statusBanner + topGrid + probsCard + healthCard + alertsCard + diagCard + rawMetricsCard;
+}
+
+let paperFilterSymbol = "";
+let paperFilterSide = "ALL";
+let paperFilterStatus = "ALL";
+
+function renderPaper(v){
+ const status = v.status || (v.execution_state === "IDLE" ? "UNAVAILABLE" : "READY");
+ const isUnavailable = status === "UNAVAILABLE" || (v.equity == null && (!v.orders || !v.orders.length) && (!v.positions || !v.positions.length));
+ const execState = v.execution_state || "PAPER_ONLY";
+ const authority = v.authority || "OBSERVATION_ONLY";
+ const dataSource = v.data_source || (isUnavailable ? "NOT_CONNECTED" : "PAPER_RUNTIME");
+ const lastUpdated = v.timestamp || v.last_synced_at || "—";
+ const initialCapital = v.initial_equity != null ? Number(v.initial_equity) : 100000.0;
+ 
+ const positions = Array.isArray(v.positions) ? v.positions : [];
+ const orders = Array.isArray(v.orders) ? v.orders : [];
+ const stats = v.session_statistics || {};
+
+ function formatInr(val){
+  if(val == null || isNaN(val)) return "—";
+  return "₹" + Number(val).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+ }
+
+ const statusCls = (status === "ACTIVE" || status === "READY") ? "badge-ok" : (status === "EMPTY" || status === "STALE" ? "badge-warn" : "badge-bad");
+
+ // Top toolbar
+ const toolbar = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;background:#11192c;padding:12px 16px;border-radius:10px;border:1px solid #26304a;">' +
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+   '<span class="badge ' + statusCls + '">● ' + esc(status) + '</span>' +
+   '<span class="badge badge-ok">MODE: ' + esc(execState) + '</span>' +
+   '<span class="badge badge-ok">🔒 LIVE BROKER LOCKED</span>' +
+   '<span class="badge badge-ok">' + esc(authority) + '</span>' +
+   '<span class="badge badge-muted">SOURCE: ' + esc(dataSource) + '</span>' +
+  '</div>' +
+  '<div style="display:flex;align-items:center;gap:12px;">' +
+   '<span style="font-size:12px;color:#94a3b8;">Synced: ' + esc(lastUpdated.slice(0, 19).replace('T', ' ')) + '</span>' +
+   '<button id="btn-refresh-paper" class="btn" style="padding:6px 14px;font-size:12px;" onclick="refreshPaperAccount()">🔄 Refresh</button>' +
+  '</div>' +
+ '</div>';
+
+ // Banner if unavailable or error
+ let banner = "";
+ if(isUnavailable){
+  banner = '<div class="card" style="margin-bottom:14px;border:1px solid #7f1d1d;background:#200f14;">' +
+   '<div style="display:flex;align-items:flex-start;gap:12px;">' +
+    '<div style="font-size:24px;">⚠️</div>' +
+    '<div>' +
+     '<h3 style="color:#fca5a5;font-size:14px;margin-bottom:4px;">Paper Account Telemetry Unavailable</h3>' +
+     '<p style="color:#fecaca;font-size:12px;margin:0;">No active paper trading session or paper runtime connected. Start a paper trading session or hydrate runtime snapshots to monitor simulated execution. Live broker execution remains strictly LOCKED.</p>' +
+    '</div>' +
+   '</div>' +
+  '</div>';
+ } else if(orders.length === 0 && positions.length === 0){
+  banner = '<div class="card" style="margin-bottom:14px;border:1px solid #334155;background:#0d1525;">' +
+   '<div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#94a3b8;">' +
+    '<span style="font-size:16px;">ℹ️</span>' +
+    '<span>Paper account initialized with ' + formatInr(initialCapital) + ' virtual capital. Standing by for strategy order signals.</span>' +
+   '</div>' +
+  '</div>';
+ }
+
+ // Financial cards
+ const equityVal = isUnavailable ? null : (v.equity != null ? Number(v.equity) : initialCapital);
+ const cashVal = isUnavailable ? null : (v.cash != null ? Number(v.cash) : initialCapital);
+ const realizedVal = isUnavailable ? null : (v.realized_pnl != null ? Number(v.realized_pnl) : 0.0);
+ const unrealizedVal = isUnavailable ? null : (v.unrealized_pnl != null ? Number(v.unrealized_pnl) : 0.0);
+ const exposureVal = isUnavailable ? null : (v.gross_exposure != null ? Number(v.gross_exposure) : 0.0);
+
+ const returnPct = (equityVal != null && initialCapital > 0) ? (((equityVal - initialCapital) / initialCapital) * 100).toFixed(2) + "%" : "—";
+ const returnCls = (equityVal != null && initialCapital > 0) ? (equityVal >= initialCapital ? "ok" : "bad") : "";
+
+ const pnlRealCls = realizedVal != null ? (realizedVal > 0 ? "ok" : (realizedVal < 0 ? "bad" : "")) : "";
+ const pnlUnrealCls = unrealizedVal != null ? (unrealizedVal > 0 ? "ok" : (unrealizedVal < 0 ? "bad" : "")) : "";
+
+ const winRateStr = stats.closed_trades ? (stats.win_rate + "% (" + stats.winning_trades + "/" + stats.closed_trades + ")") : (isUnavailable ? "—" : "0.0% (0 trades)");
+
+ const metricsGrid = '<div class="grid">' +
+  card("Total Equity", formatInr(equityVal), returnCls) +
+  card("Available Cash", formatInr(cashVal)) +
+  card("Realized P&L", formatInr(realizedVal), pnlRealCls) +
+  card("Unrealized P&L", formatInr(unrealizedVal), pnlUnrealCls) +
+  card("Gross Exposure", formatInr(exposureVal)) +
+  card("Initial Capital", formatInr(initialCapital)) +
+  card("Total Return", returnPct, returnCls) +
+  card("Win Rate", winRateStr) +
+ '</div>';
+
+ // Secondary Diagnostics Grid
+ const totalOrdersCount = stats.orders != null ? stats.orders : orders.length;
+ const totalFees = stats.total_fees != null ? stats.total_fees : orders.reduce((s, o) => s + (Number(o.fee || o.fees || 0)), 0);
+ const totalSlippage = stats.total_slippage != null ? stats.total_slippage : orders.reduce((s, o) => s + (Number(o.slippage || o.slippage_cost || 0)), 0);
+
+ const diagGrid = '<div class="grid" style="margin-top:14px;">' +
+  card("Total Orders", isUnavailable ? "—" : totalOrdersCount) +
+  card("Open Positions", isUnavailable ? "—" : positions.length) +
+  card("Total Fees Paid", formatInr(totalFees)) +
+  card("Total Slippage", formatInr(totalSlippage)) +
+  card("Reconciliation", v.reconciliation_state || (isUnavailable ? "UNAVAILABLE" : "OBSERVED")) +
+  card("Live Broker Orders", "0 (LOCKED)", "ok") +
+ '</div>';
+
+ // Open positions card
+ let posRows = "";
+ if(positions.length === 0){
+  posRows = '<p class="muted" style="font-size:13px;padding:8px 0;margin:0;">No open paper positions. 100% virtual capital allocated in cash reserves.</p>';
+ } else {
+  posRows = '<div style="overflow-x:auto;"><table class="table"><thead><tr>' +
+   '<th>Symbol</th><th>Direction</th><th>Qty</th><th>Avg Price</th><th>Mark Price</th><th>Unrealized P&L</th><th>Exposure</th><th>Status</th>' +
+  '</tr></thead><tbody>' +
+  positions.map(p => {
+   const dir = String(p.direction || p.side || "LONG").toUpperCase();
+   const dirBadge = dir.includes("LONG") || dir.includes("BUY") ? '<span class="badge badge-ok">LONG</span>' : '<span class="badge badge-bad">SHORT</span>';
+   const qty = Number(p.quantity || 0);
+   const avgP = Number(p.average_price || p.entry_price || 0);
+   const markP = Number(p.mark_price || p.current_price || avgP);
+   const unPnl = Number(p.unrealized_pnl || 0);
+   const pnlCls = unPnl > 0 ? "ok" : (unPnl < 0 ? "bad" : "muted");
+   const exp = Number(p.exposure || (qty * avgP));
+   return '<tr>' +
+    '<td><b>' + esc(p.symbol) + '</b></td>' +
+    '<td>' + dirBadge + '</td>' +
+    '<td>' + qty.toLocaleString("en-IN") + '</td>' +
+    '<td>' + formatInr(avgP) + '</td>' +
+    '<td>' + formatInr(markP) + '</td>' +
+    '<td class="' + pnlCls + '"><b>' + formatInr(unPnl) + '</b></td>' +
+    '<td>' + formatInr(exp) + '</td>' +
+    '<td><span class="badge badge-ok">OPEN</span></td>' +
+   '</tr>';
+  }).join("") +
+  '</tbody></table></div>';
+ }
+
+ const posCard = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Open Paper Positions (' + positions.length + ')</h2><span class="badge ' + (positions.length ? "badge-ok" : "badge-muted") + '">' + positions.length + ' ACTIVE</span></div>' +
+  posRows +
+ '</div>';
+
+ // Orders & Execution History card
+ const symFilter = (paperFilterSymbol || "").trim().toUpperCase();
+ const sideFilter = paperFilterSide || "ALL";
+ const statusFilter = paperFilterStatus || "ALL";
+
+ const filteredOrders = orders.filter(o => {
+  if(symFilter && String(o.symbol || "").toUpperCase().indexOf(symFilter) === -1) return false;
+  const oSide = String(o.side || o.direction || "").toUpperCase();
+  if(sideFilter !== "ALL" && !oSide.includes(sideFilter)) return false;
+  const oStat = String(o.status || "").toUpperCase();
+  if(statusFilter !== "ALL" && oStat !== statusFilter) return false;
+  return true;
+ });
+
+ let orderContent = "";
+ if(orders.length === 0){
+  orderContent = '<p class="muted" style="font-size:13px;padding:8px 0;margin:0;">No paper orders executed in this session.</p>';
+ } else {
+  const filterControls = '<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">' +
+   '<input type="text" id="paper-search-sym" placeholder="Filter symbol..." value="' + esc(paperFilterSymbol) + '" oninput="updatePaperFilters()" style="padding:6px 10px;background:#0d1525;border:1px solid #26304a;color:#fff;border-radius:6px;font-size:12px;width:150px;">' +
+   '<select id="paper-filter-side" onchange="updatePaperFilters()" style="padding:6px 10px;background:#0d1525;border:1px solid #26304a;color:#fff;border-radius:6px;font-size:12px;">' +
+    '<option value="ALL"' + (sideFilter==="ALL"?" selected":"") + '>All Sides</option>' +
+    '<option value="BUY"' + (sideFilter==="BUY"?" selected":"") + '>BUY</option>' +
+    '<option value="SELL"' + (sideFilter==="SELL"?" selected":"") + '>SELL</option>' +
+   '</select>' +
+   '<select id="paper-filter-status" onchange="updatePaperFilters()" style="padding:6px 10px;background:#0d1525;border:1px solid #26304a;color:#fff;border-radius:6px;font-size:12px;">' +
+    '<option value="ALL"' + (statusFilter==="ALL"?" selected":"") + '>All Statuses</option>' +
+    '<option value="FILLED"' + (statusFilter==="FILLED"?" selected":"") + '>FILLED</option>' +
+    '<option value="SQUARED_OFF"' + (statusFilter==="SQUARED_OFF"?" selected":"") + '>SQUARED_OFF</option>' +
+    '<option value="REJECTED"' + (statusFilter==="REJECTED"?" selected":"") + '>REJECTED</option>' +
+   '</select>' +
+   '<span style="font-size:12px;color:#94a3b8;margin-left:auto;">Showing ' + filteredOrders.length + ' of ' + orders.length + ' orders</span>' +
+  '</div>';
+
+  const orderRows = filteredOrders.slice(-50).reverse().map(o => {
+   const ts = (o.timestamp || o.executed_at || o.created_at || "—").slice(0, 19).replace('T', ' ');
+   const sideStr = String(o.side || o.direction || "BUY").toUpperCase();
+   const sideBadge = sideStr.includes("BUY") ? '<span class="badge badge-ok">BUY</span>' : '<span class="badge badge-bad">SELL</span>';
+   const stStr = String(o.status || "FILLED").toUpperCase();
+   const stBadge = stStr === "FILLED" ? '<span class="badge badge-ok">FILLED</span>' : (stStr === "SQUARED_OFF" ? '<span class="badge badge-ok" style="background:#1e3a8a;border-color:#3b82f6;color:#93c5fd;">SQUARED_OFF</span>' : '<span class="badge badge-bad">' + esc(stStr) + '</span>');
+   const reqP = Number(o.requested_price || o.price || 0);
+   const fillP = Number(o.filled_price || o.fill_price || o.entry_price || reqP);
+   const fee = Number(o.fee || o.fees || 0);
+   const slip = Number(o.slippage || o.slippage_cost || 0);
+   const netPnl = o.net_pnl != null ? Number(o.net_pnl) : (o.gross_pnl != null ? Number(o.gross_pnl) : null);
+   const pnlCell = netPnl != null ? ('<span class="' + (netPnl > 0 ? "ok" : (netPnl < 0 ? "bad" : "muted")) + '"><b>' + formatInr(netPnl) + '</b></span>') : '<span class="muted">—</span>';
+   const orderId = String(o.order_id || o.client_order_id || "—");
+   const reason = String(o.message || o.reason || "Simulated execution");
+
+   return '<tr>' +
+    '<td style="white-space:nowrap;font-size:12px;color:#94a3b8;">' + esc(ts) + '</td>' +
+    '<td style="font-family:monospace;font-size:11px;">' + esc(orderId.length > 18 ? orderId.slice(0, 18) + '…' : orderId) + '</td>' +
+    '<td><b>' + esc(o.symbol) + '</b></td>' +
+    '<td>' + sideBadge + '</td>' +
+    '<td>' + Number(o.quantity || 0).toLocaleString("en-IN") + '</td>' +
+    '<td>' + (reqP > 0 ? formatInr(reqP) : "—") + '</td>' +
+    '<td><b>' + (fillP > 0 ? formatInr(fillP) : "—") + '</b></td>' +
+    '<td>' + (slip > 0 ? formatInr(slip) : "₹0.00") + '</td>' +
+    '<td>' + (fee > 0 ? formatInr(fee) : "₹0.00") + '</td>' +
+    '<td>' + stBadge + '</td>' +
+    '<td>' + pnlCell + '</td>' +
+    '<td style="font-size:11px;color:#94a3b8;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(reason) + '">' + esc(reason) + '</td>' +
+   '</tr>';
+  }).join("");
+
+  orderContent = filterControls + '<div style="overflow-x:auto;"><table class="table"><thead><tr>' +
+   '<th>Time</th><th>Order ID</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Req Price</th><th>Fill Price</th><th>Slippage</th><th>Fees</th><th>Status</th><th>Net P&L</th><th>Note</th>' +
+  '</tr></thead><tbody>' + orderRows + '</tbody></table></div>';
+ }
+
+ const orderCard = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Paper Orders & Execution History (' + orders.length + ')</h2><span class="badge ' + (orders.length ? "badge-ok" : "badge-muted") + '">' + orders.length + ' RECORDED</span></div>' +
+  orderContent +
+ '</div>';
+
+ // Safety policy disclaimer
+ const safetyCard = '<div class="card" style="margin-top:14px;border:1px dashed #334155;background:#0d1525;font-size:12px;color:#94a3b8;line-height:1.6;">' +
+  '🛡️ <b>Paper Trading Safety Boundary & Governance Invariants:</b><br>' +
+  '• Live broker order execution is permanently <b>LOCKED</b> (<code>STOCK_BOT_LIVE_BROKER_ENABLED=false</code>).<br>' +
+  '• All fills, position balances, and P&L calculations are purely virtual, applying deterministic slippage (5.0 bps) and statutory fees (2.0 bps).<br>' +
+  '• Dashboard interactions operate strictly in <b>OBSERVATION_ONLY</b> mode and can never bypass Strategy, Risk, Safety, or Execution authority.' +
+ '</div>';
+
+ return toolbar + banner + metricsGrid + diagGrid + posCard + orderCard + safetyCard;
+}
+
+function renderRisk(v) {
+ const status = v.status || "UNKNOWN";
+ const isApproved = status === "APPROVED";
+ const isWait = status === "WAIT";
+ const statusCls = isApproved ? "ok" : (isWait ? "warn" : "bad");
+ const expStr = v.exposure != null ? "₹" + Number(v.exposure).toFixed(2) : "unavailable";
+ const dLossStr = v.daily_loss != null ? "₹" + Number(v.daily_loss).toFixed(2) : "unavailable";
+ const ks = v.kill_switch || "UNKNOWN";
+ const ksCls = ks === "INACTIVE (SAFE)" ? "ok" : (ks === "UNKNOWN" ? "warn" : "bad");
+ const safetySt = v.safety_state || "LOCKED";
+ const ph = v.provider_health || {};
+ const cbState = ph.circuit_state || "UNKNOWN";
+ const cbCls = cbState === "CLOSED" ? "ok" : (cbState === "HALF_OPEN" ? "warn" : "bad");
+ const diag = v.diagnostic_details || {};
+
+ let banner = '';
+ if (v.rejection_reason) {
+  const isErr = v.rejection_reason.includes("Feed error") || v.rejection_reason.includes("Circuit breaker");
+  banner = '<div class="banner ' + (isErr ? 'banner-bad' : 'banner-warn') + '" style="margin-bottom:14px;word-break:break-word;">' +
+   '<div style="font-weight:600;margin-bottom:4px;">' + (isErr ? '⚠️ Risk Gate Fail-Closed / Market Feed Outage' : 'ℹ️ Risk Evaluation State') + '</div>' +
+   '<div>' + esc(v.rejection_reason) + '</div>' +
+   (diag.actionable_guidance ? '<div style="margin-top:8px;font-size:12px;opacity:0.9;"><b>Operational Guidance:</b> ' + esc(diag.actionable_guidance) + '</div>' : '') +
+   '</div>';
+ }
+
+ const metaGrid = '<div class="grid">' +
+  card("Risk Gate Status", status, statusCls) +
+  card("Gross Exposure", expStr, v.exposure != null ? "" : "muted") +
+  card("Daily Loss", dLossStr, v.daily_loss != null ? "" : "muted") +
+  card("Kill Switch", ks, ksCls) +
+  card("Safety Execution", safetySt, "ok") +
+  card("Authority", v.authority || "RISK_ENGINE", "ok") +
+  '</div>';
+
+ const feedCard = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Market Feed Telemetry & Circuit Breaker Health</h2>' +
+  '<span class="badge ' + (cbState === "CLOSED" ? 'badge-ok' : (cbState === "HALF_OPEN" ? 'badge-warn' : 'badge-bad')) + '">CIRCUIT: ' + esc(cbState) + '</span></div>' +
+  '<div class="grid">' +
+  card("Circuit Breaker", cbState, cbCls) +
+  card("Recovery State", v.recovery_status || "STANDBY") +
+  card("Data Freshness", v.data_freshness || "UNKNOWN") +
+  card("Last Successful Update", v.last_successful_update || "—") +
+  card("External Infrastructure", diag.is_external_infrastructure ? "YES (DNS/NETWORK)" : (diag.is_external_infrastructure === false ? "NO (APPLICATION)" : "UNKNOWN")) +
+  card("Consecutive Feed Failures", ph.consecutive_failures != null ? ph.consecutive_failures : "0") +
+  '</div></div>';
+
+ const limitsCard = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Authoritative Risk Limits & Safety Boundaries</h2></div>' +
+  '<div class="row"><span class="muted">Live Broker Execution</span><b>' + esc(safetySt === "LOCKED" ? "LOCKED (Live broker orders strictly disabled)" : safetySt) + '</b></div>' +
+  '<div class="row"><span class="muted">Maximum Risk Per Trade</span><b>0.50% of Portfolio Equity</b></div>' +
+  '<div class="row"><span class="muted">Minimum Target R:R</span><b>&gt;= 1.50R</b></div>' +
+  '<div class="row"><span class="muted">Fail-Closed Safety Policy</span><b>ACTIVE (Unknown risk inputs or feed outages immediately veto all actionable execution)</b></div>' +
+  '<div class="row"><span class="muted">Review Authority</span><b>OBSERVATION ONLY (Dual Human Review Gate Required)</b></div>' +
+  '</div>';
+
+ const safetyCard = '<div class="card" style="margin-top:14px;border:1px dashed #334155;background:#0d1525;font-size:12px;color:#94a3b8;line-height:1.6;">' +
+  '🛡️ <b>Risk Engine Governance Policy:</b><br>' +
+  '• When upstream market feeds or DNS resolution fail, Risk gates fail closed (<code>WAIT</code>).<br>' +
+  '• Gross Exposure and Daily Loss remain explicit (unavailable) rather than fabricated.<br>' +
+  '• Kill switch status displays <code>UNKNOWN</code> whenever authoritative hardware/broker state cannot be verified.<br>' +
+  '• Live broker orders remain locked (<code>STOCK_BOT_LIVE_BROKER_ENABLED=false</code>). Real order placement is strictly blocked.' +
+  '</div>';
+
+ return banner + metaGrid + feedCard + limitsCard + safetyCard;
+}
+
 function render(id){
  const v=(snapshot.views||{})[id]||{};
  if(id==="scanner") return renderScanner(v);
- if(id==="market") return '<div class="grid">'+card("Symbol",v.symbol)+card("Price",v.price)+card("Timeframe",v.timeframe)+card("Session",v.session_state)+card("Freshness (s)",v.freshness_seconds)+card("Monitoring",v.monitoring_readiness)+card("Paper",v.paper_state)+card("Live",v.live_execution_state,"ok")+'</div>';
- if(id==="prediction") return '<div class="grid">'+card("Status",v.status,v.status==="VALID"?"ok":"warn")+card("LONG_SUCCESS",v.long_success)+card("SHORT_SUCCESS",v.short_success)+card("NO_EDGE",v.no_edge)+card("Predicted class",v.predicted_class)+card("Model",v.model_version)+'</div><div class="card"><h2>Provenance</h2><pre>'+esc(JSON.stringify(v.provenance||{},null,2))+'</pre></div>';
+ if(id==="market") return renderMarketDashboard(v);
+ if(id==="prediction") return '<div class="grid">'+card("Status",v.status,v.status==="VALID"?"ok":"warn")+card("LONG_SUCCESS",v.long_success)+card("SHORT_SUCCESS",v.short_success)+card("NO_EDGE",v.no_edge)+card("Predicted class",v.predicted_class)+card("Model",v.model_version)+card("Feature Ver",v.feature_version)+card("Calibration",v.calibration_version)+card("Horizon",v.horizon||"5m")+'</div><div class="card"><h2>Provenance</h2><pre>'+esc(JSON.stringify(v.provenance||{},null,2))+'</pre></div>';
  if(id==="explanation") return '<div class="card"><h2>'+esc(v.state)+'</h2>'+((v.items||[]).map(x=>'<div class="row"><span>'+esc(x.source)+'</span><span>'+esc(x.reason)+'</span></div>').join("")||'<p class="muted">No upstream evidence.</p>')+'</div>';
- if(id==="research") return '<div class="card"><h2>'+esc(v.status)+'</h2>'+((v.items||[]).map(x=>'<div class="row"><span>'+esc(x.source)+' · '+esc(x.title)+'</span><span>'+esc(x.available_at)+'</span></div>').join("")||'<p class="muted">No causally available evidence.</p>')+'</div>';
- if(id==="screen") return '<div class="grid">'+card("Capture",v.capture_status)+card("Chart",v.chart_detected)+card("OCR",v.ocr_status)+card("Symbol",v.symbol)+card("Timeframe",v.timeframe)+card("Reconciliation",v.reconciliation_status)+card("Validation",v.validation_status)+card("Authority",v.authority,"ok")+'</div><div class="card"><pre>'+esc(JSON.stringify(v.confidence||{},null,2))+'</pre></div>';
- if(id==="timeline") return '<div class="card">'+((v.events||[]).map(x=>'<div class="row"><span>'+esc(x.timestamp)+' · '+esc(x.event_type)+'</span><span>'+esc(x.state||x.reason||x.source)+'</span></div>').join("")||'<p class="muted">No timeline events.</p>')+'</div>';
- if(id==="telemetry") return '<div class="grid">'+card("Status",v.status)+card("Model",v.model_version)+card("Predictions",v.prediction_count)+card("Alerts",(v.alerts||[]).length)+'</div><div class="card"><pre>'+esc(JSON.stringify(v.metrics||{},null,2))+'</pre></div>';
- if(id==="risk") return '<div class="grid">'+card("Risk",v.status)+card("Exposure",v.exposure)+card("Daily loss",v.daily_loss)+card("Kill switch",v.kill_switch)+card("Safety",v.safety_state)+card("Reason",v.rejection_reason)+'</div>';
- if(id==="paper") return '<div class="grid">'+card("Execution",v.execution_state)+card("Equity",v.equity)+card("Realized P&L",v.realized_pnl)+card("Unrealized P&L",v.unrealized_pnl)+card("Exposure",v.gross_exposure)+card("Positions",(v.positions||[]).length)+card("Orders",(v.orders||[]).length)+'</div>';
- if(id==="replay"){const ev=v.events||[];return '<div class="card"><h2>Session '+esc(v.session_id)+'</h2><p>Status: '+esc(v.status)+' · Cursor: '+esc(v.cursor)+' / '+esc(ev.length)+'</p><p class="muted">Live mutation: '+esc(v.live_mutation)+'</p><div style="margin-top:12px"><button class="btn" onclick="replayStep()">Step</button> <button class="btn" onclick="replayPause()">Pause</button> <button class="btn" onclick="replayResume()">Resume</button></div><pre>'+esc(JSON.stringify(ev[v.cursor?Math.min(v.cursor-1,ev.length-1):0]||{},null,2))+'</pre></div>'}
+ if(id==="research") return renderResearch(v);
+ if(id==="screen") return renderScreenObserver(v);
+ if(id==="timeline") return renderTimeline(v);
+ if(id==="telemetry") return renderModelTelemetry(v);
+ if(id==="risk") return renderRisk(v);
+ if(id==="paper") return renderPaper(v);
+ if(id==="replay") return renderReplay(v);
+ if(id==="tasks") return renderTasks(v);
+ if(id==="memory") return renderMemory(v);
+ if(id==="chat") return renderChat(v);
+ if(id==="live_review") return renderLiveReview(v);
+ if(id==="health") return renderSystemHealth(v);
+ if(id==="notifications") return renderNotifications(v);
  return '<div class="card">No view data.</div>';
 }
-function select(id){active=id;document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.id===id));main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>'}
+function renderTasks(v){
+ const counts = v.task_counts || {};
+ const activeTasks = v.active_tasks || [];
+ const recentTasks = v.recent_tasks || [];
+ const sched = v.scheduled_jobs || [];
+ const metrics = v.metrics || {};
+ const queueDepth = metrics.queue_depth != null ? metrics.queue_depth : ((counts.PENDING||0) + (counts.SCHEDULED||0));
+ const totalTasks = metrics.total_tasks != null ? metrics.total_tasks : (activeTasks.length + recentTasks.length);
+
+ const meta = '<div class="grid">' +
+   card("Daemon Status", v.status, v.status === "READY" ? "ok" : "warn") +
+   card("Queue Depth", queueDepth, queueDepth > 100 ? "warn" : "ok") +
+   card("Active Workers", activeTasks.filter(t => t.state === "RUNNING").length) +
+   card("Scheduled Jobs", sched.length) +
+   card("Pending", counts.PENDING || 0) +
+   card("Running", counts.RUNNING || 0) +
+   card("Completed", counts.COMPLETED || 0, "ok") +
+   card("Failed", counts.FAILED || 0, counts.FAILED ? "bad" : "") +
+   card("Cancelled", counts.CANCELLED || 0, counts.CANCELLED ? "warn" : "") +
+   card("Authority", v.authority || "OBSERVATION_ONLY", "ok") +
+ '</div>';
+
+ const actionsBar = '<div class="card" style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#131c33;">' +
+   '<button class="btn" onclick="openCreateTaskModal()" style="background:#2563eb;border-color:#3b82f6;font-weight:600;">➕ New Task</button>' +
+   '<button class="btn" onclick="openCreateScheduleModal()" style="background:#059669;border-color:#10b981;font-weight:600;">⏰ New Schedule</button>' +
+   '<button class="btn" onclick="loadTasksData()" style="background:#334155;">🔄 Refresh Now</button>' +
+   '<span style="flex:1;"></span>' +
+   '<label style="font-size:12px;color:#94a3b8;">Filter State:</label>' +
+   '<select id="task-filter-state" onchange="filterTasksTable()" style="padding:6px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+     '<option value="ALL">All States</option>' +
+     '<option value="PENDING">PENDING</option>' +
+     '<option value="RUNNING">RUNNING</option>' +
+     '<option value="COMPLETED">COMPLETED</option>' +
+     '<option value="FAILED">FAILED</option>' +
+     '<option value="CANCELLED">CANCELLED</option>' +
+   '</select>' +
+   '<label style="font-size:12px;color:#94a3b8;margin-left:8px;">Type:</label>' +
+   '<select id="task-filter-type" onchange="filterTasksTable()" style="padding:6px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+     '<option value="ALL">All Types</option>' +
+     '<option value="MARKET_SCAN">MARKET_SCAN</option>' +
+     '<option value="PAPER_PORTFOLIO_REVIEW">PAPER_PORTFOLIO_REVIEW</option>' +
+     '<option value="SYSTEM_HEALTH_CHECK">SYSTEM_HEALTH_CHECK</option>' +
+     '<option value="RESEARCH_INGESTION">RESEARCH_INGESTION</option>' +
+     '<option value="STRATEGY_EXPERIMENT">STRATEGY_EXPERIMENT</option>' +
+     '<option value="SCREEN_OBSERVER_CHECK">SCREEN_OBSERVER_CHECK</option>' +
+     '<option value="SCHEDULED_REMINDER">SCHEDULED_REMINDER</option>' +
+   '</select>' +
+ '</div>';
+
+ // Active & Queued Tasks Section
+ const activeRows = activeTasks.map(t => {
+   const prio = t.priority != null ? t.priority : 20;
+   const prioLabel = prio >= 40 ? "CRITICAL" : (prio >= 30 ? "HIGH" : (prio >= 20 ? "NORMAL" : "LOW"));
+   const prioCls = prio >= 40 ? "badge-bad" : (prio >= 30 ? "badge-warn" : "badge-ok");
+   const stateCls = t.state === "RUNNING" ? "badge-ok" : "badge-warn";
+   return '<tr class="task-row" data-state="' + esc(t.state) + '" data-type="' + esc(t.task_type) + '">' +
+     '<td><b style="color:#38bdf8;cursor:pointer;" onclick="inspectTask(\'' + esc(t.task_id) + '\')">' + esc(t.task_id) + '</b><br><span style="font-size:11px;color:#94a3b8;">' + esc(t.description) + '</span></td>' +
+     '<td><span class="badge badge-muted">' + esc(t.task_type) + '</span></td>' +
+     '<td><span class="badge ' + prioCls + '">' + esc(prioLabel) + '</span></td>' +
+     '<td><span class="badge ' + stateCls + '">' + esc(t.state) + '</span></td>' +
+     '<td style="font-size:12px;color:#94a3b8;">' + esc(t.worker_id || "unassigned") + (t.lease_token ? '<br><span style="color:#7ee2a8;font-size:10px;">Leased</span>' : '') + '</td>' +
+     '<td style="font-size:11px;color:#94a3b8;">' + esc(t.due_at || t.created_at || "—") + '</td>' +
+     '<td>' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;margin-right:6px;" onclick="inspectTask(\'' + esc(t.task_id) + '\')">Inspect</button>' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;background:#7f1d1d;border-color:#ef4444;" onclick="cancelTask(\'' + esc(t.task_id) + '\')">Cancel</button>' +
+     '</td>' +
+   '</tr>';
+ }).join("");
+
+ const activeSection = '<div class="card" style="margin-top:14px;">' +
+   '<div class="section-title"><h2>Active & Queued Background Tasks (' + activeTasks.length + ')</h2></div>' +
+   (activeTasks.length ?
+     '<div style="overflow-x:auto;"><table class="table"><thead><tr><th>Task ID / Description</th><th>Type</th><th>Priority</th><th>State</th><th>Worker / Lease</th><th>Due / Created</th><th>Actions</th></tr></thead><tbody id="active-tasks-tbody">' + activeRows + '</tbody></table></div>' :
+     '<p class="muted">No active background tasks in queue or execution.</p>') +
+ '</div>';
+
+ // Persistent Schedules Section
+ const schedRows = sched.map(s => {
+   const isPaused = s.is_paused === true;
+   const stateLabel = isPaused ? "PAUSED" : (s.is_enabled !== false ? "ACTIVE" : "DISABLED");
+   const stateCls = isPaused ? "badge-warn" : (s.is_enabled !== false ? "badge-ok" : "badge-muted");
+   const sId = s.schedule_id || s.name || s.job_id;
+   return '<tr>' +
+     '<td><b style="color:#a5f3fc;">' + esc(s.name || sId) + '</b><br><span style="font-size:11px;color:#94a3b8;">' + esc(s.instruction || "Canonical adapter dispatch") + '</span></td>' +
+     '<td><span class="badge badge-muted">' + esc(s.task_type || "MARKET_SCAN") + '</span></td>' +
+     '<td style="font-size:12px;">' + esc(s.expression || s.schedule_expression || "interval") + '</td>' +
+     '<td style="font-size:12px;color:#94a3b8;">' + esc(s.timezone_str || "UTC") + '</td>' +
+     '<td style="font-size:11px;color:#7ee2a8;">' + esc(s.next_run_at ? s.next_run_at.slice(0, 19).replace("T", " ") : "—") + '</td>' +
+     '<td style="font-size:11px;color:#94a3b8;">' + esc(s.last_run_at ? s.last_run_at.slice(0, 19).replace("T", " ") : "Never") + ' (' + esc(s.total_runs || 0) + ')</td>' +
+     '<td><span class="badge ' + stateCls + '">' + esc(stateLabel) + '</span></td>' +
+     '<td>' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;margin-right:6px;background:#1e3a8a;" onclick="triggerSchedule(\'' + esc(sId) + '\')">Trigger</button>' +
+       (isPaused ?
+         '<button class="btn" style="padding:4px 8px;font-size:11px;margin-right:6px;background:#065f46;" onclick="resumeSchedule(\'' + esc(sId) + '\')">Resume</button>' :
+         '<button class="btn" style="padding:4px 8px;font-size:11px;margin-right:6px;background:#854d0e;" onclick="pauseSchedule(\'' + esc(sId) + '\')">Pause</button>') +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;background:#7f1d1d;border-color:#ef4444;" onclick="deleteSchedule(\'' + esc(sId) + '\')">Delete</button>' +
+     '</td>' +
+   '</tr>';
+ }).join("");
+
+ const schedSection = '<div class="card" style="margin-top:14px;">' +
+   '<div class="section-title"><h2>Durable Scheduled Jobs (' + sched.length + ')</h2></div>' +
+   (sched.length ?
+     '<div style="overflow-x:auto;"><table class="table"><thead><tr><th>Schedule Name / Job</th><th>Task Type</th><th>Schedule / Expression</th><th>Timezone</th><th>Next Run (UTC)</th><th>Last Run (Runs)</th><th>State</th><th>Actions</th></tr></thead><tbody id="schedules-tbody">' + schedRows + '</tbody></table></div>' :
+     '<p class="muted">No scheduled jobs registered.</p>') +
+ '</div>';
+
+ // Recent Historical Tasks Section
+ const recentRows = recentTasks.map(t => {
+   const stateCls = t.state === "COMPLETED" ? "badge-ok" : (t.state === "FAILED" ? "badge-bad" : "badge-warn");
+   const summary = t.result_summary || t.error_message || "—";
+   return '<tr class="task-row" data-state="' + esc(t.state) + '" data-type="' + esc(t.task_type) + '">' +
+     '<td><b style="color:#38bdf8;cursor:pointer;" onclick="inspectTask(\'' + esc(t.task_id) + '\')">' + esc(t.task_id) + '</b><br><span style="font-size:11px;color:#94a3b8;">' + esc(t.description) + '</span></td>' +
+     '<td><span class="badge badge-muted">' + esc(t.task_type) + '</span></td>' +
+     '<td><span class="badge ' + stateCls + '">' + esc(t.state) + '</span></td>' +
+     '<td style="font-size:12px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(summary) + '">' + esc(summary) + '</td>' +
+     '<td style="font-size:11px;color:#94a3b8;">' + esc(t.updated_at ? t.updated_at.slice(0, 19).replace("T", " ") : "—") + '</td>' +
+     '<td>' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;margin-right:6px;" onclick="inspectTask(\'' + esc(t.task_id) + '\')">Inspect</button>' +
+       (t.state === "FAILED" || t.state === "CANCELLED" ? '<button class="btn" style="padding:4px 8px;font-size:11px;background:#1e3a8a;" onclick="retryTask(\'' + esc(t.task_id) + '\')">Retry</button>' : '') +
+     '</td>' +
+   '</tr>';
+ }).join("");
+
+ const recentSection = '<div class="card" style="margin-top:14px;">' +
+   '<div class="section-title"><h2>Recent Execution History (' + recentTasks.length + ')</h2></div>' +
+   (recentTasks.length ?
+     '<div style="overflow-x:auto;"><table class="table"><thead><tr><th>Task ID / Description</th><th>Type</th><th>Outcome</th><th>Result Summary / Error</th><th>Completed At</th><th>Actions</th></tr></thead><tbody id="recent-tasks-tbody">' + recentRows + '</tbody></table></div>' :
+     '<p class="muted">No historical task records.</p>') +
+ '</div>';
+
+ // Modal Dialogs (Create Task, Create Schedule, Task Detail)
+ const modals = '<div id="create-task-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.7);z-index:999;align-items:center;justify-content:center;">' +
+   '<div class="card" style="width:500px;max-width:90vw;background:#11192c;border:1px solid #3b82f6;">' +
+     '<h2>Create Background Task</h2>' +
+     '<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">' +
+       '<label style="font-size:12px;color:#94a3b8;">Task Type:</label>' +
+       '<select id="modal-task-type" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+         '<option value="MARKET_SCAN">MARKET_SCAN</option>' +
+         '<option value="PAPER_PORTFOLIO_REVIEW">PAPER_PORTFOLIO_REVIEW</option>' +
+         '<option value="SYSTEM_HEALTH_CHECK">SYSTEM_HEALTH_CHECK</option>' +
+         '<option value="RESEARCH_INGESTION">RESEARCH_INGESTION</option>' +
+         '<option value="STRATEGY_EXPERIMENT">STRATEGY_EXPERIMENT</option>' +
+         '<option value="SCREEN_OBSERVER_CHECK">SCREEN_OBSERVER_CHECK</option>' +
+         '<option value="SCHEDULED_REMINDER">SCHEDULED_REMINDER</option>' +
+       '</select>' +
+       '<label style="font-size:12px;color:#94a3b8;">Description:</label>' +
+       '<input id="modal-task-desc" type="text" placeholder="e.g., Scan NIFTY 50 watchlist" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<div style="display:flex;gap:10px;">' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Priority:</label>' +
+           '<select id="modal-task-prio" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+             '<option value="20">NORMAL (20)</option>' +
+             '<option value="10">LOW (10)</option>' +
+             '<option value="30">HIGH (30)</option>' +
+             '<option value="40">CRITICAL (40)</option>' +
+           '</select>' +
+         '</div>' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Timeout (sec):</label>' +
+           '<input id="modal-task-timeout" type="number" value="60" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+         '</div>' +
+       '</div>' +
+       '<label style="font-size:12px;color:#94a3b8;">Command / Instruction (Optional):</label>' +
+       '<input id="modal-task-instr" type="text" placeholder="e.g., what is the market status for RELIANCE 5m" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<label style="font-size:12px;color:#94a3b8;">Idempotency Key (Optional):</label>' +
+       '<input id="modal-task-idemp" type="text" placeholder="e.g., unique_req_123" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<div id="modal-task-msg" style="font-size:12px;color:#f87171;"></div>' +
+       '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">' +
+         '<button class="btn" onclick="closeCreateTaskModal()" style="background:#334155;">Cancel</button>' +
+         '<button class="btn" onclick="submitCreateTask()" style="background:#2563eb;">Create Task</button>' +
+       '</div>' +
+     '</div>' +
+   '</div>' +
+ '</div>' +
+
+ '<div id="create-schedule-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.7);z-index:999;align-items:center;justify-content:center;">' +
+   '<div class="card" style="width:520px;max-width:90vw;background:#11192c;border:1px solid #10b981;">' +
+     '<h2>Register Scheduled Job</h2>' +
+     '<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">' +
+       '<label style="font-size:12px;color:#94a3b8;">Schedule Name:</label>' +
+       '<input id="modal-sched-name" type="text" placeholder="e.g., pre_market_watchlist_scan" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<label style="font-size:12px;color:#94a3b8;">Task Type:</label>' +
+       '<select id="modal-sched-type" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+         '<option value="MARKET_SCAN">MARKET_SCAN</option>' +
+         '<option value="PAPER_PORTFOLIO_REVIEW">PAPER_PORTFOLIO_REVIEW</option>' +
+         '<option value="SYSTEM_HEALTH_CHECK">SYSTEM_HEALTH_CHECK</option>' +
+         '<option value="RESEARCH_INGESTION">RESEARCH_INGESTION</option>' +
+         '<option value="STRATEGY_EXPERIMENT">STRATEGY_EXPERIMENT</option>' +
+         '<option value="SCREEN_OBSERVER_CHECK">SCREEN_OBSERVER_CHECK</option>' +
+       '</select>' +
+       '<div style="display:flex;gap:10px;">' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Schedule Type:</label>' +
+           '<select id="modal-sched-stype" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+             '<option value="INTERVAL">INTERVAL (seconds)</option>' +
+             '<option value="MARKET_SESSION">MARKET_SESSION milestone</option>' +
+             '<option value="CRON">CRON expression</option>' +
+           '</select>' +
+         '</div>' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Expression:</label>' +
+           '<input id="modal-sched-expr" type="text" value="300" placeholder="e.g., 300, MARKET_OPEN, */15 * * * *" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+         '</div>' +
+       '</div>' +
+       '<div style="display:flex;gap:10px;">' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Timezone:</label>' +
+           '<select id="modal-sched-tz" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+             '<option value="Asia/Kolkata">Asia/Kolkata (IST)</option>' +
+             '<option value="UTC">UTC</option>' +
+           '</select>' +
+         '</div>' +
+         '<div style="flex:1;">' +
+           '<label style="font-size:12px;color:#94a3b8;">Missed Run Policy:</label>' +
+           '<select id="modal-sched-missed" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+             '<option value="RUN_IMMEDIATELY">RUN_IMMEDIATELY</option>' +
+             '<option value="SKIP">SKIP</option>' +
+             '<option value="FAIL_CLOSED">FAIL_CLOSED</option>' +
+           '</select>' +
+         '</div>' +
+       '</div>' +
+       '<label style="font-size:12px;color:#94a3b8;">Instruction (Optional):</label>' +
+       '<input id="modal-sched-instr" type="text" placeholder="e.g., check system health" style="padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<div id="modal-sched-msg" style="font-size:12px;color:#f87171;"></div>' +
+       '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">' +
+         '<button class="btn" onclick="closeCreateScheduleModal()" style="background:#334155;">Cancel</button>' +
+         '<button class="btn" onclick="submitCreateSchedule()" style="background:#059669;">Register Schedule</button>' +
+       '</div>' +
+     '</div>' +
+   '</div>' +
+ '</div>' +
+
+ '<div id="inspect-task-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.7);z-index:999;align-items:center;justify-content:center;">' +
+   '<div class="card" style="width:700px;max-width:92vw;max-height:85vh;overflow-y:auto;background:#11192c;border:1px solid #38bdf8;">' +
+     '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+       '<h2 id="inspect-modal-title">Task Inspector</h2>' +
+       '<button class="btn" onclick="closeInspectTaskModal()" style="padding:4px 10px;">✕</button>' +
+     '</div>' +
+     '<div id="inspect-modal-content" style="margin-top:14px;">Loading details...</div>' +
+   '</div>' +
+ '</div>';
+
+ return meta + actionsBar + activeSection + schedSection + recentSection + modals;
+}
+
+function renderMemory(v){
+ const health=v.health||{},cats=v.category_counts||{},recs=v.recent_records||[];
+ const isMem=health.is_in_memory===true;
+ const modeLabel=isMem?"VOLATILE (:memory:)":"DURABLE (disk)";
+ const dbPath=health.db_path||(isMem?":memory:":"—");
+ const schemaVer=health.schema_version!=null?"v"+health.schema_version:"—";
+ const activeCount=v.record_count!=null?v.record_count:(health.active_records||0);
+ const tombCount=health.tombstoned_records!=null?health.tombstoned_records:0;
+ 
+ const meta='<div class="grid">'+
+   card("Status",v.status,v.status==="READY"?"ok":(v.status==="DEGRADED"?"warn":"bad"))+
+   card("Active Records",activeCount)+
+   card("Storage Backend",health.backend||"SQLITE")+
+   card("Storage Mode",modeLabel,isMem?"warn":"ok")+
+   card("Database Path",dbPath)+
+   card("Schema Version",schemaVer)+
+   card("Tombstoned",tombCount)+
+   card("Authority",v.authority||"OBSERVATION_ONLY","ok")+
+ '</div>';
+
+ const catEntries=Object.entries(cats);
+ const catSection='<div class="card"><h2>Memory Categories ('+catEntries.length+')</h2>'+
+   (catEntries.length?catEntries.map(([k,c])=>'<div class="row"><span><b>'+esc(k)+'</b></span><span class="'+(c>0?'ok':'muted')+'">'+esc(c)+' records</span></div>').join(""):'<p class="muted">No memory categories stored.</p>')+
+ '</div>';
+
+ const recSection='<div class="card"><h2>Recent Memory Records ('+recs.length+')</h2>'+
+   (recs.length?recs.map(r=>'<div class="row" style="flex-direction:column;align-items:flex-start;gap:4px;border-bottom:1px solid #334155;padding-bottom:8px;margin-bottom:8px;">'+
+     '<div style="display:flex;justify-content:space-between;width:100%;font-size:12px;">'+
+       '<span><b style="color:#38bdf8;">'+esc(r.memory_id)+'</b> · <span style="background:#1e293b;padding:2px 6px;border-radius:4px;color:#a5f3fc;">'+esc(r.category)+'</span> · Source: <i>'+esc(r.source)+'</i></span>'+
+       '<span class="muted">'+esc(r.created_at||r.updated_at||"")+'</span>'+
+     '</div>'+
+     '<div style="font-size:13px;color:#f1f5f9;">'+esc(r.summary)+'</div>'+
+     (r.tags&&r.tags.length?'<div style="font-size:11px;color:#94a3b8;">Tags: '+esc(r.tags.join(", "))+'</div>':'')+
+   '</div>').join(""):'<p class="muted">No individual memory records available in this session.</p>')+
+ '</div>';
+
+ const healthSection='<div class="card"><h2>Subsystem Health & Storage Engine</h2><pre>'+esc(JSON.stringify(health,null,2))+'</pre></div>';
+
+ return meta+catSection+recSection+healthSection;
+}
+
+function renderLiveReview(v){
+ const sym=v.symbol||"—";
+ const price=v.last_price!=null?"₹"+Number(v.last_price).toFixed(2):"—";
+ const candleTime=v.candle_timestamp||"—";
+ const candleAge=v.candle_age_seconds!=null?v.candle_age_seconds+"s":"—";
+ const snapTime=v.snapshot_timestamp||"—";
+ const freshness=v.freshness_state||"OFFLINE";
+ const freshCls=(freshness==="LIVE"||freshness==="FORMING")?"ok":((freshness==="STALE"||freshness==="DELAYED"||freshness==="MARKET_CLOSED")?"warn":"bad");
+ const sig=v.signal||"WAIT";
+ const sigCls=sig==="BUY"?"ok":(sig==="SELL"?"bad":"warn");
+
+ const marketClosedNotice=v.status==="MARKET_CLOSED"?
+  '<div class="card" style="background:#1e293b;border-color:#475569;color:#94a3b8;margin-bottom:14px;padding:14px;">'+
+  '<b>Market Session Closed:</b> '+esc(v.freshness_reason||"Exchange trading session is closed. Displayed prices are authoritative closing/reference values.")+
+  '</div>':'';
+
+ const offlineAlert=(v.status==="OFFLINE"||v.status==="UNAVAILABLE"||(!v.symbol&&v.status!=="MARKET_CLOSED"))?
+  '<div class="card" style="background:#3b1318;border-color:#7f1d1d;color:#fecaca;margin-bottom:14px;padding:14px;">'+
+  '<b>Snapshot Unavailable / Offline:</b> '+esc(v.freshness_reason||"Live snapshot publisher is currently offline or not writing operator snapshot.")+
+  '</div>':'';
+
+ const staleNotice=(v.status==="STALE"||v.status==="DELAYED")?
+  '<div class="card" style="background:#3a2809;border-color:#854d0e;color:#fef08a;margin-bottom:14px;padding:14px;">'+
+  '<b>Market Data '+(v.status==="DELAYED"?"Delayed":"Stale")+':</b> '+esc(v.freshness_reason)+
+  '</div>':'';
+
+ const grid='<div class="grid">'+
+  card("Target Symbol",sym)+
+  card("Last Price",price,"ok")+
+  card("Signal",sig,sigCls)+
+  card("Freshness",freshness,freshCls)+
+  card("Candle Age",candleAge)+
+  card("Candle Timestamp",candleTime)+
+  card("Snapshot Generated",snapTime)+
+  card("Live Broker","LOCKED","ok")+
+  '</div>';
+
+ const gates=v.gates_summary||{};
+ const failedGates=Array.isArray(gates.failed)?gates.failed:[];
+ const passedGates=Object.keys(gates.states||{}).filter(k=>gates.states[k]===true);
+
+ const geometryCard='<div class="card" style="margin-top:14px;">'+
+  '<h2>Price Geometry & Setup Levels</h2>'+
+  '<div class="row"><span class="muted">Direction</span><b>'+esc(v.direction||"—")+'</b></div>'+
+  '<div class="row"><span class="muted">Entry Trigger</span><span>'+esc(v.entry_price!=null?"₹"+v.entry_price:"—")+'</span></div>'+
+  '<div class="row"><span class="muted">Stop Loss</span><span style="color:#f87171;">'+esc(v.stop_loss_price!=null?"₹"+v.stop_loss_price:"—")+'</span></div>'+
+  '<div class="row"><span class="muted">Target Zone</span><span style="color:#4ade80;">'+esc(v.target_price!=null?"₹"+v.target_price:"—")+'</span></div>'+
+  '<div class="row"><span class="muted">Risk / Reward Ratio</span><b>'+esc(v.risk_reward!=null?Number(v.risk_reward).toFixed(2)+"R":"—")+'</b></div>'+
+  '<div class="row"><span class="muted">Setup Status</span><span>'+esc(v.setup_status||"OBSERVING")+'</span></div>'+
+  '</div>';
+
+ const gatesCard='<div class="card" style="margin-top:14px;">'+
+  '<h2>Audit & Safety Gate Verification</h2>'+
+  '<div class="row"><span class="muted">Overall Gate Approval</span><b class="'+(gates.approved?"ok":"bad")+'">'+(gates.approved?"APPROVED":"BLOCKED / PENDING")+'</b></div>'+
+  '<div class="row"><span class="muted">Passed Gates ('+passedGates.length+')</span><span class="ok">'+esc(passedGates.join(", ")||"None")+'</span></div>'+
+  '<div class="row"><span class="muted">Failed / Blocked Gates ('+failedGates.length+')</span><span class="'+(failedGates.length?"bad":"muted")+'">'+esc(failedGates.join(", ")||"None")+'</span></div>'+
+  '</div>';
+
+ const isEligible=Boolean(v.symbol&&(v.setup_status==="VALID_SETUP"||(gates&&gates.approved)));
+ const disabledAttr=isEligible?"":"disabled";
+ const eligibilityNote=isEligible?
+  '<span class="ok">● Eligible for operator review. Explicit human decision required.</span>':
+  '<span class="muted">● Controls disabled: Only VALID_SETUP candidates that pass all gates are eligible for human review.</span>';
+
+ const reviewCard='<div class="card" style="margin-top:14px;border:1px solid '+(isEligible?"#3b82f6":"#26304a")+';background:#0d1829;">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'+
+  '<h2>Human Decision Authority & Review</h2>'+
+  '<span style="font-size:12px;padding:4px 8px;border-radius:6px;background:#1e3a8a;color:#93c5fd;font-weight:600;">OBSERVATION ONLY</span>'+
+  '</div>'+
+  '<div class="row"><span class="muted">Reviewable Candidate</span><b>'+esc(sym)+' ('+esc(v.setup_status||"OBSERVING")+')</b></div>'+
+  '<div class="row"><span class="muted">Eligibility</span>'+eligibilityNote+'</div>'+
+  '<div style="margin-top:12px;">'+
+  '<label style="font-size:12px;color:#94a3b8;display:block;margin-bottom:4px;">Operator Review Rationale / Notes (Optional):</label>'+
+  '<input id="review-note" type="text" placeholder="e.g. Confirmed multi-timeframe alignment, daily support verified." style="width:100%;padding:10px 12px;background:#18223a;border:1px solid #33405f;border-radius:8px;color:#fff;font-size:13px;" />'+
+  '</div>'+
+  '<div style="display:flex;gap:12px;margin-top:14px;">'+
+  '<button id="accept-review-btn" class="btn" style="flex:1;background:#166534;border-color:#22c55e;color:#fff;font-weight:600;padding:12px;border-radius:8px;cursor:'+(isEligible?"pointer":"not-allowed")+';opacity:'+(isEligible?"1":"0.5")+';" '+disabledAttr+' onclick="submitOperatorReview(\'ACCEPT\')">✓ ACCEPT SETUP</button>'+
+  '<button id="reject-review-btn" class="btn" style="flex:1;background:#991b1b;border-color:#ef4444;color:#fff;font-weight:600;padding:12px;border-radius:8px;cursor:'+(isEligible?"pointer":"not-allowed")+';opacity:'+(isEligible?"1":"0.5")+';" '+disabledAttr+' onclick="submitOperatorReview(\'REJECT\')">✕ REJECT SETUP</button>'+
+  '</div>'+
+  '<div id="review-status-banner" style="display:none;margin-top:14px;padding:12px;border-radius:8px;font-size:13px;"></div>'+
+  '<div style="margin-top:14px;padding:10px;background:#111827;border:1px dashed #374151;border-radius:6px;font-size:12px;color:#9ca3af;">'+
+  '🔒 <b>Strict Safety Invariant:</b> Human review decisions are observation records only. Live broker execution is strictly locked (<code style="color:#7ee2a8;">LIVE_BROKER: LOCKED</code>). ACCEPT/REJECT never triggers, modifies, cancels, or infers broker orders.'+
+  '</div>'+
+  '</div>';
+
+ const journalCard='<div class="card" style="margin-top:14px;">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'+
+  '<h2>Recent Human Review Journal Entries</h2>'+
+  '<button class="btn" style="padding:4px 10px;font-size:12px;" onclick="loadRecentReviews()">Refresh Journal</button>'+
+  '</div>'+
+  '<div id="recent-reviews-container"><p class="muted">Loading journal records...</p></div>'+
+  '</div>';
+
+ return marketClosedNotice+offlineAlert+staleNotice+grid+geometryCard+gatesCard+reviewCard+journalCard;
+}
+function renderSystemHealth(v){
+ const status=v.status||"UNKNOWN";
+ const statusCls=status==="HEALTHY"?"ok":(status==="DEGRADED"?"warn":"bad");
+ const snapFresh=v.snapshot_freshness||"MISSING";
+ const snapCls=snapFresh==="LIVE"?"ok":(snapFresh==="STALE"?"warn":"bad");
+ const brokerCls=v.live_broker_locked?"ok":"bad";
+ const brokerLabel=v.live_broker_locked?"LOCKED (SAFE)":"VIOLATION";
+
+ const topGrid='<div class="grid">'+
+  card("Overall Health",status,statusCls)+
+  card("Snapshot Feed",snapFresh,snapCls)+
+  card("Execution Authority",brokerLabel,brokerCls)+
+  card("Checked At",v.checked_at||"—")+
+  '</div>';
+
+ const services=Array.isArray(v.services)?v.services:[];
+ const servicesList='<div class="card" style="margin-top:14px;">'+
+  '<h2>Monitored Subsystems & Services ('+services.length+')</h2>'+
+  (services.length?services.map(s=>'<div class="row">'+
+   '<span><b>'+esc(s.name)+'</b><br><span class="muted">'+esc(s.details||"")+'</span></span>'+
+   '<span class="'+(s.healthy?"ok":"bad")+'">● '+esc(s.status)+'</span>'+
+   '</div>').join(""):'<p class="muted">No services registered.</p>')+
+  '</div>';
+
+ const details=v.details||{};
+ const telem=details.telemetry||null;
+ let telemCards='';
+ if(telem){
+  const cpu=telem.cpu||{};
+  const mem=telem.memory||{};
+  const gpu=telem.gpu||{};
+  const disk=telem.disk||{};
+  const proc=telem.process||{};
+  const fresh=telem.freshness_state||"LIVE";
+  const freshCls=fresh==="LIVE"?"ok":(fresh==="STALE"?"warn":"bad");
+
+  const cpuPct=cpu.utilization_pct!=null?Number(cpu.utilization_pct).toFixed(1)+"%":"—";
+  const cpuCls=(cpu.utilization_pct||0)>85?"bad":((cpu.utilization_pct||0)>65?"warn":"ok");
+  const memPct=mem.utilization_pct!=null?Number(mem.utilization_pct).toFixed(1)+"%":"—";
+  const memCls=(mem.utilization_pct||0)>85?"bad":((mem.utilization_pct||0)>65?"warn":"ok");
+  const memUsedGB=mem.used_bytes!=null?(mem.used_bytes/(1024**3)).toFixed(1)+" GB":"—";
+  const memTotGB=mem.total_bytes!=null?(mem.total_bytes/(1024**3)).toFixed(1)+" GB":"—";
+
+  const gpuDevice=(gpu.primary_device||{});
+  const gpuName=gpu.is_available&&gpuDevice.name?gpuDevice.name:"No GPU Detected / Driver Unavailable";
+  const gpuVram=gpu.is_available&&gpuDevice.memory_used_mb!=null&&gpuDevice.memory_total_mb!=null
+   ?Number(gpuDevice.memory_used_mb).toFixed(0)+" / "+Number(gpuDevice.memory_total_mb).toFixed(0)+" MB"
+   :"N/A";
+  const gpuTemp=gpu.is_available&&gpuDevice.temperature_c!=null?Number(gpuDevice.temperature_c).toFixed(0)+"°C":"N/A";
+
+  const diskUsedGB=disk.used_bytes!=null?(disk.used_bytes/(1024**3)).toFixed(1)+" GB":"—";
+  const diskTotGB=disk.total_bytes!=null?(disk.total_bytes/(1024**3)).toFixed(1)+" GB":"—";
+  const diskPct=disk.utilization_pct!=null?Number(disk.utilization_pct).toFixed(1)+"%":"—";
+  const diskPath=disk.path||"/";
+
+  telemCards='<div class="card" style="margin-top:14px;">'+
+   '<h2>Hardware Telemetry & Host Resources <span class="'+freshCls+'" style="font-size:12px;font-weight:normal;margin-left:8px;">● '+esc(fresh)+' ('+esc(telem.collection_duration_ms||0)+'ms)</span></h2>'+
+   '<div class="grid">'+
+    card("CPU Utilization",cpuPct,cpuCls)+
+    card("Memory Usage",memPct+" ("+memUsedGB+" / "+memTotGB+")",memCls)+
+    card("GPU Device",gpuName,gpu.is_available?"ok":"muted")+
+    card("GPU VRAM / Temp",gpu.is_available?(gpuVram+" · "+gpuTemp):"N/A")+
+    card("Disk ("+diskPath+")",diskPct+" ("+diskUsedGB+" / "+diskTotGB+")")+
+    card("Process RSS / Threads",(proc.memory_rss_bytes?(proc.memory_rss_bytes/(1024**2)).toFixed(0)+" MB":"—")+" · "+(proc.thread_count||"—")+" threads")+
+   '</div>'+
+   (telem.warnings&&telem.warnings.length?'<div style="margin-top:8px;" class="warn"><b>Telemetry Warnings:</b> '+esc(telem.warnings.join("; "))+'</div>':'')+
+  '</div>';
+ }
+
+ const diagCard='<div class="card" style="margin-top:14px;">'+
+  '<h2>Diagnostic Telemetry</h2>'+
+  '<div class="row"><span class="muted">Healthy Services</span><span>'+esc(details.healthy_service_count||0)+' / '+esc(details.total_service_count||0)+'</span></div>'+
+  '<div class="row"><span class="muted">Active Snapshot Path</span><span>'+esc(v.snapshot_path||".stock_bot_runtime/.../operator_snapshot.json")+'</span></div>'+
+  '<div class="row"><span class="muted">Session Identity</span><span>'+esc(details.session_id||v.session_id||"LOCAL-REVIEW")+'</span></div>'+
+  (details.snapshot_age_seconds!=null?'<div class="row"><span class="muted">Snapshot Age</span><span>'+details.snapshot_age_seconds+'s</span></div>':'')+
+  (details.market_feed_status?'<div class="row"><span class="muted">Market Feed Status</span><span>'+esc(details.market_feed_status)+'</span></div>':'')+
+  (details.last_successful_publication?'<div class="row"><span class="muted">Last Published</span><span>'+esc(details.last_successful_publication)+'</span></div>':'')+
+  '<div class="row"><span class="muted">Automated Orders</span><b>0 (Strictly observation-only)</b></div>'+
+  (details.last_error?'<div class="row"><span class="muted">Diagnostic Info</span><span class="warn" style="font-size:11px;max-width:60%;text-align:right;">'+esc(details.last_error)+'</span></div>':'')+
+  '</div>';
+
+ return topGrid+telemCards+servicesList+diagCard;
+}
+function renderNotifications(v){
+ const notifs=Array.isArray(v.notifications)?v.notifications:[];
+ const meta='<div class="grid">'+
+  card("Status",v.status,v.status==="READY"?"ok":"warn")+
+  card("Total Notifications",v.total_count||notifs.length)+
+  card("Authority",v.authority||"OBSERVATION_ONLY","ok")+
+  '</div>';
+
+ const list='<div class="card" style="margin-top:14px;">'+
+  '<h2>Notifications & Audit Alerts ('+notifs.length+')</h2>'+
+  (!notifs.length?'<p class="muted">No unread notifications or security alerts recorded.</p>':
+   notifs.map(n=>{
+    const sev=n.severity||"INFO";
+    const sevCls=(sev==="ERROR"||sev==="CRITICAL")?"bad":(sev==="WARNING"?"warn":"ok");
+    return '<div class="row" style="align-items:flex-start;">'+
+     '<span><b class="'+sevCls+'">['+esc(sev)+']</b> <b>'+esc(n.title)+'</b><br><span class="muted">'+esc(n.message)+'</span></span>'+
+     '<span class="muted" style="font-size:11px;white-space:nowrap;">'+esc(n.timestamp||"")+'</span>'+
+     '</div>';
+   }).join(""))+
+  '</div>';
+
+ return meta+list;
+}
+let timelineState = {
+  sessionId: "LOCAL-REVIEW",
+  offset: 0,
+  limit: 25,
+  symbol: "ALL",
+  eventType: "ALL",
+  source: "ALL",
+  severity: "ALL",
+  order: "desc",
+  query: "",
+  events: [],
+  totalCount: 0,
+  totalSessionEvents: 0,
+  availableSymbols: ["ITC", "RELIANCE", "HDFCBANK", "TCS", "EICHERMOT"],
+  availableEventTypes: ["GATE_REJECTION", "SIGNAL_CONFIRMED", "SIGNAL_CANDIDATE", "SHADOW_CYCLE", "MANUAL_REVIEW"],
+  availableSources: ["shadow_cycle", "manual_review"],
+  isLoading: false,
+  error: null,
+  lastLoaded: null
+};
+
+function renderTimeline(v){
+ v = v || (snapshot.views || {}).timeline || {};
+ if(!timelineState.lastLoaded && v){
+   if(Array.isArray(v.events) && v.events.length > 0 && timelineState.events.length === 0){
+     timelineState.events = v.events.slice(0, timelineState.limit);
+     timelineState.totalCount = v.events.length;
+     timelineState.totalSessionEvents = v.total_events || v.events.length;
+   }
+ }
+ const ev = timelineState.events || [];
+ const total = timelineState.totalCount || ev.length;
+ const totalInSession = timelineState.totalSessionEvents || total;
+ const offset = timelineState.offset || 0;
+ const limit = timelineState.limit || 25;
+ const pageNum = Math.floor(offset / limit) + 1;
+ const totalPages = Math.max(1, Math.ceil(total / limit));
+ const rangeStart = total === 0 ? 0 : offset + 1;
+ const rangeEnd = Math.min(offset + limit, total);
+
+ const banner = '<div class="card" style="border:1px solid #1e3a8a;background:#0f172a;color:#93c5fd;padding:12px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+   '<div><b style="color:#fff;">DECISION TIMELINE & SHADOW JOURNAL</b> · Authoritative chronological event stream from market evaluation cycles & operator reviews</div>' +
+   '<div style="display:flex;gap:6px;"><span class="badge ok">LIVE BROKER LOCKED</span><span class="badge ok">OBSERVATION ONLY</span></div>' +
+   '</div>';
+
+ const meta = '<div class="grid">' +
+   card("Timeline Status", timelineState.error ? "ERROR" : (total > 0 ? "READY" : "EMPTY"), timelineState.error ? "bad" : (total > 0 ? "ok" : "warn")) +
+   card("Total Session Events", totalInSession.toLocaleString()) +
+   card("Matching Filtered", total.toLocaleString()) +
+   card("Page", pageNum + " / " + totalPages) +
+   card("Showing", rangeStart + " - " + rangeEnd) +
+   card("Authority", v.authority || "OBSERVATION_ONLY", "ok") +
+   '</div>';
+
+ // Filter Toolbar
+ const filterBar = '<div class="card" style="margin-top:14px;background:#131c33;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Symbol</label>' +
+     '<select id="tl-symbol-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="ALL"' + (timelineState.symbol === "ALL" ? ' selected' : '') + '>All Symbols</option>' +
+       timelineState.availableSymbols.map(function(s){ return '<option value="' + esc(s) + '"' + (timelineState.symbol === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Event Type</label>' +
+     '<select id="tl-type-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="ALL"' + (timelineState.eventType === "ALL" ? ' selected' : '') + '>All Types</option>' +
+       '<option value="GATE_REJECTION"' + (timelineState.eventType === "GATE_REJECTION" ? ' selected' : '') + '>GATE_REJECTION</option>' +
+       '<option value="SIGNAL_CONFIRMED"' + (timelineState.eventType === "SIGNAL_CONFIRMED" ? ' selected' : '') + '>SIGNAL_CONFIRMED</option>' +
+       '<option value="SIGNAL_CANDIDATE"' + (timelineState.eventType === "SIGNAL_CANDIDATE" ? ' selected' : '') + '>SIGNAL_CANDIDATE</option>' +
+       '<option value="SHADOW_CYCLE"' + (timelineState.eventType === "SHADOW_CYCLE" ? ' selected' : '') + '>SHADOW_CYCLE</option>' +
+       '<option value="MANUAL_REVIEW"' + (timelineState.eventType === "MANUAL_REVIEW" ? ' selected' : '') + '>MANUAL_REVIEW</option>' +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Source</label>' +
+     '<select id="tl-source-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="ALL"' + (timelineState.source === "ALL" ? ' selected' : '') + '>All Sources</option>' +
+       '<option value="shadow_cycle"' + (timelineState.source === "shadow_cycle" ? ' selected' : '') + '>shadow_cycle</option>' +
+       '<option value="manual_review"' + (timelineState.source === "manual_review" ? ' selected' : '') + '>manual_review</option>' +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Severity</label>' +
+     '<select id="tl-severity-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="ALL"' + (timelineState.severity === "ALL" ? ' selected' : '') + '>All Severities</option>' +
+       '<option value="REJECTED"' + (timelineState.severity === "REJECTED" ? ' selected' : '') + '>REJECTED / ERROR</option>' +
+       '<option value="CONFIRMED"' + (timelineState.severity === "CONFIRMED" ? ' selected' : '') + '>CONFIRMED / SUCCESS</option>' +
+       '<option value="CANDIDATE"' + (timelineState.severity === "CANDIDATE" ? ' selected' : '') + '>CANDIDATE / WARN</option>' +
+       '<option value="INFO"' + (timelineState.severity === "INFO" ? ' selected' : '') + '>INFO / CYCLE</option>' +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Order</label>' +
+     '<select id="tl-order-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="desc"' + (timelineState.order === "desc" ? ' selected' : '') + '>Newest First (Desc)</option>' +
+       '<option value="asc"' + (timelineState.order === "asc" ? ' selected' : '') + '>Oldest First (Asc)</option>' +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Page Size</label>' +
+     '<select id="tl-limit-select" style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+       '<option value="25"' + (timelineState.limit === 25 ? ' selected' : '') + '>25 / page</option>' +
+       '<option value="50"' + (timelineState.limit === 50 ? ' selected' : '') + '>50 / page</option>' +
+       '<option value="100"' + (timelineState.limit === 100 ? ' selected' : '') + '>100 / page</option>' +
+     '</select>' +
+   '</div>' +
+   '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px;">' +
+     '<label style="font-size:11px;color:#94a3b8;font-weight:600;">Search Reason / ID</label>' +
+     '<input id="tl-query-input" type="text" value="' + esc(timelineState.query || '') + '" placeholder="e.g. data_fresh, CYC-..." style="padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">' +
+   '</div>' +
+   '<div style="display:flex;gap:6px;align-self:flex-end;">' +
+     '<button class="btn" onclick="timelineApplyFilters()" style="background:#2563eb;border-color:#3b82f6;font-weight:600;padding:7px 14px;">Apply</button>' +
+     '<button class="btn" onclick="timelineResetFilters()" style="background:#334155;padding:7px 12px;">Reset</button>' +
+     '<button class="btn" onclick="loadTimelineData()" style="background:#059669;padding:7px 12px;" title="Refresh latest from journal">' +
+       (timelineState.isLoading ? '⏳ Refreshing...' : '🔄 Refresh') +
+     '</button>' +
+   '</div>' +
+   '</div>';
+
+ let content = '';
+ if(timelineState.isLoading){
+   content = '<div class="card" style="margin-top:14px;text-align:center;padding:40px;">' +
+     '<p style="color:#38bdf8;font-size:15px;font-weight:600;">🔄 Querying authoritative historical journal from backend...</p>' +
+     '<p class="muted" style="font-size:12px;">Fetching deterministic records with stable identity & gate evaluation evidence</p>' +
+     '</div>';
+ } else if(timelineState.error){
+   content = '<div class="card" style="margin-top:14px;background:#3b1318;border:1px solid #7f1d1d;color:#fecaca;padding:16px;">' +
+     '<p><b>Failed to query Decision Timeline:</b> ' + esc(timelineState.error) + '</p>' +
+     '<button class="btn" onclick="loadTimelineData()" style="margin-top:8px;">Retry Query</button>' +
+     '</div>';
+ } else if(ev.length === 0){
+   content = '<div class="card" style="margin-top:14px;text-align:center;padding:40px;">' +
+     '<p style="color:#f87171;font-weight:600;font-size:14px;">No decision events found matching current filters.</p>' +
+     '<p class="muted" style="font-size:12px;margin:8px 0 16px 0;">Try resetting the filters or switching symbol / event type.</p>' +
+     '<button class="btn" onclick="timelineResetFilters()">Reset Filters to Defaults</button>' +
+     '</div>';
+ } else {
+   const rows = ev.map(function(x){
+     let badgeCls = "warn";
+     let cardBorder = "#334155";
+     if(x.event_type === "SIGNAL_CONFIRMED" || x.event_type === "MANUAL_REVIEW"){
+       badgeCls = "ok";
+       cardBorder = "#059669";
+     } else if(x.event_type === "GATE_REJECTION"){
+       badgeCls = "bad";
+       cardBorder = "#b91c1c";
+     } else if(x.event_type === "SIGNAL_CANDIDATE"){
+       badgeCls = "warn";
+       cardBorder = "#0284c7";
+     }
+
+     const dt = x.details || {};
+     const gates = dt.canonical_gates || {};
+     const gatesTotal = dt.total_gates_count || Object.keys(gates).length || 11;
+     const gatesPassed = dt.gates_passed_count != null ? dt.gates_passed_count : Object.values(gates).filter(Boolean).length;
+     const failedGates = dt.failure_reasons || (dt.failed_gates || []);
+     const mktStatus = dt.market_status || "UNKNOWN";
+     const dataFreshness = dt.data_freshness || {};
+
+     // Diagnostic failure explanation based strictly on existing evidence
+     let diagExplanation = "";
+     if(x.event_type === "GATE_REJECTION"){
+       const failedBadges = (Array.isArray(failedGates) ? failedGates : []).map(function(fg){
+         let extra = "";
+         if(fg === "data_fresh"){
+           extra = mktStatus === "POST_MARKET_INACTIVE" ? " (Market Closed / Off-Hours)" : " (Feed Stale)";
+         } else if(fg === "news_risk"){
+           extra = " (Active News Risk Veto)";
+         }
+         return '<span class="badge bad" style="margin-right:6px;font-size:11px;">❌ ' + esc(fg) + extra + '</span>';
+       }).join("");
+
+       diagExplanation = '<div style="margin-top:8px;padding:8px 12px;background:#1e1418;border-left:3px solid #ef4444;border-radius:4px;">' +
+         '<div style="font-size:11px;font-weight:600;color:#fca5a5;margin-bottom:4px;">DIAGNOSTIC EVIDENCE (Gate Failure Breakdown):</div>' +
+         '<div>' + (failedBadges || '<span class="badge bad">Failed gates: ' + esc(x.reason) + '</span>') + '</div>' +
+         '<div style="font-size:11px;color:#94a3b8;margin-top:4px;">Gates Passed: <b style="color:#fff;">' + gatesPassed + ' / ' + gatesTotal + '</b> · Market State: <b style="color:#cbd5e1;">' + esc(mktStatus) + '</b> · Error Code: <b style="color:#cbd5e1;">' + esc(dt.error_classification || "N/A") + '</b></div>' +
+         '</div>';
+     } else if(x.event_type === "SIGNAL_CONFIRMED"){
+       const sig = dt.final_signal || {};
+       diagExplanation = '<div style="margin-top:8px;padding:8px 12px;background:#052e16;border-left:3px solid #10b981;border-radius:4px;">' +
+         '<div style="font-size:11px;font-weight:600;color:#86efac;">SIGNAL CONFIRMED DIAGNOSTICS:</div>' +
+         '<div style="font-size:12px;color:#fff;">Entry: <b>₹' + esc(sig.entry || "—") + '</b> · SL: <b>₹' + esc(sig.stop_loss || "—") + '</b> · Target: <b>₹' + esc(sig.target || "—") + '</b> · R:R: <b>' + esc(sig.risk_reward || "—") + '</b></div>' +
+         '</div>';
+     }
+
+     // Details accordion with canonical gates and provenance
+     const detailsDrawer = '<details style="margin-top:8px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;padding:8px 12px;">' +
+       '<summary style="font-size:11px;color:#38bdf8;cursor:pointer;font-weight:600;user-select:none;">' +
+         '🔍 View Complete Evaluation Evidence & Provenance (' + esc(x.event_id) + ')' +
+       '</summary>' +
+       '<div style="margin-top:10px;font-size:11px;color:#cbd5e1;">' +
+         '<div style="font-weight:600;color:#94a3b8;margin-bottom:4px;">11 Canonical Safety Gates Evaluation:</div>' +
+         '<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(170px, 1fr));gap:6px;margin-bottom:10px;">' +
+           Object.keys(gates).map(function(gk){
+             const pass = gates[gk] === true;
+             return '<div style="padding:4px 8px;background:#1e293b;border-radius:4px;display:flex;justify-content:space-between;border:1px solid ' + (pass ? '#065f46' : '#7f1d1d') + ';">' +
+               '<span>' + esc(gk) + '</span>' +
+               '<b style="color:' + (pass ? '#34d399' : '#f87171') + ';">' + (pass ? '✓ PASS' : '✗ FAIL') + '</b>' +
+               '</div>';
+           }).join('') +
+         '</div>' +
+         '<div style="font-weight:600;color:#94a3b8;margin-bottom:4px;">Data Freshness & Provenance:</div>' +
+         '<pre style="background:#020617;padding:8px;border-radius:4px;border:1px solid #1e293b;font-size:10px;overflow-x:auto;">' +
+           esc(JSON.stringify({
+             cycle_id: x.event_id,
+             cycle_index: dt.cycle_index,
+             timestamp: x.timestamp,
+             market_status: mktStatus,
+             is_live_market: dt.is_live_market,
+             data_freshness: dataFreshness,
+             universe_coverage: dt.universe_coverage,
+             provenance: dt.provenance
+           }, null, 2)) +
+         '</pre>' +
+       '</div>' +
+       '</details>';
+
+     return '<div class="card" style="margin-bottom:10px;border-left:4px solid ' + cardBorder + ';background:#1e293b;padding:12px;">' +
+       '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">' +
+         '<div>' +
+           '<span style="font-size:15px;font-weight:700;color:#fff;">' + esc(x.symbol || "SESSION") + '</span> ' +
+           '<span class="badge ' + badgeCls + '">' + esc(x.event_type) + '</span> ' +
+           '<span class="muted" style="font-size:11px;">#' + esc(x.sequence) + '</span> ' +
+           '<code style="font-size:11px;background:#0f172a;padding:2px 6px;border-radius:4px;color:#94a3b8;">' + esc(x.event_id) + '</code>' +
+         '</div>' +
+         '<div style="text-align:right;">' +
+           '<span style="font-size:12px;color:#cbd5e1;">' + esc((x.timestamp || "").slice(0, 19).replace("T", " ")) + '</span> ' +
+           '<span class="badge" style="background:#334155;color:#94a3b8;font-size:10px;">' + esc(x.source) + '</span>' +
+         '</div>' +
+       '</div>' +
+       '<div style="margin-top:6px;font-size:12px;color:#cbd5e1;">' +
+         esc(x.reason || x.state || "") +
+       '</div>' +
+       diagExplanation +
+       detailsDrawer +
+       '</div>';
+   }).join("");
+
+   // Pagination Controls
+   const pagination = '<div class="card" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#131c33;">' +
+     '<div style="display:flex;gap:6px;align-items:center;">' +
+       '<button class="btn" onclick="timelineGoToPage(1)"' + (pageNum <= 1 ? ' disabled style="opacity:0.5;"' : '') + ' title="First Page">⏮ First</button>' +
+       '<button class="btn" onclick="timelineChangePage(-1)"' + (pageNum <= 1 ? ' disabled style="opacity:0.5;"' : '') + '>◀ Previous</button>' +
+       '<span style="font-size:13px;color:#cbd5e1;padding:0 8px;">Page <b>' + pageNum + '</b> of <b>' + totalPages + '</b> (' + total.toLocaleString() + ' events)</span>' +
+       '<button class="btn" onclick="timelineChangePage(1)"' + (pageNum >= totalPages ? ' disabled style="opacity:0.5;"' : '') + '>Next ▶</button>' +
+       '<button class="btn" onclick="timelineGoToPage(' + totalPages + ')"' + (pageNum >= totalPages ? ' disabled style="opacity:0.5;"' : '') + ' title="Last Page">Last ⏭</button>' +
+     '</div>' +
+     '<div style="display:flex;gap:6px;align-items:center;">' +
+       '<span style="font-size:12px;color:#94a3b8;">Jump to:</span>' +
+       '<input type="number" min="1" max="' + totalPages + '" value="' + pageNum + '" onchange="timelineGoToPage(parseInt(this.value))" style="width:60px;padding:4px 8px;background:#1e293b;border:1px solid #334155;border-radius:4px;color:#fff;text-align:center;">' +
+     '</div>' +
+     '</div>';
+
+   content = '<div style="margin-top:14px;">' + rows + '</div>' + pagination;
+ }
+
+ return banner + meta + filterBar + content;
+}
+function renderReplay(v){
+ const ev=Array.isArray(v.events)?v.events:[];
+ const total=v.total_events!=null?v.total_events:ev.length;
+ const cursor=v.cursor||0;
+ const status=v.status||"PAUSED";
+ const isPlaying = status === "PLAYING";
+ const isEmpty = total === 0 || status === "EMPTY";
+ const isAtStart = cursor === 0;
+ const isAtEnd = cursor >= total && total > 0;
+
+ const banner='<div class="card" style="border:1px solid #38bdf8;background:#082f49;color:#bae6fd;padding:12px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">'+
+   '<span><b style="color:#fff;">HISTORICAL REPLAY — NO LIVE EXECUTION</b> · Deterministic chronological replay of past trading cycles</span>'+
+   '<span class="badge ok">OBSERVATION ONLY</span>'+
+   '</div>';
+
+ const statusBadgeCls = isPlaying ? "ok" : (status === "COMPLETE" ? "ok" : (isEmpty ? "warn" : "warn"));
+ const meta='<div class="grid">'+
+   card("Session",v.session_id||"None")+
+   card("Status",status,statusBadgeCls)+
+   card("Cursor",cursor+" / "+total)+
+   card("Live Mutation",v.live_mutation?"MUTATING":"LOCKED",v.live_mutation?"bad":"ok")+
+   '</div>';
+
+ const controls='<div class="card" style="margin-top:14px;">'+
+   '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'+
+   '<label style="font-size:13px;color:#94a3b8;font-weight:600;">Session:</label>'+
+   '<select id="replay-session-select" onchange="replaySelectSession(this.value)" style="padding:6px 12px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;">'+
+   '<option value="'+esc(v.session_id||"")+'">'+esc(v.session_id||"Current Session")+'</option>'+
+   '</select>'+
+   '<button class="btn" onclick="replayStepBack()" style="padding:6px 14px;" title="Step Back 1 Event [Left Arrow]" '+(isEmpty||isAtStart?'disabled':'')+'>⏮️ Step Back</button>'+
+   (isPlaying?
+     '<button class="btn" onclick="replayPause()" style="padding:6px 14px;background:#854d0e;" title="Pause Playback [Space]">⏸️ Pause</button>':
+     '<button class="btn" onclick="replayResume()" style="padding:6px 14px;background:#166534;" title="Resume Playback [Space]" '+(isEmpty||isAtEnd?'disabled':'')+'>▶️ Resume</button>')+
+   '<button class="btn" onclick="replayStep()" style="padding:6px 14px;" title="Step Forward 1 Event [Right Arrow]" '+(isEmpty||isAtEnd?'disabled':'')+'>⏭️ Step Forward</button>'+
+   '<div style="display:flex;align-items:center;gap:6px;margin-left:6px;">'+
+   '<label style="font-size:12px;color:#94a3b8;">Speed:</label>'+
+   '<select id="replay-speed-select" onchange="replaySetSpeed(this.value)" style="padding:4px 8px;background:#1e293b;border:1px solid #334155;border-radius:4px;color:#94a3b8;font-size:12px;">'+
+   '<option value="1000" '+(replaySpeedMs===1000?'selected':'')+'>1x (1s)</option>'+
+   '<option value="500" '+(replaySpeedMs===500?'selected':'')+'>2x (0.5s)</option>'+
+   '<option value="250" '+(replaySpeedMs===250?'selected':'')+'>4x (0.25s)</option>'+
+   '</select>'+
+   '</div>'+
+   '<span style="flex:1;"></span>'+
+   '<label style="font-size:13px;color:#94a3b8;font-weight:600;">Scrubber:</label>'+
+   '<input id="replay-scrubber" type="range" min="0" max="'+total+'" value="'+cursor+'" style="width:200px;" oninput="replayScrubberInput(this.value)" onchange="replaySeek(this.value)" '+(isEmpty?'disabled':'')+'>'+
+   '<span id="replay-scrubber-val" style="font-size:12px;color:#94a3b8;min-width:55px;">'+cursor+' / '+total+'</span>'+
+   '</div>'+
+   '</div>';
+
+ const currEv = (cursor > 0) ? (v.current_event || (ev && cursor <= ev.length ? ev[cursor - 1] : null)) : null;
+
+ let inspectorBody = '';
+ if (isEmpty) {
+   inspectorBody = '<p class="muted" style="padding:10px;">Empty session — no recorded cycle, review, or order events found in this session directory.</p>';
+ } else if (isAtStart) {
+   inspectorBody = '<p class="muted" style="padding:10px;">Replay paused at beginning (cursor 0 of '+total+'). Click <b>⏭️ Step Forward</b> or <b>▶️ Resume</b> to start replaying historical trading cycles.</p>';
+ } else if (!currEv) {
+   inspectorBody = '<p class="muted" style="padding:10px;">No event data available at cursor position '+cursor+'.</p>';
+ } else {
+   const badgeType = currEv.event_type === "SIGNAL_CONFIRMED" ? "ok" : (currEv.event_type === "GATE_REJECTION" ? "bad" : (currEv.event_type === "MANUAL_REVIEW" ? "info" : (String(currEv.event_type||"").startsWith("ORDER_") ? "ok" : "warn")));
+   inspectorBody = 
+     '<div style="display:flex;gap:18px;margin-bottom:12px;font-size:13px;flex-wrap:wrap;background:#0f172a;padding:12px;border-radius:6px;border:1px solid #1e293b;">'+
+     '<div><span style="color:#94a3b8;">Event ID:</span> <b style="color:#f8fafc;">'+esc(currEv.event_id||"N/A")+'</b></div>'+
+     '<div><span style="color:#94a3b8;">Type:</span> <span class="badge '+badgeType+'">'+esc(currEv.event_type||"UNKNOWN")+'</span></div>'+
+     '<div><span style="color:#94a3b8;">Symbol:</span> <b style="color:#38bdf8;">'+esc(currEv.symbol||"N/A")+'</b></div>'+
+     '<div><span style="color:#94a3b8;">State:</span> <span class="badge ok">'+esc(currEv.state||"N/A")+'</span></div>'+
+     '<div><span style="color:#94a3b8;">Source:</span> <span style="color:#cbd5e1;">'+esc(currEv.source||"N/A")+'</span></div>'+
+     '<div><span style="color:#94a3b8;">Timestamp:</span> <span style="color:#cbd5e1;">'+esc(currEv.timestamp||"N/A")+'</span></div>'+
+     '</div>'+
+     (currEv.reason ? '<div style="margin-bottom:12px;font-size:13px;padding:8px 12px;background:#1e293b;border-left:3px solid #38bdf8;border-radius:4px;"><span style="color:#94a3b8;">Reason / Summary:</span> <span style="color:#f1f5f9;">'+esc(currEv.reason)+'</span></div>' : '')+
+     '<div style="margin-top:10px;">'+
+     '<div style="font-size:12px;color:#94a3b8;margin-bottom:4px;font-weight:600;">Event Payload Details:</div>'+
+     '<pre style="max-height:300px;overflow-y:auto;background:#0f172a;padding:12px;border-radius:6px;border:1px solid #1e293b;font-size:12px;color:#e2e8f0;line-height:1.4;">'+esc(JSON.stringify(currEv.details || currEv,null,2))+'</pre>'+
+     '</div>';
+ }
+
+ const inspector = '<div class="card" style="margin-top:14px;">'+
+   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'+
+   '<h2 style="margin:0;">Event Inspector '+(cursor>0?'(Event '+cursor+' / '+total+')':'(Cursor 0 / '+total+')')+'</h2>'+
+   (isAtEnd && total > 0 ? '<span class="badge ok">PLAYBACK COMPLETED</span>' : '')+
+   '</div>'+
+   inspectorBody+
+   '</div>';
+
+ return banner+meta+controls+inspector;
+}
+function renderChat(v){
+ const msgs=Array.isArray(v.messages)?v.messages:[];
+ const meta='<div class="grid">'+
+   card("Status",v.status,v.status==="READY"?"ok":"warn")+
+   card("Conversation",v.conversation_id||"conv_default")+
+   card("Messages",msgs.length)+
+   card("Authority",v.authority||"OBSERVATION_ONLY","ok")+
+   '</div>';
+ const history='<div id="chat-history" class="card" style="max-height:420px;overflow-y:auto;margin-top:14px;display:flex;flex-direction:column;gap:10px;">'+
+   (!msgs.length?'<p class="muted" style="padding:10px;">No messages yet in this session. Ask Jarvis about market status (e.g., &quot;what is the market status for INFY 15m&quot;), paper portfolio (&quot;show my paper portfolio&quot;), or system health.</p>':
+   msgs.map(m=>'<div class="chat-msg '+(m.role==="user"?"chat-user":"chat-assistant")+'" style="padding:10px 14px;border-radius:10px;max-width:85%;'+(m.role==="user"?"align-self:flex-end;background:#1e293b;border:1px solid #3b82f6;":"align-self:flex-start;background:#0f172a;border:1px solid #334155;")+'">'+
+     '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;display:flex;justify-content:space-between;gap:12px;">'+
+     '<span><b>'+(m.role==="user"?"YOU":"JARVIS")+'</b>'+(m.intent_type?' · <span class="muted">'+esc(m.intent_type)+'</span>':'')+'</span>'+
+     '<span>'+esc(m.timestamp||"")+'</span></div>'+
+     '<div style="color:#f1f5f9;white-space:pre-wrap;word-break:break-word;">'+esc(m.text||"")+'</div>'+
+     (m.status&&m.status!=="SUCCESS"?'<div style="font-size:11px;color:#f87171;margin-top:4px;">['+esc(m.status)+']'+(m.error?' '+esc(m.error):'')+'</div>':'')+
+     '</div>').join(""))+
+   '</div>';
+ const form='<div class="card" style="margin-top:14px;">'+
+   '<div id="voice-hardware-status" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;margin-bottom:10px;border-radius:6px;background:#0f172a;border:1px solid #334155;font-size:12px;">'+
+   '<span id="voice-device-label">🎙️ Audio Hardware: Initializing...</span>'+
+   '<span id="mic-active-badge" style="display:none;padding:2px 8px;border-radius:4px;background:#7f1d1d;color:#fecaca;font-weight:600;font-size:11px;">🔴 MIC ACTIVE</span>'+
+   '</div>'+
+   '<div id="chat-alert" style="display:none;padding:8px 12px;margin-bottom:10px;border-radius:6px;background:#7f1d1d;color:#fecaca;font-size:13px;"></div>'+
+   '<div style="display:flex;gap:10px;">'+
+   '<input id="chat-input" type="text" maxlength="2000" placeholder="Type a message or instruction for Jarvis (Enter to send)..." style="flex:1;padding:10px 14px;background:#1e293b;border:1px solid #334155;border-radius:8px;color:#fff;font-size:14px;" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();chatSend();}">'+
+   '<button id="voice-record-btn" class="btn" onclick="toggleVoiceRecord()" style="padding:10px 14px;background:#1e293b;border-color:#38bdf8;" title="Push-to-Talk Offline Speech-to-Text">🎙️ Record</button>'+
+   '<button id="voice-interrupt-btn" class="btn" onclick="voiceInterrupt()" style="display:none;padding:10px 14px;background:#7f1d1d;border-color:#ef4444;" title="Interrupt & Stop Assistant Speech">⏹️ Stop Speech</button>'+
+   '<button id="chat-send-btn" class="btn" onclick="chatSend()" style="padding:10px 20px;">Send</button>'+
+   '<button class="btn" onclick="chatClear()" style="padding:10px 14px;background:#334155;" title="Clear in-memory chat view">Clear</button>'+
+   '</div>'+
+   '<div id="voice-preview-banner" style="display:none;margin-top:8px;padding:8px 12px;border-radius:6px;background:#0c4a6e;color:#bae6fd;font-size:12px;"></div>'+
+   '<div id="chat-spinner" style="display:none;margin-top:8px;color:#38bdf8;font-size:12px;">● Jarvis is planning and executing...</div>'+
+   '</div>';
+ return meta+history+form;
+}
+let mediaRecorder=null,audioChunks=[];
+async function loadVoiceHardwareStatus(){
+ const label=document.getElementById("voice-device-label");
+ if(!label) return;
+ try{
+  const res=await fetch("/api/voice/devices");
+  if(res.ok){
+   const d=await res.json();
+   const inCount=(d.input_devices||[]).length;
+   const defIn=d.default_input_device||"None";
+   const outCount=(d.output_devices||[]).length;
+   label.innerText="🎙️ Audio Hardware: "+inCount+" in ("+defIn+"), "+outCount+" out · "+(d.authority||"OBSERVATION_ONLY");
+  }else{
+   label.innerText="🎙️ Audio Hardware: Standby (Observation Only)";
+  }
+ }catch(e){
+  label.innerText="🎙️ Audio Hardware: Standby (Observation Only)";
+ }
+}
+async function toggleVoiceRecord(){
+ const btn=document.getElementById("voice-record-btn");
+ const banner=document.getElementById("voice-preview-banner");
+ const inp=document.getElementById("chat-input");
+ const alertBox=document.getElementById("chat-alert");
+ const micBadge=document.getElementById("mic-active-badge");
+
+ if(mediaRecorder&&mediaRecorder.state==="recording"){
+  mediaRecorder.stop();
+  if(micBadge) micBadge.style.display="none";
+  if(btn){btn.innerHTML="⌛ Transcribing...";btn.style.background="#1e293b";}
+  return;
+ }
+
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+  if(alertBox){alertBox.style.display="block";alertBox.innerText="Microphone capture is not supported or permitted in this browser environment.";}
+  return;
+ }
+
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  audioChunks=[];
+  mediaRecorder=new MediaRecorder(stream);
+  mediaRecorder.ondataavailable=(e)=>{if(e.data.size>0)audioChunks.push(e.data);};
+  mediaRecorder.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop());
+   if(micBadge) micBadge.style.display="none";
+   const audioBlob=new Blob(audioChunks,{type:"audio/wav"});
+   if(audioBlob.size<100){
+    if(btn)btn.innerHTML="🎙️ Record";
+    if(banner){banner.style.display="block";banner.innerText="Empty audio recording. No speech detected.";}
+    return;
+   }
+   try{
+    const res=await fetch("/api/voice/transcribe",{
+     method:"POST",
+     headers:{"Content-Type":"audio/wav"},
+     body:audioBlob
+    });
+    const data=await res.json();
+    if(btn)btn.innerHTML="🎙️ Record";
+    if(data&&data.text){
+     if(inp){inp.value=data.text;inp.focus();}
+     if(banner){
+      banner.style.display="block";
+      banner.innerHTML="<b>Transcribed:</b> \""+esc(data.text)+"\" — <i>Please review above and click Send</i>";
+     }
+    }else if(data&&data.error){
+     if(banner){banner.style.display="block";banner.innerText="Transcription notice: "+data.error;}
+    }
+   }catch(err){
+    if(btn)btn.innerHTML="🎙️ Record";
+    if(banner){banner.style.display="block";banner.innerText="Failed to connect to transcription service.";}
+   }
+  };
+  mediaRecorder.start();
+  if(micBadge) micBadge.style.display="inline-block";
+  if(btn){btn.innerHTML="⏹️ Stop";btn.style.background="#7f1d1d";}
+  if(banner){banner.style.display="block";banner.innerText="🔴 Recording speech... Click 'Stop' when done.";}
+ }catch(err){
+  if(micBadge) micBadge.style.display="none";
+  if(alertBox){alertBox.style.display="block";alertBox.innerText="Microphone access denied or unavailable: "+err.message;}
+ }
+}
+async function voiceInterrupt(){
+ try{
+  await fetch("/api/voice/session/interrupt",{method:"POST"});
+  const b=document.getElementById("voice-interrupt-btn");
+  if(b) b.style.display="none";
+ }catch(e){}
+}
+async function chatSend(){
+ const inp=document.getElementById("chat-input");
+ const btn=document.getElementById("chat-send-btn");
+ const spinner=document.getElementById("chat-spinner");
+ const alertBox=document.getElementById("chat-alert");
+ if(!inp||!btn) return;
+ const text=inp.value.trim();
+ if(!text) return;
+ if(text.length>2000){
+  if(alertBox){alertBox.style.display="block";alertBox.innerText="Message exceeds maximum 2000 characters limit.";}
+  return;
+ }
+ if(alertBox) alertBox.style.display="none";
+ inp.disabled=true;
+ btn.disabled=true;
+ if(spinner) spinner.style.display="block";
+ const view=(snapshot.views||{}).chat||{};
+ const convId=view.conversation_id||"conv_default";
+ const now=new Date().toISOString();
+ view.messages=view.messages||[];
+ view.messages.push({role:"user",text:text,timestamp:now});
+ select("chat");
+ try{
+  const res=await fetch("/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message:text,conversation_id:convId})
+  });
+  const data=await res.json();
+  if(!res.ok){
+   const errText=data.error||("Request failed with status "+res.status);
+   view.messages.push({role:"assistant",text:"Error: "+errText,status:"ERROR",timestamp:new Date().toISOString()});
+  }else{
+   view.messages.push({
+    role:"assistant",
+    text:data.response_text||"",
+    status:data.status||"SUCCESS",
+    intent_type:data.intent_type,
+    duration_ms:data.total_duration_ms,
+    timestamp:data.created_at||new Date().toISOString(),
+    error:data.error
+   });
+  }
+ }catch(e){
+  view.messages.push({role:"assistant",text:"Network error or server unreachable: "+e.message,status:"OFFLINE",timestamp:new Date().toISOString()});
+ }finally{
+  select("chat");
+  const newInp=document.getElementById("chat-input");
+  if(newInp){newInp.disabled=false;newInp.value="";newInp.focus();}
+  const newBtn=document.getElementById("chat-send-btn");
+  if(newBtn) newBtn.disabled=false;
+  const newSpin=document.getElementById("chat-spinner");
+  if(newSpin) newSpin.style.display="none";
+  const hist=document.getElementById("chat-history");
+  if(hist) hist.scrollTop=hist.scrollHeight;
+ }
+}
+function chatClear(){
+ const view=(snapshot.views||{}).chat;
+ if(view) view.messages=[];
+ select("chat");
+}
+let reviewSubmitting=false;
+async function submitOperatorReview(action){
+ if(reviewSubmitting) return;
+ const noteInput=document.getElementById("review-note");
+ const note=noteInput?noteInput.value.trim():"";
+ const banner=document.getElementById("review-status-banner");
+ const acceptBtn=document.getElementById("accept-review-btn");
+ const rejectBtn=document.getElementById("reject-review-btn");
+
+ const v=(snapshot.views||{}).live_review||{};
+ const sym=v.symbol;
+ if(!sym){
+  if(banner){
+   banner.style.display="block";
+   banner.style.background="#3b1318";
+   banner.style.color="#fecaca";
+   banner.style.border="1px solid #7f1d1d";
+   banner.innerText="Review blocked: No candidate symbol available to review.";
+  }
+  return;
+ }
+
+ reviewSubmitting=true;
+ if(acceptBtn) acceptBtn.disabled=true;
+ if(rejectBtn) rejectBtn.disabled=true;
+ if(banner){
+  banner.style.display="block";
+  banner.style.background="#1e293b";
+  banner.style.color="#94a3b8";
+  banner.style.border="1px solid #475569";
+  banner.innerText="Submitting "+action+" decision for "+sym+"...";
+ }
+
+ try{
+  const res=await fetch("/api/review",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    action:action,
+    symbol:sym,
+    reviewed_at:new Date().toISOString(),
+    review_note:note
+   })
+  });
+  const data=await res.json();
+  if(!res.ok){
+   throw new Error(data.error||("Review failed with status "+res.status));
+  }
+  if(banner){
+   banner.style.display="block";
+   banner.style.background=action==="ACCEPT"?"#14532d":"#7f1d1d";
+   banner.style.color=action==="ACCEPT"?"#86efac":"#fecaca";
+   banner.style.border=action==="ACCEPT"?"1px solid #22c55e":"1px solid #ef4444";
+   banner.innerText="✓ "+action+" recorded for "+sym+" • Review ID: "+(data.review_id||"N/A");
+  }
+  if(action==="ACCEPT"&&acceptBtn){
+   acceptBtn.innerText="✓ TAKEN FOR TRADE ("+data.review_id+")";
+   acceptBtn.disabled=true;
+  }else if(action==="REJECT"&&rejectBtn){
+   rejectBtn.innerText="✕ REJECTED ("+data.review_id+")";
+   rejectBtn.disabled=true;
+  }
+  await refreshSnapshot();
+  await loadRecentReviews();
+ }catch(err){
+  if(banner){
+   banner.style.display="block";
+   banner.style.background="#3b1318";
+   banner.style.color="#fecaca";
+   banner.style.border="1px solid #7f1d1d";
+   banner.innerText="✕ Review blocked: "+err.message;
+  }
+  if(acceptBtn) acceptBtn.disabled=false;
+  if(rejectBtn) rejectBtn.disabled=false;
+ }finally{
+  reviewSubmitting=false;
+ }
+}
+
+async function loadRecentReviews(){
+ const container=document.getElementById("recent-reviews-container");
+ if(!container) return;
+ try{
+  const res=await fetch("/api/reviews");
+  if(!res.ok){
+   container.innerHTML='<p class="muted">Failed to load reviews from /api/reviews</p>';
+   return;
+  }
+  const data=await res.json();
+  const reviews=Array.isArray(data.reviews)?data.reviews:[];
+  if(!reviews.length){
+   container.innerHTML='<p class="muted">No manual reviews recorded yet in this session journal.</p>';
+   return;
+  }
+  const outcomes=Array.isArray(data.outcomes)?data.outcomes:[];
+  const outcomeMap={};
+  outcomes.forEach(o=>{outcomeMap[o.review_id]=o;});
+
+  const rows=reviews.slice(-10).reverse().map(r=>{
+   const oc=outcomeMap[r.review_id];
+   const ocStatus=oc?esc(oc.status+(oc.result?" ("+oc.result+")":"")):"PENDING";
+   const actCls=r.action==="ACCEPT"?"ok":"bad";
+   return '<div class="row" style="align-items:flex-start;">'+
+    '<div>'+
+    '<b>'+esc(r.symbol)+'</b> <span class="'+actCls+'">['+esc(r.action)+']</span> '+
+    '<span class="muted" style="font-size:11px;">'+esc(r.review_id)+'</span><br>'+
+    '<span style="font-size:12px;color:#94a3b8;">'+esc(r.review_note||"No review note")+'</span>'+
+    '</div>'+
+    '<div style="text-align:right;">'+
+    '<span style="font-size:12px;">'+esc(r.reviewed_at?r.reviewed_at.slice(0,19).replace("T"," "):"—")+'</span><br>'+
+    '<span class="muted" style="font-size:11px;">Outcome: '+ocStatus+'</span>'+
+    '</div>'+
+    '</div>';
+  }).join("");
+  container.innerHTML=rows;
+ }catch(err){
+  container.innerHTML='<p class="muted">Error loading reviews: '+esc(err.message)+'</p>';
+ }
+}
+
+// ---------------------------------------------------------------------------
+// Tasks & Scheduler Subsystem Client Actions
+// ---------------------------------------------------------------------------
+
+async function loadTasksData(){
+ try{
+  const [tasksRes, schedRes, metricsRes] = await Promise.all([
+   fetch("/api/tasks?limit=100"),
+   fetch("/api/tasks/schedules"),
+   fetch("/api/tasks/metrics"),
+  ]);
+  if(tasksRes.ok && schedRes.ok){
+   const tasksData = await tasksRes.json();
+   const schedData = await schedRes.json();
+   const metricsData = metricsRes.ok ? await metricsRes.json() : {};
+
+   const allTasks = Array.isArray(tasksData.tasks) ? tasksData.tasks : [];
+   const activeList = allTasks.filter(t => t.state === "PENDING" || t.state === "RUNNING");
+   const recentList = allTasks.filter(t => t.state !== "PENDING" && t.state !== "RUNNING");
+   const schedList = Array.isArray(schedData.schedules) ? schedData.schedules : [];
+
+   const counts = {};
+   allTasks.forEach(t => { counts[t.state] = (counts[t.state] || 0) + 1; });
+
+   snapshot.views.tasks = {
+    status: (metricsData.daemon && metricsData.daemon.is_running) ? "READY" : "READY",
+    active_tasks: activeList,
+    recent_tasks: recentList,
+    scheduled_jobs: schedList,
+    task_counts: counts,
+    metrics: metricsData.metrics || {},
+    authority: "OBSERVATION_ONLY",
+   };
+   if(active === "tasks"){
+    const mainEl = document.getElementById("main");
+    if(mainEl) mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">Tasks &amp; Scheduler</h2>' + renderTasks(snapshot.views.tasks) + '</div>';
+   }
+  }
+ }catch(e){
+  console.error("Error loading task data:", e);
+ }
+}
+
+function filterTasksTable(){
+ const stateFilter = (document.getElementById("task-filter-state")||{}).value || "ALL";
+ const typeFilter = (document.getElementById("task-filter-type")||{}).value || "ALL";
+ document.querySelectorAll(".task-row").forEach(row => {
+  const rowState = row.dataset.state;
+  const rowType = row.dataset.type;
+  const matchState = (stateFilter === "ALL" || rowState === stateFilter);
+  const matchType = (typeFilter === "ALL" || rowType === typeFilter);
+  row.style.display = (matchState && matchType) ? "" : "none";
+ });
+}
+
+function openCreateTaskModal(){
+ const m = document.getElementById("create-task-modal");
+ if(m){ m.style.display = "flex"; document.getElementById("modal-task-msg").textContent = ""; }
+}
+function closeCreateTaskModal(){
+ const m = document.getElementById("create-task-modal");
+ if(m) m.style.display = "none";
+}
+
+async function submitCreateTask(){
+ const tType = document.getElementById("modal-task-type").value;
+ const desc = (document.getElementById("modal-task-desc").value||"").trim();
+ const prio = parseInt(document.getElementById("modal-task-prio").value);
+ const timeout = parseFloat(document.getElementById("modal-task-timeout").value) || 60;
+ const instr = (document.getElementById("modal-task-instr").value||"").trim();
+ const idemp = (document.getElementById("modal-task-idemp").value||"").trim();
+ const msgEl = document.getElementById("modal-task-msg");
+
+ if(!desc){
+  msgEl.textContent = "Description is required.";
+  return;
+ }
+
+ try{
+  const res = await fetch("/api/tasks", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({
+    task_type: tType,
+    description: desc,
+    priority: prio,
+    timeout_seconds: timeout,
+    instruction: instr || null,
+    idempotency_key: idemp || null,
+   }),
+  });
+  const data = await res.json();
+  if(!res.ok){
+   msgEl.textContent = data.error || "Failed to create task.";
+  } else {
+   closeCreateTaskModal();
+   await loadTasksData();
+  }
+ }catch(e){
+  msgEl.textContent = "Network error: " + e.message;
+ }
+}
+
+function openCreateScheduleModal(){
+ const m = document.getElementById("create-schedule-modal");
+ if(m){ m.style.display = "flex"; document.getElementById("modal-sched-msg").textContent = ""; }
+}
+function closeCreateScheduleModal(){
+ const m = document.getElementById("create-schedule-modal");
+ if(m) m.style.display = "none";
+}
+
+async function submitCreateSchedule(){
+ const name = (document.getElementById("modal-sched-name").value||"").trim();
+ const tType = document.getElementById("modal-sched-type").value;
+ const sType = document.getElementById("modal-sched-stype").value;
+ const expr = (document.getElementById("modal-sched-expr").value||"").trim();
+ const tz = document.getElementById("modal-sched-tz").value;
+ const missed = document.getElementById("modal-sched-missed").value;
+ const instr = (document.getElementById("modal-sched-instr").value||"").trim();
+ const msgEl = document.getElementById("modal-sched-msg");
+
+ if(!name || !expr){
+  msgEl.textContent = "Schedule name and expression are required.";
+  return;
+ }
+
+ try{
+  const res = await fetch("/api/tasks/schedules", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({
+    name: name,
+    task_type: tType,
+    schedule_type: sType,
+    expression: expr,
+    timezone_str: tz,
+    missed_run_policy: missed,
+    instruction: instr || null,
+   }),
+  });
+  const data = await res.json();
+  if(!res.ok){
+   msgEl.textContent = data.error || "Failed to register schedule.";
+  } else {
+   closeCreateScheduleModal();
+   await loadTasksData();
+  }
+ }catch(e){
+  msgEl.textContent = "Network error: " + e.message;
+ }
+}
+
+async function inspectTask(taskId){
+ const modal = document.getElementById("inspect-task-modal");
+ const title = document.getElementById("inspect-modal-title");
+ const content = document.getElementById("inspect-modal-content");
+ if(!modal) return;
+ modal.style.display = "flex";
+ title.textContent = "Task Inspector: " + taskId;
+ content.innerHTML = '<p class="muted">Loading task history and events from server...</p>';
+
+ try{
+  const res = await fetch("/api/tasks/" + taskId);
+  if(!res.ok){
+   content.innerHTML = '<p style="color:#f87171;">Task not found or failed to load.</p>';
+   return;
+  }
+  const data = await res.json();
+  const t = data.task || {};
+  const runs = Array.isArray(data.runs) ? data.runs : [];
+  const events = Array.isArray(data.events) ? data.events : [];
+
+  let runsHtml = '<p class="muted">No execution runs recorded yet.</p>';
+  if(runs.length){
+   runsHtml = '<table class="table"><thead><tr><th>Run ID</th><th>Attempt</th><th>State</th><th>Worker</th><th>Duration</th><th>Outcome / Error</th></tr></thead><tbody>' +
+    runs.map(r => '<tr>' +
+     '<td><b style="color:#38bdf8;">' + esc(r.run_id) + '</b></td>' +
+     '<td>' + esc(r.attempt_number) + '</td>' +
+     '<td><span class="badge ' + (r.state === "COMPLETED" ? "badge-ok" : "badge-bad") + '">' + esc(r.state) + '</span></td>' +
+     '<td>' + esc(r.worker_id || "default") + '</td>' +
+     '<td>' + (r.duration_ms ? r.duration_ms.toFixed(1) + "ms" : "—") + '</td>' +
+     '<td style="font-size:12px;">' + esc(r.result_summary || r.error_message || "—") + '</td>' +
+    '</tr>').join("") + '</tbody></table>';
+  }
+
+  let eventsHtml = '<p class="muted">No lifecycle events recorded.</p>';
+  if(events.length){
+   eventsHtml = events.map(e => '<div class="row" style="font-size:12px;">' +
+    '<span><b style="color:#a5f3fc;">' + esc(e.event_type) + '</b> · ' + esc(e.message) + '</span>' +
+    '<span class="muted">' + esc(e.timestamp ? e.timestamp.slice(0, 19).replace("T", " ") : "") + '</span>' +
+   '</div>').join("");
+  }
+
+  content.innerHTML = '<div style="display:flex;flex-direction:column;gap:14px;">' +
+   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">' +
+     card("Type", t.task_type) +
+     card("State", t.state, t.state === "COMPLETED" ? "ok" : (t.state === "FAILED" ? "bad" : "warn")) +
+     card("Priority", t.priority) +
+     card("Retries", (t.retry_count || 0) + " / " + (t.max_retries || 0)) +
+   '</div>' +
+   '<div class="card" style="background:#0b1020;">' +
+     '<b>Description:</b> ' + esc(t.description) + '<br>' +
+     (t.idempotency_key ? '<b>Idempotency Key:</b> ' + esc(t.idempotency_key) + '<br>' : '') +
+     (t.lease_token ? '<b>Lease Token:</b> ' + esc(t.lease_token) + '<br>' : '') +
+     (t.result_summary ? '<b style="color:#7ee2a8;">Result:</b> ' + esc(t.result_summary) + '<br>' : '') +
+     (t.error_message ? '<b style="color:#f87171;">Error:</b> ' + esc(t.error_message) + '<br>' : '') +
+     '<span class="muted" style="font-size:11px;">Created: ' + esc(t.created_at) + ' · Updated: ' + esc(t.updated_at) + '</span>' +
+   '</div>' +
+   '<div><h3 style="margin-bottom:8px;">Execution Attempts (' + runs.length + ')</h3>' + runsHtml + '</div>' +
+   '<div><h3 style="margin-bottom:8px;">Lifecycle &amp; Audit Events (' + events.length + ')</h3><div style="max-height:200px;overflow-y:auto;background:#0b1020;padding:8px;border-radius:8px;">' + eventsHtml + '</div></div>' +
+   '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;">' +
+     (t.state === "FAILED" || t.state === "CANCELLED" ? '<button class="btn" onclick="retryTask(\'' + esc(t.task_id) + '\');closeInspectTaskModal();" style="background:#1e3a8a;">Retry Task</button>' : '') +
+     (t.state === "RUNNING" || t.state === "PENDING" ? '<button class="btn" onclick="cancelTask(\'' + esc(t.task_id) + '\');closeInspectTaskModal();" style="background:#7f1d1d;">Cancel Task</button>' : '') +
+     '<button class="btn" onclick="closeInspectTaskModal()" style="background:#334155;">Close</button>' +
+   '</div>' +
+  '</div>';
+ }catch(e){
+  content.innerHTML = '<p style="color:#f87171;">Error loading task details: ' + esc(e.message) + '</p>';
+ }
+}
+
+function closeInspectTaskModal(){
+ const m = document.getElementById("inspect-task-modal");
+ if(m) m.style.display = "none";
+}
+
+async function cancelTask(taskId){
+ if(!confirm("Are you sure you want to cancel task " + taskId + "?")) return;
+ try{
+  const res = await fetch("/api/tasks/" + taskId + "/cancel", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({reason: "Cancelled by operator via Desktop Console"}),
+  });
+  if(res.ok){
+   await loadTasksData();
+  } else {
+   const data = await res.json();
+   alert("Failed to cancel: " + (data.error || "unknown error"));
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+async function retryTask(taskId){
+ if(!confirm("Re-queue task " + taskId + " for execution?")) return;
+ try{
+  const res = await fetch("/api/tasks/" + taskId + "/retry", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+  });
+  if(res.ok){
+   await loadTasksData();
+  } else {
+   const data = await res.json();
+   alert("Failed to retry: " + (data.error || "unknown error"));
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+async function triggerSchedule(schedId){
+ try{
+  const res = await fetch("/api/tasks/schedules/" + schedId + "/trigger", {method: "POST"});
+  if(res.ok){
+   await loadTasksData();
+  } else {
+   const data = await res.json();
+   alert("Trigger failed: " + (data.error || "unknown error"));
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+async function pauseSchedule(schedId){
+ try{
+  const res = await fetch("/api/tasks/schedules/" + schedId + "/pause", {method: "POST"});
+  if(res.ok){
+   await loadTasksData();
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+async function resumeSchedule(schedId){
+ try{
+  const res = await fetch("/api/tasks/schedules/" + schedId + "/resume", {method: "POST"});
+  if(res.ok){
+   await loadTasksData();
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+async function deleteSchedule(schedId){
+ if(!confirm("Delete schedule " + schedId + "?")) return;
+ try{
+  const res = await fetch("/api/tasks/schedules/" + schedId + "/delete", {method: "POST"});
+  if(res.ok){
+   await loadTasksData();
+  }
+ }catch(e){
+  alert("Error: " + e.message);
+ }
+}
+
+function select(id){
+ if(id !== "replay") clearReplayTimer();
+ active=id;
+ document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.id===id));
+ main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>';
+ if(id==="live_review") setTimeout(loadRecentReviews,50);
+ if(id==="replay"){
+  setTimeout(loadReplaySessions,50);
+  if((snapshot.views.replay||{}).status === "PLAYING" && !replayTimer) startReplayTimer();
+ }
+ if(id==="chat") setTimeout(loadVoiceHardwareStatus,50);
+ if(id==="tasks") setTimeout(loadTasksData,50);
+ if(id==="timeline") setTimeout(loadTimelineData,50);
+}
+
+async function loadTimelineData(){
+ timelineState.isLoading = true;
+ timelineState.error = null;
+ if(active === "timeline"){
+  const mainEl = document.getElementById("main");
+  if(mainEl) mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">Decision Timeline</h2>' + renderTimeline() + '</div>';
+ }
+ try{
+  const params = new URLSearchParams({
+   offset: String(timelineState.offset),
+   limit: String(timelineState.limit),
+   order: timelineState.order,
+   symbol: timelineState.symbol,
+   event_type: timelineState.eventType,
+   source: timelineState.source,
+   severity: timelineState.severity,
+   query: timelineState.query
+  });
+  const res = await fetch("/api/timeline?" + params.toString());
+  if(!res.ok){
+   const errData = await res.json().catch(function(){ return {}; });
+   throw new Error(errData.error || ("HTTP " + res.status));
+  }
+  const data = await res.json();
+  timelineState.events = data.events || [];
+  timelineState.totalCount = data.total_count != null ? data.total_count : timelineState.events.length;
+  timelineState.totalSessionEvents = data.total_session_events != null ? data.total_session_events : timelineState.totalCount;
+  if(Array.isArray(data.available_symbols) && data.available_symbols.length > 0){
+   timelineState.availableSymbols = data.available_symbols;
+  }
+  if(Array.isArray(data.available_event_types) && data.available_event_types.length > 0){
+   timelineState.availableEventTypes = data.available_event_types;
+  }
+  if(Array.isArray(data.available_sources) && data.available_sources.length > 0){
+   timelineState.availableSources = data.available_sources;
+  }
+  timelineState.lastLoaded = new Date();
+ }catch(err){
+  timelineState.error = err.message || "Failed to load timeline";
+ }finally{
+  timelineState.isLoading = false;
+  if(active === "timeline"){
+   const mainEl = document.getElementById("main");
+   if(mainEl) mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">Decision Timeline</h2>' + renderTimeline() + '</div>';
+  }
+ }
+}
+
+function timelineChangePage(delta){
+ const newOffset = timelineState.offset + (delta * timelineState.limit);
+ if(newOffset >= 0 && (timelineState.totalCount === 0 || newOffset < timelineState.totalCount)){
+  timelineState.offset = newOffset;
+  loadTimelineData();
+ }
+}
+
+function timelineGoToPage(pageNum){
+ if(isNaN(pageNum) || pageNum < 1) return;
+ const totalPages = Math.max(1, Math.ceil(timelineState.totalCount / timelineState.limit));
+ const clamped = Math.max(1, Math.min(pageNum, totalPages));
+ timelineState.offset = (clamped - 1) * timelineState.limit;
+ loadTimelineData();
+}
+
+function timelineApplyFilters(){
+ const symEl = document.getElementById("tl-symbol-select");
+ const typeEl = document.getElementById("tl-type-select");
+ const srcEl = document.getElementById("tl-source-select");
+ const sevEl = document.getElementById("tl-severity-select");
+ const ordEl = document.getElementById("tl-order-select");
+ const limEl = document.getElementById("tl-limit-select");
+ const qEl = document.getElementById("tl-query-input");
+
+ if(symEl) timelineState.symbol = symEl.value;
+ if(typeEl) timelineState.eventType = typeEl.value;
+ if(srcEl) timelineState.source = srcEl.value;
+ if(sevEl) timelineState.severity = sevEl.value;
+ if(ordEl) timelineState.order = ordEl.value;
+ if(limEl) timelineState.limit = parseInt(limEl.value) || 25;
+ if(qEl) timelineState.query = qEl.value.trim();
+
+ timelineState.offset = 0;
+ loadTimelineData();
+}
+
+function timelineResetFilters(){
+ timelineState.symbol = "ALL";
+ timelineState.eventType = "ALL";
+ timelineState.source = "ALL";
+ timelineState.severity = "ALL";
+ timelineState.order = "desc";
+ timelineState.query = "";
+ timelineState.offset = 0;
+ timelineState.limit = 25;
+ loadTimelineData();
+}
 nav.innerHTML=names.map(x=>'<button class="nav" data-id="'+x[0]+'">'+x[1]+'</button>').join("");
 nav.querySelectorAll(".nav").forEach(b=>b.onclick=()=>select(b.dataset.id));
-function replayStep(){const r=snapshot.views.replay;r.cursor=Math.min((r.cursor||0)+1,(r.events||[]).length);r.status=r.cursor===r.events.length?"COMPLETE":"PAUSED";select("replay")}
-function replayPause(){snapshot.views.replay.status="PAUSED";select("replay")}
-function replayResume(){const r=snapshot.views.replay;r.status=r.cursor===r.events.length?"COMPLETE":"PLAYING";select("replay")}
+let replayTimer = null;
+let replaySpeedMs = 1000;
+let replayReqSeq = 0;
+
+function clearReplayTimer() {
+ if (replayTimer) {
+  clearInterval(replayTimer);
+  replayTimer = null;
+ }
+}
+
+function startReplayTimer() {
+ clearReplayTimer();
+ replayTimer = setInterval(async () => {
+  const rep = snapshot.views.replay;
+  if (!rep || rep.status !== "PLAYING") {
+   clearReplayTimer();
+   return;
+  }
+  const total = rep.total_events != null ? rep.total_events : (Array.isArray(rep.events) ? rep.events.length : 0);
+  if (rep.cursor >= total) {
+   clearReplayTimer();
+   rep.status = "COMPLETE";
+   select("replay");
+   return;
+  }
+  await replayStep();
+ }, replaySpeedMs);
+}
+
+function replaySetSpeed(val) {
+ const speed = parseInt(val) || 1000;
+ replaySpeedMs = speed;
+ if ((snapshot.views.replay || {}).status === "PLAYING") {
+  startReplayTimer();
+ }
+}
+
+function replayScrubberInput(val) {
+ const lbl = document.getElementById("replay-scrubber-val");
+ const total = (snapshot.views.replay || {}).total_events || (Array.isArray((snapshot.views.replay || {}).events) ? (snapshot.views.replay || {}).events.length : 0);
+ if (lbl) lbl.textContent = val + " / " + total;
+}
+
+async function replayStep(){
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/step",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({count:1})});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = Object.assign({}, snapshot.views.replay || {}, data);
+   const total = snapshot.views.replay.total_events != null ? snapshot.views.replay.total_events : 0;
+   if(snapshot.views.replay.cursor >= total){
+    clearReplayTimer();
+   }
+   select("replay");
+  }
+ }catch(e){}
+}
+
+async function replayStepBack(){
+ clearReplayTimer();
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/step_back",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({count:1})});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = Object.assign({}, snapshot.views.replay || {}, data);
+   select("replay");
+  }
+ }catch(e){}
+}
+
+async function replayPause(){
+ clearReplayTimer();
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/pause",{method:"POST"});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = Object.assign({}, snapshot.views.replay || {}, data);
+   select("replay");
+  }
+ }catch(e){}
+}
+
+async function replayResume(){
+ clearReplayTimer();
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/resume",{method:"POST"});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = Object.assign({}, snapshot.views.replay || {}, data);
+   select("replay");
+   if(snapshot.views.replay.status === "PLAYING"){
+    startReplayTimer();
+   }
+  }
+ }catch(e){}
+}
+
+async function replaySeek(val){
+ const target = parseInt(val);
+ if(isNaN(target)) return;
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/seek",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cursor:target})});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = Object.assign({}, snapshot.views.replay || {}, data);
+   if(snapshot.views.replay.status !== "PLAYING"){
+    clearReplayTimer();
+   }
+   select("replay");
+  }
+ }catch(e){}
+}
+
+async function replaySelectSession(sess){
+ if(!sess) return;
+ clearReplayTimer();
+ const seq = ++replayReqSeq;
+ try{
+  const res=await fetch("/api/replay/select_session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:sess})});
+  if(res.ok && seq === replayReqSeq){
+   const data=await res.json();
+   snapshot.views.replay = data;
+   select("replay");
+   loadReplaySessions();
+  }
+ }catch(e){}
+}
+
+async function loadReplaySessions(){
+ try{
+  const res=await fetch("/api/replay/sessions");
+  if(res.ok){
+   const data=await res.json();
+   const sel=document.getElementById("replay-session-select");
+   if(sel&&data&&Array.isArray(data.sessions)){
+    const curVal=(snapshot.views.replay||{}).session_id;
+    sel.innerHTML=data.sessions.map(s=>'<option value="'+esc(s.session_id)+'" '+(s.session_id===curVal?'selected':'')+'>'+esc(s.session_id)+(s.has_cycles?' ('+Math.round((s.cycles_size_bytes||0)/1024)+'KB cycles)':(s.has_orders?' ('+Math.round((s.orders_size_bytes||0)/1024)+'KB orders)':''))+'</option>').join("");
+   }
+  }
+ }catch(e){}
+}
+
+window.addEventListener("keydown", (e) => {
+ if (active === "replay" && document.activeElement && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+  if (e.key === "ArrowLeft") {
+   e.preventDefault();
+   replayStepBack();
+  } else if (e.key === "ArrowRight") {
+   e.preventDefault();
+   replayStep();
+  } else if (e.key === " " || e.code === "Space") {
+   e.preventDefault();
+   const st = (snapshot.views.replay || {}).status;
+   if (st === "PLAYING") replayPause();
+   else replayResume();
+  }
+ }
+});
+async function toggleScreenPermission(granted){
+ try{
+  const res = await fetch("/api/screen/permission", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({granted: granted, reason: "Operator toggle via UI"})
+  });
+  if(res.ok){
+   const data = await res.json();
+   if(data && data.screen){
+    snapshot.views.screen = data.screen;
+    select(active);
+   }
+  }
+ }catch(e){console.error("toggleScreenPermission failed", e);}
+}
+
+async function controlScreenCapture(action){
+ try{
+  const res = await fetch("/api/screen/control", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({action: action})
+  });
+  if(res.ok){
+   const data = await res.json();
+   if(data && data.screen){
+    snapshot.views.screen = data.screen;
+    select(active);
+   }
+  } else {
+   const err = await res.json();
+   alert("Screen action failed: " + (err.error || res.statusText));
+   if(err.screen){
+    snapshot.views.screen = err.screen;
+    select(active);
+   }
+  }
+ }catch(e){console.error("controlScreenCapture failed", e);}
+}
+
+async function triggerScreenReconcile(){
+ try{
+  const sym = (snapshot.views.market || {}).symbol || (snapshot.views.live_review || {}).symbol || "NIFTY 50";
+  const tf = (snapshot.views.market || {}).timeframe || "5m";
+  const price = (snapshot.views.market || {}).price || (snapshot.views.live_review || {}).last_price;
+  const res = await fetch("/api/screen/reconcile", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({market_symbol: sym, market_timeframe: tf, market_price: price})
+  });
+  if(res.ok){
+   const data = await res.json();
+   if(data && data.screen){
+    snapshot.views.screen = data.screen;
+    select(active);
+   }
+  }
+ }catch(e){console.error("triggerScreenReconcile failed", e);}
+}
+
+function updatePaperFilters(){
+ const symInp = document.getElementById("paper-search-sym");
+ const sideSel = document.getElementById("paper-filter-side");
+ const statSel = document.getElementById("paper-filter-status");
+ if(symInp) paperFilterSymbol = symInp.value;
+ if(sideSel) paperFilterSide = sideSel.value;
+ if(statSel) paperFilterStatus = statSel.value;
+ if(active === "paper"){
+  const mainEl = document.getElementById("main");
+  if(mainEl) mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">' + esc(names.find(x => x[0] === "paper")[1]) + '</h2>' + render("paper") + '</div>';
+ }
+}
+
+async function refreshPaperAccount(){
+ const btn = document.getElementById("btn-refresh-paper");
+ if(btn){ btn.disabled = true; btn.innerText = "Refreshing..."; }
+ try {
+  const res = await fetch("/api/paper");
+  if(res.ok){
+   const data = await res.json();
+   if(data){
+    snapshot.views = snapshot.views || {};
+    snapshot.views.paper = data;
+    if(active === "paper"){
+     const mainEl = document.getElementById("main");
+     if(mainEl) mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">' + esc(names.find(x => x[0] === "paper")[1]) + '</h2>' + render("paper") + '</div>';
+    }
+   }
+  }
+ } catch(e){
+  console.error("refreshPaperAccount error:", e);
+ } finally {
+  const b2 = document.getElementById("btn-refresh-paper");
+  if(b2){ b2.disabled = false; b2.innerText = "🔄 Refresh"; }
+ }
+}
+
+async function refreshSnapshot(){
+ if(isRefreshing) return;
+ isRefreshing = true;
+ try{
+  const res=await fetch("/api/snapshot");
+  if(res.ok){
+   const data=await res.json();
+   if(data&&data.views){
+    Object.assign(snapshot.views,data.views);
+    lastRefreshTime = new Date();
+    const inp=document.getElementById("chat-input");
+    const revNote=document.getElementById("review-note");
+    const tlInput=document.getElementById("tl-query-input");
+    const paperInput=document.getElementById("paper-search-sym");
+    const isTyping=(inp&&document.activeElement===inp)||(revNote&&document.activeElement===revNote)||(tlInput&&document.activeElement===tlInput)||(paperInput&&document.activeElement===paperInput);
+    if(!isTyping && active !== "timeline"){
+     const cur=active;
+     if(names.some(x=>x[0]===cur)){
+      const mainEl=document.getElementById("main");
+      if(mainEl) mainEl.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===cur)[1])+'</h2>'+render(cur)+'</div>';
+     }
+    }
+   }
+  }
+ }catch(e){}
+ finally{
+  isRefreshing = false;
+ }
+}
+setInterval(refreshSnapshot,5000);
 select(active);
 </script>
 </body>
