@@ -382,7 +382,7 @@ class RuntimeSnapshotBridge:
 
     @staticmethod
     def extract_prediction_payload(data: dict[str, Any] | None) -> dict[str, Any] | None:
-        """Extract prediction state with probability mapping and model metadata."""
+        """Extract prediction state with probability mapping and model metadata without fabricating unknown values."""
         if not isinstance(data, dict):
             return None
         prediction = data.get("prediction")
@@ -392,40 +392,101 @@ class RuntimeSnapshotBridge:
         payload = dict(prediction)
         market = data.get("market") if isinstance(data.get("market"), dict) else {}
         session = data.get("session") if isinstance(data.get("session"), dict) else {}
+        metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
 
         if "timestamp" not in payload:
             payload["timestamp"] = data.get("timestamp") or market.get("decision_time")
         if "symbol" not in payload:
             payload["symbol"] = market.get("symbol") or session.get("symbol")
-        if "model_version" not in payload or not payload["model_version"]:
-            payload["model_version"] = session.get("model_version") or "phase9-logistic-v1"
-        if "calibration_version" not in payload or not payload["calibration_version"]:
-            payload["calibration_version"] = session.get("calibration_version") or "isotonic-v1"
-        if "feature_version" not in payload or not payload["feature_version"]:
-            payload["feature_version"] = session.get("feature_version") or "v1.0"
-        if "analysis_version" not in payload or not payload["analysis_version"]:
-            payload["analysis_version"] = session.get("analysis_version") or "V1_CANONICAL_ANALYSIS_PIPELINE"
-        if "horizon" not in payload or not payload["horizon"]:
-            payload["horizon"] = session.get("timeframe") or market.get("timeframe") or "5m"
+        if "model_version" not in payload or payload["model_version"] is None:
+            payload["model_version"] = session.get("model_version") or metadata.get("model_version")
+        if "calibration_version" not in payload or payload["calibration_version"] is None:
+            payload["calibration_version"] = session.get("calibration_version") or metadata.get("calibration_version")
+        if "feature_version" not in payload or payload["feature_version"] is None:
+            payload["feature_version"] = session.get("feature_version") or metadata.get("feature_version")
+        if "analysis_version" not in payload or payload["analysis_version"] is None:
+            payload["analysis_version"] = session.get("analysis_version") or metadata.get("analysis_version")
+        if "horizon" not in payload or payload["horizon"] is None:
+            payload["horizon"] = session.get("timeframe") or market.get("timeframe")
 
-        if "provenance" not in payload or not payload["provenance"]:
-            metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-            data_prov = metadata.get("data_provenance") or session.get("data_version") or "UPSTOX_LIVE"
-            freshness = metadata.get("freshness_state", "LIVE")
-            pred_cls = payload.get("predicted_class", "NO_EDGE")
-            payload["provenance"] = {
-                "model_version": payload["model_version"],
-                "feature_version": payload["feature_version"],
-                "calibration_version": payload["calibration_version"],
-                "data_provenance": data_prov,
-                "dataset_version": session.get("data_version") or data_prov,
-                "input_freshness": freshness,
-                "prediction_timestamp": payload.get("timestamp"),
-                "horizon": payload["horizon"],
-                "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
-                "class_selection": pred_cls,
-                "class_selection_reason": "NEUTRAL_STANDBY_PRIOR" if pred_cls == "NO_EDGE" else "DIRECTIONAL_CONFIRMATION",
-            }
+        prov = dict(payload["provenance"]) if isinstance(payload.get("provenance"), Mapping) else {}
+
+        data_prov = prov.get("data_provenance") or metadata.get("data_provenance") or session.get("data_version")
+        dataset_ver = prov.get("dataset_version") or session.get("data_version") or metadata.get("data_provenance")
+        freshness = prov.get("input_freshness") or metadata.get("freshness_state") or market.get("freshness_state")
+        pred_cls = payload.get("predicted_class")
+
+        # Resolve explicit, truthful reason for NO_EDGE or directional decision
+        reason = prov.get("class_selection_reason") or payload.get("class_selection_reason")
+        if not reason:
+            if pred_cls == "NO_EDGE":
+                gates = data.get("gates") if isinstance(data.get("gates"), dict) else {}
+                fail_reasons = gates.get("failure_reasons") if isinstance(gates.get("failure_reasons"), dict) else {}
+                first_gate_reason = next(iter(fail_reasons.values())) if fail_reasons else None
+                fresh_reason = metadata.get("freshness_reason") or market.get("freshness_reason")
+                if first_gate_reason:
+                    reason = f"GATE_REJECTION: {first_gate_reason}"
+                elif fresh_reason:
+                    reason = f"NEUTRAL_STANDBY_PRIOR: {fresh_reason}"
+                else:
+                    reason = "NO_EDGE: Standby neutral prior / No directional edge detected"
+            elif pred_cls:
+                symbol = payload.get("symbol") or "Candidate"
+                reason = f"DIRECTIONAL_CONFIRMATION: {symbol} setup confirmed"
+
+        # Populate provenance fields truthfully only from actual sources
+        if payload.get("model_version") and "model_version" not in prov:
+            prov["model_version"] = payload["model_version"]
+        if payload.get("feature_version") and "feature_version" not in prov:
+            prov["feature_version"] = payload["feature_version"]
+        if payload.get("calibration_version") and "calibration_version" not in prov:
+            prov["calibration_version"] = payload["calibration_version"]
+        if payload.get("analysis_version") and "analysis_version" not in prov:
+            prov["analysis_version"] = payload["analysis_version"]
+        if data_prov and "data_provenance" not in prov:
+            prov["data_provenance"] = data_prov
+        if dataset_ver and "dataset_version" not in prov:
+            prov["dataset_version"] = dataset_ver
+        if freshness and "input_freshness" not in prov:
+            prov["input_freshness"] = freshness
+        if payload.get("timestamp") and "prediction_timestamp" not in prov:
+            prov["prediction_timestamp"] = payload["timestamp"]
+        if payload.get("horizon") and "horizon" not in prov:
+            prov["horizon"] = payload["horizon"]
+        if pred_cls and "class_selection" not in prov:
+            prov["class_selection"] = pred_cls
+        if reason and "class_selection_reason" not in prov:
+            prov["class_selection_reason"] = reason
+
+        # Verify traceability without pretending missing data is present
+        has_model = bool(prov.get("model_version"))
+        has_features = bool(prov.get("feature_version"))
+        has_timestamp = bool(prov.get("prediction_timestamp"))
+        has_source = bool(prov.get("data_provenance") or prov.get("dataset_version"))
+        is_traceable = has_model and has_features and has_timestamp and has_source
+
+        missing = []
+        if not has_model:
+            missing.append("model_version")
+        if not has_features:
+            missing.append("feature_version")
+        if not has_timestamp:
+            missing.append("prediction_timestamp")
+        if not has_source:
+            missing.append("data_provenance")
+
+        prov["traceable"] = is_traceable
+        if not prov or (not has_model and not has_features and not has_timestamp and not has_source):
+            prov["traceability_status"] = "EMPTY"
+        elif is_traceable:
+            prov["traceability_status"] = "VERIFIED"
+        else:
+            prov["traceability_status"] = "PARTIAL"
+
+        if missing:
+            prov["missing_fields"] = missing
+
+        payload["provenance"] = prov
         return payload
 
     @staticmethod

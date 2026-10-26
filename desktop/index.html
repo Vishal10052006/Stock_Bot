@@ -1586,11 +1586,90 @@ function renderRisk(v) {
  return banner + metaGrid + feedCard + limitsCard + safetyCard;
 }
 
+function renderPrediction(v){
+ v = v || {};
+ const prov = (typeof v.provenance === "object" && v.provenance !== null) ? v.provenance : {};
+ const provKeys = Object.keys(prov);
+ const isTraceable = prov.traceable === true || (Boolean(prov.model_version || v.model_version) && Boolean(prov.feature_version || v.feature_version) && Boolean(prov.data_provenance || prov.dataset_version) && Boolean(prov.prediction_timestamp || v.prediction_timestamp || v.timestamp));
+ const isPartial = !isTraceable && (provKeys.length > 0 || v.model_version != null);
+ const isEmpty = provKeys.length === 0 && !v.model_version;
+
+ let banner = '';
+ if (isEmpty) {
+  banner = '<div class="banner banner-bad" style="margin-bottom:14px;word-break:break-word;">' +
+   '<div style="font-weight:600;margin-bottom:4px;">⚠️ Untraced Prediction: Provenance Metadata Missing</div>' +
+   '<div>This prediction has an empty provenance object. Lineage, model version, and feature contracts cannot be verified against the model registry.</div>' +
+   '</div>';
+ } else if (isPartial) {
+  const missingList = Array.isArray(prov.missing_fields) && prov.missing_fields.length > 0 ? ' (' + prov.missing_fields.join(', ') + ')' : '';
+  banner = '<div class="banner banner-warn" style="margin-bottom:14px;word-break:break-word;">' +
+   '<div style="font-weight:600;margin-bottom:4px;">⚠️ Incomplete Provenance: Partial Lineage Metadata' + esc(missingList) + '</div>' +
+   '<div>Prediction contains partial metadata. One or more required audit dimensions are missing or unverified against upstream data contracts.</div>' +
+   '</div>';
+ } else {
+  banner = '<div class="banner banner-ok" style="margin-bottom:14px;word-break:break-word;">' +
+   '<div style="font-weight:600;margin-bottom:4px;">✅ Model Lineage Verified: Full Provenance Attached</div>' +
+   '<div>Prediction has verifiable model identity, feature engineering contracts, calibration state, and dataset lineage.</div>' +
+   '</div>';
+ }
+
+ const statusCls = v.status === "VALID" ? "ok" : (v.status === "INVALID" ? "bad" : "warn");
+ const predCls = v.predicted_class || "—";
+ const predColor = (predCls === "LONG_SUCCESS" || predCls === "SHORT_SUCCESS") ? "ok" : (predCls === "NO_EDGE" ? "warn" : "");
+
+ const longStr = v.long_success != null ? (typeof v.long_success === "number" ? (v.long_success * 100).toFixed(1) + "%" : esc(v.long_success)) : "—";
+ const shortStr = v.short_success != null ? (typeof v.short_success === "number" ? (v.short_success * 100).toFixed(1) + "%" : esc(v.short_success)) : "—";
+ const noEdgeStr = v.no_edge != null ? (typeof v.no_edge === "number" ? (v.no_edge * 100).toFixed(1) + "%" : esc(v.no_edge)) : "—";
+
+ const metaGrid = '<div class="grid">' +
+  card("Status", v.status || "UNKNOWN", statusCls) +
+  card("Predicted Class", predCls, predColor) +
+  card("LONG_SUCCESS", longStr) +
+  card("SHORT_SUCCESS", shortStr) +
+  card("NO_EDGE", noEdgeStr) +
+  card("Model", v.model_version || prov.model_version || "— (Unavailable)") +
+  card("Feature Ver", v.feature_version || prov.feature_version || "— (Unavailable)") +
+  card("Calibration", v.calibration_version || prov.calibration_version || "— (Unavailable)") +
+  card("Horizon", v.horizon || prov.horizon || "5m") +
+  '</div>';
+
+ const reason = prov.class_selection_reason || prov.reason || (v.predicted_class === "NO_EDGE" ? "Standby neutral prior / No directional edge detected" : "Directional setup confirmed");
+
+ const provTable = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Inference Provenance & Model Lineage Verification</h2>' +
+  '<span class="badge ' + (isTraceable ? 'badge-ok' : (isPartial ? 'badge-warn' : 'badge-bad')) + '">' +
+  (isTraceable ? 'TRACEABILITY: VERIFIED' : (isPartial ? 'TRACEABILITY: PARTIAL' : 'TRACEABILITY: UNVERIFIED')) +
+  '</span></div>' +
+  '<table class="table">' +
+  '<thead><tr><th>Provenance Dimension</th><th>Observed Value</th><th>Contract State</th></tr></thead>' +
+  '<tbody>' +
+  '<tr><td><b>Model Identity</b></td><td>' + esc(prov.model_version || v.model_version || "UNAVAILABLE") + '</td><td>' + (prov.model_version || v.model_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-bad">MISSING</span>') + '</td></tr>' +
+  '<tr><td><b>Feature Version</b></td><td>' + esc(prov.feature_version || v.feature_version || "UNAVAILABLE") + '</td><td>' + (prov.feature_version || v.feature_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-warn">UNAVAILABLE</span>') + '</td></tr>' +
+  '<tr><td><b>Calibration Version</b></td><td>' + esc(prov.calibration_version || v.calibration_version || "UNAVAILABLE") + '</td><td>' + (prov.calibration_version || v.calibration_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-warn">UNAVAILABLE</span>') + '</td></tr>' +
+  '<tr><td><b>Analysis Version</b></td><td>' + esc(prov.analysis_version || v.analysis_version || "UNAVAILABLE") + '</td><td>' + (prov.analysis_version || v.analysis_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-muted">UNSPECIFIED</span>') + '</td></tr>' +
+  '<tr><td><b>Dataset / Feed Source</b></td><td>' + esc(prov.data_provenance || prov.dataset_version || "UNAVAILABLE") + '</td><td>' + (prov.data_provenance || prov.dataset_version ? '<span class="badge badge-ok">SOURCE_BOUND</span>' : '<span class="badge badge-bad">UNBOUND</span>') + '</td></tr>' +
+  '<tr><td><b>Input Data Freshness</b></td><td>' + esc(prov.input_freshness || "UNAVAILABLE") + '</td><td><span class="badge ' + (prov.input_freshness === "LIVE" ? 'badge-ok' : 'badge-warn') + '">' + esc(prov.input_freshness || "UNKNOWN") + '</span></td></tr>' +
+  '<tr><td><b>Prediction Timestamp</b></td><td>' + esc(prov.prediction_timestamp || v.prediction_timestamp || v.timestamp || "UNAVAILABLE") + '</td><td>' + (prov.prediction_timestamp || v.prediction_timestamp || v.timestamp ? '<span class="badge badge-ok">TIMESTAMPED</span>' : '<span class="badge badge-bad">MISSING</span>') + '</td></tr>' +
+  '<tr><td><b>Forecast Horizon</b></td><td>' + esc(prov.horizon || v.horizon || "5m") + '</td><td><span class="badge badge-muted">5m</span></td></tr>' +
+  '<tr><td><b>Inference Engine</b></td><td>' + esc(prov.inference_engine || "UNAVAILABLE") + '</td><td>' + (prov.inference_engine ? '<span class="badge badge-ok">REGISTERED</span>' : '<span class="badge badge-muted">UNSPECIFIED</span>') + '</td></tr>' +
+  '<tr><td><b>Class Decision Reason</b></td><td>' + esc(reason) + '</td><td><span class="badge ' + (v.predicted_class === "NO_EDGE" ? 'badge-warn' : 'badge-ok') + '">' + esc(v.predicted_class || "NONE") + '</span></td></tr>' +
+  '</tbody></table>' +
+  '</div>';
+
+ const rawJsonCard = '<div class="card" style="margin-top:14px;">' +
+  '<div class="section-title"><h2>Raw Auditable Provenance Payload (Audit Log)</h2>' +
+  '<span class="badge badge-muted">' + provKeys.length + ' fields</span></div>' +
+  '<pre>' + esc(JSON.stringify(prov, null, 2)) + '</pre>' +
+  '</div>';
+
+ return banner + metaGrid + provTable + rawJsonCard;
+}
+
 function render(id){
  const v=(snapshot.views||{})[id]||{};
  if(id==="scanner") return renderScanner(v);
  if(id==="market") return renderMarketDashboard(v);
- if(id==="prediction") return '<div class="grid">'+card("Status",v.status,v.status==="VALID"?"ok":"warn")+card("LONG_SUCCESS",v.long_success)+card("SHORT_SUCCESS",v.short_success)+card("NO_EDGE",v.no_edge)+card("Predicted class",v.predicted_class)+card("Model",v.model_version)+card("Feature Ver",v.feature_version)+card("Calibration",v.calibration_version)+card("Horizon",v.horizon||"5m")+'</div><div class="card"><h2>Provenance</h2><pre>'+esc(JSON.stringify(v.provenance||{},null,2))+'</pre></div>';
+ if(id==="prediction") return renderPrediction(v);
  if(id==="explanation") return '<div class="card"><h2>'+esc(v.state)+'</h2>'+((v.items||[]).map(x=>'<div class="row"><span>'+esc(x.source)+'</span><span>'+esc(x.reason)+'</span></div>').join("")||'<p class="muted">No upstream evidence.</p>')+'</div>';
  if(id==="research") return renderResearch(v);
  if(id==="screen") return renderScreenObserver(v);

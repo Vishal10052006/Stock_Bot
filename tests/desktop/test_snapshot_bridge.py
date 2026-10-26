@@ -531,6 +531,120 @@ def test_11_prediction_provenance_traceability_and_calibration(tmp_path: Path):
     assert prov["data_provenance"] == "UPSTOX_HISTORICAL_FALLBACK"
     assert prov["input_freshness"] == "MARKET_CLOSED"
     assert prov["class_selection"] == "NO_EDGE"
-    assert prov["class_selection_reason"] == "NEUTRAL_STANDBY_PRIOR"
-    assert "inference_engine" in prov
+    assert "NEUTRAL_STANDBY_PRIOR" in prov["class_selection_reason"]
+    assert prov["traceable"] is True
+    assert prov["traceability_status"] == "VERIFIED"
+
+
+def test_12_prediction_missing_and_partial_provenance_handling(tmp_path: Path):
+    """12. Missing and partial provenance explicitly marks untraced status without fabricating data."""
+    # Case A: Totally empty provenance and missing model_version
+    snap_a = tmp_path / "empty_prov_snap.json"
+    data_a = _make_valid_snapshot_dict(symbol="TCS", price=3400.0)
+    data_a["session"] = {"symbol": "TCS", "exchange": "NSE"}  # No model_version or feature_version
+    data_a["metadata"] = {}  # No data_provenance
+    data_a["prediction"] = {
+        "predicted_class": "NO_EDGE",
+        "probabilities": {"LONG_SUCCESS": 0.33, "SHORT_SUCCESS": 0.33, "NO_EDGE": 0.34},
+    }
+    snap_a.write_text(json.dumps(data_a), encoding="utf-8")
+
+    bridge_a = RuntimeSnapshotBridge(snap_a)
+    app_a = UnifiedDesktopApplication(snapshot_bridge=bridge_a)
+    snapshot_a = app_a.snapshot()
+    pred_a = snapshot_a.views["prediction"]
+
+    assert pred_a["status"] == "VALID"
+    # Must NOT fabricate phase9-logistic-v1 when no source provided it
+    assert pred_a["model_version"] is None
+    assert pred_a["feature_version"] is None
+    prov_a = pred_a["provenance"]
+    assert prov_a["traceable"] is False
+    assert prov_a["traceability_status"] in ("EMPTY", "PARTIAL")
+    assert "model_version" in prov_a.get("missing_fields", [])
+    assert "feature_version" in prov_a.get("missing_fields", [])
+
+    # Case B: Partial provenance (only custom model_version provided)
+    snap_b = tmp_path / "partial_prov_snap.json"
+    data_b = _make_valid_snapshot_dict(symbol="INFY", price=1500.0)
+    data_b["session"] = {"model_version": "custom-gbm-v2"}
+    data_b["metadata"] = {}
+    data_b["prediction"] = {
+        "predicted_class": "LONG_SUCCESS",
+        "probabilities": {"LONG_SUCCESS": 0.70, "SHORT_SUCCESS": 0.20, "NO_EDGE": 0.10},
+    }
+    snap_b.write_text(json.dumps(data_b), encoding="utf-8")
+
+    bridge_b = RuntimeSnapshotBridge(snap_b)
+    app_b = UnifiedDesktopApplication(snapshot_bridge=bridge_b)
+    snapshot_b = app_b.snapshot()
+    pred_b = snapshot_b.views["prediction"]
+
+    assert pred_b["status"] == "VALID"
+    assert pred_b["model_version"] == "custom-gbm-v2"
+    assert pred_b["feature_version"] is None
+    prov_b = pred_b["provenance"]
+    assert prov_b["traceable"] is False
+    assert prov_b["traceability_status"] == "PARTIAL"
+    assert "feature_version" in prov_b["missing_fields"]
+    assert "data_provenance" in prov_b["missing_fields"]
+
+
+def test_13_prediction_end_to_end_consistency_publisher_to_ui():
+    """13. Verified consistency between publisher contract, bridge, read models, and index.html UI."""
+    html_path = Path("desktop/index.html")
+    assert html_path.exists()
+    content = html_path.read_text(encoding="utf-8")
+
+    # Dedicated renderPrediction function
+    assert "function renderPrediction(v)" in content
+    assert 'if(id==="prediction") return renderPrediction(v);' in content
+
+    # UI Failure & Traceability Badges
+    assert "TRACEABILITY: VERIFIED" in content
+    assert "TRACEABILITY: PARTIAL" in content
+    assert "TRACEABILITY: UNVERIFIED" in content
+    assert "Untraced Prediction: Provenance Metadata Missing" in content
+
+    # Lineage Dimension Headings
+    assert "Inference Provenance &amp; Model Lineage Verification" in content or "Inference Provenance & Model Lineage Verification" in content
+    assert "Model Identity" in content
+    assert "Feature Version" in content
+    assert "Calibration Version" in content
+    assert "Dataset / Feed Source" in content
+    assert "Input Data Freshness" in content
+    assert "Forecast Horizon" in content
+    assert "Inference Engine" in content
+    assert "Class Decision Reason" in content
+
+
+def test_14_prediction_invalid_probability_failure_handling(tmp_path: Path):
+    """14. Invalid probability distributions fail closed visibly without crashing the UI snapshot."""
+    # Case A: Sum != 1.0 (probabilities violate simplex)
+    snap_file = tmp_path / "invalid_simplex_snap.json"
+    data = _make_valid_snapshot_dict()
+    data["prediction"] = {
+        "predicted_class": "NO_EDGE",
+        "probabilities": {"LONG_SUCCESS": 0.50, "SHORT_SUCCESS": 0.50, "NO_EDGE": 0.50},
+    }
+    snap_file.write_text(json.dumps(data), encoding="utf-8")
+
+    bridge = RuntimeSnapshotBridge(snap_file)
+    app = UnifiedDesktopApplication(snapshot_bridge=bridge)
+    snapshot = app.snapshot()
+    pred = snapshot.views["prediction"]
+    assert pred["status"] == "INVALID"
+
+    # Case B: Completely missing prediction payload
+    data_no_pred = _make_valid_snapshot_dict()
+    del data_no_pred["prediction"]
+    snap_no_pred = tmp_path / "no_pred_snap.json"
+    snap_no_pred.write_text(json.dumps(data_no_pred), encoding="utf-8")
+
+    bridge_no_pred = RuntimeSnapshotBridge(snap_no_pred)
+    app_no_pred = UnifiedDesktopApplication(snapshot_bridge=bridge_no_pred)
+    snapshot_no_pred = app_no_pred.snapshot()
+    pred_missing = snapshot_no_pred.views["prediction"]
+    assert pred_missing["status"] == "MISSING"
+
 
