@@ -83,27 +83,55 @@ def detect_indicators(text: Iterable[str]) -> tuple[tuple[str, ...], float]:
 
 
 def detect_symbol(text: Iterable[str]) -> tuple[str | None, float]:
-    """Conservative ticker extraction with common TradingView prefixes."""
-    for line in text:
-        normalized = line.strip().upper()
+    """Conservative ticker extraction with common TradingView prefixes and UI control rejection."""
+    from .parsers import parse_symbol_robust
+    sym, conf, _ = parse_symbol_robust(text)
+    return sym, conf
 
-        # TradingView commonly renders NSE symbols as "NSE:RELIANCE".
-        prefixed = re.search(
-            r"\b(?:NSE|BSE)\s*:\s*([A-Z][A-Z0-9.-]{1,19})\b",
-            normalized,
-        )
-        if prefixed:
-            ticker = prefixed.group(1)
-            suffix = ".NS" if normalized[prefixed.start():].startswith("NSE") else ".BO"
-            return f"{ticker}{suffix}", 0.80
 
-        candidate = re.sub(r"[^A-Za-z0-9._-]", "", normalized)
-        if re.fullmatch(r"[A-Z][A-Z0-9.-]{1,19}(?:\.NS|\.BO)?", candidate):
-            # Avoid interpreting common exchange/index words as equity tickers.
-            if candidate not in {"NSE", "BSE", "NIFTY", "SENSEX"}:
-                return candidate, 0.65
+def detect_trade_fields(text: Iterable[str]) -> tuple[float | None, str, float | None, str | None, float]:
+    """Extract visible LTP, order status, quantity, and order type from UI text.
 
-    return None, 0.0
+    Returns (ltp, order_status, quantity, order_type, confidence).
+    All extracted values are OBSERVED_SCREEN data. If ambiguous, returns UNKNOWN/None.
+    """
+    from .parsers import parse_trade_fields_robust
+    fields, _ = parse_trade_fields_robust(text)
+    return fields.ltp, fields.order_status, fields.quantity, fields.order_type, fields.confidence
+
+
+def detect_order_form(text: Iterable[str]) -> tuple[bool, str | None, bool, float]:
+    """Detect presence of order entry form or buy/sell controls.
+    
+    CRITICAL: Order form visibility NEVER implies trade execution.
+    Returns (detected, button_label, has_input_fields, confidence).
+    """
+    joined = " ".join(text)
+    
+    # Check for order action buttons: "BUY", "SELL", "PLACE ORDER", "SUBMIT ORDER"
+    has_buy = bool(re.search(r"\bBUY\b", joined, re.I))
+    has_sell = bool(re.search(r"\bSELL\b", joined, re.I))
+    has_place = bool(re.search(r"\b(?:PLACE|SUBMIT)\s+ORDER\b", joined, re.I))
+
+    # Check for input fields: "Limit", "Market", "SL", "Qty", "Intraday"
+    input_indicators = [
+        r"\b(?:LIMIT|MARKET|SL-M)\b",
+        r"\b(?:INTRADAY|MIS|CNC|NRML)\b",
+        r"\b(?:TRIGGER|DISCLOSED)\b",
+        r"\b(?:QTY|QUANTITY)\b",
+    ]
+    input_matches = sum(1 for pat in input_indicators if re.search(pat, joined, re.I))
+    has_input_fields = input_matches >= 2
+
+    if (has_buy or has_sell or has_place) and has_input_fields:
+        button_label = "BUY" if (has_buy and not has_sell) else ("SELL" if (has_sell and not has_buy) else "BUY/SELL")
+        confidence = min(0.90, 0.50 + 0.10 * input_matches)
+        return True, button_label, True, confidence
+    elif has_place:
+        return True, "PLACE ORDER", has_input_fields, 0.70
+
+    return False, None, False, 0.0
+
 def _as_rgb_array(image: Any):
     """Convert common screenshot/image objects to an RGB uint8 ndarray."""
     import numpy as np
