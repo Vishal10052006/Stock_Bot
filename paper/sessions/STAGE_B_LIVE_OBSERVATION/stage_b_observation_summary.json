@@ -1,0 +1,62 @@
+{
+  "run_id": "STAGE_B_OBS_20261026_072302",
+  "phase": "08.5_STAGE_B",
+  "title": "Phase 08.5 Stage B Live-Market Observation & Verification",
+  "timestamp_start": "2026-10-26T07:23:02.701065+00:00",
+  "timestamp_end": "2026-10-26T07:23:03.826815+00:00",
+  "authority": "OBSERVATION_ONLY",
+  "live_broker_locked": true,
+  "broker_orders_submitted": 0,
+  "preflight_safety": {
+    "live_broker_locked": true,
+    "risk_sizing_frozen": true,
+    "holdout_sealed": true,
+    "holdout_partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "authority": "OBSERVATION_ONLY",
+    "broker_orders_submitted": 0,
+    "passed": true
+  },
+  "exchange_calendar": {
+    "timestamp": "2026-10-26T07:23:02.701065+00:00",
+    "date": "2026-10-26",
+    "is_trading_day": true,
+    "is_open": true,
+    "session_open": "2026-10-26T09:15:00+05:30",
+    "session_close": "2026-10-26T15:30:00+05:30",
+    "session_status": "LIVE_MARKET_OPEN"
+  },
+  "universe_symbols": [
+    "ITC",
+    "RELIANCE",
+    "HDFCBANK",
+    "TCS",
+    "EICHERMOT"
+  ],
+  "cycles_executed": 2,
+  "feed_telemetry_count": 10,
+  "model_inferences_count": 10,
+  "desktop_verification": {
+    "telemetry_view_present": true,
+    "telemetry_model_version": "phase9-logistic-v1",
+    "telemetry_status": "OBSERVED",
+    "telemetry_predictions_count": null,
+    "risk_view_present": true,
+    "risk_safety_state": "LOCKED",
+    "risk_live_broker_locked": true,
+    "live_review_present": true,
+    "live_review_authority": "OBSERVATION_ONLY",
+    "paper_view_present": true,
+    "paper_mode": null
+  },
+  "circuit_breaker_telemetry": {
+    "name": "upstox_market_feed",
+    "state": "CLOSED",
+    "consecutive_failures": 2,
+    "consecutive_successes": 0,
+    "total_calls": 2,
+    "total_failures": 2,
+    "last_failure_reason": "DNS_RESOLUTION_FAILURE: DNS resolution failure: unable to resolve 'api.upstox.com'",
+    "recovery_timeout_seconds": 15.0,
+    "cooldown_remaining_seconds": 0.0
+  }
+}

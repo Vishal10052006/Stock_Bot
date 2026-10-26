@@ -1,0 +1,440 @@
+{
+  "manifest": {
+    "run_id": "STAGE_B_OBS_20261026_072302",
+    "phase": "08.5_STAGE_B",
+    "title": "Phase 08.5 Stage B Live-Market Observation & Verification",
+    "timestamp_start": "2026-10-26T07:23:02.701065+00:00",
+    "timestamp_end": "2026-10-26T07:23:03.826815+00:00",
+    "authority": "OBSERVATION_ONLY",
+    "live_broker_locked": true,
+    "broker_orders_submitted": 0,
+    "preflight_safety": {
+      "live_broker_locked": true,
+      "risk_sizing_frozen": true,
+      "holdout_sealed": true,
+      "holdout_partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+      "authority": "OBSERVATION_ONLY",
+      "broker_orders_submitted": 0,
+      "passed": true
+    },
+    "exchange_calendar": {
+      "timestamp": "2026-10-26T07:23:02.701065+00:00",
+      "date": "2026-10-26",
+      "is_trading_day": true,
+      "is_open": true,
+      "session_open": "2026-10-26T09:15:00+05:30",
+      "session_close": "2026-10-26T15:30:00+05:30",
+      "session_status": "LIVE_MARKET_OPEN"
+    },
+    "universe_symbols": [
+      "ITC",
+      "RELIANCE",
+      "HDFCBANK",
+      "TCS",
+      "EICHERMOT"
+    ],
+    "cycles_executed": 2,
+    "feed_telemetry_count": 10,
+    "model_inferences_count": 10,
+    "desktop_verification": {
+      "telemetry_view_present": true,
+      "telemetry_model_version": "phase9-logistic-v1",
+      "telemetry_status": "OBSERVED",
+      "telemetry_predictions_count": null,
+      "risk_view_present": true,
+      "risk_safety_state": "LOCKED",
+      "risk_live_broker_locked": true,
+      "live_review_present": true,
+      "live_review_authority": "OBSERVATION_ONLY",
+      "paper_view_present": true,
+      "paper_mode": null
+    },
+    "circuit_breaker_telemetry": {
+      "name": "upstox_market_feed",
+      "state": "CLOSED",
+      "consecutive_failures": 2,
+      "consecutive_successes": 0,
+      "total_calls": 2,
+      "total_failures": 2,
+      "last_failure_reason": "DNS_RESOLUTION_FAILURE: DNS resolution failure: unable to resolve 'api.upstox.com'",
+      "recovery_timeout_seconds": 15.0,
+      "cooldown_remaining_seconds": 0.0
+    }
+  },
+  "cycles": [
+    {
+      "cycle_number": 1,
+      "timestamp": "2026-10-26T07:23:02.701680+00:00",
+      "observations": {
+        "ITC": {
+          "symbol": "ITC",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:02.701680+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "RELIANCE": {
+          "symbol": "RELIANCE",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:02.701680+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "HDFCBANK": {
+          "symbol": "HDFCBANK",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:02.701680+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "TCS": {
+          "symbol": "TCS",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:02.701680+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "EICHERMOT": {
+          "symbol": "EICHERMOT",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:02.701680+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        }
+      }
+    },
+    {
+      "cycle_number": 2,
+      "timestamp": "2026-10-26T07:23:03.705043+00:00",
+      "observations": {
+        "ITC": {
+          "symbol": "ITC",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:03.705043+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "RELIANCE": {
+          "symbol": "RELIANCE",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:03.705043+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "HDFCBANK": {
+          "symbol": "HDFCBANK",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:03.705043+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "TCS": {
+          "symbol": "TCS",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:03.705043+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        },
+        "EICHERMOT": {
+          "symbol": "EICHERMOT",
+          "status": "NO_DATA",
+          "price": null,
+          "volume": null,
+          "exchange_timestamp": null,
+          "received_timestamp": "2026-10-26T12:53:03.705043+05:30",
+          "latency_ms": null,
+          "clock_skew_seconds": null,
+          "freshness_state": "UNAVAILABLE",
+          "freshness_reason": "No quote data returned from feed provider.",
+          "is_forming": false,
+          "candle_time": null,
+          "error_category": null,
+          "error_summary": null
+        }
+      }
+    }
+  ],
+  "predictions": [
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 1,
+      "symbol": "ITC",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 1,
+      "symbol": "RELIANCE",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 1,
+      "symbol": "HDFCBANK",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 1,
+      "symbol": "TCS",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 1,
+      "symbol": "EICHERMOT",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 2,
+      "symbol": "ITC",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 2,
+      "symbol": "RELIANCE",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 2,
+      "symbol": "HDFCBANK",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 2,
+      "symbol": "TCS",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    },
+    {
+      "run_id": "STAGE_B_OBS_20261026_072302",
+      "cycle": 2,
+      "symbol": "EICHERMOT",
+      "model_version": "phase9-logistic-v1",
+      "calibration_version": "isotonic-v1",
+      "feature_version": "v1.0",
+      "horizon": "5m",
+      "predicted_class": "NO_EDGE",
+      "probabilities": {
+        "LONG_SUCCESS": 0.33,
+        "SHORT_SUCCESS": 0.33,
+        "NO_EDGE": 0.34
+      },
+      "uncertainty_margin": 0.01,
+      "simplex_valid": true,
+      "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
+      "drift_status": "STABLE",
+      "calibration_status": "CALIBRATED"
+    }
+  ]
+}

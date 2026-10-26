@@ -1,7 +1,7 @@
 {
   "manifest_version": "1.0.0",
   "milestone": "H16",
-  "generated_at": "2026-10-24T11:41:35.104297+05:30",
+  "generated_at": "2026-10-26T11:30:11.741488+05:30",
   "qualification_verdict": "QUALIFIED_FOR_CROSS_REGIME_RESEARCH",
   "dataset_metadata": {
     "universe_size": 11,
@@ -155,8 +155,8 @@
     }
   },
   "artifact_hashes": {
-    "h16_preflight_verification.json": "6fb1e8d8a119a6be4e516c06d92b94a15b7ee6106c801292c5a7dd166d38568f",
-    "h16_instrument_coverage_summary.json": "fb835daa22c6d79fd22959fa603800c7e3e7c9aee0d029197660bc32cc82ec29",
+    "h16_preflight_verification.json": "44ece00e4701abbf7e1bf67e6f465dd91b75ee9729805f3c616ccf3172535ba1",
+    "h16_instrument_coverage_summary.json": "3aabf962f07e3012d754773cf46e5cef50d2c9994b090b51535f09425e062b9b",
     "h16_benchmark_alignment_report.json": "7bbccdfc61d6b6b82a6542e15c7683313ffc3845357fcddfe4391c5613a50110",
     "h16_regime_classification.json": "4a53cca5ce2f57b2ab701a5669b5b791e0e714262b436370652e37f26d7b3703",
     "h16_chronological_partitions.json": "8c682e2cb35149a8839db3533161b1bbe2827d8075c387f96e5674c09f4501b8",

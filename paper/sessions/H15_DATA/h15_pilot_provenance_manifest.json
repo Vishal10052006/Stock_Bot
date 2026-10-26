@@ -1,7 +1,7 @@
 {
   "manifest_version": "1.0.0",
   "milestone": "H15",
-  "timestamp": "2026-10-24T11:16:45.700274+05:30",
+  "timestamp": "2026-10-26T11:30:39.917057+05:30",
   "final_decision": "PILOT_PASS_FULL_BACKFILL_APPROVED",
   "pilot_universe": {
     "benchmark": "NIFTY 50",
@@ -86,7 +86,7 @@
   },
   "artifact_hashes": {
     "h15_provider_entitlement_audit.json": "d57ce50539e5efb1204ac07764b983f138e24d259ce010e3efd5e6ea9757f6c6",
-    "h15_pilot_execution_summary.json": "1c82b72db19cc11a8c0f000a40454f00b2053389f6f17190f1932153176bd20d"
+    "h15_pilot_execution_summary.json": "1182f9ee4a5950498d226c6d92d7683b29170790ff50c9f3c92faffa81ec379d"
   },
   "invariants_preserved": {
     "STOCK_BOT_LIVE_BROKER_ENABLED": false,

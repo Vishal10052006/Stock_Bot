@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-10-24T11:40:30.507631+05:30",
+  "timestamp": "2026-10-26T11:29:49.398319+05:30",
   "provider": "Upstox Historical Candle API v3",
   "base_url": "https://api.upstox.com/v3/historical-candle",
   "rate_limits": "50 requests/sec, 500 req/min, 2,000 req/30min",

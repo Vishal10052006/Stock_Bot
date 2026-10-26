@@ -1,0 +1,175 @@
+{
+  "milestone": "H25",
+  "title": "Comprehensive Research-Program Decision Review & Research Baseline Closure",
+  "audit_timestamp_ist": "2026-10-26T12:53:59.786698+05:30",
+  "audit_timestamp_utc": "2026-10-26T07:23:59.786723+00:00",
+  "status": "RESEARCH_PROGRAM_REVIEW_COMPLETE_BASELINE_FROZEN",
+  "governance_verdict": "ALL_CANDIDATES_FALSIFIED_BASELINE_PRESERVED_FROZEN",
+  "holdout_stewardship": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "start_date": "2026-09-16",
+    "end_date": "2026-10-24",
+    "sessions_count": 26,
+    "candles_per_instrument": 1950,
+    "total_holdout_candles": 19500,
+    "stewardship_state": "SEALED_PRISTINE",
+    "leakage_controls_verified": [
+      "HoldoutGuard.verify_partition_sealed(SEALED_HOLDOUT_PARTITION_ID) -> True",
+      "HoldoutGuard.assert_access_permitted(SEALED_HOLDOUT_START, DISCOVERY) -> FAILS_CLOSED (HoldoutViolationError)",
+      "Zero P4 trades generated, inspected, optimized, or fitted in H21 through H24",
+      "Data parquet files remain pristine on disk with unchanged SHA-256 digests"
+    ],
+    "certification_verdict": "CERTIFIED_PRISTINE_NO_DATA_LEAKAGE"
+  },
+  "hypotheses_reviewed": [
+    {
+      "hypothesis_id": "H-R1_MULTI_TIMEFRAME_TREND",
+      "milestone": "H21",
+      "title": "Multi-Timeframe Trend Confirmation",
+      "evaluated_partition": "P1_IN_SAMPLE_DISCOVERY",
+      "primary_variant": "H21_V1_PRICE_EMA20",
+      "trade_count": 383,
+      "gross_pnl": 2242.79800939193,
+      "total_friction": 115624.20165632572,
+      "net_pnl": -113381.40364693377,
+      "net_expectancy_bps": -6.864218891961077,
+      "profit_factor": 0.3499204466486675,
+      "win_rate": 0.3785900783289817,
+      "max_drawdown_pct": 22.7274244509892,
+      "falsification_threshold": "Net Expectancy <= +5.0 bps or Net P&L < 0 with turnover > \u20b9100M",
+      "verdict": "FALSIFIED",
+      "rationale": "Higher timeframe trend confirmation introduced 15-60 minutes of indicator phase lag, causing microstructure adverse selection (buying local tops and shorting local bottoms into support). Gross alpha collapsed by 92.1% (+\u20b92,242.80 vs +\u20b928,316.34), and retail transaction friction (\u20b9115,624.20) drove net P&L to -\u20b9113,381.40 (net expectancy -6.86 bps).",
+      "supporting_artifacts": [
+        "paper/sessions/H21_RESEARCH/h21_performance_summary.json",
+        "paper/sessions/H21_RESEARCH/h21_trade_level_audit.json",
+        "paper/sessions/H21_RESEARCH/h21_causality_audit.json",
+        "docs/H21_MULTI_TIMEFRAME_TREND_RESEARCH_REPORT.md"
+      ]
+    },
+    {
+      "hypothesis_id": "H-R2_DYNAMIC_VOLATILITY_TRAILING_STOP",
+      "milestone": "H22",
+      "title": "Volatility-Normalized Dynamic Trailing Stop",
+      "evaluated_partition": "P1_IN_SAMPLE_DISCOVERY",
+      "primary_variant": "H22_V1_TRAIL_2_5_ATR",
+      "trade_count": 369,
+      "gross_pnl": 65943.80322656897,
+      "total_friction": 107069.16193244548,
+      "net_pnl": -41125.358705876504,
+      "gross_profit_factor": 1.5968513259923285,
+      "net_profit_factor": 0.771811923338327,
+      "average_holding_minutes": 91.43631436314364,
+      "duration_increase_pct": 106.3,
+      "falsification_threshold": "Net Profit Factor < 1.15, or Duration increase < 50%, or Net P&L < 0",
+      "verdict": "FALSIFIED",
+      "rationale": "Successfully doubled holding duration from 44.3m to 91.4m (+106.3%) and expanded gross alpha by 132.9% (+\u20b965,943.80 vs +\u20b928,316.34) while reducing friction by 15.5%. However, 14.0 bps retail friction (\u20b9107,069.16) exceeded returns, leaving net P&L negative at -\u20b941,125.36 with Net PF 0.7718 (below 1.15 threshold). Trailing stops alone cannot overcome unconditioned entry noise.",
+      "supporting_artifacts": [
+        "paper/sessions/H22_RESEARCH/h22_performance_summary.json",
+        "paper/sessions/H22_RESEARCH/h22_trade_level_audit.json",
+        "paper/sessions/H22_RESEARCH/h22_causality_audit.json",
+        "docs/H22_DYNAMIC_TRAILING_STOP_RESEARCH_REPORT.md"
+      ]
+    },
+    {
+      "hypothesis_id": "H-R3_REGIME_ADAPTIVE_ASYMMETRIC_EXPOSURE",
+      "milestone": "H23",
+      "title": "Point-in-Time Regime-Adaptive Directional Gating",
+      "evaluated_partition": "P1_IN_SAMPLE_DISCOVERY",
+      "primary_variant": "H23_V1_STRICT_TREND_GATING",
+      "trade_count": 86,
+      "gross_pnl": 17600.80411629548,
+      "total_friction": 22043.638508873944,
+      "net_pnl": -4442.834392578463,
+      "net_profit_factor": 0.8323348416554854,
+      "information_ratio_vs_control": 6.039053212489548,
+      "loss_reduction_pct": 95.5,
+      "friction_reduction_pct": 82.6,
+      "falsification_threshold": "Annualized Information Ratio < 0.50, or Bull performance worsens, or Net P&L < 0",
+      "verdict": "FALSIFIED",
+      "rationale": "Demonstrated exceptional loss mitigation: eliminated 82.1% of unprofitable trades (86 vs 481), cut friction by 82.6% (saving \u20b9104,727.29), turned Bull-regime net returns positive (+\u20b93,470.70), reduced total net loss by 95.5% (-\u20b94,442.83 vs -\u20b998,454.59), and yielded an Information Ratio of +6.0391. However, because total net economics remained negative (-\u20b94,442.83, Net PF 0.8323) due to friction drag on Bear shorts, the candidate failed the non-negotiable positive net economics requirement.",
+      "supporting_artifacts": [
+        "paper/sessions/H23_RESEARCH/h23_performance_summary.json",
+        "paper/sessions/H23_RESEARCH/h23_regime_metrics.json",
+        "paper/sessions/H23_RESEARCH/h23_trade_level_audit.json",
+        "docs/H23_REGIME_ADAPTIVE_GATING_RESEARCH_REPORT.md"
+      ]
+    },
+    {
+      "hypothesis_id": "H-R4_SPREAD_AWARE_HIGH_BETA_SELECTION",
+      "milestone": "H24",
+      "title": "Spread-Aware High-Beta Instrument Selection",
+      "evaluated_partition": "P1_IN_SAMPLE_DISCOVERY",
+      "primary_variant": "H24_V1_VOL_RVOL_EXPANSION",
+      "trade_count": 418,
+      "gross_pnl": 4512.473331510351,
+      "total_friction": 117526.4412257293,
+      "net_pnl": -113013.96789421896,
+      "breakeven_friction_bps": 0.26876771979425623,
+      "statutory_floor_bps_rt": 2.47,
+      "net_expectancy_bps": -6.731232347397383,
+      "falsification_threshold": "Breakeven Friction Rate < 2.47 bps RT, or Net P&L < 0, or Net Expectancy < 0",
+      "verdict": "FALSIFIED",
+      "rationale": "Conducted as proxy research following formal audit certifying historical bid-ask quotes are 100% missing in 5m data. All candidate selection rules collapsed gross alpha (Primary V1 dropped 84.1% to +\u20b94,512.47), worsening net loss to -\u20b9113,013.97 with breakeven friction rate of 0.27 bps RT (far below statutory floor of 2.47 bps RT). Beta ranking (1.15 bps) and trailing volatility (0.13 bps) also failed statutory viability.",
+      "supporting_artifacts": [
+        "paper/sessions/H24_RESEARCH/h24_performance_summary.json",
+        "paper/sessions/H24_RESEARCH/h24_data_availability_audit.json",
+        "paper/sessions/H24_RESEARCH/h24_instrument_metrics.json",
+        "docs/H24_SPREAD_AWARE_UNIVERSE_RESEARCH_REPORT.md"
+      ]
+    }
+  ],
+  "approved_baseline": {
+    "baseline_id": "FROZEN_BASELINE_V1",
+    "status": "FROZEN_PRODUCTION_BASELINE",
+    "governance_rule": "DO_NOT_PROMOTE_CANDIDATES_PRESERVE_BASELINE",
+    "parameters": {
+      "allow_resize": false,
+      "max_risk_per_trade_pct": 0.5,
+      "max_daily_loss_pct": 1.5,
+      "max_gross_exposure_pct": 75.0,
+      "max_open_positions": 3,
+      "max_daily_entries": 5,
+      "target_reward_ratio": 1.5,
+      "max_holding_minutes": 60.0,
+      "stop_loss_construction": "STRUCTURE_PLUS_ATR",
+      "cost_model_assumptions": {
+        "retail_roundtrip_friction_bps": 14.0,
+        "brokerage_fee_bps_per_side": 2.0,
+        "slippage_bps_per_side": 5.0,
+        "statutory_floor_nse_cash_bps_rt": 2.47
+      }
+    },
+    "performance_profile_p1_discovery": {
+      "trade_count": 13,
+      "gross_pnl": 2717.892087608117,
+      "friction": 5072.425326778386,
+      "net_pnl": -2354.533239170268,
+      "win_rate": 0.5384615384615384,
+      "max_drawdown_pct": 1.5485886284775547
+    },
+    "performance_profile_p1_to_p3_cross_regime": {
+      "sessions_evaluated": 221,
+      "bars_evaluated": 165350,
+      "net_pnl": -7463.42,
+      "max_drawdown_pct": 1.5485886284775547,
+      "capital_preservation_verdict": "EFFECTIVELY_PRESERVES_CAPITAL_DURING_ADVERSE_REGIMES"
+    },
+    "justification": "The frozen baseline caps exposure and prevents catastrophic turnover churn. While not profitable net of retail friction, it limits portfolio drawdown to 1.55% compared to candidate drawdowns exceeding 19.8% to 22.7%."
+  },
+  "future_research_criteria": {
+    "prerequisites_for_candidate_promotion": [
+      "1. Verified positive Net Expectancy (>= +5.0 bps of turnover after 14.0 bps RT friction) across Partition 1 Discovery.",
+      "2. Breakeven Friction Rate strictly exceeding the statutory NSE cash floor of 2.47 bps RT (target >= 5.0 bps RT).",
+      "3. Out-of-Sample generalization across Partition 2 (Intermediate) with positive Net P&L.",
+      "4. Cross-regime robustness across both Bull and Bear macro environments (multi-regime diversity).",
+      "5. Formal approval from Lead Researcher and Independent Risk Officer with authenticated session tokens.",
+      "6. Holdout partition P4 may only be evaluated ONCE as a final release verification gate, never for iterative tuning."
+    ],
+    "structural_insights_from_h21_h24": [
+      "Indicator phase lag (15m/60m) causes adverse selection on 5m breakouts (H21).",
+      "Dynamic trailing stops successfully double duration and expand gross alpha, but require directional entry conditioning (H22).",
+      "Point-in-time macro regime gating eliminates 82% of churn and 95.5% of losses, but short-side friction remains uncompensated (H23).",
+      "Na\u00efve volatility/beta filtering does not overcome bid-ask friction without Level 2/3 order book queue intelligence (H24)."
+    ]
+  }
+}
