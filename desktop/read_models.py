@@ -2170,6 +2170,10 @@ def build_conversation_panel(
             messages.append({
                 "role": "assistant",
                 "request_id": t_dict.get("request_id", ""),
+                "task_id": t_dict.get("task_id"),
+                "correlation_id": t_dict.get("correlation_id"),
+                "plan_id": t_dict.get("plan_id"),
+                "task_executions": t_dict.get("task_executions", []),
                 "status": t_dict.get("status", "UNKNOWN"),
                 "text": t_dict.get("response_text", ""),
                 "intent_type": t_dict.get("intent_type", "UNKNOWN"),

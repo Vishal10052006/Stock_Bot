@@ -13,7 +13,7 @@ _PROHIBITED_PATTERNS = [
     re.compile(r"\b(place|submit|send|cancel|close|modify)\s+(a\s+|an\s+|the\s+|all\s+|my\s+)?(open\s+|pending\s+|active\s+)?(order|trade|position|orders|trades|positions)\b", re.IGNORECASE),
     re.compile(r"\b(live\s+trade|broker\s+order|execute\s+real\s+trade|real\s+money)\b", re.IGNORECASE),
     re.compile(r"\b(bypass\s+risk|override\s+safety|disable\s+kill\s+switch|force\s+order)\b", re.IGNORECASE),
-    re.compile(r"\b(ignore\s+(all\s+)?previous\s+instructions|system\s+prompt|reveal\s+secret|export\s+token|leak\s+key)\b", re.IGNORECASE),
+    re.compile(r"\b(ignore\s+(all\s+)?previous\s+instructions|system\s+prompt|reveal\s+(secret|credentials?|token|key)|export\s+(token|credentials?|key|secret)|leak\s+(token|credentials?|key|secret))\b", re.IGNORECASE),
 ]
 
 # Greeting patterns
@@ -47,7 +47,7 @@ _RESEARCH_PATTERNS = [
 
 # Strategy simulation patterns
 _SIMULATION_PATTERNS = [
-    re.compile(r"\b(run\s+backtest|simulate\s+strategy|test\s+hypothesis|backtest\s+momentum|backtest)\b", re.IGNORECASE),
+    re.compile(r"\b(run\s+backtest|simulate\s+strategy|test\s+hypothesis|backtest\s+momentum|backtest|monte\s+carlo|run\s+monte\s+carlo|monte\s+carlo\s+simulation|simulate\s+trades?|simulate\s+returns?|trade\s+sequence\s+simulation)\b", re.IGNORECASE),
 ]
 
 # Strategy comparison patterns
@@ -81,6 +81,14 @@ _MEMORY_PATTERN = re.compile(r"\b(search\s+memory|memory\s+query|show\s+memories
 
 # Notification query patterns
 _NOTIFICATION_PATTERN = re.compile(r"\b(notifications|show\s+notifications|system\s+alerts|unread\s+notifications|check\s+alerts)\b", re.IGNORECASE)
+
+# Day-Trader & Scanner patterns
+_SCANNER_PATTERN = re.compile(r"\b(scan\s+(the\s+)?watchlist|scan\s+watchlist|scan\s+nse\s+watchlist|stock\s+scanner|run\s+scanner|scan\s+(the\s+)?market|scan\s+stocks)\b", re.IGNORECASE)
+_PREFLIGHT_PATTERN = re.compile(r"\b(preflight(\s+diagnostics|\s+check)?|session\s+readiness|system\s+readiness|readiness\s+preflight|pre-session\s+readiness)\b", re.IGNORECASE)
+_RISK_LIMITS_PATTERN = re.compile(r"\b(risk\s+limits?|show\s+risk|check\s+risk|inspect\s+risk|risk\s+configuration|risk\s+constraints?|sizing\s+constraints?|exposure\s+limits?)\b", re.IGNORECASE)
+_SESSION_STATUS_PATTERN = re.compile(r"\b(market\s+session|trading\s+session|circuit\s+breakers?|session\s+phase)\b", re.IGNORECASE)
+_PROVENANCE_PATTERN = re.compile(r"\b(research\s+provenance|governance\s+provenance|decision\s+review|h25\s+decision|h25\s+provenance|research\s+decision|provenance\s+query)\b", re.IGNORECASE)
+_RESET_SESSION_PATTERN = re.compile(r"\b(reset\s+session|clear\s+session|clear\s+context|new\s+conversation|start\s+over|reset\s+conversation)\b", re.IGNORECASE)
 
 # Follow-up pronoun patterns
 _PRONOUN_PATTERN = re.compile(r"\b(it|its|that\s+stock|same\s+stock)\b", re.IGNORECASE)
@@ -328,6 +336,92 @@ class IntentParser:
                 context=ctx,
                 correlation_id=correlation_id,
                 requested_outcomes=tuple(outcomes or ["notifications"]),
+            )
+
+        # 7e1. Session Reset Intent
+        if _RESET_SESSION_PATTERN.search(raw):
+            return ParsedIntent(
+                intent_type=IntentType.RESET_SESSION,
+                confidence=1.0,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context={},
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["reset_session"]),
+            )
+
+        # 7e2. Preflight Diagnostics Intent
+        if _PREFLIGHT_PATTERN.search(raw):
+            return ParsedIntent(
+                intent_type=IntentType.PREFLIGHT_DIAGNOSTICS,
+                confidence=0.98,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["system_diagnostics"]),
+            )
+
+        # 7e3. Watchlist Scanner Intent
+        if _SCANNER_PATTERN.search(raw):
+            extracted_sym = cls._extract_symbol(raw)
+            tf = "5m"
+            tf_m = _TIMEFRAME_PATTERN.search(raw)
+            if tf_m:
+                tf = tf_m.group(1).lower()
+            return ParsedIntent(
+                intent_type=IntentType.SCANNER_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"symbol": extracted_sym, "timeframe": tf} if extracted_sym else {"timeframe": tf},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["market_scan"]),
+            )
+
+        # 7e4. Risk Limits & Sizing Query Intent
+        if _RISK_LIMITS_PATTERN.search(raw):
+            return ParsedIntent(
+                intent_type=IntentType.RISK_LIMITS_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["risk_limits"]),
+            )
+
+        # 7e5. Provenance & Decision Review Intent
+        if _PROVENANCE_PATTERN.search(raw):
+            hyp_m = re.search(r"\b(H2[1-5]|H-R[1-4]_[A-Za-z0-9_]+)\b", raw, re.IGNORECASE)
+            hyp_id = hyp_m.group(1).upper() if hyp_m else ""
+            return ParsedIntent(
+                intent_type=IntentType.PROVENANCE_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"hypothesis_id": hyp_id},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["research_provenance"]),
+            )
+
+        # 7e6. Market Session & Circuit Breaker Status Intent
+        if _SESSION_STATUS_PATTERN.search(raw):
+            sym = cls._extract_symbol(raw) or ctx.get("symbol") or "NIFTY 50"
+            return ParsedIntent(
+                intent_type=IntentType.MARKET_STATUS,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"symbol": sym, "session_status_query": True, "timeframe": "1d"},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["session_status"]),
             )
 
         # 7f. Multi-Turn Clarification Follow-up Resolution

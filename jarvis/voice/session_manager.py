@@ -57,6 +57,7 @@ VALID_TRANSITIONS: Mapping[VoiceSessionState, set[VoiceSessionState]] = {
     VoiceSessionState.IDLE: {
         VoiceSessionState.LISTENING,
         VoiceSessionState.TRANSCRIBING,
+        VoiceSessionState.PROCESSING_TURN,
         VoiceSessionState.SPEAKING,
         VoiceSessionState.SHUTDOWN,
         VoiceSessionState.IDLE,
@@ -301,7 +302,7 @@ class VoiceSessionManager:
         is NEVER executed directly without operator confirmation.
         """
         with self._lock:
-            if self._state not in (VoiceSessionState.WAITING_CONFIRMATION, VoiceSessionState.IDLE):
+            if self._state != VoiceSessionState.WAITING_CONFIRMATION:
                 raise InvalidStateTransitionError(
                     f"Cannot confirm turn from state '{self._state.value}'. "
                     f"Session must be in WAITING_CONFIRMATION state."
@@ -352,7 +353,16 @@ class VoiceSessionManager:
         # Trigger TTS output if configured
         if self.config.auto_speak_response and self._assistant_response:
             self._transition_to(VoiceSessionState.SPEAKING)
-            self.tts_service.speak(self._assistant_response, blocking=False)
+            try:
+                from jarvis.voice.audio_device import scrub_secrets_from_speech
+                sanitized_response = scrub_secrets_from_speech(self._assistant_response)
+                tts_res = self.tts_service.speak(sanitized_response, blocking=False)
+                if tts_res and hasattr(tts_res, "status") and tts_res.status != TTSStatus.SUCCESS:
+                    self._last_error = f"TTS playback failed: {tts_res.error}"
+                    self._transition_to(VoiceSessionState.IDLE)
+            except Exception as tts_exc:
+                self._last_error = f"TTS playback failed: {tts_exc}"
+                self._transition_to(VoiceSessionState.IDLE)
         else:
             self._transition_to(VoiceSessionState.IDLE)
 
@@ -365,9 +375,16 @@ class VoiceSessionManager:
                 # Stop ongoing action and proceed
                 self.tts_service.stop()
 
-            self._assistant_response = text
+            from jarvis.voice.audio_device import scrub_secrets_from_speech
+            sanitized_text = scrub_secrets_from_speech(text)
+            self._assistant_response = sanitized_text
             self._transition_to(VoiceSessionState.SPEAKING)
-            return self.tts_service.speak(text, blocking=blocking)
+            try:
+                return self.tts_service.speak(sanitized_text, blocking=blocking)
+            except Exception as tts_exc:
+                self._last_error = f"TTS playback failed: {tts_exc}"
+                self._transition_to(VoiceSessionState.IDLE)
+                return TTSResult(status=TTSStatus.SYNTHESIS_FAILED, error=str(tts_exc))
 
     def interrupt(self) -> None:
         """Interrupt and silence ongoing assistant speech."""

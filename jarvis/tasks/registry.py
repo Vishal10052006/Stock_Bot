@@ -225,8 +225,9 @@ class TaskRegistry:
                     "journal_audit": journal_audit,
                 },
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
 
         duration_ms = (time.monotonic() - start_time) * 1000.0
         return TaskResultContract(

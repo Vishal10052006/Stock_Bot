@@ -358,7 +358,7 @@ class Orchestrator:
                 f"Message length ({len(stripped)}) exceeds maximum allowed limit of {self.MAX_MESSAGE_LENGTH} characters"
             )
 
-        conv_id = (conversation_id or "").strip() or "conv_default"
+        conv_id = (conversation_id or "").strip() or f"conv_{uuid.uuid4().hex[:8]}"
         req_id = (request_id or "").strip() or f"req_{uuid.uuid4().hex[:12]}"
         corr_id = (correlation_id or "").strip() or f"corr_{uuid.uuid4().hex[:12]}"
 
@@ -382,6 +382,25 @@ class Orchestrator:
 
             intent = IntentParser.parse(stripped, context=active_ctx, correlation_id=corr_id)
             plan = self._planner.create_plan(intent)
+
+            # Handle reset session intent immediately without tool dispatch
+            if intent.intent_type == IntentType.RESET_SESSION:
+                with self._lock:
+                    self._conversation_contexts.pop(conv_id, None)
+                    self._conversations.pop(conv_id, None)
+                    self._pending_conversations.discard(conv_id)
+                duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+                return ConversationTurnResponse(
+                    request_id=req_id,
+                    conversation_id=conv_id,
+                    status="SUCCESS",
+                    response_text="Conversation context and session history have been reset.",
+                    intent_type=IntentType.RESET_SESSION.value,
+                    plan_id=plan.plan_id,
+                    total_duration_ms=duration_ms,
+                    created_at=now_iso,
+                    correlation_id=corr_id,
+                )
 
             # Update active context with newly discovered entities
             with self._lock:
@@ -420,6 +439,10 @@ class Orchestrator:
                         journal_task.task_id,
                         TaskState.RUNNING,
                     )
+                    with self._lock:
+                        ctx_entry = self._conversation_contexts.setdefault(conv_id, {})
+                        ctx_entry["last_task_id"] = journal_task.task_id
+                        ctx_entry["task_id"] = journal_task.task_id
                 except Exception as exc:
                     import traceback
                     traceback.print_exc()
@@ -569,7 +592,7 @@ class Orchestrator:
         conversation_id: str | None = None,
     ) -> Sequence[ConversationTurnResponse]:
         """Return bounded conversation history."""
-        conv_id = (conversation_id or "").strip() or "conv_default"
+        conv_id = (conversation_id or "").strip() or f"conv_{uuid.uuid4().hex[:8]}"
         with self._lock:
             return tuple(self._conversations.get(conv_id, []))
 
@@ -578,7 +601,7 @@ class Orchestrator:
         conversation_id: str | None = None,
     ) -> dict[str, Any]:
         """Return active context entities for a conversation."""
-        conv_id = (conversation_id or "").strip() or "conv_default"
+        conv_id = (conversation_id or "").strip() or f"conv_{uuid.uuid4().hex[:8]}"
         with self._lock:
             return dict(self._conversation_contexts.get(conv_id, {}))
 
@@ -587,7 +610,7 @@ class Orchestrator:
         conversation_id: str | None = None,
     ) -> None:
         """Clear conversation history and context for a specific conversation."""
-        conv_id = (conversation_id or "").strip() or "conv_default"
+        conv_id = (conversation_id or "").strip() or f"conv_{uuid.uuid4().hex[:8]}"
         with self._lock:
             self._conversations.pop(conv_id, None)
             self._conversation_contexts.pop(conv_id, None)
@@ -595,7 +618,10 @@ class Orchestrator:
     @staticmethod
     def _synthesize_response(plan: PlanSpec, exec_result: PlanExecutionResult) -> str:
         """Generate a natural, safe response summary from tool execution data."""
-        if plan.intent.intent_type in (IntentType.UNSUPPORTED, IntentType.CLARIFICATION_REQUIRED):
+        if plan.intent.intent_type == IntentType.CLARIFICATION_REQUIRED:
+            return plan.intent.clarification_prompt or "Please specify which stock symbol or index you want to inspect."
+
+        if plan.intent.intent_type == IntentType.UNSUPPORTED:
             return (
                 "I didn't recognize that command. Supported intents include: "
                 "market status (e.g. 'what is the market status for INFY 15m'), "
@@ -639,6 +665,12 @@ class Orchestrator:
             )
 
         if intent_type == IntentType.MARKET_STATUS and first_tool_data:
+            if "session_phase" in first_tool_data:
+                sym = first_tool_data.get("symbol", "NIFTY 50")
+                phase = first_tool_data.get("session_phase", "CLOSED")
+                tz = first_tool_data.get("timezone", "Asia/Kolkata")
+                cbs = first_tool_data.get("circuit_breakers", {}).get("index_circuit_breaker_tiers_pct", [10, 15, 20])
+                return f"Exchange Session for {sym}: Phase is {phase} ({tz}). SEBI circuit-breaker tiers: {cbs}%. Live broker locked: True."
             symbol = first_tool_data.get("symbol", "N/A")
             tf = first_tool_data.get("timeframe", "15m")
             state = first_tool_data.get("session_state", "UNKNOWN")
@@ -646,20 +678,45 @@ class Orchestrator:
             broker = first_tool_data.get("live_execution_state", "LOCKED")
             return f"Market status for {symbol} ({tf}): Session is {state}, price is {price}. Live broker is {broker}."
 
-        if intent_type == IntentType.PAPER_PORTFOLIO and first_tool_data:
-            equity = first_tool_data.get("equity", 0.0)
-            pnl = first_tool_data.get("unrealized_pnl", 0.0)
-            positions = first_tool_data.get("positions", [])
-            orders = first_tool_data.get("orders", [])
-            return f"Paper Portfolio: Equity ₹{float(equity):,.2f}, Unrealized P&L ₹{float(pnl):,.2f}, Positions: {len(positions)}, Orders: {len(orders)}."
-
-        if intent_type == IntentType.SYSTEM_HEALTH and first_tool_data:
-            status = first_tool_data.get("status", "READY")
-            return f"System Health: {status}. All runtime components operational under observation authority."
+        if intent_type == IntentType.PREFLIGHT_DIAGNOSTICS and first_tool_data:
+            verdict = first_tool_data.get("verdict", "READY")
+            blockers = first_tool_data.get("blockers", [])
+            invariants = first_tool_data.get("safety_invariants", {})
+            broker_locked = invariants.get("live_broker_locked", {}).get("status", "PASS")
+            risk_frozen = invariants.get("risk_sizing_frozen", {}).get("status", "PASS")
+            return f"Session Preflight Diagnostics: Verdict is {verdict}. Blockers: {len(blockers)}. Safety invariants verified (live broker locked: {broker_locked}, risk sizing frozen: {risk_frozen})."
 
         if intent_type == IntentType.SCANNER_QUERY and first_tool_data:
-            rows = first_tool_data.get("rows", [])
-            return f"Stock Scanner: Observed {len(rows)} symbol candidates. Strategy analysis active."
+            candidates = first_tool_data.get("candidates") or first_tool_data.get("rows", [])
+            symbols_scanned = first_tool_data.get("symbols_scanned", [])
+            sym_str = f" across {len(symbols_scanned)} symbols" if symbols_scanned else ""
+            is_open = first_tool_data.get("is_session_open", False)
+            state_str = "OPEN" if is_open else "CLOSED"
+            return f"Watchlist Scan: Observed {len(candidates)} symbol candidate(s){sym_str}. Session state: {state_str}. Observation authority only."
+
+        if intent_type == IntentType.RISK_LIMITS_QUERY and first_tool_data:
+            status = first_tool_data.get("baseline_status", "FROZEN_BASELINE_H25")
+            limits = first_tool_data.get("risk_limits", {})
+            risk_pct = limits.get("risk_per_trade_pct", 0.5)
+            max_daily = limits.get("max_daily_loss_pct", 1.5)
+            max_exp = limits.get("max_gross_exposure_pct", 75.0)
+            max_pos = limits.get("max_open_positions", 3)
+            broker_locked = first_tool_data.get("live_broker_locked", True)
+            return f"Risk Limits ({status}): Risk/Trade: {risk_pct}%, Max Daily Loss: {max_daily}%, Max Gross Exposure: {max_exp}%, Max Positions: {max_pos}. Live Broker Locked: {broker_locked}."
+
+        if intent_type == IntentType.PROVENANCE_QUERY and first_tool_data:
+            milestone = first_tool_data.get("milestone", "H25")
+            decision = first_tool_data.get("governance_decision", "BASELINE_FROZEN_UNCHANGED")
+            p4_sealed = first_tool_data.get("partition_4_sealed", True)
+            hyps = first_tool_data.get("hypotheses_reviewed", [])
+            return f"Research Governance ({milestone}): Decision is {decision}. Partition 4 sealed: {p4_sealed}. Hypotheses reviewed: {len(hyps)}."
+
+        if intent_type == IntentType.STRATEGY_SIMULATION and first_tool_data:
+            if "terminal_equity" in first_tool_data:
+                num_sims = first_tool_data.get("num_simulations", 1000)
+                ruin_p = first_tool_data.get("ruin_probability", 0.0)
+                median = first_tool_data.get("terminal_equity", {}).get("median", 0.0)
+                return f"Monte Carlo Simulation: {num_sims} simulations completed. Median terminal equity: ₹{median:,.2f}. Ruin probability: {ruin_p:.1%}. Status: ADVISORY_ONLY."
 
         if intent_type == IntentType.MEMORY_QUERY and first_tool_data:
             records = first_tool_data.get("records", [])
@@ -707,6 +764,17 @@ class Orchestrator:
             lang = first_tool_data.get("voice", {}).get("language", "en-US")
             autonomy = first_tool_data.get("autonomy", {}).get("default_level", "ASSISTED")
             return f"User Settings: Language '{lang}', Autonomy '{autonomy}'."
+
+        if intent_type == IntentType.PAPER_PORTFOLIO and first_tool_data:
+            cash = first_tool_data.get("cash", 100000.0)
+            val = first_tool_data.get("portfolio_value", first_tool_data.get("equity", cash))
+            pos_count = len(first_tool_data.get("positions", {}))
+            return f"Paper Portfolio: Total Equity value is ₹{val:,.2f} across {pos_count} position(s). Execution state: PAPER_ONLY."
+
+        if intent_type == IntentType.SYSTEM_HEALTH and first_tool_data:
+            status = first_tool_data.get("overall_status", "HEALTHY")
+            cpu = first_tool_data.get("cpu_percent", 0.0)
+            return f"System Health: Overall status is {status} (CPU: {cpu}%)."
 
         return f"Successfully executed {len(exec_result.task_executions)} task(s) for {intent_type.value}."
 

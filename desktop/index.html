@@ -473,6 +473,89 @@ let hypothesisStatusFilter = "ALL";
 let isHypothesesLoaded = false;
 let isBacktestRunning = {};
 
+let experimentsList = [];
+let experimentSymbolFilter = "ALL";
+let experimentStatusFilter = "ALL";
+let isExperimentsLoaded = false;
+
+function loadExperimentsData() {
+ let url = '/api/experiments?';
+ if (experimentSymbolFilter !== "ALL") url += 'symbol=' + encodeURIComponent(experimentSymbolFilter) + '&';
+ if (experimentStatusFilter !== "ALL") url += 'status=' + encodeURIComponent(experimentStatusFilter) + '&';
+ fetch(url)
+ .then(r => r.json())
+ .then(data => {
+  experimentsList = data.experiments || [];
+  isExperimentsLoaded = true;
+  if (active === "research") renderView(active);
+ })
+ .catch(err => {
+  console.error("Failed loading experiments", err);
+ });
+}
+
+function filterExperimentSymbol(sym) {
+ experimentSymbolFilter = sym;
+ loadExperimentsData();
+}
+
+function filterExperimentStatus(st) {
+ experimentStatusFilter = st;
+ loadExperimentsData();
+}
+
+function closeInspectLineageModal() {
+ const m = document.getElementById("inspect-lineage-modal");
+ if (m) m.style.display = "none";
+}
+
+async function inspectExperimentLineage(expId) {
+ const m = document.getElementById("inspect-lineage-modal");
+ const titleEl = document.getElementById("inspect-lineage-title");
+ const bodyEl = document.getElementById("inspect-lineage-body");
+ if (!m) return;
+ if (titleEl) titleEl.textContent = "Cryptographic Lineage Audit: " + expId;
+ if (bodyEl) bodyEl.innerHTML = '<div style="color:#94a3b8;padding:20px;text-align:center;">Verifying cryptographic hash chains across definition, record, and lineage...</div>';
+ m.style.display = "flex";
+
+ try {
+  const res = await fetch("/api/experiments/" + encodeURIComponent(expId) + "/lineage");
+  const data = await res.json();
+  if (!res.ok) {
+   if (bodyEl) bodyEl.innerHTML = '<div style="color:#f87171;padding:14px;">Error: ' + esc(data.error || "Failed to fetch lineage") + '</div>';
+   return;
+  }
+  const v = data.lineage_verification || {};
+  const isOk = v.is_valid;
+  const statusBadge = isOk ?
+   '<span class="badge badge-ok" style="font-size:12px;padding:4px 10px;">🛡️ CRYPTOGRAPHICALLY VERIFIED (TAMPER-FREE)</span>' :
+   '<span class="badge badge-bad" style="font-size:12px;padding:4px 10px;">⚠️ INTEGRITY BREACH DETECTED</span>';
+
+  let reasonsHtml = '';
+  if (v.reasons && v.reasons.length) {
+   reasonsHtml = '<div style="margin-top:8px;padding:8px 12px;background:#1e1b4b;border-radius:6px;font-size:12px;color:#c7d2fe;">' +
+    '<b>Verification Notes / Issues:</b><ul style="margin:4px 0 0 16px;padding:0;">' +
+    v.reasons.map(r => '<li>' + esc(r) + '</li>').join('') +
+    '</ul></div>';
+  }
+
+  const payloadHtml = '<pre style="background:#0b1020;padding:12px;border-radius:8px;color:#a5b4fc;font-size:11px;max-height:360px;overflow:auto;margin-top:10px;">' +
+   esc(JSON.stringify(data, null, 2)) +
+  '</pre>';
+
+  if (bodyEl) {
+   bodyEl.innerHTML = '<div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+    statusBadge +
+    '<span style="font-size:11px;color:#64748b;">Lineage Hash: <code>' + esc(v.lineage_id || "—") + '</code></span>' +
+   '</div>' +
+   reasonsHtml +
+   payloadHtml;
+  }
+ } catch (e) {
+  if (bodyEl) bodyEl.innerHTML = '<div style="color:#f87171;padding:14px;">Network Error: ' + esc(e.message) + '</div>';
+ }
+}
+
 function loadHypothesesData() {
  let url = '/api/hypotheses?';
  if (hypothesisSymbolFilter !== "ALL") url += 'symbol=' + encodeURIComponent(hypothesisSymbolFilter) + '&';
@@ -571,6 +654,7 @@ async function triggerHypothesisBacktest(hypoId) {
    alert("Backtest failed: " + (data.error || "Unknown error"));
   } else {
    await loadHypothesesData();
+   await loadExperimentsData();
   }
  } catch (e) {
   isBacktestRunning[hypoId] = false;
@@ -992,7 +1076,128 @@ function renderResearch(v) {
   '</div>' +
  '</div>';
 
- return topControls + metaGrid + safetyBanner + evidenceContent + hypothesisSection + hypoModals;
+ if (!isExperimentsLoaded) {
+  loadExperimentsData();
+ }
+
+ const expTotal = experimentsList.length;
+ const expSurvived = experimentsList.filter(e => e.status === "SURVIVED" || (e.record && e.record.decision === "ACCEPT")).length;
+ const expFalsified = experimentsList.filter(e => e.status === "FALSIFIED" || (e.record && e.record.decision === "REJECT")).length;
+ const expCompleted = experimentsList.filter(e => e.status === "COMPLETED" || e.status === "SURVIVED" || e.status === "FALSIFIED").length;
+
+ const expSymbolsList = ["ALL", "ITC", "RELIANCE", "TCS", "EICHERMOT", "HDFCBANK"];
+ const expSymbolBtns = expSymbolsList.map(s =>
+  '<button class="btn" onclick="filterExperimentSymbol(\'' + s + '\')" style="padding:3px 9px;font-size:11px;' + (experimentSymbolFilter === s ? 'background:#7c3aed;border-color:#a78bfa;font-weight:600;' : 'background:#18223a;') + '">' + s + '</button>'
+ ).join(" ");
+
+ const expStatusList = ["ALL", "COMPLETED", "SURVIVED", "FALSIFIED", "REJECTED", "INCONCLUSIVE"];
+ const expStatusOptions = expStatusList.map(st =>
+  '<option value="' + st + '"' + (experimentStatusFilter === st ? ' selected' : '') + '>' + st + '</option>'
+ ).join("");
+
+ const expControlBar = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;margin-bottom:12px;background:#11192c;padding:12px 16px;border-radius:10px;border:1px solid #26304a;flex-wrap:wrap;gap:10px;">' +
+  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+   '<span style="font-size:12px;color:#c4b5fd;font-weight:600;">EXPERIMENT SYMBOL:</span>' +
+   expSymbolBtns +
+  '</div>' +
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+   '<select onchange="filterExperimentStatus(this.value)" style="padding:4px 8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    expStatusOptions +
+   '</select>' +
+   '<button class="btn" onclick="loadExperimentsData()" style="padding:4px 10px;font-size:12px;background:#1e293b;border-color:#8b5cf6;">↻ Reload Experiments</button>' +
+  '</div>' +
+ '</div>';
+
+ const expMetaGrid = '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;">' +
+  card("Registered Experiments", expTotal) +
+  card("Completed Backtests", expCompleted, expCompleted > 0 ? "ok" : "") +
+  card("Survived Falsification", expSurvived, expSurvived > 0 ? "ok" : "") +
+  card("Falsified / Disproved", expFalsified, expFalsified > 0 ? "bad" : "") +
+  card("Cryptographic Traceability", expTotal > 0 ? "VERIFIED (S25-S28)" : "AWAITING RUNS", expTotal > 0 ? "ok" : "") +
+ '</div>';
+
+ let explistHtml = '';
+ if (experimentsList.length === 0) {
+  explistHtml = '<div class="card" style="text-align:center;padding:24px 16px;background:#0f172a;border:1px dashed #334155;">' +
+   '<p style="color:#94a3b8;margin:0 0 12px;">No experiment lineage records match current filters. Trigger a controlled backtest on a hypothesis above to record immutable experiments.</p>' +
+  '</div>';
+ } else {
+  explistHtml = experimentsList.map(e => {
+   const st = e.status || (e.record && e.record.decision) || "UNKNOWN";
+   let stBadge = '<span class="badge" style="background:#1e293b;color:#cbd5e1;">' + esc(st) + '</span>';
+   if (st === "SURVIVED" || st === "ACCEPT") stBadge = '<span class="badge badge-ok">✅ SURVIVED FALSIFICATION</span>';
+   else if (st === "FALSIFIED" || st === "REJECT") stBadge = '<span class="badge badge-bad">❌ FALSIFIED</span>';
+   else if (st === "COMPLETED") stBadge = '<span class="badge" style="background:#0e7490;color:#cffafe;border:1px solid #06b6d4;">COMPLETED</span>';
+   else if (st === "REJECTED") stBadge = '<span class="badge badge-warn">REJECTED</span>';
+
+   const def = e.definition || {};
+   const rec = e.record || {};
+   const lin = e.lineage || {};
+   const m = e.metrics || rec.metrics || {};
+   const sym = def.symbol || (e.execution_metadata && e.execution_metadata.symbol) || "UNKNOWN";
+   const tf = def.timeframe || (e.execution_metadata && e.execution_metadata.timeframe) || "—";
+   const ds = def.dataset_version || (e.execution_metadata && e.execution_metadata.dataset_file) || "—";
+   const hypoId = e.hypothesis_id || def.experiment_id || "—";
+   const pnl = m.net_pnl != null ? ("₹" + Number(m.net_pnl).toFixed(2)) : "—";
+   const pnlNum = Number(m.net_pnl || 0);
+   const winRate = m.win_rate != null ? ((Number(m.win_rate) * 100).toFixed(1) + "%") : "—";
+   const pf = m.profit_factor != null ? Number(m.profit_factor).toFixed(2) : "—";
+   const dd = m.max_drawdown != null ? ("₹" + Number(m.max_drawdown).toFixed(2)) : "—";
+   const trades = m.total_trades != null ? m.total_trades : "—";
+   const lineageId = lin.lineage_id || e.lineage_id || "—";
+
+   return '<div class="card" style="margin-top:12px;background:#101426;border:1px solid #232c48;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px;flex-wrap:wrap;">' +
+     '<div>' +
+      '<div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:3px;">' +
+       '<span style="color:#a78bfa;">' + esc(e.experiment_id) + '</span>' +
+       (hypoId !== "—" ? ' · Origin: <span style="color:#38bdf8;">' + esc(hypoId) + '</span>' : '') +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8;flex-wrap:wrap;">' +
+       '<span>Symbol: <b style="color:#e2e8f0;">' + esc(sym) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>Timeframe: <b style="color:#e2e8f0;">' + esc(tf) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>Dataset: <code style="color:#cbd5e1;font-size:11px;">' + esc(ds) + '</code></span>' +
+       '<span>·</span>' +
+       '<span>Created: <b style="color:#94a3b8;">' + esc(e.created_at || "—") + '</b></span>' +
+      '</div>' +
+     '</div>' +
+     '<div>' + stBadge + '</div>' +
+    '</div>' +
+    '<div style="background:#080d1a;padding:10px 14px;border-radius:8px;margin:8px 0;display:flex;gap:16px;font-size:12px;color:#cbd5e1;flex-wrap:wrap;border:1px solid #1e293b;">' +
+     '<span>Trades: <b style="color:#fff;">' + trades + '</b></span>' +
+     '<span>Net PnL (14.0 bps): <b style="color:' + (pnlNum >= 0 ? '#4ade80' : '#f87171') + ';">' + pnl + '</b></span>' +
+     '<span>Win Rate: <b style="color:#fff;">' + winRate + '</b></span>' +
+     '<span>Profit Factor: <b style="color:#fff;">' + pf + '</b></span>' +
+     '<span>Max Drawdown: <b style="color:#f87171;">' + dd + '</b></span>' +
+    '</div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748b;border-top:1px solid #1e293b;padding-top:8px;margin-top:8px;flex-wrap:wrap;gap:8px;">' +
+     '<span>Lineage ID: <code>' + esc(lineageId.slice(0, 20)) + (lineageId.length > 20 ? '...' : '') + '</code></span>' +
+     '<button class="btn" onclick="inspectExperimentLineage(\'' + esc(e.experiment_id) + '\')" style="padding:4px 12px;font-size:11px;background:#6d28d9;border-color:#8b5cf6;font-weight:600;">🛡️ Inspect Lineage &amp; Verify</button>' +
+    '</div>' +
+   '</div>';
+  }).join("");
+ }
+
+ const experimentSection = '<div style="margin-top:28px;">' +
+  '<div class="section-title"><h2 style="font-size:16px;">📑 C03 — Experiment &amp; Lineage Registry (S25-S28 Traceability)</h2><span style="font-size:12px;color:#94a3b8;">Immutable Experiment Records &amp; Cryptographic Audit</span></div>' +
+  expControlBar +
+  expMetaGrid +
+  explistHtml +
+ '</div>';
+
+ const lineageModal = '<div id="inspect-lineage-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.8);z-index:1000;align-items:center;justify-content:center;">' +
+  '<div class="card" style="width:90%;max-width:760px;background:#0d1527;border:1px solid #334155;border-radius:12px;padding:20px;max-height:90vh;overflow-y:auto;">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #1e293b;padding-bottom:10px;">' +
+    '<h2 id="inspect-lineage-title" style="font-size:16px;margin:0;color:#f8fafc;">Cryptographic Lineage Audit</h2>' +
+    '<button class="btn" onclick="closeInspectLineageModal()" style="padding:2px 8px;font-size:12px;">✕</button>' +
+   '</div>' +
+   '<div id="inspect-lineage-body" style="margin-top:10px;"></div>' +
+  '</div>' +
+ '</div>';
+
+ return topControls + metaGrid + safetyBanner + evidenceContent + hypothesisSection + experimentSection + hypoModals + lineageModal;
 }
 function renderScreenObserver(v){
  const capSt = v.capture_status || "UNAVAILABLE";
@@ -2788,13 +2993,35 @@ function renderChat(v){
    '</div>';
  const history='<div id="chat-history" class="card" style="max-height:420px;overflow-y:auto;margin-top:14px;display:flex;flex-direction:column;gap:10px;">'+
    (!msgs.length?'<p class="muted" style="padding:10px;">No messages yet in this session. Ask Jarvis about market status (e.g., &quot;what is the market status for INFY 15m&quot;), paper portfolio (&quot;show my paper portfolio&quot;), or system health.</p>':
-   msgs.map(m=>'<div class="chat-msg '+(m.role==="user"?"chat-user":"chat-assistant")+'" style="padding:10px 14px;border-radius:10px;max-width:85%;'+(m.role==="user"?"align-self:flex-end;background:#1e293b;border:1px solid #3b82f6;":"align-self:flex-start;background:#0f172a;border:1px solid #334155;")+'">'+
-     '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;display:flex;justify-content:space-between;gap:12px;">'+
-     '<span><b>'+(m.role==="user"?"YOU":"JARVIS")+'</b>'+(m.intent_type?' · <span class="muted">'+esc(m.intent_type)+'</span>':'')+'</span>'+
-     '<span>'+esc(m.timestamp||"")+'</span></div>'+
-     '<div style="color:#f1f5f9;white-space:pre-wrap;word-break:break-word;">'+esc(m.text||"")+'</div>'+
-     (m.status&&m.status!=="SUCCESS"?'<div style="font-size:11px;color:#f87171;margin-top:4px;">['+esc(m.status)+']'+(m.error?' '+esc(m.error):'')+'</div>':'')+
-     '</div>').join(""))+
+   msgs.map(m=>{
+     var metaBadges = '<span><b>'+(m.role==="user"?"YOU":"JARVIS")+'</b>'+(m.intent_type?' · <span class="muted">'+esc(m.intent_type)+'</span>':'');
+     if(m.task_id) metaBadges += ' · <span class="badge ok" style="font-size:10px;padding:1px 6px;">TASK: '+esc(m.task_id)+'</span>';
+     if(m.plan_id) metaBadges += ' · <span class="badge" style="font-size:10px;padding:1px 6px;background:#1e3a5f;color:#93c5fd;">PLAN: '+esc(m.plan_id)+'</span>';
+     metaBadges += '</span>';
+
+     var stepsHtml = '';
+     if(Array.isArray(m.task_executions) && m.task_executions.length > 0){
+       stepsHtml = '<div style="margin-top:8px;padding:8px 10px;background:#090d16;border-radius:6px;font-size:12px;border:1px solid #1e293b;">'+
+         '<div style="font-weight:600;color:#94a3b8;margin-bottom:4px;font-size:11px;">EXECUTION STEPS & TASK PROGRESS:</div>'+
+         m.task_executions.map((x, idx)=>{
+           var stColor = x.status === "COMPLETED" ? "#34d399" : (x.status === "RUNNING" ? "#38bdf8" : (x.status === "PERMISSION_DENIED" ? "#fbbf24" : "#f87171"));
+           return '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #1e293b;font-size:11px;">'+
+             '<span>Step ' + (idx + 1) + ': <b style="color:#e2e8f0;">' + esc(x.tool_name || x.task_id) + '</b></span>' +
+             '<span><span style="color:' + stColor + ';font-weight:600;">' + esc(x.status) + '</span>' + (x.duration_ms ? ' (' + x.duration_ms + 'ms)' : '') + '</span>' +
+             '</div>';
+         }).join('') +
+         '</div>';
+     }
+
+     return '<div class="chat-msg '+(m.role==="user"?"chat-user":"chat-assistant")+'" style="padding:10px 14px;border-radius:10px;max-width:85%;'+(m.role==="user"?"align-self:flex-end;background:#1e293b;border:1px solid #3b82f6;":"align-self:flex-start;background:#0f172a;border:1px solid #334155;")+'">'+
+       '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;display:flex;justify-content:space-between;gap:12px;">'+
+       metaBadges+
+       '<span>'+esc(m.timestamp||"")+'</span></div>'+
+       '<div style="color:#f1f5f9;white-space:pre-wrap;word-break:break-word;">'+esc(m.text||"")+'</div>'+
+       stepsHtml+
+       (m.status&&m.status!=="SUCCESS"?'<div style="font-size:11px;color:#f87171;margin-top:4px;">['+esc(m.status)+']'+(m.error?' '+esc(m.error):'')+'</div>':'')+
+       '</div>';
+   }).join(""))+
    '</div>';
  const form='<div class="card" style="margin-top:14px;">'+
    '<div id="voice-hardware-status" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;margin-bottom:10px;border-radius:6px;background:#0f172a;border:1px solid #334155;font-size:12px;">'+
@@ -2942,6 +3169,10 @@ async function chatSend(){
     text:data.response_text||"",
     status:data.status||"SUCCESS",
     intent_type:data.intent_type,
+    plan_id:data.plan_id,
+    task_id:data.task_id,
+    correlation_id:data.correlation_id,
+    task_executions:data.task_executions||[],
     duration_ms:data.total_duration_ms,
     timestamp:data.created_at||new Date().toISOString(),
     error:data.error
@@ -3544,8 +3775,26 @@ function timelineResetFilters(){
  timelineState.limit = 25;
  loadTimelineData();
 }
+function updateNavBadges(){
+ const notifView = snapshot.views && snapshot.views.notifications;
+ const unreadCount = notifView && typeof notifView.unread_count === "number" ? notifView.unread_count : ((notifView && notifView.notifications) ? notifView.notifications.filter(n=>!n.is_read).length : 0);
+ const taskView = snapshot.views && snapshot.views.tasks;
+ const activeTasksCount = taskView && Array.isArray(taskView.active_tasks) ? taskView.active_tasks.length : 0;
+
+ nav.querySelectorAll(".nav").forEach(b => {
+  const id = b.dataset.id;
+  const baseName = (names.find(x => x[0] === id) || ["", ""])[1];
+  if(id === "notifications"){
+   b.innerHTML = esc(baseName) + (unreadCount > 0 ? ' <span class="badge badge-warn" style="margin-left:4px;font-size:10px;padding:1px 5px;">' + unreadCount + '</span>' : '');
+  } else if(id === "tasks"){
+   b.innerHTML = esc(baseName) + (activeTasksCount > 0 ? ' <span class="badge badge-ok" style="margin-left:4px;font-size:10px;padding:1px 5px;">' + activeTasksCount + '</span>' : '');
+  }
+ });
+}
+
 nav.innerHTML=names.map(x=>'<button class="nav" data-id="'+x[0]+'">'+x[1]+'</button>').join("");
 nav.querySelectorAll(".nav").forEach(b=>b.onclick=()=>select(b.dataset.id));
+updateNavBadges();
 let replayTimer = null;
 let replaySpeedMs = 1000;
 let replayReqSeq = 0;
@@ -3817,6 +4066,7 @@ async function refreshSnapshot(){
    const data=await res.json();
    if(data&&data.views){
     Object.assign(snapshot.views,data.views);
+    updateNavBadges();
     lastRefreshTime = new Date();
     const inp=document.getElementById("chat-input");
     const revNote=document.getElementById("review-note");

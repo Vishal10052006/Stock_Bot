@@ -59,6 +59,8 @@ class ChainedAuditEntry:
 class StructuredAuditTrail:
     """Thread-safe append-only structured audit trail with SHA-256 hash chaining."""
 
+    _global_memory_entries: list[ChainedAuditEntry] = []
+
     def __init__(
         self,
         persistence_path: Path | str | None = None,
@@ -67,7 +69,10 @@ class StructuredAuditTrail:
     ) -> None:
         self._lock = RLock()
         self._entries: list[ChainedAuditEntry] = []
-        self._persistence_path = Path(persistence_path) if persistence_path else None
+        if persistence_path is None or str(persistence_path).strip() in ("", ":memory:"):
+            self._persistence_path = None
+        else:
+            self._persistence_path = Path(persistence_path)
         self._max_bytes = max(1024, int(max_bytes))
         self._backup_count = max(1, int(backup_count))
         self._last_hash = GENESIS_HASH
@@ -124,8 +129,8 @@ class StructuredAuditTrail:
                             )
                             loaded_entries.append(entry)
                         except (json.JSONDecodeError, KeyError, ValueError):
-                            # Partial write or corrupt trailing record recovered safely
-                            break
+                            # Partial write or legacy unchained record skipped
+                            continue
             except Exception:
                 pass
 
@@ -219,6 +224,7 @@ class StructuredAuditTrail:
 
             self._entries.append(entry)
             self._last_hash = entry_hash
+            StructuredAuditTrail._global_memory_entries.append(entry)
 
             if self._persistence_path:
                 try:
@@ -295,8 +301,9 @@ class StructuredAuditTrail:
     ) -> list[ChainedAuditEntry]:
         """Filter audit entries by criteria."""
         with self._lock:
+            source = self._entries if (self._entries or self._persistence_path) else StructuredAuditTrail._global_memory_entries
             results: list[ChainedAuditEntry] = []
-            for e in reversed(self._entries):
+            for e in reversed(source):
                 if task_id and e.task_id != task_id:
                     continue
                 if tool_id and e.tool_id != tool_id:

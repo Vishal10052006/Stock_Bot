@@ -27,7 +27,10 @@ class MemoryService:
         db_path: Path | str | None = None,
     ) -> None:
         self._store = store or MemoryStore(db_path=db_path)
-        self._audit_log = audit_log or AuditLog()
+        if audit_log is not None and not hasattr(audit_log, "record"):
+            self._audit_log = AuditLog()
+        else:
+            self._audit_log = audit_log or AuditLog()
         self._retriever = MemoryRetriever(self._store)
 
     @property

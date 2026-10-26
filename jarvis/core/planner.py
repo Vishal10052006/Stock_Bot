@@ -57,11 +57,16 @@ class Planner:
             pass
 
         elif intent.intent_type == IntentType.MARKET_STATUS:
-            tool = self._get_tool_or_reject("market_status_lookup")
-            params = {
-                "symbol": intent.entities.get("symbol", "NIFTY 50"),
-                "timeframe": intent.entities.get("timeframe", "5m"),
-            }
+            use_session_tool = bool(intent.entities.get("session_status_query")) and self._tool_registry.has("day_trader_session_status")
+            tool_name = "day_trader_session_status" if use_session_tool else "market_status_lookup"
+            tool = self._get_tool_or_reject(tool_name)
+            if tool_name == "day_trader_session_status":
+                params = {"symbol": intent.entities.get("symbol", "NIFTY 50")}
+            else:
+                params = {
+                    "symbol": intent.entities.get("symbol", "NIFTY 50"),
+                    "timeframe": intent.entities.get("timeframe", "5m"),
+                }
             clean_params = self._tool_registry.validate_parameters(tool, params)
             tasks.append(
                 TaskSpec(
@@ -278,6 +283,109 @@ class Planner:
                     max_retries=1,
                 )
             )
+
+        elif intent.intent_type == IntentType.PREFLIGHT_DIAGNOSTICS:
+            tool_name = "day_trader_preflight_diagnostics" if self._tool_registry.has("day_trader_preflight_diagnostics") else "system_health_check"
+            tool = self._get_tool_or_reject(tool_name)
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_preflight_diagnostics",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.SCANNER_QUERY:
+            tool_name = "day_trader_scan_watchlist" if self._tool_registry.has("day_trader_scan_watchlist") else "market_status_lookup"
+            tool = self._get_tool_or_reject(tool_name)
+            sym = intent.entities.get("symbol")
+            symbols_list = [sym] if sym else None
+            tf = intent.entities.get("timeframe", "5m")
+            if tool_name == "day_trader_scan_watchlist":
+                params = {"symbols": symbols_list, "timeframe": tf}
+            else:
+                params = {"symbol": sym or "NIFTY 50", "timeframe": tf}
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_scan_watchlist",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.RISK_LIMITS_QUERY:
+            tool = self._get_tool_or_reject("day_trader_risk_limits")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_risk_limits",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.PROVENANCE_QUERY:
+            tool = self._get_tool_or_reject("day_trader_provenance_query")
+            hyp_id = intent.entities.get("hypothesis_id", "")
+            clean_params = self._tool_registry.validate_parameters(tool, {"hypothesis_id": hyp_id, "governance_dir": ""})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_provenance_query",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.STRATEGY_SIMULATION:
+            if self._tool_registry.has("day_trader_monte_carlo_simulation"):
+                tool = self._get_tool_or_reject("day_trader_monte_carlo_simulation")
+                sample_returns = intent.entities.get(
+                    "returns", [0.015, -0.008, 0.021, -0.012, 0.005, -0.003, 0.018, -0.009]
+                )
+                params = {
+                    "returns": sample_returns,
+                    "num_simulations": intent.entities.get("num_simulations", 1000),
+                    "random_seed": intent.entities.get("random_seed", 42),
+                    "initial_equity": intent.entities.get("initial_equity", 100_000.0),
+                    "ruin_threshold": intent.entities.get("ruin_threshold", 0.5),
+                }
+            else:
+                tool = self._get_tool_or_reject("experiment_lineage_query")
+                params = {"experiment_id": "", "registry_path": ""}
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_strategy_simulation",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.RESET_SESSION:
+            # Session reset is handled directly in orchestrator, no tool task required
+            pass
 
         else:
             return PlanSpec(

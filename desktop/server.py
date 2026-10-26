@@ -113,6 +113,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
     candidate_store_path: Path | None = None
     champion_controller: Any | None = None
     screen_service: Any | None = None
+    hypothesis_store: Any | None = None
+    experiment_registry: Any | None = None
 
     def _get_screen_service(self) -> Any:
         svc = self.screen_service
@@ -421,11 +423,39 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if route == "/api/notifications":
                 from desktop.read_models import build_notifications_panel
                 audit = getattr(self.orchestrator, "audit_log", None) if self.orchestrator else None
+                query_params = parse_qs(parsed_url.query)
+                limit_param = query_params.get("limit", [None])[0]
+                unread_param = query_params.get("unread_only", ["false"])[0].lower() in ("true", "1")
+                type_param = query_params.get("type", [None])[0]
+                sev_param = query_params.get("severity", [None])[0]
+
                 notifs = build_notifications_panel(
                     notification_sink=self.notification_sink,
                     audit_log=audit,
                 )
-                self._send_json(200, notifs.as_dict())
+                payload = notifs.as_dict()
+                if type_param or sev_param or unread_param or limit_param:
+                    filtered = list(payload.get("notifications", []))
+                    if type_param:
+                        filtered = [n for n in filtered if n.get("type") == type_param]
+                    if sev_param:
+                        filtered = [n for n in filtered if n.get("severity") == sev_param]
+                    if unread_param:
+                        filtered = [n for n in filtered if not n.get("is_read")]
+                    if limit_param:
+                        try:
+                            filtered = filtered[:int(limit_param)]
+                        except ValueError:
+                            pass
+                    payload["notifications"] = filtered
+                self._send_json(200, payload)
+                return
+
+            if route == "/api/notifications/unread-count":
+                count = 0
+                if self.notification_sink and hasattr(self.notification_sink, "unread_count"):
+                    count = self.notification_sink.unread_count()
+                self._send_json(200, {"unread_count": count, "authority": "OBSERVATION_ONLY"})
                 return
 
             if route == "/api/memory":
@@ -642,8 +672,10 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     else (asdict(active_policy) if is_dataclass(active_policy) else dict(active_policy))
                 )
                 from research.hypothesis import HypothesisStore
-                store = HypothesisStore()
+                from experiments.registry import ExperimentRegistry
+                store = getattr(self, "hypothesis_store", None) or HypothesisStore()
                 registered = store.list_all()
+                exp_reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
 
                 self._send_json(200, {
                     "strategy_lab_status": "OPERATIONAL",
@@ -653,13 +685,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     "active_baseline": "Frozen Momentum Baseline (allow_resize=False)",
                     "falsified_candidates_count": 5,
                     "registered_hypotheses_count": len(registered),
+                    "registered_experiments_count": exp_reg.count(),
                     "hypotheses": [h.to_dict() for h in registered[:10]],
                 })
                 return
 
             if route == "/api/hypotheses":
                 from research.hypothesis import HypothesisStore
-                store = HypothesisStore()
+                store = getattr(self, "hypothesis_store", None) or HypothesisStore()
                 query_params = parse_qs(parsed_url.query)
                 sym_filter = query_params.get("symbol", [None])[0]
                 status_filter = query_params.get("status", [None])[0]
@@ -680,13 +713,92 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if route.startswith("/api/hypotheses/"):
                 hypo_id = route[len("/api/hypotheses/"):].strip("/")
                 from research.hypothesis import HypothesisStore
-                store = HypothesisStore()
+                store = getattr(self, "hypothesis_store", None) or HypothesisStore()
                 hypo = store.get(hypo_id)
                 if hypo is None:
                     self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
                 else:
                     self._send_json(200, {
                         "hypothesis": hypo.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route == "/api/experiments":
+                from experiments.registry import ExperimentRegistry
+                reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
+                query_params = parse_qs(parsed_url.query)
+                sym_filter = query_params.get("symbol", [None])[0]
+                hypo_filter = query_params.get("hypothesis_id", [None])[0]
+                status_filter = query_params.get("status", [None])[0]
+                dec_filter = query_params.get("decision", [None])[0]
+                dset_filter = query_params.get("dataset_version", [None])[0]
+                try:
+                    limit_val = int(query_params.get("limit", [50])[0])
+                except (ValueError, TypeError):
+                    limit_val = 50
+
+                results = reg.find(
+                    symbol=sym_filter,
+                    hypothesis_id=hypo_filter,
+                    status=status_filter,
+                    decision=dec_filter,
+                    dataset_version=dset_filter,
+                    limit=limit_val,
+                )
+                self._send_json(200, {
+                    "total": len(results),
+                    "experiments": [a.to_dict() for a in results],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/experiments/by-hypothesis/"):
+                hypo_id = route[len("/api/experiments/by-hypothesis/"):].strip("/")
+                from experiments.registry import ExperimentRegistry
+                from research.hypothesis import HypothesisStore
+                reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
+                hypo_store = getattr(self, "hypothesis_store", None) or HypothesisStore()
+                trace_res = reg.trace_hypothesis_lineage(hypo_id, hypothesis_store=hypo_store)
+                trace_res["authority"] = "OBSERVATION_ONLY"
+                trace_res["live_broker_locked"] = True
+                self._send_json(200, trace_res)
+                return
+
+            if route.startswith("/api/experiments/"):
+                subpath = route[len("/api/experiments/"):].strip("/")
+                from experiments.registry import ExperimentRegistry
+                reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
+
+                if subpath.endswith("/lineage"):
+                    exp_id = subpath[:-len("/lineage")].strip("/")
+                    artifact = reg.get(exp_id)
+                    if artifact is None:
+                        self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                    else:
+                        report = reg.verify_lineage(exp_id)
+                        self._send_json(200, {
+                            "experiment_id": exp_id,
+                            "lineage": artifact.lineage.canonical_payload() if artifact.lineage else None,
+                            "lineage_verification": report.to_dict(),
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                # Get single experiment
+                exp_id = subpath
+                artifact = reg.get(exp_id)
+                if artifact is None:
+                    self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                else:
+                    report = reg.verify_lineage(exp_id)
+                    self._send_json(200, {
+                        "experiment_id": exp_id,
+                        "experiment": artifact.to_dict(),
+                        "lineage_verification": report.to_dict(),
                         "authority": "OBSERVATION_ONLY",
                         "live_broker_locked": True,
                     })
@@ -979,7 +1091,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                         decision_timestamp=payload.get("decision_timestamp"),
                         author=str(payload.get("author", "OPERATOR")),
                     )
-                    store = HypothesisStore()
+                    store = getattr(self, "hypothesis_store", None) or HypothesisStore()
                     store.save(hypo)
                     self._send_json(201, {
                         "hypothesis": hypo.to_dict(),
@@ -995,7 +1107,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 parts = route[len("/api/hypotheses/"):].strip("/").split("/")
                 hypo_id = parts[0]
                 from research.hypothesis import HypothesisBacktestBridge, HypothesisStore
-                store = HypothesisStore()
+                store = getattr(self, "hypothesis_store", None) or HypothesisStore()
                 hypo = store.get(hypo_id)
                 if hypo is None:
                     self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
@@ -1022,6 +1134,25 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     })
                 except Exception as exc:
                     self._send_json(500, {"error": f"Controlled backtest failed: {exc}"})
+                return
+
+            if route.startswith("/api/experiments/") and route.endswith("/verify"):
+                parts = route[len("/api/experiments/"):].strip("/").split("/")
+                exp_id = parts[0]
+                from experiments.registry import ExperimentRegistry
+                reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
+                artifact = reg.get(exp_id)
+                if artifact is None:
+                    self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                    return
+                report = reg.verify_lineage(exp_id)
+                self._send_json(200, {
+                    "experiment_id": exp_id,
+                    "is_valid": report.is_valid,
+                    "verification": report.to_dict(),
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
                 return
 
             if route in ("/api/paper/refresh", "/api/paper"):
@@ -1187,13 +1318,31 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
                 conv_id = str(payload.get("conversation_id", "")).strip() or None
                 approval_token = str(payload.get("approval_token", "")).strip() or None
+                req_id = str(payload.get("request_id", "")).strip() or None
+                corr_id = str(payload.get("correlation_id", "")).strip() or None
 
                 turn_response = self.orchestrator.handle_user_turn(
                     msg,
                     conversation_id=conv_id,
+                    request_id=req_id,
+                    correlation_id=corr_id,
                     approval_token=approval_token,
                 )
                 self._send_json(200, turn_response.as_dict())
+                return
+
+            if route == "/api/chat/reset":
+                payload = self._request_json() if self.headers.get("Content-Length") else {}
+                conv_id = str(payload.get("conversation_id", "conv_default")).strip() or "conv_default"
+                if self.orchestrator is not None and hasattr(self.orchestrator, "clear_conversation_history"):
+                    self.orchestrator.clear_conversation_history(conv_id)
+                if self.voice_session_manager is not None and hasattr(self.voice_session_manager, "cancel"):
+                    self.voice_session_manager.cancel()
+                self._send_json(200, {
+                    "status": "SUCCESS",
+                    "message": "Conversation context reset",
+                    "conversation_id": conv_id,
+                })
                 return
 
             if route == "/api/voice/transcribe":
@@ -1954,6 +2103,8 @@ def create_desktop_server(
     screen_service: Any | None = None,
     monitoring_runtime: Any | None = None,
     monitoring: Any | None = None,
+    hypothesis_store: Any | None = None,
+    experiment_registry: Any | None = None,
 ) -> ThreadingHTTPServer:
     """Create a configured ThreadingHTTPServer for the Desktop UI and chat endpoint."""
     _validate_loopback_host(host)
@@ -2098,12 +2249,34 @@ def create_desktop_server(
     if getattr(app, "notification_sink", None) is None:
         app.notification_sink = active_notif_sink
 
+    active_orch = orchestrator
+    if active_orch is None:
+        try:
+            from jarvis.core.adapters import register_all_roadmap_tools
+            from jarvis.core.audit import AuditLog
+            from jarvis.core.orchestrator import JarvisOrchestrator
+            from jarvis.core.permissions import AutonomyLevel, PermissionManager
+            from jarvis.core.tools import ToolRegistry
+
+            tools = ToolRegistry()
+            register_all_roadmap_tools(tools)
+            pm = PermissionManager(autonomy_level=AutonomyLevel.ASSISTED)
+            active_orch = JarvisOrchestrator(
+                tool_registry=tools,
+                permission_manager=pm,
+                audit_log=AuditLog(),
+                task_service=active_task_svc,
+                memory_service=active_mem_svc,
+            )
+        except Exception:
+            active_orch = None
+
     handler_class = type(
         "ConfiguredDesktopHandler",
         (DesktopHandler,),
         {
             "desktop_app": app,
-            "orchestrator": orchestrator,
+            "orchestrator": active_orch,
             "index_html_path": html_path,
             "snapshot_path": snapshot_path,
             "snapshot_bridge": bridge,
@@ -2128,6 +2301,8 @@ def create_desktop_server(
             "champion_controller": active_controller,
             "screen_service": screen_service,
             "monitoring_runtime": active_monitoring,
+            "hypothesis_store": hypothesis_store,
+            "experiment_registry": experiment_registry,
         },
     )
     server = ResilientThreadingHTTPServer((host, port), handler_class)
