@@ -1,0 +1,295 @@
+"""Deterministic task planner and dependency validator for Jarvis."""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from typing import Sequence
+
+from .intents import IntentType, ParsedIntent
+from .plan_models import PlanSpec, PlanStatus, TaskSpec
+from .tools import ToolNotFoundError, ToolRegistry, ToolValidationError
+
+
+class PlanValidationError(ValueError):
+    """Raised when an execution plan violates dependency, task count, or validation rules."""
+
+
+class Planner:
+    """Creates inspectable, bounded task execution plans from parsed intents."""
+
+    MAX_TASKS = 10
+
+    def __init__(self, tool_registry: ToolRegistry) -> None:
+        self._tool_registry = tool_registry
+
+    def create_plan(self, intent: ParsedIntent, plan_id: str | None = None) -> PlanSpec:
+        """Create a validated execution plan from a parsed intent."""
+        pid = plan_id or f"plan_{int(time.time() * 1000)}"
+
+        # 1. Prohibited intents fail closed immediately
+        if intent.is_prohibited or intent.intent_type == IntentType.PROHIBITED_ACTION:
+            return PlanSpec(
+                plan_id=pid,
+                intent=intent,
+                tasks=(),
+                status=PlanStatus.REJECTED,
+                rejection_reason=intent.prohibition_reason or "Prohibited action rejected by policy.",
+            )
+
+        # 2. Non-actionable or ambiguous intents produce rejected plan
+        if not intent.is_actionable or intent.intent_type in (
+            IntentType.CLARIFICATION_REQUIRED,
+            IntentType.UNSUPPORTED,
+        ):
+            return PlanSpec(
+                plan_id=pid,
+                intent=intent,
+                tasks=(),
+                status=PlanStatus.REJECTED,
+                rejection_reason=intent.clarification_prompt or "Clarification required or unsupported intent.",
+            )
+
+        # 3. Build tasks corresponding to supported intents
+        tasks: list[TaskSpec] = []
+        if intent.intent_type == IntentType.GREETING:
+            # Greetings do not require tool invocation
+            pass
+
+        elif intent.intent_type == IntentType.MARKET_STATUS:
+            tool = self._get_tool_or_reject("market_status_lookup")
+            params = {
+                "symbol": intent.entities.get("symbol", "NIFTY 50"),
+                "timeframe": intent.entities.get("timeframe", "5m"),
+            }
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_market_status",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.PAPER_PORTFOLIO:
+            tool = self._get_tool_or_reject("paper_portfolio_summary")
+            params = {
+                "include_orders": intent.entities.get("include_orders", False),
+            }
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_paper_portfolio",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.SYSTEM_HEALTH:
+            tool = self._get_tool_or_reject("system_health_check")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_system_health",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.RESEARCH_QUERY:
+            tool_name = "browser_research_query" if self._tool_registry.has("browser_research_query") else "research_corpus_query"
+            tool = self._get_tool_or_reject(tool_name)
+            if tool_name == "browser_research_query":
+                params = {
+                    "topic": f"Research {intent.entities.get('symbol', 'NIFTY 50')}",
+                    "symbol": intent.entities.get("symbol", "NIFTY 50"),
+                    "max_results": 5,
+                }
+            else:
+                params = {
+                    "dataset_id": f"RESEARCH-{intent.entities.get('symbol', 'NIFTY 50')}",
+                    "manifest_path": "",
+                }
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_research_query",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.STRATEGY_COMPARISON:
+            tool = self._get_tool_or_reject("experiment_lineage_query")
+            clean_params = self._tool_registry.validate_parameters(tool, {"experiment_id": "", "registry_path": ""})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_strategy_comparison",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.FILE_QUERY:
+            tool = self._get_tool_or_reject("project_file_search")
+            clean_params = self._tool_registry.validate_parameters(tool, {"pattern": "*", "max_results": 20})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_file_search",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.APP_LAUNCH:
+            tool = self._get_tool_or_reject("system_app_launch")
+            clean_params = self._tool_registry.validate_parameters(
+                tool,
+                {"app_name": intent.entities.get("app_name", "code"), "args": []},
+            )
+            tasks.append(
+                TaskSpec(
+                    task_id="task_app_launch",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        elif intent.intent_type == IntentType.SETTINGS_QUERY:
+            tool = self._get_tool_or_reject("preferences_query")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_preferences_query",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            )
+
+        else:
+            return PlanSpec(
+                plan_id=pid,
+                intent=intent,
+                tasks=(),
+                status=PlanStatus.REJECTED,
+                rejection_reason=f"No execution mapping exists for intent {intent.intent_type.value}.",
+            )
+
+        # 4. Construct and validate plan
+        plan = PlanSpec(
+            plan_id=pid,
+            intent=intent,
+            tasks=tuple(tasks),
+            status=PlanStatus.VALIDATED,
+        )
+        self.validate_plan(plan)
+        return plan
+
+    def validate_plan(self, plan: PlanSpec) -> None:
+        """Validate structural integrity, task bounds, dependencies, and arguments."""
+        if plan.status == PlanStatus.REJECTED:
+            return
+
+        # Check task bounds
+        if len(plan.tasks) > self.MAX_TASKS:
+            raise PlanValidationError(
+                f"Plan exceeds maximum allowed tasks: {len(plan.tasks)} > {self.MAX_TASKS}"
+            )
+
+        task_ids = set()
+        for task in plan.tasks:
+            # Check duplicate task IDs
+            if task.task_id in task_ids:
+                raise PlanValidationError(f"Duplicate task_id '{task.task_id}' in plan.")
+            task_ids.add(task.task_id)
+
+            # Check tool exists
+            try:
+                tool = self._tool_registry.get(task.tool_name)
+            except ToolNotFoundError:
+                raise PlanValidationError(f"Task '{task.task_id}' references unknown tool '{task.tool_name}'.")
+
+            # Check tier matches
+            if task.required_tier != tool.tier:
+                raise PlanValidationError(
+                    f"Task '{task.task_id}' required_tier '{task.required_tier.value}' does not match registered tool tier '{tool.tier.value}'."
+                )
+
+            # Validate parameters
+            try:
+                self._tool_registry.validate_parameters(tool, task.parameters)
+            except ToolValidationError as e:
+                raise PlanValidationError(f"Task '{task.task_id}' parameter error: {str(e)}")
+
+        # Check dependencies and cycles
+        self._validate_dependencies(plan.tasks)
+
+    @staticmethod
+    def _validate_dependencies(tasks: Sequence[TaskSpec]) -> None:
+        """Ensure all dependencies exist and graph has no cycles."""
+        task_map = {t.task_id: t for t in tasks}
+
+        for task in tasks:
+            for dep_id in task.dependencies:
+                if dep_id not in task_map:
+                    raise PlanValidationError(
+                        f"Task '{task.task_id}' has missing dependency '{dep_id}'."
+                    )
+                if dep_id == task.task_id:
+                    raise PlanValidationError(
+                        f"Task '{task.task_id}' depends on itself."
+                    )
+
+        # Topological sort cycle check (Kahn's algorithm)
+        in_degree = {t.task_id: 0 for t in tasks}
+        adj: dict[str, list[str]] = {t.task_id: [] for t in tasks}
+
+        for task in tasks:
+            for dep_id in task.dependencies:
+                adj[dep_id].append(task.task_id)
+                in_degree[task.task_id] += 1
+
+        queue = [tid for tid, deg in in_degree.items() if deg == 0]
+        visited_count = 0
+
+        while queue:
+            curr = queue.pop(0)
+            visited_count += 1
+            for neighbor in adj[curr]:
+                in_degree[neighbor] -= 1
+                if in_degree[neighbor] == 0:
+                    queue.append(neighbor)
+
+        if visited_count != len(tasks):
+            raise PlanValidationError("Cycle detected in task dependencies.")
+
+    def _get_tool_or_reject(self, name: str):
+        try:
+            return self._tool_registry.get(name)
+        except ToolNotFoundError:
+            raise PlanValidationError(f"Required tool '{name}' is not registered.")
+

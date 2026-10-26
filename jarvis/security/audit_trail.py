@@ -1,0 +1,249 @@
+"""Structured Logs and Audit Trail for Module G03.
+
+Enriches the core audit facility with tamper-evident cryptographic hash chaining,
+correlation ID tracking, and rich log querying across task and permission events.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+from threading import RLock
+from typing import Any, Mapping, Sequence
+
+from jarvis.core.audit import AuditEntry, AuditEventType, AuditLog, sanitize_payload
+from jarvis.core.permissions import PermissionTier
+from jarvis.core.tools import ToolDefinition, ToolParameter, ToolRegistry
+
+
+GENESIS_HASH = "0" * 64
+
+
+@dataclass(frozen=True, slots=True)
+class ChainedAuditEntry:
+    """Tamper-evident audit record with cryptographic link to predecessor."""
+
+    entry_index: int
+    event_id: str
+    timestamp: datetime
+    event_type: AuditEventType
+    subject: str
+    outcome: str
+    task_id: str | None
+    tool_id: str | None
+    previous_hash: str
+    entry_hash: str
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "entry_index": self.entry_index,
+            "event_id": self.event_id,
+            "timestamp": self.timestamp.isoformat(),
+            "event_type": self.event_type.value,
+            "subject": self.subject,
+            "outcome": self.outcome,
+            "task_id": self.task_id,
+            "tool_id": self.tool_id,
+            "previous_hash": self.previous_hash,
+            "entry_hash": self.entry_hash,
+            "details": sanitize_payload(dict(self.details)),
+        }
+
+
+class StructuredAuditTrail:
+    """Thread-safe append-only structured audit trail with SHA-256 hash chaining."""
+
+    def __init__(self, persistence_path: Path | str | None = None) -> None:
+        self._lock = RLock()
+        self._entries: list[ChainedAuditEntry] = []
+        self._persistence_path = Path(persistence_path) if persistence_path else None
+        self._last_hash = GENESIS_HASH
+
+    @property
+    def entry_count(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+    @staticmethod
+    def _compute_hash(
+        prev_hash: str,
+        entry_idx: int,
+        event_id: str,
+        ts_iso: str,
+        event_type: str,
+        subject: str,
+        outcome: str,
+        task_id: str | None,
+        tool_id: str | None,
+        details: Mapping[str, Any],
+    ) -> str:
+        hasher = hashlib.sha256()
+        hasher.update(prev_hash.encode("utf-8"))
+        hasher.update(str(entry_idx).encode("utf-8"))
+        hasher.update(event_id.encode("utf-8"))
+        hasher.update(ts_iso.encode("utf-8"))
+        hasher.update(event_type.encode("utf-8"))
+        hasher.update(subject.encode("utf-8"))
+        hasher.update(outcome.encode("utf-8"))
+        hasher.update((task_id or "").encode("utf-8"))
+        hasher.update((tool_id or "").encode("utf-8"))
+        payload_json = json.dumps(sanitize_payload(dict(details)), sort_keys=True)
+        hasher.update(payload_json.encode("utf-8"))
+        return hasher.hexdigest()
+
+    def record_event(
+        self,
+        event_id: str,
+        event_type: AuditEventType,
+        subject: str,
+        outcome: str,
+        details: Mapping[str, Any] | None = None,
+        task_id: str | None = None,
+        tool_id: str | None = None,
+        timestamp: datetime | None = None,
+    ) -> ChainedAuditEntry:
+        """Record an auditable event and append to hash chain."""
+        now = timestamp or datetime.now(timezone.utc)
+        safe_details = dict(details or {})
+
+        with self._lock:
+            idx = len(self._entries)
+            prev_hash = self._last_hash
+            entry_hash = self._compute_hash(
+                prev_hash=prev_hash,
+                entry_idx=idx,
+                event_id=event_id,
+                ts_iso=now.isoformat(),
+                event_type=event_type.value,
+                subject=subject,
+                outcome=outcome,
+                task_id=task_id,
+                tool_id=tool_id,
+                details=safe_details,
+            )
+
+            entry = ChainedAuditEntry(
+                entry_index=idx,
+                event_id=event_id,
+                timestamp=now,
+                event_type=event_type,
+                subject=subject,
+                outcome=outcome,
+                task_id=task_id,
+                tool_id=tool_id,
+                previous_hash=prev_hash,
+                entry_hash=entry_hash,
+                details=safe_details,
+            )
+
+            self._entries.append(entry)
+            self._last_hash = entry_hash
+
+            if self._persistence_path:
+                try:
+                    with open(self._persistence_path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(entry.as_dict()) + "\n")
+                except OSError:
+                    pass
+
+        return entry
+
+    def verify_chain_integrity(self) -> tuple[bool, int]:
+        """Verify the cryptographic hash chain across all entries.
+
+        Returns (is_valid, count_verified).
+        """
+        with self._lock:
+            expected_prev = GENESIS_HASH
+            for idx, entry in enumerate(self._entries):
+                if entry.previous_hash != expected_prev:
+                    return False, idx
+                recalc = self._compute_hash(
+                    prev_hash=expected_prev,
+                    entry_idx=entry.entry_index,
+                    event_id=entry.event_id,
+                    ts_iso=entry.timestamp.isoformat(),
+                    event_type=entry.event_type.value,
+                    subject=entry.subject,
+                    outcome=entry.outcome,
+                    task_id=entry.task_id,
+                    tool_id=entry.tool_id,
+                    details=entry.details,
+                )
+                if recalc != entry.entry_hash:
+                    return False, idx
+                expected_prev = entry.entry_hash
+
+            return True, len(self._entries)
+
+    def query(
+        self,
+        *,
+        task_id: str | None = None,
+        tool_id: str | None = None,
+        subject: str | None = None,
+        event_type: AuditEventType | None = None,
+        outcome: str | None = None,
+        limit: int = 50,
+    ) -> list[ChainedAuditEntry]:
+        """Filter audit entries by criteria."""
+        with self._lock:
+            results: list[ChainedAuditEntry] = []
+            for e in reversed(self._entries):
+                if task_id and e.task_id != task_id:
+                    continue
+                if tool_id and e.tool_id != tool_id:
+                    continue
+                if subject and e.subject.lower() != subject.lower():
+                    continue
+                if event_type and e.event_type != event_type:
+                    continue
+                if outcome and e.outcome.lower() != outcome.lower():
+                    continue
+                results.append(e)
+                if len(results) >= limit:
+                    break
+            return list(reversed(results))
+
+    def register_tools(self, registry: ToolRegistry) -> None:
+        """Register Module G03 tools with the Jarvis ToolRegistry."""
+
+        def audit_query_handler(params: Mapping[str, Any]) -> dict[str, Any]:
+            task_id = params.get("task_id")
+            tool_id = params.get("tool_id")
+            limit = int(params.get("limit", 20))
+
+            records = self.query(
+                task_id=str(task_id).strip() if task_id else None,
+                tool_id=str(tool_id).strip() if tool_id else None,
+                limit=limit,
+            )
+            is_valid, count = self.verify_chain_integrity()
+
+            return {
+                "count": len(records),
+                "chain_integrity_valid": is_valid,
+                "verified_chain_length": count,
+                "records": [r.as_dict() for r in records],
+                "queried_at": datetime.now(timezone.utc).isoformat(),
+            }
+
+        registry.register(
+            ToolDefinition(
+                tool_id="audit_trail_query",
+                name="audit_trail_query",
+                description="Query tamper-evident structured audit trail and verify cryptographic hash chain.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(
+                    ToolParameter("task_id", str, "Optional task_id filter", required=False, default=None),
+                    ToolParameter("tool_id", str, "Optional tool_id filter", required=False, default=None),
+                    ToolParameter("limit", int, "Max records to return", required=False, default=20),
+                ),
+                handler=audit_query_handler,
+                is_idempotent=True,
+            )
+        )
