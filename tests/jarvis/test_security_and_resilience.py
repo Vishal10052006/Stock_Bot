@@ -1,0 +1,280 @@
+"""Comprehensive unit tests for Reliability, Security, and Resilience (Module Group G).
+
+Modules tested:
+- G01: Authentication and Local Access Control (access_control.py)
+- G02: Secrets and Configuration Manager (secrets_manager.py)
+- G03: Structured Logs and Audit Trail (audit_trail.py)
+- G04: Failure Recovery and Health Checks (resilience.py)
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import pytest
+import tempfile
+import time
+
+from jarvis.core.audit import AuditEventType
+from jarvis.core.permissions import PermissionTier
+from jarvis.core.tools import ToolRegistry
+from jarvis.security.access_control import (
+    AuthDecision,
+    AuthStatus,
+    LocalAccessControl,
+    SessionToken,
+    UserRole,
+)
+from jarvis.security.secrets_manager import (
+    EnvironmentConfigStatus,
+    SecretsManager,
+)
+from jarvis.security.audit_trail import (
+    ChainedAuditEntry,
+    GENESIS_HASH,
+    StructuredAuditTrail,
+)
+from jarvis.security.resilience import (
+    CircuitBreaker,
+    CircuitBreakerOpenError,
+    CircuitState,
+    HealthStatus,
+    ResilienceManager,
+    SystemHealthState,
+)
+
+
+# ============================================================================
+# G01: Authentication and Local Access Control Tests
+# ============================================================================
+
+
+def test_g01_session_lifecycle_and_validation():
+    auth = LocalAccessControl()
+
+    # Create viewer session
+    session = auth.create_session(user_id="test_viewer", role=UserRole.VIEWER)
+    assert len(session.token_id) == 64  # 32 bytes hex
+    assert session.is_expired() is False
+
+    # Validate valid session
+    decision = auth.validate_session(session.token_id)
+    assert decision.authorized is True
+    assert decision.status == AuthStatus.AUTHORIZED
+    assert decision.user_id == "test_viewer"
+    assert decision.role == UserRole.VIEWER
+
+    # Validate expired session
+    expired_session = SessionToken(
+        token_id="expired_token",
+        user_id="old_user",
+        role=UserRole.VIEWER,
+        created_at=datetime.now(timezone.utc) - timedelta(hours=25),
+        expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    auth._sessions["expired_token"] = expired_session
+    exp_decision = auth.validate_session("expired_token")
+    assert exp_decision.authorized is False
+    assert exp_decision.status == AuthStatus.EXPIRED
+
+    # Revoke session
+    assert auth.revoke_session(session.token_id) is True
+    assert auth.validate_session(session.token_id).authorized is False
+
+
+def test_g01_rbac_tier_authorization():
+    auth = LocalAccessControl()
+    viewer_sess = auth.create_session(user_id="alice", role=UserRole.VIEWER)
+    operator_sess = auth.create_session(user_id="bob", role=UserRole.OPERATOR)
+
+    # Viewer can access read-only
+    d1 = auth.authorize_action(viewer_sess.token_id, PermissionTier.READ_ONLY_OBSERVATION)
+    assert d1.authorized is True
+
+    # Viewer cannot access sensitive desktop actions
+    d2 = auth.authorize_action(viewer_sess.token_id, PermissionTier.DESKTOP_SYSTEM)
+    assert d2.authorized is False
+    assert d2.status == AuthStatus.DENIED
+
+    # Operator can access sensitive actions
+    d3 = auth.authorize_action(operator_sess.token_id, PermissionTier.DESKTOP_SYSTEM)
+    assert d3.authorized is True
+
+
+# ============================================================================
+# G02: Secrets and Configuration Manager Tests
+# ============================================================================
+
+
+def test_g02_secret_masking_and_scrubbing():
+    mgr = SecretsManager()
+
+    # Masking
+    masked = mgr.mask_secret("very_secret_upstox_token_12345")
+    assert "very" in masked
+    assert "2345" in masked
+    assert "secret" not in masked
+
+    # Scrubbing mappings
+    payload = {
+        "status": "OK",
+        "api_key": "my_live_secret_key",
+        "nested": {
+            "token": "bearer_abc_xyz",
+            "safe_field": 100,
+        },
+    }
+    scrubbed = mgr.scrub_mapping(payload)
+    assert scrubbed["status"] == "OK"
+    assert scrubbed["nested"]["safe_field"] == 100
+    assert "secret" not in scrubbed["api_key"]
+    assert "bearer" not in scrubbed["nested"]["token"]
+
+    # Unmasked secret detector
+    assert mgr.contains_unmasked_secret("export API_KEY='abcdefghijklmn'") is True
+    assert mgr.contains_unmasked_secret("normal market status text") is False
+
+
+def test_g02_environment_configuration_audit(monkeypatch):
+    monkeypatch.setenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false")
+    monkeypatch.setenv("UPSTOX_API_KEY", "secret_key_12345678")
+
+    mgr = SecretsManager()
+    status = mgr.audit_environment_config()
+
+    assert isinstance(status, EnvironmentConfigStatus)
+    assert status.live_broker_enabled is False
+    assert status.live_broker_locked is True
+    # Masked variables do not expose the raw key
+    assert "UPSTOX_API_KEY" in status.masked_variables
+    assert status.masked_variables["UPSTOX_API_KEY"] != "secret_key_12345678"
+
+
+# ============================================================================
+# G03: Structured Logs and Audit Trail Tests
+# ============================================================================
+
+
+def test_g03_hash_chain_integrity_and_tamper_detection():
+    trail = StructuredAuditTrail()
+
+    # Append 3 events
+    e1 = trail.record_event(
+        event_id="evt_1",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="market_status_lookup",
+        outcome="SUCCESS",
+        details={"symbol": "RELIANCE"},
+    )
+    assert e1.previous_hash == GENESIS_HASH
+    assert len(e1.entry_hash) == 64
+
+    e2 = trail.record_event(
+        event_id="evt_2",
+        event_type=AuditEventType.PERMISSION_EVALUATION,
+        subject="system_app_launch",
+        outcome="GRANTED",
+        details={"app": "code"},
+    )
+    assert e2.previous_hash == e1.entry_hash
+
+    e3 = trail.record_event(
+        event_id="evt_3",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="system_telemetry_query",
+        outcome="SUCCESS",
+    )
+    assert e3.previous_hash == e2.entry_hash
+
+    # Verify chain integrity
+    is_valid, count = trail.verify_chain_integrity()
+    assert is_valid is True
+    assert count == 3
+
+    # Query
+    queried = trail.query(subject="market_status_lookup")
+    assert len(queried) == 1
+    assert queried[0].event_id == "evt_1"
+
+    # Simulate retroactive tampering on e2 details
+    tampered_details = dict(e2.details)
+    tampered_details["app"] = "malicious_app"
+    object.__setattr__(e2, "details", tampered_details)
+
+    # Chain verification must immediately detect tampering
+    is_valid_after_tampering, broken_idx = trail.verify_chain_integrity()
+    assert is_valid_after_tampering is False
+    assert broken_idx == 1
+
+
+# ============================================================================
+# G04: Failure Recovery, Retries, and Circuit Breakers Tests
+# ============================================================================
+
+
+def test_g04_circuit_breaker_lifecycle():
+    cb = CircuitBreaker("market_feed", failure_threshold=2, recovery_timeout_seconds=0.1)
+    assert cb.state == CircuitState.CLOSED
+
+    # Failure 1
+    def failing_call():
+        raise ConnectionError("Upstream timeout")
+
+    with pytest.raises(ConnectionError):
+        cb.call(failing_call)
+    assert cb.state == CircuitState.CLOSED
+
+    # Failure 2 trips the breaker
+    with pytest.raises(ConnectionError):
+        cb.call(failing_call)
+    assert cb.state == CircuitState.OPEN
+
+    # While OPEN, call fails fast with CircuitBreakerOpenError without calling fn
+    with pytest.raises(CircuitBreakerOpenError):
+        cb.call(lambda: "never called")
+
+    # Wait for recovery timeout
+    time.sleep(0.12)
+    assert cb.state == CircuitState.HALF_OPEN
+
+    # Successful call in HALF_OPEN recovers
+    res = cb.call(lambda: "healthy_feed_data")
+    assert res == "healthy_feed_data"
+
+
+def test_g04_resilience_manager_health_evaluation():
+    manager = ResilienceManager()
+    initial_health = manager.evaluate_system_health()
+    assert initial_health.overall_status == HealthStatus.HEALTHY
+
+    # Mark non-critical component degraded (e.g. GPU)
+    manager.record_subsystem_health("gpu_telemetry", HealthStatus.DEGRADED, message="NVIDIA SMI timeout")
+    degraded_health = manager.evaluate_system_health()
+    assert degraded_health.overall_status == HealthStatus.DEGRADED
+    assert "gpu_telemetry" in degraded_health.degraded_subsystems
+
+    # Mark critical component critical (e.g. risk_engine)
+    manager.record_subsystem_health("risk_engine", HealthStatus.CRITICAL, message="Risk rule panic")
+    critical_health = manager.evaluate_system_health()
+    assert critical_health.overall_status == HealthStatus.CRITICAL
+
+
+def test_g04_retry_with_backoff():
+    attempts = 0
+
+    def flaky_fn():
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise ValueError("Transient error")
+        return "success"
+
+    res = ResilienceManager.retry_with_backoff(
+        flaky_fn,
+        max_retries=3,
+        base_delay_seconds=0.01,
+        max_delay_seconds=0.05,
+    )
+    assert res == "success"
+    assert attempts == 3
+
