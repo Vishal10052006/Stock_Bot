@@ -270,6 +270,25 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     },
                 )
                 return
+            if route == "/api/health":
+                from desktop.read_models import build_system_health
+                orchestrator = getattr(self, "orchestrator", None)
+                health = build_system_health(
+                    snapshot_path=self.snapshot_path,
+                    orchestrator=orchestrator,
+                )
+                self._send_json(200, health.as_dict())
+                return
+            if route == "/api/chat/history":
+                orchestrator = getattr(self, "orchestrator", None)
+                if orchestrator is None or not hasattr(orchestrator, "get_conversation_history"):
+                    self._send_json(200, {"messages": []})
+                    return
+                from urllib.parse import parse_qs
+                conv_id = parse_qs(urlparse(self.path).query).get("conversation_id", ["conv_default"])[0]
+                history = [t.as_dict() if hasattr(t, "as_dict") else dict(t) for t in orchestrator.get_conversation_history(conv_id)]
+                self._send_json(200, {"conversation_id": conv_id, "messages": history})
+                return
             self._send_json(404, {"error": "not_found"})
         except DashboardConfigurationError as exc:
             self._send_json(503, {"error": str(exc)})
@@ -298,6 +317,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if route == "/api/outcome":
                 record = record_outcome(journal=self.journal, payload=payload)
                 self._send_json(201, record.to_dict())
+                return
+
+            if route == "/api/chat":
+                orchestrator = getattr(self, "orchestrator", None)
+                if orchestrator is None or not hasattr(orchestrator, "handle_user_turn"):
+                    self._send_json(503, {"error": "Jarvis orchestrator is unavailable on dashboard server"})
+                    return
+                msg = str(payload.get("message", "")).strip()
+                if not msg:
+                    raise ValueError("message is required and cannot be empty")
+                if len(msg) > 2000:
+                    raise ValueError("message exceeds maximum length of 2000 characters")
+                conv_id = str(payload.get("conversation_id", "")).strip() or None
+                token = str(payload.get("approval_token", "")).strip() or None
+                turn = orchestrator.handle_user_turn(msg, conversation_id=conv_id, approval_token=token)
+                self._send_json(200, turn.as_dict())
                 return
 
             self._send_json(404, {"error": "not_found"})
