@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from dataclasses import dataclass
+
+from core.environment import load_environment
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +69,7 @@ class UpstoxInstrumentMapper:
     def from_env(
         cls,
         env_var: str = "UPSTOX_INSTRUMENT_MAP",
+        env_file: Path | str | None = None,
     ) -> "UpstoxInstrumentMapper":
         """Build an instrument mapper from a JSON environment variable.
 
@@ -75,6 +79,8 @@ class UpstoxInstrumentMapper:
         Provider-specific identifiers stay in runtime configuration rather
         than being hard-coded into the trading core.
         """
+        if env_file is not None:
+            load_environment(env_file)
         if not isinstance(env_var, str) or not env_var.strip():
             raise ValueError("env_var must be a non-empty string")
 
