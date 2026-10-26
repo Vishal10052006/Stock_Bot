@@ -26,6 +26,7 @@ from jarvis.security.access_control import (
     UserRole,
 )
 from jarvis.security.secrets_manager import (
+    ConfigValidationError,
     EnvironmentConfigStatus,
     SecretsManager,
 )
@@ -148,6 +149,53 @@ def test_g02_environment_configuration_audit(monkeypatch):
     # Masked variables do not expose the raw key
     assert "UPSTOX_API_KEY" in status.masked_variables
     assert status.masked_variables["UPSTOX_API_KEY"] != "secret_key_12345678"
+
+
+def test_g02_validate_system_configuration_and_broker_lock_invariants(monkeypatch):
+    mgr = SecretsManager()
+
+    # Default valid locked state
+    monkeypatch.setenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false")
+    valid_cfg = mgr.validate_system_configuration()
+    assert valid_cfg.live_broker_locked is True
+    assert valid_cfg.live_broker_enabled is False
+    assert valid_cfg.risk_allow_resize is False
+
+    # Attempting to enable live broker must raise ConfigValidationError
+    monkeypatch.setenv("STOCK_BOT_LIVE_BROKER_ENABLED", "true")
+    with pytest.raises(ConfigValidationError, match="live broker execution is strictly prohibited"):
+        mgr.validate_system_configuration()
+
+
+def test_g03_secret_scrubbing_in_audit_entries():
+    from jarvis.core.audit import sanitize_payload
+    trail = StructuredAuditTrail()
+
+    # Record event with sensitive token in string and mapping
+    entry = trail.record_event(
+        event_id="ev_token_test",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="test_auth",
+        outcome="DENIED",
+        details={
+            "api_key": "raw_secret_key_12345",
+            "message": "Authorization failed with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.xyz",
+            "nested": {"broker_token": "secret_broker_token_999"},
+        },
+    )
+
+    # Serialized entry dictionary has all secrets scrubbed
+    serialized = entry.as_dict()
+    assert serialized["details"]["api_key"] == "[REDACTED]"
+    assert serialized["details"]["nested"]["broker_token"] == "[REDACTED]"
+    assert "Bearer [REDACTED]" in serialized["details"]["message"]
+    assert "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" not in serialized["details"]["message"]
+
+    # Raw string sanitization
+    raw_str = sanitize_payload("User provided Bearer abcdef123456 and api_key=top_secret_key")
+    assert "Bearer [REDACTED]" in raw_str
+    assert "top_secret_key" not in raw_str
+
 
 
 # ============================================================================
@@ -342,4 +390,105 @@ def test_g04_retry_with_backoff():
     )
     assert res == "success"
     assert attempts == 3
+
+
+def test_g02_centralized_validated_configuration(monkeypatch):
+    from jarvis.security.secrets_manager import ConfigValidationError
+
+    manager = SecretsManager()
+    monkeypatch.setenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false")
+    config = manager.validate_system_configuration(enforce_live_locked=True)
+    assert config.live_broker_locked is True
+    assert config.live_broker_enabled is False
+    assert config.runtime_dir.exists()
+
+    # When live broker is enabled, must fail closed
+    monkeypatch.setenv("STOCK_BOT_LIVE_BROKER_ENABLED", "true")
+    with pytest.raises(ConfigValidationError, match="live broker execution is strictly prohibited"):
+        manager.validate_system_configuration(enforce_live_locked=True)
+
+
+def test_g02_text_and_exception_scrubbing():
+    manager = SecretsManager()
+
+    # Bearer token scrubbing
+    text1 = "Sending request with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token.data to Upstox"
+    scrubbed1 = manager.scrub_text(text1)
+    assert "Bearer [REDACTED]" in scrubbed1
+    assert "eyJhbG" not in scrubbed1
+
+    # Query param token scrubbing
+    text2 = "GET https://api.upstox.com/v3/feed?api_key=SECRET_KEY_9999&symbol=ITC"
+    scrubbed2 = manager.scrub_text(text2)
+    assert "api_key=[REDACTED]" in scrubbed2
+    assert "SECRET_KEY_9999" not in scrubbed2
+
+    # Exception traceback scrubbing
+    try:
+        raise ValueError("Connection failed with token=MY_SECRET_AUTH_TOKEN_XYZ")
+    except ValueError as exc:
+        scrubbed_exc = manager.scrub_exception(exc)
+        assert "ValueError" in scrubbed_exc
+        assert "MY_SECRET_AUTH_TOKEN_XYZ" not in scrubbed_exc
+        assert "token=******" in scrubbed_exc or "[REDACTED]" in scrubbed_exc
+
+
+def test_g03_correlation_id_hash_chaining():
+    trail = StructuredAuditTrail()
+
+    e1 = trail.record_event(
+        event_id="corr_1",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="market_query",
+        outcome="SUCCESS",
+        correlation_id="trace_abc_123",
+    )
+    e2 = trail.record_event(
+        event_id="corr_2",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="paper_order",
+        outcome="SUCCESS",
+        correlation_id="trace_abc_123",
+    )
+    assert e1.correlation_id == "trace_abc_123"
+    assert e2.correlation_id == "trace_abc_123"
+    assert e2.previous_hash == e1.entry_hash
+
+    is_valid, count = trail.verify_chain_integrity()
+    assert is_valid is True
+    assert count == 2
+
+    # Query by correlation_id
+    filtered = trail.query(correlation_id="trace_abc_123")
+    assert len(filtered) == 2
+
+
+def test_g03_log_rotation_and_partial_write_resilience(tmp_path):
+    log_file = tmp_path / "audit_rot.jsonl"
+    # Small max_bytes to force rotation after ~2 events
+    trail = StructuredAuditTrail(persistence_path=log_file, max_bytes=250, backup_count=3)
+
+    for i in range(5):
+        trail.record_event(
+            event_id=f"rot_{i}",
+            event_type=AuditEventType.TOOL_EXECUTION,
+            subject="stress_event",
+            outcome="SUCCESS",
+            details={"index": i, "payload": "x" * 50},
+        )
+
+    # Verify that rotation files exist (.jsonl.1, etc.)
+    backup1 = tmp_path / "audit_rot.jsonl.1"
+    assert backup1.exists()
+
+    # Test partial write resilience: append truncated line to log_file
+    with open(log_file, "a", encoding="utf-8") as f:
+        f.write('{"entry_index": 99, "event_id": "corrupt_partial')  # Incomplete JSON
+
+    # Reload from disk: must not raise and should recover valid prefix
+    recovered_trail = StructuredAuditTrail(persistence_path=log_file)
+    assert recovered_trail.entry_count >= 1
+    is_valid, _ = recovered_trail.verify_chain_integrity()
+    assert is_valid is True
+
 

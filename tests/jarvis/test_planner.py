@@ -187,3 +187,37 @@ def test_planner_enforces_bounded_task_limit(configured_planner):
     with pytest.raises(PlanValidationError, match="Plan exceeds maximum allowed tasks"):
         planner.validate_plan(plan)
 
+
+def test_planner_configures_max_retries_for_idempotent_tasks(configured_planner):
+    planner, _ = configured_planner
+    intent = IntentParser.parse("what is the status of TCS 5m")
+    plan = planner.create_plan(intent)
+
+    assert plan.status == PlanStatus.VALIDATED
+    assert len(plan.tasks) == 1
+    task = plan.tasks[0]
+    assert task.is_idempotent is True
+    assert task.max_retries == 2
+    assert task.timeout_seconds > 0
+
+
+def test_task_spec_validation_rejects_invalid_parameters():
+    with pytest.raises(ValueError, match="timeout_seconds must be positive"):
+        TaskSpec(
+            task_id="t1",
+            tool_name="test_tool",
+            parameters={},
+            required_tier=PermissionTier.READ_ONLY_OBSERVATION,
+            timeout_seconds=-5.0,
+        )
+
+    with pytest.raises(ValueError, match="max_retries cannot be negative"):
+        TaskSpec(
+            task_id="t2",
+            tool_name="test_tool",
+            parameters={},
+            required_tier=PermissionTier.READ_ONLY_OBSERVATION,
+            max_retries=-1,
+        )
+
+

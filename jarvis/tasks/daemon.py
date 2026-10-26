@@ -37,6 +37,7 @@ from .models import (
     TaskState,
     TaskType,
 )
+from .notifications import Notification, NotificationSeverity, NotificationType
 from .service import TaskNotFoundError, TaskService
 
 logger = logging.getLogger(__name__)
@@ -292,6 +293,17 @@ class BackgroundTaskDaemon:
             if run:
                 self._active_runs[task.task_id] = run
 
+        # Deliver TASK_STARTED lifecycle notification
+        self._notify_task_event(
+            task=task,
+            notification_type=NotificationType.TASK_STARTED,
+            severity=NotificationSeverity.INFO,
+            title=f"Task Started: {task.task_type.value}",
+            message=f"Task '{task.description}' started execution.",
+            run_id=run_id,
+            metadata={"task_id": task.task_id, "state": "RUNNING"},
+        )
+
         start_time = time.monotonic()
         error_msg: str | None = None
         result_summary: str | None = None
@@ -374,6 +386,16 @@ class BackgroundTaskDaemon:
             )
             with self._lock:
                 self._tasks_cancelled_count += 1
+            self._notify_task_event(
+                task=task,
+                notification_type=NotificationType.TASK_CANCELLED,
+                severity=NotificationSeverity.WARNING,
+                title=f"Task Cancelled: {task.task_type.value}",
+                message=f"Task '{task.description}' was cancelled. {error_msg or result_summary or ''}".strip(),
+                run_id=run_id,
+                duration_ms=duration_ms,
+                metadata={"task_id": task.task_id, "state": "CANCELLED"},
+            )
             self._audit_log.record(
                 event_id=f"daemon_task_cancel_{task.task_id}",
                 event_type=AuditEventType.TOOL_EXECUTION,
@@ -393,6 +415,16 @@ class BackgroundTaskDaemon:
             )
             with self._lock:
                 self._tasks_succeeded_count += 1
+            self._notify_task_event(
+                task=task,
+                notification_type=NotificationType.TASK_COMPLETED,
+                severity=NotificationSeverity.INFO,
+                title=f"Task Completed: {task.task_type.value}",
+                message=f"Task '{task.description}' completed successfully in {duration_ms:.1f}ms. {result_summary or ''}".strip(),
+                run_id=run_id,
+                duration_ms=duration_ms,
+                metadata={"task_id": task.task_id, "state": "COMPLETED", "summary": result_summary},
+            )
             self._audit_log.record(
                 event_id=f"daemon_task_ok_{task.task_id}",
                 event_type=AuditEventType.TOOL_EXECUTION,
@@ -433,6 +465,23 @@ class BackgroundTaskDaemon:
                 with self._lock:
                     self._tasks_retried_count += 1
 
+                self._notify_task_event(
+                    task=task,
+                    notification_type=NotificationType.TASK_RETRYING,
+                    severity=NotificationSeverity.WARNING,
+                    title=f"Task Retrying: {task.task_type.value}",
+                    message=f"Task '{task.description}' failed attempt {new_retries}/{task.max_retries}: {error_msg}. Retrying in {backoff:.1f}s.",
+                    run_id=run_id,
+                    duration_ms=duration_ms,
+                    error=error_msg,
+                    metadata={
+                        "task_id": task.task_id,
+                        "retry_count": new_retries,
+                        "max_retries": task.max_retries,
+                        "due_at": due_at.isoformat(),
+                    },
+                )
+
                 self._audit_log.record(
                     event_id=f"daemon_task_retry_{task.task_id}_{new_retries}",
                     event_type=AuditEventType.TOOL_EXECUTION,
@@ -460,6 +509,18 @@ class BackgroundTaskDaemon:
                 with self._lock:
                     self._tasks_failed_count += 1
 
+                self._notify_task_event(
+                    task=task,
+                    notification_type=NotificationType.TASK_FAILED,
+                    severity=NotificationSeverity.ERROR,
+                    title=f"Task Failed: {task.task_type.value}",
+                    message=f"Task '{task.description}' failed permanently: {error_msg}",
+                    run_id=run_id,
+                    duration_ms=duration_ms,
+                    error=error_msg,
+                    metadata={"task_id": task.task_id, "state": "FAILED", "error": error_msg},
+                )
+
                 self._audit_log.record(
                     event_id=f"daemon_task_fail_{task.task_id}",
                     event_type=(
@@ -477,3 +538,47 @@ class BackgroundTaskDaemon:
                         "duration_ms": duration_ms,
                     },
                 )
+
+    def _notify_task_event(
+        self,
+        task: TaskRecord,
+        notification_type: NotificationType,
+        severity: NotificationSeverity,
+        title: str,
+        message: str,
+        run_id: str | None = None,
+        duration_ms: float | None = None,
+        error: str | None = None,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Deliver task lifecycle notification to the configured task service notification manager."""
+        notif_mgr = getattr(self._task_service, "_notification_manager", None)
+        if notif_mgr is None:
+            return
+        now = datetime.now(timezone.utc)
+        meta = dict(metadata or {})
+        meta["task_id"] = task.task_id
+        meta["task_type"] = task.task_type.value
+        if run_id:
+            meta["run_id"] = run_id
+        if duration_ms is not None:
+            meta["duration_ms"] = round(duration_ms, 2)
+        if error:
+            meta["error"] = error
+        meta["priority"] = task.priority.value
+        nid = f"notif_{notification_type.value.lower()}_{task.task_id}_{int(now.timestamp() * 1000)}"
+        try:
+            notif_mgr.notify(
+                Notification(
+                    notification_id=nid,
+                    notification_type=notification_type,
+                    severity=severity,
+                    title=title,
+                    message=message,
+                    timestamp=now,
+                    correlation_id=task.correlation_id,
+                    metadata=meta,
+                )
+            )
+        except Exception as e:
+            logger.warning("Failed to emit task notification for %s: %s", task.task_id, e)

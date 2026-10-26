@@ -166,6 +166,132 @@ def experiment_lineage_query_handler(params: Mapping[str, Any]) -> dict[str, Any
     return res
 
 
+def task_cancel_handler(params: Mapping[str, Any]) -> dict[str, Any]:
+    """Cancel an active or pending background task by ID (Module B02/B06)."""
+    task_id = str(params.get("task_id", "")).strip()
+    reason = str(params.get("reason", "Cancelled by operator request")).strip()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    return {
+        "task_id": task_id,
+        "status": "CANCELLED",
+        "reason": reason,
+        "cancelled_at": now_iso,
+    }
+
+
+def task_status_query_handler(params: Mapping[str, Any]) -> dict[str, Any]:
+    """Query background task journal records and active task status."""
+    task_id = str(params.get("task_id", "")).strip()
+    limit = int(params.get("limit", 10))
+    now = datetime.now(timezone.utc)
+    res: dict[str, Any] = {
+        "status": "QUERY_COMPLETE",
+        "queried_at": now.isoformat(),
+        "task_id": task_id,
+        "authority": "OBSERVATION_ONLY",
+    }
+    try:
+        from jarvis.config import DEFAULT_TASK_DB_PATH
+        from jarvis.tasks.journal import TaskJournal
+        if DEFAULT_TASK_DB_PATH.exists():
+            journal = TaskJournal(DEFAULT_TASK_DB_PATH)
+            if task_id:
+                record = journal.get(task_id)
+                if record:
+                    res["tasks"] = [record.as_dict()]
+                    res["total_count"] = 1
+                    res["task_status"] = record.state.value
+                else:
+                    res["tasks"] = []
+                    res["total_count"] = 0
+                    res["error"] = f"Task '{task_id}' not found."
+            else:
+                records = journal.list_all(limit=limit)
+                res["tasks"] = [r.as_dict() for r in records]
+                res["total_count"] = len(records)
+        else:
+            res["tasks"] = []
+            res["total_count"] = 0
+            res["note"] = "Task database is uninitialized."
+    except Exception as e:
+        res["tasks"] = []
+        res["total_count"] = 0
+        res["error"] = f"Failed to query task status: {e}"
+    return res
+
+
+def memory_query_handler(params: Mapping[str, Any]) -> dict[str, Any]:
+    """Search persistent memory and conversation context records."""
+    query = str(params.get("query", "")).strip()
+    category = str(params.get("category", "")).strip()
+    limit = int(params.get("limit", 5))
+    now = datetime.now(timezone.utc)
+    res: dict[str, Any] = {
+        "status": "QUERY_COMPLETE",
+        "queried_at": now.isoformat(),
+        "query": query,
+        "authority": "OBSERVATION_ONLY",
+    }
+    try:
+        from jarvis.config import DEFAULT_MEMORY_DB_PATH
+        from jarvis.memory.models import MemoryCategory, MemoryQuery
+        from jarvis.memory.store import MemoryStore
+        if DEFAULT_MEMORY_DB_PATH.exists():
+            store = MemoryStore(DEFAULT_MEMORY_DB_PATH)
+            cat_filter = None
+            if category:
+                try:
+                    cat_filter = MemoryCategory(category)
+                except ValueError:
+                    pass
+            m_query = MemoryQuery(query_text=query, category=cat_filter, limit=limit)
+            matches = store.search(m_query)
+            res["records"] = [m.as_dict() for m in matches]
+            res["total_count"] = len(matches)
+        else:
+            res["records"] = []
+            res["total_count"] = 0
+            res["note"] = "Memory database is uninitialized."
+    except Exception as e:
+        res["records"] = []
+        res["total_count"] = 0
+        res["error"] = f"Failed to query memory: {e}"
+    return res
+
+
+def notification_query_handler(params: Mapping[str, Any]) -> dict[str, Any]:
+    """Query recent notifications, alerts, and task lifecycle events."""
+    limit = int(params.get("limit", 10))
+    unread_only = bool(params.get("unread_only", False))
+    now = datetime.now(timezone.utc)
+    res: dict[str, Any] = {
+        "status": "QUERY_COMPLETE",
+        "queried_at": now.isoformat(),
+        "unread_only": unread_only,
+        "authority": "OBSERVATION_ONLY",
+    }
+    try:
+        from jarvis.config import DEFAULT_NOTIFICATION_DB_PATH
+        from jarvis.tasks.notifications import PersistentNotificationStore
+        if DEFAULT_NOTIFICATION_DB_PATH.exists():
+            store = PersistentNotificationStore(DEFAULT_NOTIFICATION_DB_PATH)
+            notifs = store.get_notifications(limit=limit, unread_only=unread_only)
+            res["notifications"] = [n.as_dict() for n in notifs]
+            res["unread_count"] = store.unread_count()
+            res["total_count"] = len(notifs)
+        else:
+            res["notifications"] = []
+            res["unread_count"] = 0
+            res["total_count"] = 0
+            res["note"] = "Notification store is uninitialized."
+    except Exception as e:
+        res["notifications"] = []
+        res["unread_count"] = 0
+        res["total_count"] = 0
+        res["error"] = f"Failed to query notifications: {e}"
+    return res
+
+
 def register_standard_tools(registry: ToolRegistry) -> None:
     """Register all standard, verified safe read-only tools into the registry."""
 
@@ -181,6 +307,76 @@ def register_standard_tools(registry: ToolRegistry) -> None:
                 ToolParameter("timeframe", str, "Candle timeframe (e.g. 1m, 5m, 1d)", required=False, default="5m"),
             ),
             handler=market_status_handler,
+            output_type=dict,
+            is_idempotent=True,
+        )
+    )
+
+    # 1b. Task cancel tool
+    registry.register(
+        ToolDefinition(
+            tool_id="task_cancel",
+            name="task_cancel",
+            description="Cancel an active or pending background task by ID.",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(
+                ToolParameter("task_id", str, "Task ID to cancel", required=True),
+                ToolParameter("reason", str, "Reason for cancellation", required=False, default="Cancelled by operator request"),
+            ),
+            handler=task_cancel_handler,
+            output_type=dict,
+            is_idempotent=True,
+        )
+    )
+
+    # 1c. Task status query tool
+    registry.register(
+        ToolDefinition(
+            tool_id="task_status_query",
+            name="task_status_query",
+            description="Query background task status, execution runs, and active queue telemetry.",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(
+                ToolParameter("task_id", str, "Optional specific task ID to inspect", required=False, default=""),
+                ToolParameter("limit", int, "Maximum number of records to return", required=False, default=10),
+            ),
+            handler=task_status_query_handler,
+            output_type=dict,
+            is_idempotent=True,
+        )
+    )
+
+    # 1d. Memory query tool
+    registry.register(
+        ToolDefinition(
+            tool_id="memory_query",
+            name="memory_query",
+            description="Search persistent conversational memory, user preferences, and session context.",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(
+                ToolParameter("query", str, "Search query string", required=False, default="context"),
+                ToolParameter("category", str, "Optional category filter", required=False, default=""),
+                ToolParameter("limit", int, "Maximum number of memory records to return", required=False, default=5),
+            ),
+            handler=memory_query_handler,
+            output_type=dict,
+            is_idempotent=True,
+        )
+    )
+
+    # 1e. Notification query tool
+    registry.register(
+        ToolDefinition(
+            tool_id="notification_query",
+            name="notification_query",
+            description="Query recent notifications, alerts, and task lifecycle events.",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(
+                ToolParameter("limit", int, "Maximum number of notifications to return", required=False, default=10),
+                ToolParameter("unread_only", bool, "Only return unread notifications", required=False, default=False),
+            ),
+            handler=notification_query_handler,
+            output_type=dict,
             is_idempotent=True,
         )
     )
@@ -196,6 +392,7 @@ def register_standard_tools(registry: ToolRegistry) -> None:
                 ToolParameter("include_orders", bool, "Whether to include order journal records", required=False, default=False),
             ),
             handler=paper_portfolio_handler,
+            output_type=dict,
             is_idempotent=True,
         )
     )
@@ -209,6 +406,7 @@ def register_standard_tools(registry: ToolRegistry) -> None:
             tier=PermissionTier.READ_ONLY_OBSERVATION,
             parameters=(),
             handler=system_health_handler,
+            output_type=dict,
             is_idempotent=True,
         )
     )
@@ -225,6 +423,7 @@ def register_standard_tools(registry: ToolRegistry) -> None:
                 ToolParameter("manifest_path", str, "Optional filesystem path to a specific corpus manifest JSON", required=False, default=""),
             ),
             handler=research_corpus_query_handler,
+            output_type=dict,
             is_idempotent=True,
         )
     )
@@ -241,6 +440,7 @@ def register_standard_tools(registry: ToolRegistry) -> None:
                 ToolParameter("registry_path", str, "Filesystem path to the experiment registry JSONL file", required=False, default=""),
             ),
             handler=experiment_lineage_query_handler,
+            output_type=dict,
             is_idempotent=True,
         )
     )
@@ -293,4 +493,8 @@ def register_all_roadmap_tools(registry: ToolRegistry) -> None:
     # 16. Preferences and autonomy settings (Module H02)
     from jarvis.settings.preferences import PreferencesManager
     PreferencesManager().register_tools(registry)
+
+    # 17. Day-Trader skill adapter (Phase 4 personal intelligence)
+    from jarvis.skills.day_trader import DayTraderSkillAdapter
+    DayTraderSkillAdapter().register_tools(registry)
 

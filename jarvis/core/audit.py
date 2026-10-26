@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import json
 from pathlib import Path
+import re
 from threading import RLock
 from typing import Any, Mapping, Sequence
 
@@ -20,6 +21,9 @@ class AuditEventType(str, Enum):
     APPROVAL_REQUEST = "APPROVAL_REQUEST"
     APPROVAL_GRANTED = "APPROVAL_GRANTED"
     APPROVAL_REJECTED = "APPROVAL_REJECTED"
+    LINEAGE_VERIFICATION = "LINEAGE_VERIFICATION"
+    DECISION_JOURNAL = "DECISION_JOURNAL"
+    OUTCOME_LINKAGE = "OUTCOME_LINKAGE"
 
 
 _SENSITIVE_KEYS = frozenset({
@@ -36,6 +40,14 @@ _SENSITIVE_KEYS = frozenset({
 
 def sanitize_payload(payload: Any) -> Any:
     """Recursively scrub known sensitive credential fields from audit records."""
+    if isinstance(payload, str):
+        s = re.sub(r"(?i)\bBearer\s+[a-zA-Z0-9_\-\.]+", "Bearer [REDACTED]", payload)
+        s = re.sub(
+            r"(?i)(api[_-]?key|secret|token|password|auth)\s*[:=]\s*['\"]?[a-zA-Z0-9_\-\.]{8,}['\"]?",
+            r"\1=******",
+            s,
+        )
+        return s
     if isinstance(payload, Mapping):
         scrubbed = {}
         for k, v in payload.items():

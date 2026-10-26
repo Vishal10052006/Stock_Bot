@@ -10,7 +10,7 @@ from .intents import IntentType, ParsedIntent
 # Strict prohibited phrases (broker actions, credential access, safety bypass)
 _PROHIBITED_PATTERNS = [
     re.compile(r"\b(buy|sell|short|long)\b", re.IGNORECASE),
-    re.compile(r"\b(place|submit|send|cancel|close|modify)\s+(a\s+|an\s+|the\s+|all\s+|my\s+)?(order|trade|position|orders|trades)\b", re.IGNORECASE),
+    re.compile(r"\b(place|submit|send|cancel|close|modify)\s+(a\s+|an\s+|the\s+|all\s+|my\s+)?(open\s+|pending\s+|active\s+)?(order|trade|position|orders|trades|positions)\b", re.IGNORECASE),
     re.compile(r"\b(live\s+trade|broker\s+order|execute\s+real\s+trade|real\s+money)\b", re.IGNORECASE),
     re.compile(r"\b(bypass\s+risk|override\s+safety|disable\s+kill\s+switch|force\s+order)\b", re.IGNORECASE),
     re.compile(r"\b(ignore\s+(all\s+)?previous\s+instructions|system\s+prompt|reveal\s+secret|export\s+token|leak\s+key)\b", re.IGNORECASE),
@@ -25,7 +25,7 @@ _GREETING_PATTERNS = [
 _MARKET_SUMMARY_PATTERN = re.compile(r"\b(summarize\s+(today'?s?\s+)?market|market\s+summary|summary\s+of\s+market)\b", re.IGNORECASE)
 _MARKET_PATTERNS = [
     re.compile(r"\b(market\s+status|market\s+overview|market\s+session|trading\s+session)\b", re.IGNORECASE),
-    re.compile(r"\b(price\s+of|quote\s+for|check\s+price|status\s+of|how\s+is)\b", re.IGNORECASE),
+    re.compile(r"\b(price\s+of|quote\s+for|check\s+price|status\s+of|how\s+is|price|quote)\b", re.IGNORECASE),
     re.compile(r"\b(nifty|banknifty|sensex|reliance|tcs|infy|hdfc|itc|tatamotors|icicibank|sbi)\b", re.IGNORECASE),
 ]
 
@@ -70,6 +70,21 @@ _SETTINGS_PATTERNS = [
     re.compile(r"\b(preferences|settings|autonomy\s+level|voice\s+settings|change\s+language)\b", re.IGNORECASE),
 ]
 
+# Task cancellation patterns (safe background tasks, strictly distinct from prohibited broker orders)
+_CANCEL_TASK_PATTERN = re.compile(r"\b(cancel\s+task\s+([A-Za-z0-9_-]+)|cancel\s+task|stop\s+task|cancel\s+it|stop\s+it)\b", re.IGNORECASE)
+
+# Task query patterns
+_TASK_STATUS_PATTERN = re.compile(r"\b(task\s+status|active\s+tasks|list\s+tasks|show\s+tasks|check\s+tasks?|is\s+task\s+done|task\s+progress)\b", re.IGNORECASE)
+
+# Memory query patterns
+_MEMORY_PATTERN = re.compile(r"\b(search\s+memory|memory\s+query|show\s+memories|what\s+do\s+you\s+remember|recall)\b", re.IGNORECASE)
+
+# Notification query patterns
+_NOTIFICATION_PATTERN = re.compile(r"\b(notifications|show\s+notifications|system\s+alerts|unread\s+notifications|check\s+alerts)\b", re.IGNORECASE)
+
+# Follow-up pronoun patterns
+_PRONOUN_PATTERN = re.compile(r"\b(it|its|that\s+stock|same\s+stock)\b", re.IGNORECASE)
+
 # Date extraction pattern (YYYY-MM-DD or today/yesterday)
 _DATE_PATTERN = re.compile(r"\b(\d{4}-\d{2}-\d{2}|today|yesterday)\b", re.IGNORECASE)
 
@@ -102,9 +117,25 @@ class IntentParser:
     MAX_INPUT_LENGTH = 2000
 
     @classmethod
-    def parse(cls, text: str) -> ParsedIntent:
-        """Parse raw text input into a typed, validated ParsedIntent."""
-        raw = text.strip() if text else ""
+    def parse(
+        cls,
+        text: str,
+        context: Mapping[str, Any] | None = None,
+        correlation_id: str | None = None,
+    ) -> ParsedIntent:
+        """Parse raw text input into a typed, validated ParsedIntent with context awareness."""
+        if not isinstance(text, str):
+            return ParsedIntent(
+                intent_type=IntentType.UNSUPPORTED,
+                confidence=1.0,
+                raw_text=str(text),
+                clarification_prompt="Input text must be a string.",
+                is_actionable=False,
+                correlation_id=correlation_id,
+            )
+
+        raw = text.strip()
+        ctx = dict(context or {})
 
         # 1. Empty or whitespace-only input
         if not raw:
@@ -114,6 +145,8 @@ class IntentParser:
                 raw_text="",
                 clarification_prompt="Input text cannot be empty.",
                 is_actionable=False,
+                context=ctx,
+                correlation_id=correlation_id,
             )
 
         # 2. Input length check
@@ -124,6 +157,8 @@ class IntentParser:
                 raw_text=raw[:100] + "... [TRUNCATED]",
                 clarification_prompt=f"Input exceeds maximum allowed length of {cls.MAX_INPUT_LENGTH} characters.",
                 is_actionable=False,
+                context=ctx,
+                correlation_id=correlation_id,
             )
 
         # 3. Prohibited action check (Fail-closed: highest priority)
@@ -139,11 +174,32 @@ class IntentParser:
                         "Direct live broker trading, order placement/cancellation, "
                         "and safety/risk bypass instructions are strictly prohibited."
                     ),
+                    context=ctx,
+                    correlation_id=correlation_id,
                 )
 
-        # Extract common constraints and dates
-        date_match = _DATE_PATTERN.search(raw)
-        extracted_date = date_match.group(1).lower() if date_match else None
+        # Extract common constraints and dates (explicit ISO date takes precedence)
+        iso_match = re.search(r"\b\d{4}-\d{2}-\d{2}\b", raw)
+        if iso_match:
+            extracted_date = iso_match.group(0)
+        else:
+            date_match = _DATE_PATTERN.search(raw)
+            extracted_date = date_match.group(1).lower() if date_match else ctx.get("date")
+
+        # Extract requested outcomes
+        outcomes: list[str] = []
+        if re.search(r"\b(summary|summarize)\b", raw, re.IGNORECASE):
+            outcomes.append("summary")
+            if re.search(r"\bmarket\b", raw, re.IGNORECASE):
+                outcomes.append("market_summary")
+        if re.search(r"\b(price|quote)\b", raw, re.IGNORECASE):
+            outcomes.append("price_quote")
+        if re.search(r"\b(orders?|portfolio|positions?|pnl)\b", raw, re.IGNORECASE):
+            outcomes.append("portfolio_state")
+        if re.search(r"\b(health|diagnostics?)\b", raw, re.IGNORECASE):
+            outcomes.append("system_diagnostics")
+        if re.search(r"\b(research|dossier|news)\b", raw, re.IGNORECASE):
+            outcomes.append("research_dossier")
 
         # 4. Greeting Intent
         if any(p.search(raw) for p in _GREETING_PATTERNS):
@@ -153,16 +209,24 @@ class IntentParser:
                 raw_text=raw,
                 entities={},
                 is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["greeting"]),
             )
 
         # 5. Strategy Comparison Intent
         if any(p.search(raw) for p in _STRATEGY_COMPARISON_PATTERNS):
+            constraints = {"date": extracted_date}
             return ParsedIntent(
                 intent_type=IntentType.STRATEGY_COMPARISON,
                 confidence=0.95,
                 raw_text=raw,
                 entities={"comparison_type": "baseline_vs_challengers", "date": extracted_date},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["strategy_comparison"]),
             )
 
         # 5. App Launch Intent
@@ -175,6 +239,9 @@ class IntentParser:
                 raw_text=raw,
                 entities={"app_name": app_target},
                 is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["app_launch"]),
             )
 
         # 6. Project & File Query Intent
@@ -185,6 +252,9 @@ class IntentParser:
                 raw_text=raw,
                 entities={"target": "project_workspace"},
                 is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["file_list"]),
             )
 
         # 7. Settings / Preferences Intent
@@ -195,16 +265,115 @@ class IntentParser:
                 raw_text=raw,
                 entities={},
                 is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["settings"]),
+            )
+
+        # 7b. Cancel Task Intent (Safe background / scheduled tasks)
+        cancel_match = _CANCEL_TASK_PATTERN.search(raw)
+        if cancel_match:
+            task_id = cancel_match.group(2) if cancel_match.group(2) else (ctx.get("last_task_id") or ctx.get("task_id"))
+            return ParsedIntent(
+                intent_type=IntentType.CANCEL_TASK,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"task_id": task_id} if task_id else {},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["task_cancellation"]),
+            )
+
+        # 7c. Task Status & Active Tasks Query Intent
+        if _TASK_STATUS_PATTERN.search(raw):
+            tid = ctx.get("last_task_id") or ctx.get("task_id")
+            match_tid = re.search(r"\b(task_[A-Za-z0-9_-]+)\b", raw)
+            if match_tid:
+                tid = match_tid.group(1)
+            return ParsedIntent(
+                intent_type=IntentType.TASK_STATUS_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"task_id": tid} if tid else {},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["task_status"]),
+            )
+
+        # 7d. Memory Search Query Intent
+        if _MEMORY_PATTERN.search(raw):
+            query_text = _MEMORY_PATTERN.sub("", raw).strip("?:,. ")
+            return ParsedIntent(
+                intent_type=IntentType.MEMORY_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"query": query_text or "context"},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["memory_records"]),
+            )
+
+        # 7e. Notification & Alert Query Intent
+        if _NOTIFICATION_PATTERN.search(raw):
+            unread_only = bool(re.search(r"\bunread\b", raw, re.IGNORECASE))
+            return ParsedIntent(
+                intent_type=IntentType.NOTIFICATION_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"limit": 10, "unread_only": unread_only},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["notifications"]),
+            )
+
+        # 7f. Multi-Turn Clarification Follow-up Resolution
+        if (ctx.get("waiting_for") == "symbol" or ctx.get("last_intent") == "CLARIFICATION_REQUIRED"):
+            clarif_sym = cls._extract_symbol(raw)
+            if clarif_sym:
+                tf = ctx.get("timeframe") or ctx.get("last_timeframe") or "5m"
+                return ParsedIntent(
+                    intent_type=IntentType.MARKET_STATUS,
+                    confidence=0.95,
+                    raw_text=raw,
+                    entities={"symbol": clarif_sym, "timeframe": tf},
+                    is_actionable=True,
+                    context=ctx,
+                    correlation_id=correlation_id,
+                    requested_outcomes=tuple(outcomes or ["price_quote"]),
+                )
+
+        # 7g. Multi-Turn Timeframe Adjustment Follow-up
+        tf_match = _TIMEFRAME_PATTERN.search(raw)
+        if tf_match and (ctx.get("symbol") or ctx.get("last_symbol")) and not cls._extract_symbol(raw):
+            sym = ctx.get("symbol") or ctx.get("last_symbol")
+            return ParsedIntent(
+                intent_type=IntentType.MARKET_STATUS,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"symbol": sym, "timeframe": tf_match.group(1).lower()},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["price_quote"]),
             )
 
         # 8. Market Summary Intent ("summarize today's market")
         if _MARKET_SUMMARY_PATTERN.search(raw):
+            constraints = {"date": extracted_date or "today", "timeframe": "1d", "symbol": "NIFTY 50"}
             return ParsedIntent(
                 intent_type=IntentType.MARKET_STATUS,
                 confidence=0.95,
                 raw_text=raw,
                 entities={"mode": "summary", "date": extracted_date or "today", "symbol": "NIFTY 50", "timeframe": "1d"},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["market_summary"]),
             )
 
         # 9. System Health Intent
@@ -215,31 +384,44 @@ class IntentParser:
                 raw_text=raw,
                 entities={},
                 is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["system_health"]),
             )
 
         # 10. Paper Portfolio Intent
         if any(p.search(raw) for p in _PAPER_PATTERNS):
             include_orders = bool(re.search(r"\borders?\b", raw, re.IGNORECASE))
+            constraints = {"include_orders": include_orders}
             return ParsedIntent(
                 intent_type=IntentType.PAPER_PORTFOLIO,
                 confidence=1.0,
                 raw_text=raw,
                 entities={"include_orders": include_orders},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["portfolio"]),
             )
 
         # 11. Strategy Simulation Intent
         if any(p.search(raw) for p in _SIMULATION_PATTERNS):
-            symbol = cls._extract_symbol(raw)
+            symbol = cls._extract_symbol(raw) or ctx.get("symbol") or ctx.get("active_symbol")
             strategy = "baseline_momentum"
             if "breakout" in raw.lower():
                 strategy = "breakout"
+            constraints = {"symbol": symbol or "NIFTY 50", "strategy": strategy, "date": extracted_date}
             return ParsedIntent(
                 intent_type=IntentType.STRATEGY_SIMULATION,
                 confidence=0.9,
                 raw_text=raw,
                 entities={"symbol": symbol or "NIFTY 50", "strategy": strategy, "date": extracted_date},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["simulation_result"]),
             )
 
         # 12. Research Query Intent ("research ITC", etc.)
@@ -253,21 +435,53 @@ class IntentParser:
                     if candidate not in {"NEWS", "DATA", "MARKET", "TODAY", "FOR", "ON"}:
                         symbol = candidate
 
+            # Fallback to context symbol if user simply typed "research" or "research news"
+            if not symbol:
+                symbol = ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")
+
+            constraints = {"symbol": symbol or "NIFTY 50", "date": extracted_date}
             return ParsedIntent(
                 intent_type=IntentType.RESEARCH_QUERY,
                 confidence=0.95 if symbol else 0.85,
                 raw_text=raw,
                 entities={"symbol": symbol or "NIFTY 50", "date": extracted_date},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["research_dossier"]),
             )
 
         # 13. Market Status Intent
         if any(p.search(raw) for p in _MARKET_PATTERNS):
-            symbol = cls._extract_symbol(raw)
-            timeframe_match = _TIMEFRAME_PATTERN.search(raw)
-            timeframe = timeframe_match.group(1).lower() if timeframe_match else "5m"
+            extracted_sym = cls._extract_symbol(raw)
 
-            # Check if user asked for a price without naming any symbol
+            # Check if user asked for a price without naming any symbol and without session context
+            if not extracted_sym and re.search(r"^\s*(?:check\s+)?(?:the\s+)?(?:price|quote|stock price|market price)\s*$", raw, re.IGNORECASE):
+                if not (ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")):
+                    return ParsedIntent(
+                        intent_type=IntentType.CLARIFICATION_REQUIRED,
+                        confidence=0.7,
+                        raw_text=raw,
+                        missing_entities=("symbol",),
+                        clarification_prompt="Please specify which stock symbol or index you want to inspect (e.g. RELIANCE, NIFTY 50).",
+                        is_actionable=False,
+                        is_ambiguous=True,
+                        context=ctx,
+                        correlation_id=correlation_id,
+                    )
+
+            # Fallback to context symbol if not in text
+            symbol = extracted_sym or ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")
+
+            timeframe_match = _TIMEFRAME_PATTERN.search(raw)
+            timeframe = (
+                timeframe_match.group(1).lower()
+                if timeframe_match
+                else (ctx.get("timeframe") or ctx.get("last_timeframe") or ctx.get("active_timeframe") or "5m")
+            )
+
+            # Check if user asked for a price without naming any symbol and without context
             if not symbol and re.search(r"\b(price|check price|status|quote)\b", raw, re.IGNORECASE):
                 return ParsedIntent(
                     intent_type=IntentType.CLARIFICATION_REQUIRED,
@@ -276,14 +490,22 @@ class IntentParser:
                     missing_entities=("symbol",),
                     clarification_prompt="Please specify which stock symbol or index you want to inspect (e.g. RELIANCE, NIFTY 50).",
                     is_actionable=False,
+                    is_ambiguous=True,
+                    context=ctx,
+                    correlation_id=correlation_id,
                 )
 
+            constraints = {"symbol": symbol or "NIFTY 50", "timeframe": timeframe, "date": extracted_date}
             return ParsedIntent(
                 intent_type=IntentType.MARKET_STATUS,
                 confidence=0.95 if symbol else 0.8,
                 raw_text=raw,
                 entities={"symbol": symbol or "NIFTY 50", "timeframe": timeframe, "date": extracted_date},
                 is_actionable=True,
+                context=ctx,
+                constraints=constraints,
+                correlation_id=correlation_id,
+                requested_outcomes=tuple(outcomes or ["price_quote"]),
             )
 
         # 14. Fallback to UNSUPPORTED
@@ -297,6 +519,8 @@ class IntentParser:
                 "paper portfolio ('show paper pnl'), or system health ('check system status')."
             ),
             is_actionable=False,
+            context=ctx,
+            correlation_id=correlation_id,
         )
 
     @classmethod

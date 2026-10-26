@@ -275,24 +275,30 @@ def day_trader_monte_carlo_simulation_handler(params: Mapping[str, Any]) -> dict
     if not (0.0 < ruin_threshold < 1.0):
         raise ValueError(f"ruin_threshold must be strictly between 0.0 and 1.0, got {ruin_threshold}")
 
+    ruin_equity_threshold = initial_equity * (1.0 - ruin_threshold)
+
     config = MonteCarloConfig(
         num_simulations=num_simulations,
-        random_seed=random_seed,
+        seed=random_seed,
         initial_equity=initial_equity,
-        ruin_threshold=ruin_threshold,
+        ruin_equity_threshold=ruin_equity_threshold,
     )
 
     result: MonteCarloResult = run_monte_carlo_simulation(clean_returns, config=config)
+    res_dict = result.to_dict()
 
     return {
         "status": "COMPLETED",
         "sample_size": result.sample_size,
         "num_simulations": result.num_simulations,
         "ruin_probability": result.ruin_probability,
-        "ruin_threshold": result.config.ruin_threshold,
-        "initial_equity": result.config.initial_equity,
-        "terminal_equity": asdict(result.terminal_equity_percentiles),
-        "max_drawdown": asdict(result.max_drawdown_percentiles),
+        "ruin_threshold": ruin_threshold,
+        "initial_equity": initial_equity,
+        "terminal_equity": res_dict["terminal_equity"],
+        "max_drawdown": res_dict["max_drawdown_amount"],
+        "max_drawdown_pct": res_dict["max_drawdown_pct"],
+        "recovery_rate": result.recovery_rate,
+        "positive_terminal_rate": result.positive_terminal_rate,
         "authority": "ADVISORY_ANALYTICS",
         "computed_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -329,12 +335,22 @@ def day_trader_provenance_query_handler(params: Mapping[str, Any]) -> dict[str, 
             "authority": "OBSERVATION_ONLY",
         }
 
-    hypotheses = review_data.get("hypotheses_reviewed", {})
-    if hypothesis_id:
-        if hypothesis_id in hypotheses:
-            hypotheses = {hypothesis_id: hypotheses[hypothesis_id]}
+    hypotheses_list = review_data.get("hypotheses_reviewed", [])
+    if isinstance(hypotheses_list, list):
+        if hypothesis_id:
+            hypotheses_list = [
+                h for h in hypotheses_list
+                if h.get("milestone") == hypothesis_id
+                or h.get("hypothesis_id") == hypothesis_id
+                or hypothesis_id in str(h.get("hypothesis_id", ""))
+            ]
+    elif isinstance(hypotheses_list, dict):
+        if hypothesis_id:
+            hypotheses_list = [hypotheses_list[hypothesis_id]] if hypothesis_id in hypotheses_list else []
         else:
-            hypotheses = {}
+            hypotheses_list = list(hypotheses_list.values())
+
+    prereqs = criteria_data.get("prerequisites_for_candidate_promotion") or criteria_data.get("unfreeze_prerequisites", [])
 
     return {
         "status": "AVAILABLE",
@@ -343,8 +359,8 @@ def day_trader_provenance_query_handler(params: Mapping[str, Any]) -> dict[str, 
         "baseline_provenance_hash": freeze_data.get("baseline_provenance_hash", "UNKNOWN"),
         "partition_4_sealed": holdout_data.get("partition_4_sealed", True),
         "holdout_leakage_events": holdout_data.get("leakage_events_detected", 0),
-        "hypotheses_reviewed": hypotheses,
-        "prerequisites_for_future_unfreeze": criteria_data.get("unfreeze_prerequisites", []),
+        "hypotheses_reviewed": hypotheses_list,
+        "prerequisites_for_future_unfreeze": prereqs,
         "authority": "OBSERVATION_ONLY",
         "queried_at": datetime.now(timezone.utc).isoformat(),
     }

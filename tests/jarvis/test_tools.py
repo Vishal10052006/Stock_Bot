@@ -361,4 +361,115 @@ def test_tool_rejects_malformed_non_mapping_parameters():
     assert "expected mapping, got list" in (res_list.error or "")
 
 
+def test_tool_cancellation_token():
+    from jarvis.core.tools import CancellationToken
+
+    registry = ToolRegistry()
+    tool = ToolDefinition(
+        tool_id="cancellable_tool",
+        name="cancellable_tool",
+        description="desc",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: {"done": True},
+    )
+    registry.register(tool)
+
+    # Cancelled before start
+    token = CancellationToken()
+    token.cancel()
+    assert token.is_cancelled is True
+
+    res = registry.execute("cancellable_tool", cancellation_token=token)
+    assert res.status == ToolStatus.CANCELLED
+    assert "was cancelled prior to start" in (res.error or "")
+
+
+def test_tool_bounded_retries_and_exponential_backoff():
+    registry = ToolRegistry()
+    attempts = 0
+
+    def flaky_handler(params):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 2:
+            raise ConnectionError("Temporary network blip")
+        return {"attempts": attempts}
+
+    tool = ToolDefinition(
+        tool_id="flaky_tool",
+        name="flaky_tool",
+        description="Flaky handler with retry",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=flaky_handler,
+        is_idempotent=True,
+        max_retries=2,
+        retry_backoff_seconds=0.01,
+    )
+    registry.register(tool)
+
+    res = registry.execute("flaky_tool")
+    assert res.status == ToolStatus.SUCCESS
+    assert res.data == {"attempts": 2}
+    assert attempts == 2
+
+
+def test_tool_structured_output_schema_validation():
+    registry = ToolRegistry()
+
+    tool = ToolDefinition(
+        tool_id="schema_tool",
+        name="schema_tool",
+        description="Schema-enforced tool",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: {"count": 42, "status": "OK"},
+        output_schema={"count": int, "status": str},
+    )
+    registry.register(tool)
+
+    # Valid schema succeeds
+    res_ok = registry.execute("schema_tool")
+    assert res_ok.status == ToolStatus.SUCCESS
+    assert res_ok.data == {"count": 42, "status": "OK"}
+
+    # Missing field fails
+    bad_tool = ToolDefinition(
+        tool_id="bad_schema_tool",
+        name="bad_schema_tool",
+        description="Missing field in output",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: {"count": 42},
+        output_schema={"count": int, "status": str},
+    )
+    registry.register(bad_tool)
+    res_bad = registry.execute("bad_schema_tool")
+    assert res_bad.status == ToolStatus.ERROR
+    assert "missing schema field 'status'" in (res_bad.error or "")
+
+
+def test_tool_unsafe_parameter_rejection():
+    registry = ToolRegistry()
+    tool = ToolDefinition(
+        tool_id="path_tool",
+        name="path_tool",
+        description="File path tool",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(ToolParameter("filepath", str, "Path to file"),),
+        handler=lambda p: {"path": p["filepath"]},
+    )
+    registry.register(tool)
+
+    # Path traversal rejected
+    with pytest.raises(ToolValidationError, match="contains potentially unsafe characters"):
+        registry.validate_parameters(tool, {"filepath": "../../etc/passwd"})
+
+    # Command injection rejected
+    with pytest.raises(ToolValidationError, match="contains potentially unsafe characters"):
+        registry.validate_parameters(tool, {"filepath": "file.txt; rm -rf /"})
+
+
+
 

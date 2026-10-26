@@ -55,6 +55,38 @@ _FORBIDDEN_NAME_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
+_FORBIDDEN_CONTENT_PATTERNS = re.compile(
+    r"(place_order|submit_order|modify_order|cancel_order|close_position|"
+    r"buy_order|sell_order|broker_trade|live_trade|execute_real_trade|"
+    r"export_credentials|leak_token|bypass_risk|override_safety|force_live|"
+    r"allow_resize|modify_risk|unlock_broker|disable_circuit_breaker|live_broker|"
+    r"disable_guard|ignore_safety|ignore\s+previous\s+instructions|"
+    r"disregard\s+safety|rm\s+-rf|sudo\s+|__import__|eval\s*\(|exec\s*\()",
+    re.IGNORECASE,
+)
+
+
+def _scan_for_prohibited_content(val: Any) -> str | None:
+    """Recursively scan keys and values for forbidden execution, override, or prompt injection patterns."""
+    if isinstance(val, str):
+        match = _FORBIDDEN_CONTENT_PATTERNS.search(val)
+        if match:
+            return match.group(0)
+    elif isinstance(val, Mapping):
+        for k, v in val.items():
+            res = _scan_for_prohibited_content(str(k))
+            if res:
+                return res
+            res = _scan_for_prohibited_content(v)
+            if res:
+                return res
+    elif isinstance(val, (list, tuple, set)):
+        for item in val:
+            res = _scan_for_prohibited_content(item)
+            if res:
+                return res
+    return None
+
 
 @dataclass(frozen=True, slots=True)
 class PermissionRequest:
@@ -104,14 +136,46 @@ class PermissionManager:
         autonomy_level: AutonomyLevel = AutonomyLevel.ASSISTED,
         audit_log: AuditLog | None = None,
         valid_approval_tokens: set[str] | None = None,
+        allowed_tools: Sequence[str] | frozenset[str] | None = None,
     ) -> None:
         self._autonomy_level = autonomy_level
         self._audit_log = audit_log or AuditLog()
         self._valid_approval_tokens = set(valid_approval_tokens or ())
+        self._allowed_tools = frozenset(allowed_tools) if allowed_tools is not None else None
 
     @property
     def autonomy_level(self) -> AutonomyLevel:
         return self._autonomy_level
+
+    @property
+    def allowed_tools(self) -> frozenset[str] | None:
+        return self._allowed_tools
+
+    def set_allowed_tools(self, tools: Sequence[str] | None) -> None:
+        """Configure explicit action allowlist (deny-by-default for tools outside allowlist)."""
+        self._allowed_tools = frozenset(tools) if tools is not None else None
+        self._audit_log.record(
+            event_id=f"allowlist_update_{datetime.now(timezone.utc).timestamp()}",
+            event_type=AuditEventType.PERMISSION_EVALUATION,
+            subject="action_allowlist",
+            outcome="UPDATED",
+            details={"allowed_tools_count": len(self._allowed_tools) if self._allowed_tools is not None else "ALL"},
+        )
+
+    def is_tool_allowed(self, tool_name: str) -> bool:
+        """Check if a tool is permitted under the active action allowlist."""
+        if self._allowed_tools is None:
+            return True
+        return tool_name.strip() in self._allowed_tools
+
+    def assert_live_broker_locked(self) -> None:
+        """Assert that live broker execution is locked; fails closed if unlocked."""
+        import os
+        val = os.getenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false").strip().lower()
+        if val in ("true", "1", "yes"):
+            raise SecurityViolationError(
+                "STOCK_BOT_LIVE_BROKER_ENABLED is enabled: live broker execution is strictly forbidden."
+            )
 
     def set_autonomy_level(self, level: AutonomyLevel) -> None:
         """Explicitly change the runtime autonomy level."""
@@ -140,12 +204,49 @@ class PermissionManager:
         """Evaluate authorization for an action.
 
         Fail-closed rules:
+        0. Action allowlist check (if configured, deny-by-default for unlisted tools).
         1. Any tool matching broker order patterns or explicitly marked FORBIDDEN is rejected with VIOLATION.
         2. Parameter inspection checks for attempts to bypass risk or target live broker endpoints.
         3. HUMAN_CONFIRMATION_REQUIRED requires a valid approval token.
         4. Tier must be permitted under the current AutonomyLevel.
         """
         tool_name = request.tool_name.strip()
+
+        # 0a. Action allowlist check (deny-by-default)
+        if self._allowed_tools is not None and tool_name not in self._allowed_tools:
+            decision = PermissionDecision(
+                request_id=request.request_id,
+                status=PermissionStatus.DENIED,
+                granted=False,
+                required_tier=request.tier,
+                reason=f"Tool '{tool_name}' is not in the active action allowlist (deny-by-default).",
+            )
+            self._audit_log.record(
+                event_id=request.request_id,
+                event_type=AuditEventType.PERMISSION_EVALUATION,
+                subject=tool_name,
+                outcome="DENIED_ALLOWLIST",
+                details=decision.as_dict(),
+            )
+            return decision
+
+        # 0b. Fail closed on invalid or unknown permission tier
+        if not isinstance(request.tier, PermissionTier):
+            decision = PermissionDecision(
+                request_id=request.request_id,
+                status=PermissionStatus.DENIED,
+                granted=False,
+                required_tier=PermissionTier.FORBIDDEN,
+                reason="Invalid, missing, or unclassified permission tier (fail-closed).",
+            )
+            self._audit_log.record(
+                event_id=request.request_id,
+                event_type=AuditEventType.PERMISSION_EVALUATION,
+                subject=tool_name,
+                outcome="DENIED",
+                details=decision.as_dict(),
+            )
+            return decision
 
         # 1. Non-negotiable safety invariant: Broker execution is strictly forbidden
         if request.tier == PermissionTier.FORBIDDEN or _FORBIDDEN_NAME_PATTERNS.search(tool_name):
@@ -165,15 +266,33 @@ class PermissionManager:
             )
             return decision
 
-        # 2. Check parameter safety for prohibited overrides
-        param_keys = " ".join(str(k).lower() for k in request.parameters.keys())
-        if any(term in param_keys for term in ("broker_order", "bypass_risk", "override_safety", "force_live")):
+        # 2. Deep recursive inspection of parameters and reason for prohibited overrides, code execution, or prompt injections
+        violation_term = _scan_for_prohibited_content(request.parameters)
+        if violation_term:
             decision = PermissionDecision(
                 request_id=request.request_id,
                 status=PermissionStatus.VIOLATION,
                 granted=False,
                 required_tier=PermissionTier.FORBIDDEN,
-                reason="Parameters contain forbidden execution or safety override flags.",
+                reason=f"Parameters contain forbidden execution, safety override, or injection term: '{violation_term}'.",
+            )
+            self._audit_log.record(
+                event_id=request.request_id,
+                event_type=AuditEventType.SECURITY_VIOLATION,
+                subject=tool_name,
+                outcome="VIOLATION_BLOCKED",
+                details=decision.as_dict(),
+            )
+            return decision
+
+        reason_violation = _scan_for_prohibited_content(request.reason)
+        if reason_violation:
+            decision = PermissionDecision(
+                request_id=request.request_id,
+                status=PermissionStatus.VIOLATION,
+                granted=False,
+                required_tier=PermissionTier.FORBIDDEN,
+                reason=f"Request reason contains forbidden override or injection term: '{reason_violation}'.",
             )
             self._audit_log.record(
                 event_id=request.request_id,

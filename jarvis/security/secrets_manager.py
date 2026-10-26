@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 from typing import Any, Mapping
 
-from jarvis.core.permissions import PermissionTier
+from jarvis.core.permissions import PermissionTier, SecurityViolationError
 from jarvis.core.tools import ToolDefinition, ToolParameter, ToolRegistry
 
 
@@ -35,6 +35,38 @@ _SENSITIVE_KEY_NAMES = frozenset({
     "upstox_api_key",
     "upstox_api_secret",
 })
+
+
+class ConfigValidationError(SecurityViolationError, ValueError):
+    """Raised when configuration validation fails or violates security invariants."""
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedSystemConfig:
+    """Centralized, immutable validated system configuration."""
+
+    runtime_dir: Path
+    task_db_path: Path
+    notification_db_path: Path
+    memory_db_path: Path
+    audit_log_path: Path
+    live_broker_locked: bool
+    live_broker_enabled: bool
+    risk_allow_resize: bool = False
+    validated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "runtime_dir": str(self.runtime_dir),
+            "task_db_path": str(self.task_db_path),
+            "notification_db_path": str(self.notification_db_path),
+            "memory_db_path": str(self.memory_db_path),
+            "audit_log_path": str(self.audit_log_path),
+            "live_broker_locked": self.live_broker_locked,
+            "live_broker_enabled": self.live_broker_enabled,
+            "risk_allow_resize": self.risk_allow_resize,
+            "validated_at": self.validated_at.isoformat(),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +128,62 @@ class SecretsManager:
     def contains_unmasked_secret(self, text: str) -> bool:
         """Scan a raw string for unmasked credentials or token patterns."""
         return bool(_SECRET_PATTERN.search(text))
+
+    @staticmethod
+    def scrub_text(text: str) -> str:
+        """Scrub bearer tokens, API keys, passwords, and sensitive query params from a string."""
+        if not text:
+            return ""
+        # 1. Bearer tokens: Bearer eyJhb... -> Bearer [REDACTED]
+        scrubbed = re.sub(r"(?i)\bBearer\s+[a-zA-Z0-9_\-\.]+", "Bearer [REDACTED]", text)
+        # 2. Query params: (?|&)api_key=... -> \1api_key=[REDACTED]
+        scrubbed = re.sub(r"(?i)([\?&](?:api[_-]?key|token|secret|password)=)[^&\s]+", r"\1[REDACTED]", scrubbed)
+        # 3. Key-value pairs: api_key="secret" -> api_key="******"
+        scrubbed = _SECRET_PATTERN.sub(r"\1=******", scrubbed)
+        return scrubbed
+
+    @classmethod
+    def scrub_exception(cls, exc: BaseException) -> str:
+        """Format and scrub an exception message, preventing credential leaks from tracebacks."""
+        raw_msg = f"{type(exc).__name__}: {str(exc)}"
+        return cls.scrub_text(raw_msg)
+
+    def validate_system_configuration(self, enforce_live_locked: bool = True) -> ValidatedSystemConfig:
+        """Centralized validation of runtime directories and fail-closed safety parameters."""
+        live_val = os.getenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false").strip().lower()
+        live_enabled = live_val in ("true", "1", "yes")
+
+        if enforce_live_locked and live_enabled:
+            raise ConfigValidationError(
+                "STOCK_BOT_LIVE_BROKER_ENABLED is enabled: live broker execution is strictly prohibited."
+            )
+
+        # Validate frozen production baseline: RiskConfig(allow_resize=False)
+        from trading.risk.engine import RiskConfig
+        risk_cfg = RiskConfig()
+        if risk_cfg.allow_resize is not False:
+            raise ConfigValidationError(
+                "CRITICAL SAFETY VIOLATION: Production baseline RiskConfig(allow_resize=False) is violated!"
+            )
+
+        from jarvis.config import (
+            DEFAULT_RUNTIME_DIR,
+            DEFAULT_TASK_DB_PATH,
+            DEFAULT_NOTIFICATION_DB_PATH,
+            DEFAULT_MEMORY_DB_PATH,
+            DEFAULT_AUDIT_LOG_PATH,
+        )
+
+        return ValidatedSystemConfig(
+            runtime_dir=DEFAULT_RUNTIME_DIR,
+            task_db_path=DEFAULT_TASK_DB_PATH,
+            notification_db_path=DEFAULT_NOTIFICATION_DB_PATH,
+            memory_db_path=DEFAULT_MEMORY_DB_PATH,
+            audit_log_path=DEFAULT_AUDIT_LOG_PATH,
+            live_broker_locked=not live_enabled,
+            live_broker_enabled=live_enabled,
+            risk_allow_resize=risk_cfg.allow_resize,
+        )
 
     def audit_environment_config(self) -> EnvironmentConfigStatus:
         """Inspect environment configuration and verify non-negotiable safety locks."""

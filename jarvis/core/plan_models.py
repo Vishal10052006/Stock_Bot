@@ -47,6 +47,7 @@ class TaskSpec:
     dependencies: tuple[str, ...] = ()
     is_idempotent: bool = True
     timeout_seconds: float = 30.0
+    max_retries: int = 0
 
     def __post_init__(self) -> None:
         if not self.task_id.strip():
@@ -55,6 +56,8 @@ class TaskSpec:
             raise ValueError("tool_name must not be empty")
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if self.max_retries < 0:
+            raise ValueError("max_retries cannot be negative")
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -65,6 +68,7 @@ class TaskSpec:
             "dependencies": list(self.dependencies),
             "is_idempotent": self.is_idempotent,
             "timeout_seconds": self.timeout_seconds,
+            "max_retries": self.max_retries,
         }
 
 
@@ -79,6 +83,7 @@ class TaskExecution:
     started_at: datetime | None = None
     completed_at: datetime | None = None
     duration_ms: float = 0.0
+    retry_count: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -89,6 +94,7 @@ class TaskExecution:
             "started_at": self.started_at.isoformat() if self.started_at else None,
             "completed_at": self.completed_at.isoformat() if self.completed_at else None,
             "duration_ms": self.duration_ms,
+            "retry_count": self.retry_count,
         }
 
 

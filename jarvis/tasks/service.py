@@ -9,6 +9,7 @@ import uuid
 
 from jarvis.core.audit import AuditEventType, AuditLog
 from jarvis.core.orchestrator import Orchestrator
+from jarvis.core.permissions import SecurityViolationError, _scan_for_prohibited_content
 from .journal import TaskJournal
 from .models import (
     InvalidTaskStateTransitionError,
@@ -100,6 +101,16 @@ class TaskService:
         elif command is not None:
             meta["instruction"] = command
 
+        # 2. Security scan: prevent tasks from defining broker orders or safety overrides
+        violation = (
+            _scan_for_prohibited_content(description)
+            or _scan_for_prohibited_content(meta)
+        )
+        if violation:
+            raise SecurityViolationError(
+                f"Cannot create task '{description}': Definition contains prohibited broker or override term '{violation}'."
+            )
+
         now = datetime.now(timezone.utc)
         task_id = f"task_{uuid.uuid4().hex[:12]}"
 
@@ -141,6 +152,21 @@ class TaskService:
             outcome="CREATED",
             details={"task_id": task_id, "idempotency_key": idempotency_key, "priority": priority.value},
         )
+
+        if due_at is not None:
+            self._notification_manager.notify(
+                Notification(
+                    notification_id=f"notif_sched_{task_id}_{int(now.timestamp() * 1000)}",
+                    notification_type=NotificationType.TASK_SCHEDULED,
+                    severity=NotificationSeverity.INFO,
+                    title=f"Task Scheduled: {task_type.value}",
+                    message=f"Task '{description}' scheduled for {due_at.isoformat()}.",
+                    timestamp=now,
+                    correlation_id=correlation_id,
+                    metadata={"task_id": task_id, "due_at": due_at.isoformat()},
+                )
+            )
+
         return record
 
     def transition_state(
@@ -187,11 +213,25 @@ class TaskService:
         if self._daemon and hasattr(self._daemon, "request_cancellation"):
             self._daemon.request_cancellation(task_id, reason=reason)
 
-        return self.transition_state(
+        updated = self.transition_state(
             task_id=task_id,
             new_state=TaskState.CANCELLED,
             error_message=reason or "Task cancelled by operator request.",
         )
+        now_dt = datetime.now(timezone.utc)
+        self._notification_manager.notify(
+            Notification(
+                notification_id=f"notif_cancel_{task_id}_{int(now_dt.timestamp() * 1000)}",
+                notification_type=NotificationType.TASK_CANCELLED,
+                severity=NotificationSeverity.WARNING,
+                title="Task Cancelled",
+                message=f"Task '{task_id}' was cancelled: {reason or 'Operator cancellation request.'}",
+                timestamp=now_dt,
+                correlation_id=getattr(updated, "correlation_id", None),
+                metadata={"task_id": task_id, "state": "CANCELLED", "reason": reason},
+            )
+        )
+        return updated
 
     def retry_task(self, task_id: str) -> TaskRecord:
         """Manually re-queue a FAILED or CANCELLED task for retry."""
@@ -207,6 +247,19 @@ class TaskService:
             due_at=now,
         )
         self._journal.save(retried)
+
+        self._notification_manager.notify(
+            Notification(
+                notification_id=f"notif_retry_{task_id}_{int(now.timestamp() * 1000)}",
+                notification_type=NotificationType.TASK_RETRYING,
+                severity=NotificationSeverity.INFO,
+                title="Task Retrying",
+                message=f"Task '{task_id}' was manually re-queued for execution.",
+                timestamp=now,
+                correlation_id=task.correlation_id,
+                metadata={"task_id": task_id, "state": "PENDING"},
+            )
+        )
 
         self._journal.record_event(
             TaskEvent(

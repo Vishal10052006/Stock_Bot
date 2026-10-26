@@ -189,23 +189,62 @@ class TaskRegistry:
         """Adapter for Research & Data Ingestion lineage verification."""
         start_time = time.monotonic()
         dataset_name = str(task.metadata.get("dataset_name", "NSE_INDEX_DAILY"))
+        journal_path = task.metadata.get("journal_path")
+        lineage_path = task.metadata.get("lineage_path")
+
+        from research.lineage.store import LineageStore
+        from trading.decision.journal import PaperDecisionJournal
+        from jarvis.security.audit_trail import StructuredAuditTrail, AuditEventType
+
+        lineage_store = LineageStore(lineage_path) if lineage_path else LineageStore()
+        decision_journal = PaperDecisionJournal(journal_path) if journal_path else PaperDecisionJournal()
+
+        journal_audit = decision_journal.verify_integrity()
+        lineage_count = lineage_store.count()
+
+        is_healthy = journal_audit.get("is_healthy", True)
+        summary = (
+            f"Research ingestion verification complete for {dataset_name}: "
+            f"Lineage intact ({lineage_count} lineages, {journal_audit['total_records']} journal entries, "
+            f"{journal_audit['causality_violations']} causality violations)."
+        )
 
         now = datetime.now(timezone.utc)
+        # Emit structured audit entry
+        try:
+            audit_trail = StructuredAuditTrail()
+            audit_trail.record_event(
+                event_id=f"audit_lineage_{task.task_id}_{int(now.timestamp())}",
+                event_type=AuditEventType.LINEAGE_VERIFICATION,
+                subject=f"task:{task.task_id}",
+                outcome="SUCCESS" if is_healthy else "VIOLATION",
+                task_id=task.task_id,
+                details={
+                    "dataset_name": dataset_name,
+                    "lineage_count": lineage_count,
+                    "journal_audit": journal_audit,
+                },
+            )
+        except Exception:
+            pass
+
         duration_ms = (time.monotonic() - start_time) * 1000.0
         return TaskResultContract(
             run_id=task.current_run_id or f"run_res_{int(now.timestamp())}",
             task_id=task.task_id,
-            status="COMPLETED",
+            status="COMPLETED" if is_healthy else "FAILED",
             completed_at=now,
             duration_ms=duration_ms,
-            summary=f"Research ingestion verification complete for {dataset_name}: Lineage intact.",
+            summary=summary,
             data={
                 "dataset_name": dataset_name,
-                "lineage_valid": True,
+                "lineage_valid": is_healthy,
+                "lineage_count": lineage_count,
+                "journal_audit": journal_audit,
                 "verified_at": now.isoformat(),
             },
             provenance={
-                "engine": "research_catalog",
+                "engine": "research_lineage_and_journal",
                 "authority": "OBSERVATION_ONLY",
             },
         )

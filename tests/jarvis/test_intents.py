@@ -114,3 +114,50 @@ def test_intent_parsing_is_deterministic():
 
     assert res1.as_dict() == res2.as_dict()
 
+
+def test_intent_context_preservation_resolves_symbol_and_timeframe():
+    # Multi-turn context resolution
+    context = {"symbol": "ITC", "timeframe": "15m", "date": "2026-10-26"}
+
+    # User omits symbol in follow-up turn
+    res = IntentParser.parse("what is the market status?", context=context)
+    assert res.intent_type == IntentType.MARKET_STATUS
+    assert res.entities["symbol"] == "ITC"
+    assert res.entities["timeframe"] == "15m"
+    assert res.context["symbol"] == "ITC"
+    assert res.constraints["symbol"] == "ITC"
+
+    # User overrides timeframe in follow-up turn while retaining symbol
+    res2 = IntentParser.parse("check 1h price", context=context)
+    assert res2.intent_type == IntentType.MARKET_STATUS
+    assert res2.entities["symbol"] == "ITC"
+    assert res2.entities["timeframe"] == "1h"
+
+
+def test_intent_ambiguity_flag_and_clarification():
+    # Ambiguous input without symbol or context
+    res = IntentParser.parse("check price")
+    assert res.intent_type == IntentType.CLARIFICATION_REQUIRED
+    assert res.is_ambiguous is True
+    assert res.is_actionable is False
+    assert "symbol" in res.missing_entities
+    assert "specify which stock symbol" in (res.clarification_prompt or "")
+
+
+def test_intent_constraints_and_requested_outcomes_extraction():
+    res = IntentParser.parse("summarize today's market for NIFTY 50 on 2026-10-26")
+    assert res.intent_type == IntentType.MARKET_STATUS
+    assert res.constraints["symbol"] == "NIFTY 50"
+    assert res.constraints["date"] == "2026-10-26"
+    assert "summary" in res.requested_outcomes
+    assert "market_summary" in res.requested_outcomes
+
+
+def test_intent_non_string_input_safely_rejected():
+    for bad_input in (None, 12345, [1, 2, 3], {"text": "hello"}):
+        res = IntentParser.parse(bad_input)  # type: ignore[arg-type]
+        assert res.intent_type == IntentType.UNSUPPORTED
+        assert res.is_actionable is False
+        assert "must be a string" in (res.clarification_prompt or "")
+
+

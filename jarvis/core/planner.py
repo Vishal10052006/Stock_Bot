@@ -71,6 +71,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -88,6 +89,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -102,6 +104,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -128,6 +131,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -142,6 +146,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -156,6 +161,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -173,6 +179,7 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 
@@ -187,6 +194,88 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.CANCEL_TASK:
+            target_task_id = intent.entities.get("task_id")
+            if not target_task_id:
+                return PlanSpec(
+                    plan_id=pid,
+                    intent=intent,
+                    tasks=(),
+                    status=PlanStatus.REJECTED,
+                    rejection_reason="Please specify the task ID to cancel (e.g. 'cancel task task_123').",
+                )
+            tool = self._get_tool_or_reject("task_cancel")
+            clean_params = self._tool_registry.validate_parameters(
+                tool,
+                {"task_id": target_task_id, "reason": "Operator requested cancellation via chat"},
+            )
+            tasks.append(
+                TaskSpec(
+                    task_id=f"task_cancel_{target_task_id}",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.TASK_STATUS_QUERY:
+            tool = self._get_tool_or_reject("task_status_query")
+            clean_params = self._tool_registry.validate_parameters(
+                tool,
+                {"task_id": intent.entities.get("task_id", ""), "limit": 10},
+            )
+            tasks.append(
+                TaskSpec(
+                    task_id="task_query_status",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.MEMORY_QUERY:
+            tool = self._get_tool_or_reject("memory_query")
+            clean_params = self._tool_registry.validate_parameters(
+                tool,
+                {"query": intent.entities.get("query", "context"), "category": "", "limit": 5},
+            )
+            tasks.append(
+                TaskSpec(
+                    task_id="task_query_memory",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.NOTIFICATION_QUERY:
+            tool = self._get_tool_or_reject("notification_query")
+            clean_params = self._tool_registry.validate_parameters(
+                tool,
+                {"limit": intent.entities.get("limit", 10), "unread_only": intent.entities.get("unread_only", False)},
+            )
+            tasks.append(
+                TaskSpec(
+                    task_id="task_query_notifications",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=1,
                 )
             )
 

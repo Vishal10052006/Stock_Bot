@@ -24,6 +24,8 @@ class IntentType(str, Enum):
     MEMORY_QUERY = "MEMORY_QUERY"
     CANCEL_TASK = "CANCEL_TASK"
     SCHEDULE_TASK = "SCHEDULE_TASK"
+    TASK_STATUS_QUERY = "TASK_STATUS_QUERY"
+    NOTIFICATION_QUERY = "NOTIFICATION_QUERY"
     CLARIFICATION_REQUIRED = "CLARIFICATION_REQUIRED"
     UNSUPPORTED = "UNSUPPORTED"
     PROHIBITED_ACTION = "PROHIBITED_ACTION"
@@ -42,6 +44,11 @@ class ParsedIntent:
     is_actionable: bool = True
     is_prohibited: bool = False
     prohibition_reason: str | None = None
+    context: Mapping[str, Any] = field(default_factory=dict)
+    constraints: Mapping[str, Any] = field(default_factory=dict)
+    requested_outcomes: tuple[str, ...] = ()
+    is_ambiguous: bool = False
+    correlation_id: str | None = None
 
     def __post_init__(self) -> None:
         if not (0.0 <= self.confidence <= 1.0):
@@ -62,5 +69,10 @@ class ParsedIntent:
             "is_actionable": self.is_actionable,
             "is_prohibited": self.is_prohibited,
             "prohibition_reason": self.prohibition_reason,
+            "context": dict(self.context),
+            "constraints": dict(self.constraints),
+            "requested_outcomes": list(self.requested_outcomes),
+            "is_ambiguous": self.is_ambiguous,
+            "correlation_id": self.correlation_id,
         }
 

@@ -130,6 +130,7 @@ class ToolResult:
     error: str | None = None
     execution_time_ms: float = 0.0
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    retries_attempted: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -139,6 +140,7 @@ class ToolResult:
             "error": self.error,
             "execution_time_ms": self.execution_time_ms,
             "timestamp": self.timestamp.isoformat(),
+            "retries_attempted": self.retries_attempted,
         }
 
 
@@ -216,6 +218,13 @@ class ToolRegistry:
                 f"Tool '{tool.name}' received unknown parameters: {sorted(unknown)}"
             )
 
+        _UNSAFE_PATTERNS = re.compile(r"(\.\./|\.\.\\|;\s*rm\s+|\|\s*rm\s+|\$\(|\`|\x00)")
+        for k, v in raw_params.items():
+            if isinstance(v, str) and _UNSAFE_PATTERNS.search(v):
+                raise ToolValidationError(
+                    f"Parameter '{k}' for tool '{tool.name}' contains potentially unsafe characters or path traversal sequence."
+                )
+
         # Validate each expected parameter
         for param in tool.parameters:
             if param.name in raw_params:
@@ -252,9 +261,18 @@ class ToolRegistry:
         params: Mapping[str, Any] | None = None,
         approval_token: str | None = None,
         request_id: str | None = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> ToolResult:
         """Safely execute a tool through permission gating, schema validation, and timeouts."""
         req_id = request_id or f"req_{int(time.time() * 1000)}"
+
+        if cancellation_token and cancellation_token.is_cancelled:
+            return ToolResult(
+                tool_id=name,
+                status=ToolStatus.CANCELLED,
+                error=f"Execution of tool '{name}' was cancelled prior to start.",
+            )
+
         if params is not None and not isinstance(params, Mapping):
             err_msg = f"Malformed parameters for tool '{name}': expected mapping, got {type(params).__name__}"
             self._audit_log.record(
@@ -324,80 +342,167 @@ class ToolRegistry:
                 error=str(e),
             )
 
-        # 4. Invoke handler with telemetry and safe timeout enforcement
-        start_time = time.perf_counter()
-        try:
-            future = self._executor.submit(tool.handler, clean_params)
-            try:
-                result_data = future.result(timeout=tool.timeout_seconds)
-            except concurrent.futures.TimeoutError:
-                duration_ms = (time.perf_counter() - start_time) * 1000.0
-                error_msg = f"Tool '{tool.name}' timed out after {tool.timeout_seconds}s"
-                self._audit_log.record(
-                    event_id=req_id,
-                    event_type=AuditEventType.TOOL_EXECUTION,
-                    subject=tool.name,
-                    outcome="TIMEOUT",
-                    details={"error": error_msg, "timeout_seconds": tool.timeout_seconds, "duration_ms": duration_ms},
-                )
+        # 4. Invoke handler with telemetry, bounded retries, and safe timeout enforcement
+        max_attempts = (1 + tool.max_retries) if (tool.is_idempotent and tool.max_retries > 0) else 1
+        last_error_res: ToolResult | None = None
+
+        for attempt in range(max_attempts):
+            if cancellation_token and cancellation_token.is_cancelled:
                 return ToolResult(
                     tool_id=tool.tool_id,
-                    status=ToolStatus.TIMEOUT,
-                    error=error_msg,
-                    execution_time_ms=round(duration_ms, 2),
+                    status=ToolStatus.CANCELLED,
+                    error=f"Execution of tool '{tool.name}' was cancelled during attempt {attempt + 1}.",
                 )
 
-            duration_ms = (time.perf_counter() - start_time) * 1000.0
+            start_time = time.perf_counter()
+            try:
+                future = self._executor.submit(tool.handler, clean_params)
+                try:
+                    result_data = future.result(timeout=tool.timeout_seconds)
+                except concurrent.futures.TimeoutError:
+                    duration_ms = (time.perf_counter() - start_time) * 1000.0
+                    error_msg = f"Tool '{tool.name}' timed out after {tool.timeout_seconds}s"
+                    self._audit_log.record(
+                        event_id=req_id,
+                        event_type=AuditEventType.TOOL_EXECUTION,
+                        subject=tool.name,
+                        outcome="TIMEOUT",
+                        details={"error": error_msg, "timeout_seconds": tool.timeout_seconds, "duration_ms": duration_ms, "attempt": attempt + 1},
+                    )
+                    last_error_res = ToolResult(
+                        tool_id=tool.tool_id,
+                        status=ToolStatus.TIMEOUT,
+                        error=error_msg,
+                        execution_time_ms=round(duration_ms, 2),
+                        retries_attempted=attempt,
+                    )
+                    if attempt < max_attempts - 1:
+                        backoff = tool.retry_backoff_seconds * (2 ** attempt)
+                        time.sleep(backoff)
+                        continue
+                    return last_error_res
 
-            # 5. Output contract validation
-            if tool.output_type is not None and not isinstance(result_data, tool.output_type):
-                expected_desc = getattr(tool.output_type, "__name__", str(tool.output_type))
-                err_msg = (
-                    f"Tool '{tool.name}' returned invalid output type: "
-                    f"expected {expected_desc}, got {type(result_data).__name__}"
+                duration_ms = (time.perf_counter() - start_time) * 1000.0
+
+                # 5. Output type contract validation
+                if tool.output_type is not None and not isinstance(result_data, tool.output_type):
+                    expected_desc = getattr(tool.output_type, "__name__", str(tool.output_type))
+                    err_msg = (
+                        f"Tool '{tool.name}' returned invalid output type: "
+                        f"expected {expected_desc}, got {type(result_data).__name__}"
+                    )
+                    self._audit_log.record(
+                        event_id=req_id,
+                        event_type=AuditEventType.TOOL_EXECUTION,
+                        subject=tool.name,
+                        outcome="OUTPUT_VALIDATION_FAILED",
+                        details={"error": err_msg, "duration_ms": duration_ms},
+                    )
+                    return ToolResult(
+                        tool_id=tool.tool_id,
+                        status=ToolStatus.ERROR,
+                        error=err_msg,
+                        execution_time_ms=round(duration_ms, 2),
+                    )
+
+                # 6. Structured output schema contract validation
+                if tool.output_schema is not None:
+                    if not isinstance(result_data, Mapping):
+                        err_msg = (
+                            f"Tool '{tool.name}' output schema violation: "
+                            f"expected mapping, got {type(result_data).__name__}"
+                        )
+                        self._audit_log.record(
+                            event_id=req_id,
+                            event_type=AuditEventType.TOOL_EXECUTION,
+                            subject=tool.name,
+                            outcome="OUTPUT_SCHEMA_FAILED",
+                            details={"error": err_msg, "duration_ms": duration_ms},
+                        )
+                        return ToolResult(
+                            tool_id=tool.tool_id,
+                            status=ToolStatus.ERROR,
+                            error=err_msg,
+                            execution_time_ms=round(duration_ms, 2),
+                        )
+                    for field_name, expected_type in tool.output_schema.items():
+                        if field_name not in result_data:
+                            err_msg = f"Tool '{tool.name}' output missing schema field '{field_name}'"
+                            self._audit_log.record(
+                                event_id=req_id,
+                                event_type=AuditEventType.TOOL_EXECUTION,
+                                subject=tool.name,
+                                outcome="OUTPUT_SCHEMA_FAILED",
+                                details={"error": err_msg, "duration_ms": duration_ms},
+                            )
+                            return ToolResult(
+                                tool_id=tool.tool_id,
+                                status=ToolStatus.ERROR,
+                                error=err_msg,
+                                execution_time_ms=round(duration_ms, 2),
+                            )
+                        val = result_data[field_name]
+                        if not isinstance(val, expected_type):
+                            err_msg = (
+                                f"Tool '{tool.name}' output field '{field_name}' expected {expected_type.__name__}, "
+                                f"got {type(val).__name__}"
+                            )
+                            self._audit_log.record(
+                                event_id=req_id,
+                                event_type=AuditEventType.TOOL_EXECUTION,
+                                subject=tool.name,
+                                outcome="OUTPUT_SCHEMA_FAILED",
+                                details={"error": err_msg, "duration_ms": duration_ms},
+                            )
+                            return ToolResult(
+                                tool_id=tool.tool_id,
+                                status=ToolStatus.ERROR,
+                                error=err_msg,
+                                execution_time_ms=round(duration_ms, 2),
+                            )
+
+                tool_result = ToolResult(
+                    tool_id=tool.tool_id,
+                    status=ToolStatus.SUCCESS,
+                    data=result_data,
+                    execution_time_ms=round(duration_ms, 2),
+                    retries_attempted=attempt,
                 )
                 self._audit_log.record(
                     event_id=req_id,
                     event_type=AuditEventType.TOOL_EXECUTION,
                     subject=tool.name,
-                    outcome="OUTPUT_VALIDATION_FAILED",
-                    details={"error": err_msg, "duration_ms": duration_ms},
+                    outcome="SUCCESS",
+                    details={"duration_ms": duration_ms, "attempt": attempt + 1},
                 )
-                return ToolResult(
+                return tool_result
+
+            except Exception as e:
+                duration_ms = (time.perf_counter() - start_time) * 1000.0
+                error_msg = f"{type(e).__name__}: {str(e)}"
+                self._audit_log.record(
+                    event_id=req_id,
+                    event_type=AuditEventType.TOOL_EXECUTION,
+                    subject=tool.name,
+                    outcome="EXECUTION_ERROR",
+                    details={"error": error_msg, "duration_ms": duration_ms, "attempt": attempt + 1},
+                )
+                last_error_res = ToolResult(
                     tool_id=tool.tool_id,
                     status=ToolStatus.ERROR,
-                    error=err_msg,
+                    error=error_msg,
                     execution_time_ms=round(duration_ms, 2),
+                    retries_attempted=attempt,
                 )
-            tool_result = ToolResult(
-                tool_id=tool.tool_id,
-                status=ToolStatus.SUCCESS,
-                data=result_data,
-                execution_time_ms=round(duration_ms, 2),
-            )
-            self._audit_log.record(
-                event_id=req_id,
-                event_type=AuditEventType.TOOL_EXECUTION,
-                subject=tool.name,
-                outcome="SUCCESS",
-                details={"duration_ms": duration_ms},
-            )
-            return tool_result
+                if attempt < max_attempts - 1:
+                    backoff = tool.retry_backoff_seconds * (2 ** attempt)
+                    time.sleep(backoff)
+                    continue
+                return last_error_res
 
-        except Exception as e:
-            duration_ms = (time.perf_counter() - start_time) * 1000.0
-            error_msg = f"{type(e).__name__}: {str(e)}"
-            self._audit_log.record(
-                event_id=req_id,
-                event_type=AuditEventType.TOOL_EXECUTION,
-                subject=tool.name,
-                outcome="EXECUTION_ERROR",
-                details={"error": error_msg, "duration_ms": duration_ms},
-            )
-            return ToolResult(
-                tool_id=tool.tool_id,
-                status=ToolStatus.ERROR,
-                error=error_msg,
-                execution_time_ms=round(duration_ms, 2),
-            )
+        return last_error_res or ToolResult(
+            tool_id=tool.tool_id,
+            status=ToolStatus.ERROR,
+            error=f"Tool '{tool.name}' execution failed.",
+        )
 

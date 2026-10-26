@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import threading
 import time
 import uuid
@@ -39,6 +39,9 @@ class ConversationTurnResponse:
     total_duration_ms: float = 0.0
     created_at: str = ""
     error: str | None = None
+    task_id: str | None = None
+    correlation_id: str | None = None
+    entities: Mapping[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -52,6 +55,9 @@ class ConversationTurnResponse:
             "total_duration_ms": self.total_duration_ms,
             "created_at": self.created_at,
             "error": self.error,
+            "task_id": self.task_id,
+            "correlation_id": self.correlation_id,
+            "entities": dict(self.entities),
         }
 
 
@@ -75,6 +81,7 @@ class Orchestrator:
         self._task_service = task_service
         self._memory_service = memory_service
         self._conversations: dict[str, list[ConversationTurnResponse]] = {}
+        self._conversation_contexts: dict[str, dict[str, Any]] = {}
         self._pending_conversations: set[str] = set()
         self._lock = threading.Lock()
 
@@ -96,8 +103,9 @@ class Orchestrator:
         self,
         plan: PlanSpec,
         approval_token: str | None = None,
+        cancel_token: threading.Event | None = None,
     ) -> PlanExecutionResult:
-        """Safely execute a pre-validated PlanSpec fail-closed."""
+        """Safely execute a pre-validated PlanSpec fail-closed with retries and cancellation."""
         start_time = time.perf_counter()
 
         # Audit plan execution trigger
@@ -155,18 +163,29 @@ class Orchestrator:
                 error=f"Plan validation failed: {str(e)}",
             )
 
-        # 3. Execute tasks respecting dependency order
+        # 3. Execute tasks respecting dependency order, cancellation, and bounded retries
         completed_task_ids: set[str] = set()
         failed_task_ids: set[str] = set()
         task_executions: list[TaskExecution] = []
         overall_plan_failed = False
+        is_cancelled = False
         first_error: str | None = None
 
         for task in plan.tasks:
+            # Check cooperative cancellation before invoking task
+            if cancel_token and cancel_token.is_set():
+                is_cancelled = True
+                exec_record = TaskExecution(
+                    task=task,
+                    status=TaskStatus.CANCELLED,
+                    error="Task execution cancelled by operator.",
+                )
+                task_executions.append(exec_record)
+                continue
+
             # Check dependencies
             unsatisfied = [dep for dep in task.dependencies if dep not in completed_task_ids]
             if unsatisfied or any(dep in failed_task_ids for dep in task.dependencies):
-                # Dependent task cannot run
                 exec_record = TaskExecution(
                     task=task,
                     status=TaskStatus.SKIPPED,
@@ -175,15 +194,56 @@ class Orchestrator:
                 task_executions.append(exec_record)
                 continue
 
-            # Execute task through ToolRegistry (which enforces permissions)
+            # Execute task through ToolRegistry with bounded retries for idempotent operations
             t_start = datetime.now(timezone.utc)
+            retries_allowed = min(task.max_retries, 3) if task.is_idempotent else 0
+            retry_count = 0
+
             tool_res = self._tool_registry.execute(
                 name=task.tool_name,
                 params=task.parameters,
                 approval_token=approval_token,
                 request_id=f"{plan.plan_id}_{task.task_id}",
             )
+
+            while tool_res.status in (ToolStatus.ERROR, ToolStatus.TIMEOUT) and retry_count < retries_allowed:
+                if cancel_token and cancel_token.is_set():
+                    is_cancelled = True
+                    break
+                retry_count += 1
+                self._audit_log.record(
+                    event_id=f"{plan.plan_id}_{task.task_id}_retry_{retry_count}",
+                    event_type=AuditEventType.TOOL_EXECUTION,
+                    subject=task.tool_name,
+                    outcome="RETRY_ATTEMPT",
+                    details={"attempt": retry_count, "error": tool_res.error},
+                )
+                time.sleep(0.02 * retry_count)
+                tool_res = self._tool_registry.execute(
+                    name=task.tool_name,
+                    params=task.parameters,
+                    approval_token=approval_token,
+                    request_id=f"{plan.plan_id}_{task.task_id}_r{retry_count}",
+                )
+
             t_end = datetime.now(timezone.utc)
+            duration_ms = (t_end - t_start).total_seconds() * 1000.0
+
+            effective_retry_count = max(retry_count, tool_res.retries_attempted)
+
+            if is_cancelled:
+                exec_record = TaskExecution(
+                    task=task,
+                    status=TaskStatus.CANCELLED,
+                    result=tool_res,
+                    error="Task execution cancelled by operator.",
+                    started_at=t_start,
+                    completed_at=t_end,
+                    duration_ms=round(duration_ms, 2),
+                    retry_count=effective_retry_count,
+                )
+                task_executions.append(exec_record)
+                continue
 
             if tool_res.status == ToolStatus.SUCCESS:
                 exec_record = TaskExecution(
@@ -192,7 +252,8 @@ class Orchestrator:
                     result=tool_res,
                     started_at=t_start,
                     completed_at=t_end,
-                    duration_ms=tool_res.execution_time_ms,
+                    duration_ms=round(duration_ms, 2),
+                    retry_count=effective_retry_count,
                 )
                 completed_task_ids.add(task.task_id)
                 task_executions.append(exec_record)
@@ -209,7 +270,8 @@ class Orchestrator:
                     error=tool_res.error,
                     started_at=t_start,
                     completed_at=t_end,
-                    duration_ms=tool_res.execution_time_ms,
+                    duration_ms=round(duration_ms, 2),
+                    retry_count=effective_retry_count,
                 )
                 task_executions.append(exec_record)
 
@@ -225,12 +287,20 @@ class Orchestrator:
                     error=tool_res.error,
                     started_at=t_start,
                     completed_at=t_end,
-                    duration_ms=tool_res.execution_time_ms,
+                    duration_ms=round(duration_ms, 2),
+                    retry_count=effective_retry_count,
                 )
                 task_executions.append(exec_record)
 
         total_duration_ms = (time.perf_counter() - start_time) * 1000.0
-        final_status = PlanStatus.FAILED if overall_plan_failed else PlanStatus.COMPLETED
+        if is_cancelled:
+            final_status = PlanStatus.CANCELLED
+            if not first_error:
+                first_error = "Plan execution cancelled by operator request."
+        elif overall_plan_failed:
+            final_status = PlanStatus.FAILED
+        else:
+            final_status = PlanStatus.COMPLETED
 
         self._audit_log.record(
             event_id=f"plan_finish_{plan.plan_id}",
@@ -258,15 +328,19 @@ class Orchestrator:
         *,
         conversation_id: str | None = None,
         request_id: str | None = None,
+        correlation_id: str | None = None,
         approval_token: str | None = None,
         timeout_seconds: float = 30.0,
+        cancel_token: threading.Event | None = None,
     ) -> ConversationTurnResponse:
         """Process one conversational user turn through safe intent parsing, planning, and execution.
 
         Requirements:
         - Bounded message length (<= 2000 chars), non-empty.
-        - Assigned request_id and conversation_id.
-        - Correlated task-journal record.
+        - Assigned request_id, conversation_id, and correlation_id.
+        - Idempotent deduplication: duplicate request_id returns existing cached response.
+        - Multi-turn context preservation and entity resolution.
+        - Correlated task-journal record with task ID.
         - Fail-closed exception and error handling without stack traces.
         - Bounded in-memory conversation history.
         """
@@ -286,9 +360,15 @@ class Orchestrator:
 
         conv_id = (conversation_id or "").strip() or "conv_default"
         req_id = (request_id or "").strip() or f"req_{uuid.uuid4().hex[:12]}"
+        corr_id = (correlation_id or "").strip() or f"corr_{uuid.uuid4().hex[:12]}"
 
-        # 2. Concurrency & duplicate submission guard
+        # 2. Check for duplicate submission / idempotency
         with self._lock:
+            existing_turns = self._conversations.get(conv_id, [])
+            for turn in existing_turns:
+                if turn.request_id == req_id:
+                    return turn
+
             if conv_id in self._pending_conversations:
                 raise RuntimeError(
                     f"A request is already in progress for conversation '{conv_id}'. Duplicate submission blocked."
@@ -296,24 +376,56 @@ class Orchestrator:
             self._pending_conversations.add(conv_id)
 
         try:
-            # 3. Intent parsing and plan creation
-            intent = IntentParser.parse(stripped)
+            # 3. Retrieve conversational context and parse intent with multi-turn awareness
+            with self._lock:
+                active_ctx = dict(self._conversation_contexts.get(conv_id, {}))
+
+            intent = IntentParser.parse(stripped, context=active_ctx, correlation_id=corr_id)
             plan = self._planner.create_plan(intent)
+
+            # Update active context with newly discovered entities
+            with self._lock:
+                new_ctx = self._conversation_contexts.setdefault(conv_id, {})
+                for k, v in intent.entities.items():
+                    if v:
+                        new_ctx[k] = v
+                new_ctx["last_intent"] = intent.intent_type.value
+                if intent.intent_type == IntentType.CLARIFICATION_REQUIRED:
+                    new_ctx["waiting_for"] = "symbol"
+                else:
+                    new_ctx.pop("waiting_for", None)
 
             # Correlate with Task Journal if available
             journal_task = None
             if self._task_service is not None and hasattr(self._task_service, "create_task"):
                 try:
                     from jarvis.tasks.models import TaskType
+                    type_map = {
+                        IntentType.MARKET_STATUS: TaskType.MARKET_SCAN,
+                        IntentType.PAPER_PORTFOLIO: TaskType.PAPER_PORTFOLIO_REVIEW,
+                        IntentType.SYSTEM_HEALTH: TaskType.SYSTEM_HEALTH_CHECK,
+                        IntentType.RESEARCH_QUERY: TaskType.RESEARCH_INGESTION,
+                        IntentType.STRATEGY_SIMULATION: TaskType.STRATEGY_EXPERIMENT,
+                        IntentType.STRATEGY_COMPARISON: TaskType.STRATEGY_EXPERIMENT,
+                    }
+                    task_t = type_map.get(intent.intent_type, TaskType.SYSTEM_HEALTH_CHECK)
                     journal_task = self._task_service.create_task(
-                        task_type=TaskType.SYSTEM_HEALTH_CHECK,
+                        task_type=task_t,
                         description=f"Turn [{req_id}]: {stripped[:60]}",
+                        idempotency_key=f"turn_{req_id}",
+                        correlation_id=corr_id,
                     )
-                except Exception:
-                    pass
+                    from jarvis.tasks.models import TaskState
+                    self._task_service.transition_state(
+                        journal_task.task_id,
+                        TaskState.RUNNING,
+                    )
+                except Exception as exc:
+                    import traceback
+                    traceback.print_exc()
 
             # 4. Safe execution
-            exec_result = self.execute_plan(plan, approval_token=approval_token)
+            exec_result = self.execute_plan(plan, approval_token=approval_token, cancel_token=cancel_token)
             duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
 
             # 5. Determine response status and synthesize human response text
@@ -322,6 +434,8 @@ class Orchestrator:
             )
             if exec_result.status == PlanStatus.COMPLETED:
                 status_str = "SUCCESS"
+            elif exec_result.status == PlanStatus.CANCELLED:
+                status_str = "CANCELLED"
             elif has_perm_denied:
                 status_str = "PERMISSION_DENIED"
             elif exec_result.status == PlanStatus.REJECTED:
@@ -335,14 +449,20 @@ class Orchestrator:
             if journal_task is not None and hasattr(self._task_service, "transition_state"):
                 try:
                     from jarvis.tasks.models import TaskState
-                    final_state = TaskState.COMPLETED if status_str == "SUCCESS" else TaskState.FAILED
+                    if exec_result.status == PlanStatus.CANCELLED:
+                        final_state = TaskState.CANCELLED
+                    elif status_str == "SUCCESS":
+                        final_state = TaskState.COMPLETED
+                    else:
+                        final_state = TaskState.FAILED
                     self._task_service.transition_state(
                         journal_task.task_id,
                         final_state,
                         result_summary=response_text[:120],
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    import traceback
+                    traceback.print_exc()
 
             # Update memory store if present
             if self._memory_service is not None and hasattr(self._memory_service, "store"):
@@ -359,15 +479,19 @@ class Orchestrator:
                                 "conversation_id": conv_id,
                                 "query": stripped,
                                 "intent": intent.intent_type.value,
+                                "entities": dict(intent.entities),
                                 "response": response_text[:200],
+                                "status": status_str,
                             },
                             created_at=now_dt,
                             updated_at=now_dt,
+                            expires_at=now_dt + timedelta(hours=4),
                             source="desktop_chat",
                         )
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    import traceback
+                    traceback.print_exc()
 
             # Format task execution summaries
             task_summaries: list[dict[str, Any]] = []
@@ -377,9 +501,11 @@ class Orchestrator:
                     "tool_name": t_exec.task.tool_name,
                     "status": t_exec.status.value,
                     "duration_ms": t_exec.duration_ms,
+                    "retry_count": t_exec.retry_count,
                     "error": t_exec.error,
                 })
 
+            assigned_task_id = journal_task.task_id if journal_task is not None else None
             turn_response = ConversationTurnResponse(
                 request_id=req_id,
                 conversation_id=conv_id,
@@ -391,6 +517,9 @@ class Orchestrator:
                 total_duration_ms=duration_ms,
                 created_at=now_iso,
                 error=exec_result.error,
+                task_id=assigned_task_id,
+                correlation_id=corr_id,
+                entities=dict(intent.entities),
             )
 
             with self._lock:
@@ -422,6 +551,9 @@ class Orchestrator:
                 total_duration_ms=duration_ms,
                 created_at=now_iso,
                 error=safe_error_msg,
+                task_id=None,
+                correlation_id=corr_id,
+                entities={},
             )
             with self._lock:
                 history = self._conversations.setdefault(conv_id, [])
@@ -441,14 +573,24 @@ class Orchestrator:
         with self._lock:
             return tuple(self._conversations.get(conv_id, []))
 
+    def get_conversation_context(
+        self,
+        conversation_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Return active context entities for a conversation."""
+        conv_id = (conversation_id or "").strip() or "conv_default"
+        with self._lock:
+            return dict(self._conversation_contexts.get(conv_id, {}))
+
     def clear_conversation_history(
         self,
         conversation_id: str | None = None,
     ) -> None:
-        """Clear conversation history for a specific conversation."""
+        """Clear conversation history and context for a specific conversation."""
         conv_id = (conversation_id or "").strip() or "conv_default"
         with self._lock:
             self._conversations.pop(conv_id, None)
+            self._conversation_contexts.pop(conv_id, None)
 
     @staticmethod
     def _synthesize_response(plan: PlanSpec, exec_result: PlanExecutionResult) -> str:
@@ -529,6 +671,19 @@ class Orchestrator:
 
         if intent_type == IntentType.SCHEDULE_TASK and first_tool_data:
             return f"Task Scheduled: Job '{first_tool_data.get('name', '')}' registered."
+
+        if intent_type == IntentType.TASK_STATUS_QUERY and first_tool_data:
+            tasks = first_tool_data.get("tasks", [])
+            total = first_tool_data.get("total_count", len(tasks))
+            if tasks:
+                t0 = tasks[0]
+                return f"Task Status: Found {total} task(s). Latest task '{t0.get('task_id')}' [{t0.get('task_type')}]: {t0.get('state')}."
+            return "Task Status: No active or recent background tasks found."
+
+        if intent_type == IntentType.NOTIFICATION_QUERY and first_tool_data:
+            notifs = first_tool_data.get("notifications", [])
+            unread = first_tool_data.get("unread_count", 0)
+            return f"Notifications: {len(notifs)} recent alert(s) on file ({unread} unread)."
 
         if intent_type == IntentType.RESEARCH_QUERY and first_tool_data:
             results = first_tool_data.get("results", [])

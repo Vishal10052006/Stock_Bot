@@ -36,6 +36,7 @@ class ChainedAuditEntry:
     tool_id: str | None
     previous_hash: str
     entry_hash: str
+    correlation_id: str | None = None
     details: Mapping[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -48,6 +49,7 @@ class ChainedAuditEntry:
             "outcome": self.outcome,
             "task_id": self.task_id,
             "tool_id": self.tool_id,
+            "correlation_id": self.correlation_id,
             "previous_hash": self.previous_hash,
             "entry_hash": self.entry_hash,
             "details": sanitize_payload(dict(self.details)),
@@ -57,16 +59,42 @@ class ChainedAuditEntry:
 class StructuredAuditTrail:
     """Thread-safe append-only structured audit trail with SHA-256 hash chaining."""
 
-    def __init__(self, persistence_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        persistence_path: Path | str | None = None,
+        max_bytes: int = 10 * 1024 * 1024,
+        backup_count: int = 5,
+    ) -> None:
         self._lock = RLock()
         self._entries: list[ChainedAuditEntry] = []
         self._persistence_path = Path(persistence_path) if persistence_path else None
+        self._max_bytes = max(1024, int(max_bytes))
+        self._backup_count = max(1, int(backup_count))
         self._last_hash = GENESIS_HASH
         if self._persistence_path and self._persistence_path.exists():
             self._load_from_disk()
 
+    def _rotate_if_needed(self) -> None:
+        """Rotate audit log file if size exceeds maximum allowed bytes."""
+        if not self._persistence_path or not self._persistence_path.exists():
+            return
+        try:
+            if self._persistence_path.stat().st_size >= self._max_bytes:
+                for i in range(self._backup_count - 1, 0, -1):
+                    sfn = self._persistence_path.with_name(f"{self._persistence_path.name}.{i}")
+                    dfn = self._persistence_path.with_name(f"{self._persistence_path.name}.{i + 1}")
+                    if sfn.exists():
+                        sfn.rename(dfn)
+                dfn = self._persistence_path.with_name(f"{self._persistence_path.name}.1")
+                self._persistence_path.rename(dfn)
+        except OSError:
+            pass
+
     def _load_from_disk(self) -> None:
-        """Load existing audit records from disk and reconstruct cryptographic chain state."""
+        """Load existing audit records from disk and reconstruct cryptographic chain state.
+
+        Recovers gracefully from partial writes or corrupt trailing lines.
+        """
         if not self._persistence_path or not self._persistence_path.exists():
             return
 
@@ -78,21 +106,26 @@ class StructuredAuditTrail:
                         line_str = line.strip()
                         if not line_str:
                             continue
-                        record = json.loads(line_str)
-                        entry = ChainedAuditEntry(
-                            entry_index=int(record["entry_index"]),
-                            event_id=str(record["event_id"]),
-                            timestamp=datetime.fromisoformat(record["timestamp"]),
-                            event_type=AuditEventType(record["event_type"]),
-                            subject=str(record["subject"]),
-                            outcome=str(record["outcome"]),
-                            task_id=record.get("task_id"),
-                            tool_id=record.get("tool_id"),
-                            previous_hash=str(record["previous_hash"]),
-                            entry_hash=str(record["entry_hash"]),
-                            details=dict(record.get("details", {})),
-                        )
-                        loaded_entries.append(entry)
+                        try:
+                            record = json.loads(line_str)
+                            entry = ChainedAuditEntry(
+                                entry_index=int(record["entry_index"]),
+                                event_id=str(record["event_id"]),
+                                timestamp=datetime.fromisoformat(record["timestamp"]),
+                                event_type=AuditEventType(record["event_type"]),
+                                subject=str(record["subject"]),
+                                outcome=str(record["outcome"]),
+                                task_id=record.get("task_id"),
+                                tool_id=record.get("tool_id"),
+                                correlation_id=record.get("correlation_id"),
+                                previous_hash=str(record["previous_hash"]),
+                                entry_hash=str(record["entry_hash"]),
+                                details=dict(record.get("details", {})),
+                            )
+                            loaded_entries.append(entry)
+                        except (json.JSONDecodeError, KeyError, ValueError):
+                            # Partial write or corrupt trailing record recovered safely
+                            break
             except Exception:
                 pass
 
@@ -118,6 +151,7 @@ class StructuredAuditTrail:
         outcome: str,
         task_id: str | None,
         tool_id: str | None,
+        correlation_id: str | None,
         details: Mapping[str, Any],
     ) -> str:
         hasher = hashlib.sha256()
@@ -130,6 +164,7 @@ class StructuredAuditTrail:
         hasher.update(outcome.encode("utf-8"))
         hasher.update((task_id or "").encode("utf-8"))
         hasher.update((tool_id or "").encode("utf-8"))
+        hasher.update((correlation_id or "").encode("utf-8"))
         payload_json = json.dumps(sanitize_payload(dict(details)), sort_keys=True)
         hasher.update(payload_json.encode("utf-8"))
         return hasher.hexdigest()
@@ -143,9 +178,10 @@ class StructuredAuditTrail:
         details: Mapping[str, Any] | None = None,
         task_id: str | None = None,
         tool_id: str | None = None,
+        correlation_id: str | None = None,
         timestamp: datetime | None = None,
     ) -> ChainedAuditEntry:
-        """Record an auditable event and append to hash chain."""
+        """Record an auditable event and append to hash chain with tamper-evident linkage."""
         now = timestamp or datetime.now(timezone.utc)
         safe_details = dict(details or {})
 
@@ -162,6 +198,7 @@ class StructuredAuditTrail:
                 outcome=outcome,
                 task_id=task_id,
                 tool_id=tool_id,
+                correlation_id=correlation_id,
                 details=safe_details,
             )
 
@@ -174,6 +211,7 @@ class StructuredAuditTrail:
                 outcome=outcome,
                 task_id=task_id,
                 tool_id=tool_id,
+                correlation_id=correlation_id,
                 previous_hash=prev_hash,
                 entry_hash=entry_hash,
                 details=safe_details,
@@ -184,12 +222,31 @@ class StructuredAuditTrail:
 
             if self._persistence_path:
                 try:
+                    self._rotate_if_needed()
                     with open(self._persistence_path, "a", encoding="utf-8") as f:
                         f.write(json.dumps(entry.as_dict()) + "\n")
+                        f.flush()
                 except OSError:
                     pass
 
         return entry
+
+    def record(
+        self,
+        event_id: str,
+        event_type: AuditEventType,
+        subject: str,
+        outcome: str,
+        details: Mapping[str, Any] | None = None,
+    ) -> ChainedAuditEntry:
+        """Compatibility method matching AuditLog.record interface for drop-in interoperability."""
+        return self.record_event(
+            event_id=event_id,
+            event_type=event_type,
+            subject=subject,
+            outcome=outcome,
+            details=details,
+        )
 
     def verify_chain_integrity(self) -> tuple[bool, int]:
         """Verify the cryptographic hash chain across all entries.
@@ -197,7 +254,12 @@ class StructuredAuditTrail:
         Returns (is_valid, count_verified).
         """
         with self._lock:
-            expected_prev = GENESIS_HASH
+            if not self._entries:
+                return True, 0
+            first_entry = self._entries[0]
+            # If entry_index is 0, must chain from GENESIS_HASH.
+            # If rotated segment where entry_index > 0, verify chain starting from first entry's previous_hash.
+            expected_prev = first_entry.previous_hash if first_entry.entry_index > 0 else GENESIS_HASH
             for idx, entry in enumerate(self._entries):
                 if entry.previous_hash != expected_prev:
                     return False, idx
@@ -211,6 +273,7 @@ class StructuredAuditTrail:
                     outcome=entry.outcome,
                     task_id=entry.task_id,
                     tool_id=entry.tool_id,
+                    correlation_id=entry.correlation_id,
                     details=entry.details,
                 )
                 if recalc != entry.entry_hash:
@@ -224,6 +287,7 @@ class StructuredAuditTrail:
         *,
         task_id: str | None = None,
         tool_id: str | None = None,
+        correlation_id: str | None = None,
         subject: str | None = None,
         event_type: AuditEventType | None = None,
         outcome: str | None = None,
@@ -236,6 +300,8 @@ class StructuredAuditTrail:
                 if task_id and e.task_id != task_id:
                     continue
                 if tool_id and e.tool_id != tool_id:
+                    continue
+                if correlation_id and e.correlation_id != correlation_id:
                     continue
                 if subject and e.subject.lower() != subject.lower():
                     continue
