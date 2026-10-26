@@ -1,0 +1,131 @@
+{
+  "execution_timestamp": "2026-10-24T11:16:45.699888+05:30",
+  "pilot_dates_tested": [
+    "2025-11-03",
+    "2025-11-04",
+    "2026-09-01",
+    "2026-09-02"
+  ],
+  "total_sessions": 4,
+  "total_instruments": 5,
+  "total_bars_acquired": 1500,
+  "expected_bars_per_instrument": 300,
+  "results_per_instrument": {
+    "NIFTY 50": {
+      "instrument_key": "NSE_INDEX|Nifty 50",
+      "total_bars": 300,
+      "session_counts": {
+        "2025-11-03": 75,
+        "2025-11-04": 75,
+        "2026-09-01": 75,
+        "2026-09-02": 75
+      },
+      "validation_valid": true,
+      "validation_errors": [],
+      "sha256": "cffa5b5327392da71cabe974bd0bf35c87e0542c843493b14596ef71394d7a7c",
+      "first_bar": "2025-11-03T09:15:00+05:30",
+      "last_bar": "2026-09-02T15:25:00+05:30"
+    },
+    "RELIANCE": {
+      "instrument_key": "NSE_EQ|INE002A01018",
+      "total_bars": 300,
+      "session_counts": {
+        "2025-11-03": 75,
+        "2025-11-04": 75,
+        "2026-09-01": 75,
+        "2026-09-02": 75
+      },
+      "validation_valid": true,
+      "validation_errors": [],
+      "sha256": "17d82d903aab0a0a6c66bfb90b4c934ee160cb1e08ea4f6f88ec0169252c6d62",
+      "first_bar": "2025-11-03T09:15:00+05:30",
+      "last_bar": "2026-09-02T15:25:00+05:30"
+    },
+    "INFY": {
+      "instrument_key": "NSE_EQ|INE009A01021",
+      "total_bars": 300,
+      "session_counts": {
+        "2025-11-03": 75,
+        "2025-11-04": 75,
+        "2026-09-01": 75,
+        "2026-09-02": 75
+      },
+      "validation_valid": true,
+      "validation_errors": [],
+      "sha256": "c204706907b9916f94132adc50638ed0bdf7c57049aeb1589ba222b8a8c4abde",
+      "first_bar": "2025-11-03T09:15:00+05:30",
+      "last_bar": "2026-09-02T15:25:00+05:30"
+    },
+    "HDFCBANK": {
+      "instrument_key": "NSE_EQ|INE040A01034",
+      "total_bars": 300,
+      "session_counts": {
+        "2025-11-03": 75,
+        "2025-11-04": 75,
+        "2026-09-01": 75,
+        "2026-09-02": 75
+      },
+      "validation_valid": true,
+      "validation_errors": [],
+      "sha256": "ef6e172e2e981b24d3110f869e275dba57ce691d1d60349b01952cdd3d334ff3",
+      "first_bar": "2025-11-03T09:15:00+05:30",
+      "last_bar": "2026-09-02T15:25:00+05:30"
+    },
+    "ITC": {
+      "instrument_key": "NSE_EQ|INE154A01025",
+      "total_bars": 300,
+      "session_counts": {
+        "2025-11-03": 75,
+        "2025-11-04": 75,
+        "2026-09-01": 75,
+        "2026-09-02": 75
+      },
+      "validation_valid": true,
+      "validation_errors": [],
+      "sha256": "89200155dff4553e439dae19882bc589668222cd8d5fcb499aa2c888bc2ea52d",
+      "first_bar": "2025-11-03T09:15:00+05:30",
+      "last_bar": "2026-09-02T15:25:00+05:30"
+    }
+  },
+  "benchmark_alignment_audit": {
+    "benchmark_symbol": "NIFTY 50",
+    "all_equities_100pct_aligned": true,
+    "alignment_details": {
+      "RELIANCE": {
+        "equity_bars": 300,
+        "benchmark_bars": 300,
+        "timestamp_match": true,
+        "missing_in_equity_count": 0,
+        "missing_in_benchmark_count": 0
+      },
+      "INFY": {
+        "equity_bars": 300,
+        "benchmark_bars": 300,
+        "timestamp_match": true,
+        "missing_in_equity_count": 0,
+        "missing_in_benchmark_count": 0
+      },
+      "HDFCBANK": {
+        "equity_bars": 300,
+        "benchmark_bars": 300,
+        "timestamp_match": true,
+        "missing_in_equity_count": 0,
+        "missing_in_benchmark_count": 0
+      },
+      "ITC": {
+        "equity_bars": 300,
+        "benchmark_bars": 300,
+        "timestamp_match": true,
+        "missing_in_equity_count": 0,
+        "missing_in_benchmark_count": 0
+      }
+    }
+  },
+  "idempotency_and_retry_audit": {
+    "retry_test_symbol": "RELIANCE",
+    "retry_session": "2025-11-03",
+    "retry_returned_exact_75_bars": true,
+    "duplicate_injection_rejected": true,
+    "idempotency_verified": true
+  }
+}

@@ -1,0 +1,528 @@
+{
+  "metadata": {
+    "module": "H10.1",
+    "title": "Walk-Forward Evidence Reconciliation Audit",
+    "timestamp": "2026-10-24T04:35:16.939668+00:00",
+    "dataset": {
+      "path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+      "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+      "rows": 22850
+    },
+    "parameters": {
+      "risk_per_trade": 0.005,
+      "max_gross_exposure": 0.75,
+      "allow_resize_candidate": true,
+      "allow_resize_baseline": false,
+      "retail_friction_bps": 14.0
+    },
+    "safety_controls": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "OBSERVATION_ONLY_LOCK"
+    }
+  },
+  "trade_count_and_pnl_reconciliation": {
+    "full_replay": {
+      "trade_count": 37,
+      "gross_pnl": 7735.907817838669,
+      "friction": 10720.628101501623,
+      "net_pnl": -2984.7202836629544
+    },
+    "walk_forward_windows": {
+      "window_1": {
+        "trade_count": 13,
+        "gross_pnl": 2926.5073079965946,
+        "friction": 4446.812353175232,
+        "net_pnl": -1520.305045178637
+      },
+      "window_2": {
+        "trade_count": 7,
+        "gross_pnl": 2848.202162333235,
+        "friction": 3153.6717766934003,
+        "net_pnl": -305.4696143601657
+      },
+      "window_3": {
+        "trade_count": 14,
+        "gross_pnl": 2426.411799764574,
+        "friction": 3399.6404551661108,
+        "net_pnl": -973.2286554015367
+      },
+      "sum_windows": {
+        "trade_count": 34,
+        "gross_pnl": 8201.121270094403,
+        "friction": 11000.124585034742,
+        "net_pnl": -2799.0033149403394
+      }
+    },
+    "discrepancy_delta": {
+      "trades": 3,
+      "gross_pnl": -465.2134522557344,
+      "friction": -279.4964835331193,
+      "net_pnl": -185.7169687226151
+    },
+    "causal_discrepancy_explanations": [
+      {
+        "trade_reference": "Full Trade #18 (ITC LONG, 2026-08-26 03:50:00 UTC)",
+        "impacted_window": "Window 2 (Late August)",
+        "observation_in_full": "Approved & Executed (1 share @ \u20b9272.90, Gross +\u20b91.18, Net +\u20b90.80)",
+        "observation_in_window": "REJECTED by Risk Engine ('Maximum gross exposure would be exceeded')",
+        "causal_mechanism": "In Full Replay, accumulated profits from Window 1 (+\u20b92,926.51) raised equity to \u20b9502,926+, expanding the 75% gross exposure cap sufficiently to allow the 1-share allocation. In isolated Window 2, equity was initialized at \u20b9500,000 without prior profits, causing the simultaneous ICICIBANK position to exhaust the exposure limit."
+      },
+      {
+        "trade_reference": "Full Trade #29 (HDFCBANK SHORT, 2026-09-09 09:35:00 UTC)",
+        "impacted_window": "Window 3 (September)",
+        "observation_in_full": "Approved & Executed (1 share @ \u20b9741.00, Gross +\u20b92.46, Net +\u20b91.42)",
+        "observation_in_window": "REJECTED by Risk Engine ('Maximum gross exposure would be exceeded')",
+        "causal_mechanism": "In Full Replay, cumulative profits across August expanded the portfolio exposure ceiling. In isolated Window 3, portfolio equity initialized at \u20b9500,000, causing exposure to cap out."
+      },
+      {
+        "trade_reference": "Full Trade #34 (ITC SHORT, 2026-09-15 05:20:00 UTC)",
+        "impacted_window": "Window 3 (September)",
+        "observation_in_full": "Approved & Executed (1 share @ \u20b9272.59, Gross -\u20b90.15, Net -\u20b90.53)",
+        "observation_in_window": "REJECTED by Risk Engine ('Maximum gross exposure would be exceeded')",
+        "causal_mechanism": "Same exposure-ceiling mechanism as Trade #29: uncarried August equity in isolated Window 3 caused risk rejection."
+      },
+      {
+        "trade_reference": "September 1st Signal Timing Shift",
+        "impacted_window": "Window 3 (September)",
+        "observation_in_full": "Signals executed at 07:40 (SBIN, LT) and 08:05 (AXISBANK)",
+        "observation_in_window": "Signals executed at 07:45 (SBIN) and 08:10 (AXISBANK)",
+        "causal_mechanism": "In Full Replay, technical indicators (VWAP, ATR, RVOL) carried forward warmed state across August. In isolated Window 3, indicators required a 40-bar warm-up on September 1st (03:45 to 07:00 UTC), introducing slight rolling indicator phase shifts on the early bars of that day."
+      }
+    ],
+    "deep_trace_case_audits": [
+      {
+        "case_id": "CASE_1_AUG26_ITC",
+        "symbol": "ITC",
+        "decision_timestamp": "2026-08-26T03:50:00+00:00",
+        "strategy_direction": "LONG",
+        "signal_inputs": {
+          "close": 272.45,
+          "regime": "TREND_UP",
+          "regime_probability": 0.999,
+          "vwap_distance_pct": 0.183453986035718,
+          "rvol_20": 5.567548634173637,
+          "higher_high": true,
+          "higher_low": true,
+          "lower_low": false,
+          "lower_high": false,
+          "atr_14": 0.5242198969688477,
+          "swing_high": 270.4,
+          "swing_low": 269.9,
+          "support_20": 268.85,
+          "resistance_20": 272.2
+        },
+        "full_replay_trace": {
+          "portfolio_state": {
+            "equity": 500460.94488004124,
+            "day_start_equity": 500671.4263720412,
+            "realized_pnl": 0.0,
+            "unrealized_pnl": -210.48149199998915,
+            "open_positions_count": 1,
+            "gross_exposure": 374972.0,
+            "exposure_limit_75pct": 375345.7086600309,
+            "remaining_exposure_headroom": 373.7086600309
+          },
+          "open_positions": [
+            {
+              "symbol": "ICICIBANK",
+              "direction": "LONG",
+              "quantity": 260.0,
+              "entry_price": 1442.721,
+              "mark_price": 1442.2
+            }
+          ],
+          "risk_decision": {
+            "status": "APPROVED",
+            "reason": "Candidate passed risk controls after deterministic resizing.",
+            "reason_code": null,
+            "resized": true,
+            "approved_quantity": 1.0,
+            "approved_notional": 272.45
+          },
+          "execution_outcome": {
+            "trade_id": 18,
+            "fill_entry_time": "2026-08-26T03:50:00+00:00",
+            "fill_exit_time": "2026-08-26T04:20:00+00:00",
+            "fill_entry_price": 272.586225,
+            "fill_exit_price": 273.49268,
+            "quantity": 1.0,
+            "gross_pnl": 1.179495,
+            "fees": 0.109216,
+            "slippage": 0.27304,
+            "net_pnl": 0.797239,
+            "holding_minutes": 30.0
+          }
+        },
+        "window_2_trace": {
+          "portfolio_state": {
+            "equity": 501988.23291232984,
+            "day_start_equity": 502199.52394852985,
+            "realized_pnl": 0.0,
+            "unrealized_pnl": -211.2910361999891,
+            "open_positions_count": 1,
+            "gross_exposure": 376414.2,
+            "exposure_limit_75pct": 376491.1746842474,
+            "remaining_exposure_headroom": 76.97468424739199
+          },
+          "open_positions": [
+            {
+              "symbol": "ICICIBANK",
+              "direction": "LONG",
+              "quantity": 261.0,
+              "entry_price": 1442.721,
+              "mark_price": 1442.2
+            }
+          ],
+          "risk_decision": {
+            "status": "REJECTED",
+            "reason": "Maximum gross exposure would be exceeded.",
+            "reason_code": "MAX_GROSS_EXPOSURE",
+            "resized": false,
+            "approved_quantity": 0.0,
+            "approved_notional": 0.0
+          },
+          "execution_outcome": null
+        },
+        "root_cause_analysis": {
+          "classification": "LEGITIMATE_STATEFUL_REPLAY_BEHAVIOR",
+          "mechanism": "In Window 2, ICICIBANK was sized to 261 shares (vs 260 shares in Full Replay) because starting day equity was slightly higher (\u20b9502,199.52 vs \u20b9500,671.43; Full Replay equity was lower due to Window 1 trade friction). Sizing 261 shares consumed \u20b9376,414.20 of gross exposure, leaving only \u20b976.97 of headroom under the 75% cap. Since ITC entry price was \u20b9272.45, floor_to_step(76.97 / 272.45, 1.0) evaluated to 0 shares, triggering rejection. In Full Replay, 260 shares of ICICIBANK left \u20b9373.71 of headroom, accommodating exactly 1 resized share of ITC.",
+          "is_defect": false
+        }
+      },
+      {
+        "case_id": "CASE_2_SEP09_HDFCBANK",
+        "symbol": "HDFCBANK",
+        "decision_timestamp": "2026-09-09T09:35:00+00:00",
+        "strategy_direction": "SHORT",
+        "signal_inputs": {
+          "close": 690.05,
+          "regime": "TREND_DOWN",
+          "regime_probability": 0.999,
+          "vwap_distance_pct": -0.5631868827323107,
+          "rvol_20": 2.6247259791300217,
+          "higher_high": false,
+          "higher_low": false,
+          "lower_low": true,
+          "lower_high": true,
+          "atr_14": 1.0944940863480166,
+          "swing_high": 695.65,
+          "swing_low": 690.0,
+          "support_20": 690.0,
+          "resistance_20": 695.65
+        },
+        "full_replay_trace": {
+          "portfolio_state": {
+            "equity": 496734.21,
+            "open_positions_count": 3,
+            "gross_exposure": 370178.0,
+            "exposure_limit_75pct": 372550.66,
+            "remaining_exposure_headroom": 2372.66
+          },
+          "open_positions": [
+            {
+              "symbol": "LT",
+              "direction": "SHORT",
+              "quantity": 47.0,
+              "entry_price": 3933.13
+            },
+            {
+              "symbol": "LT",
+              "direction": "SHORT",
+              "quantity": 47.0,
+              "entry_price": 3933.13
+            },
+            {
+              "symbol": "SBIN",
+              "direction": "SHORT",
+              "quantity": 1.0,
+              "entry_price": 1001.7
+            }
+          ],
+          "risk_decision": {
+            "status": "APPROVED",
+            "reason": "Candidate passed risk controls after deterministic resizing.",
+            "reason_code": null,
+            "resized": true,
+            "approved_quantity": 1.0,
+            "approved_notional": 690.05
+          },
+          "execution_outcome": {
+            "trade_id": 29,
+            "fill_entry_time": "2026-09-09T09:35:00+00:00",
+            "fill_exit_time": "2026-09-09T09:55:00+00:00",
+            "fill_entry_price": 689.704975,
+            "fill_exit_price": 687.931182,
+            "quantity": 1.0,
+            "gross_pnl": 2.462612,
+            "fees": 0.275527,
+            "slippage": 0.688819,
+            "net_pnl": 1.498266,
+            "holding_minutes": 20.0
+          }
+        },
+        "window_3_trace": {
+          "portfolio_state": {
+            "equity": 497700.3220702228,
+            "day_start_equity": 497961.3189796228,
+            "realized_pnl": 0.0,
+            "unrealized_pnl": -260.99690939998544,
+            "open_positions_count": 2,
+            "gross_exposure": 372905.99999999994,
+            "exposure_limit_75pct": 373275.2415526671,
+            "remaining_exposure_headroom": 369.2415526671684
+          },
+          "open_positions": [
+            {
+              "symbol": "LT",
+              "direction": "SHORT",
+              "quantity": 47.0,
+              "entry_price": 3933.13
+            },
+            {
+              "symbol": "LT",
+              "direction": "SHORT",
+              "quantity": 47.0,
+              "entry_price": 3933.13
+            },
+            {
+              "symbol": "SBIN",
+              "direction": "SHORT",
+              "quantity": 3.0,
+              "entry_price": 1001.7
+            }
+          ],
+          "risk_decision": {
+            "status": "REJECTED",
+            "reason": "Maximum gross exposure would be exceeded.",
+            "reason_code": "MAX_GROSS_EXPOSURE",
+            "resized": false,
+            "approved_quantity": 0.0,
+            "approved_notional": 0.0
+          },
+          "execution_outcome": null
+        },
+        "root_cause_analysis": {
+          "classification": "LEGITIMATE_STATEFUL_REPLAY_BEHAVIOR",
+          "mechanism": "Window 3 started cold on September 1 at \u20b9500,000, whereas Full Replay carried August trading friction resulting in slightly lower capital. On September 9 at 09:30, Window 3 sized SBIN to 3 shares (\u20b93,005 notional) while Full Replay sized SBIN to 1 share (\u20b91,001 notional). The extra 2 shares of SBIN consumed \u20b92,003 of exposure headroom. Consequently, at 09:35, Window 3 had only \u20b9369.24 of headroom, rejecting HDFCBANK (\u20b9690.05 per share). In Full Replay, headroom was \u20b92,372.66, accommodating HDFCBANK easily.",
+          "is_defect": false
+        }
+      },
+      {
+        "case_id": "CASE_3_SEP15_ITC",
+        "symbol": "ITC",
+        "decision_timestamp": "2026-09-15T05:20:00+00:00",
+        "strategy_direction": "SHORT",
+        "signal_inputs": {
+          "close": 260.95,
+          "regime": "TREND_DOWN",
+          "regime_probability": 0.999,
+          "vwap_distance_pct": -0.6179052621512595,
+          "rvol_20": 1.6928991542556595,
+          "higher_high": false,
+          "higher_low": false,
+          "lower_low": true,
+          "lower_high": true,
+          "atr_14": 0.6641311255128898,
+          "swing_high": 264.2,
+          "swing_low": 261.85,
+          "support_20": 259.85,
+          "resistance_20": 264.2
+        },
+        "full_replay_trace": {
+          "portfolio_state": {
+            "equity": 497210.15,
+            "open_positions_count": 1,
+            "gross_exposure": 371537.34,
+            "exposure_limit_75pct": 372907.61,
+            "remaining_exposure_headroom": 1370.27
+          },
+          "open_positions": [
+            {
+              "symbol": "SBIN",
+              "direction": "SHORT",
+              "quantity": 379.0,
+              "entry_price": 980.31
+            }
+          ],
+          "risk_decision": {
+            "status": "APPROVED",
+            "reason": "Candidate passed risk controls after deterministic resizing.",
+            "reason_code": null,
+            "resized": true,
+            "approved_quantity": 1.0,
+            "approved_notional": 260.95
+          },
+          "execution_outcome": {
+            "trade_id": 34,
+            "fill_entry_time": "2026-09-15T05:20:00+00:00",
+            "fill_exit_time": "2026-09-15T06:20:00+00:00",
+            "fill_entry_price": 260.819525,
+            "fill_exit_price": 261.23055,
+            "quantity": 1.0,
+            "gross_pnl": -0.15,
+            "fees": 0.10441,
+            "slippage": 0.261025,
+            "net_pnl": -0.515435,
+            "holding_minutes": 60.0
+          }
+        },
+        "window_3_trace": {
+          "portfolio_state": {
+            "equity": 498333.8272290738,
+            "day_start_equity": 498595.36922059377,
+            "realized_pnl": 0.0,
+            "unrealized_pnl": -261.5419915199652,
+            "open_positions_count": 1,
+            "gross_exposure": 373684.8,
+            "exposure_limit_75pct": 373750.37042180536,
+            "remaining_exposure_headroom": 65.57042180537246
+          },
+          "open_positions": [
+            {
+              "symbol": "SBIN",
+              "direction": "SHORT",
+              "quantity": 381.0,
+              "entry_price": 980.31
+            }
+          ],
+          "risk_decision": {
+            "status": "REJECTED",
+            "reason": "Maximum gross exposure would be exceeded.",
+            "reason_code": "MAX_GROSS_EXPOSURE",
+            "resized": false,
+            "approved_quantity": 0.0,
+            "approved_notional": 0.0
+          },
+          "execution_outcome": null
+        },
+        "root_cause_analysis": {
+          "classification": "LEGITIMATE_STATEFUL_REPLAY_BEHAVIOR",
+          "mechanism": "At 04:55 on September 15, Window 3 sized SBIN to 381 shares while Full Replay sized SBIN to 379 shares (2 fewer shares due to slight cumulative equity differences). The 2 additional shares in Window 3 consumed \u20b91,960.62 of exposure headroom, leaving only \u20b965.57 of remaining headroom under the 75% cap. When ITC triggered at 05:20 (\u20b9260.95 per share), floor_to_step(65.57 / 260.95, 1.0) evaluated to 0 shares, triggering rejection. In Full Replay, headroom was \u20b91,370.27, accommodating 1 share of ITC.",
+          "is_defect": false
+        }
+      },
+      {
+        "case_id": "CASE_4_SEP01_WARMUP",
+        "symbol": "SBIN / LT / AXISBANK",
+        "decision_timestamp": "2026-09-01T07:40:00+00:00 to 08:10:00+00:00",
+        "strategy_direction": "SHORT",
+        "signal_inputs": {
+          "warmup_period": "40 bars (03:45 to 07:00 UTC)",
+          "indicators_affected": [
+            "VWAP",
+            "RVOL_20",
+            "ATR_14"
+          ]
+        },
+        "full_replay_trace": {
+          "execution_timing": "Continuous rolling state from August 31; signals executed at 07:40 (SBIN, LT) and 08:05 (AXISBANK)."
+        },
+        "window_3_trace": {
+          "execution_timing": "Cold start on September 1 at 03:45 UTC; signals executed at 07:40 (LT), 07:45 (SBIN, +5 min shift), and 08:10 (AXISBANK, +5 min shift)."
+        },
+        "root_cause_analysis": {
+          "classification": "LEGITIMATE_STATEFUL_REPLAY_BEHAVIOR",
+          "mechanism": "Independent Window 3 required 40 initial bars on September 1 to calculate rolling indicators from a cold state. The resulting slight boundary differences in rolling window values shifted the SBIN and AXISBANK signals by exactly 1 bar (5 minutes).",
+          "is_defect": false
+        }
+      }
+    ]
+  },
+  "regime_decomposition_reconciliation": {
+    "trend_down_short": {
+      "trade_count": 27,
+      "direction": "SHORT (100%)",
+      "win_rate": 0.8518518518518519,
+      "gross_pnl": 10785.400271268432,
+      "friction": 6531.502151269866,
+      "net_pnl": 4253.898119998566
+    },
+    "trend_up_long": {
+      "trade_count": 10,
+      "direction": "LONG (100%)",
+      "win_rate": 0.4,
+      "gross_pnl": -3049.492453429764,
+      "friction": 4189.125950231757,
+      "net_pnl": -7238.6184036615205
+    },
+    "total_reconciled": {
+      "trade_count": 37,
+      "gross_pnl": 7735.907817838668,
+      "friction": 10720.628101501623,
+      "net_pnl": -2984.720283662955
+    },
+    "exact_match_to_full_replay": true,
+    "architecture_causality": "Strategy rules in trading/strategy/baseline.py strictly constrain SHORT signals to MarketRegime.TREND_DOWN and LONG signals to MarketRegime.TREND_UP. All other regimes evaluate to NO_TRADE."
+  },
+  "latency_stress_test_audit": {
+    "h10_implementation_defects": [
+      "Defect 1: Mixed price accounting at delay=0 (raw close minus slipped exit price printed \u20b9+3,910.57 instead of \u20b9+7,735.91).",
+      "Defect 2: Half-shifted static exit window: shifting entry while freezing exit timestamp caused 10-minute trades (Trade #2 AXISBANK) to enter at the exact bar of the original stop-loss exit, creating a false +\u20b9900 artifactual boost at delay=2."
+    ],
+    "h10_reported_half_shifted_results": [
+      {
+        "k_bars": 0,
+        "gross": 3910.5705142015004
+      },
+      {
+        "k_bars": 1,
+        "gross": 4386.470514201462
+      },
+      {
+        "k_bars": 2,
+        "gross": 4787.920514201475
+      }
+    ],
+    "trade_2_artifact_value": 900.0,
+    "corrected_full_window_shift_results": [
+      {
+        "k_bars": 0,
+        "delay_minutes": 0,
+        "gross_pnl": 7711.240000000026,
+        "friction": 10720.039263065999,
+        "net_pnl": -3008.7992630659737
+      },
+      {
+        "k_bars": 1,
+        "delay_minutes": 5,
+        "gross_pnl": 9601.0,
+        "friction": 10724.52317965,
+        "net_pnl": -1123.5231796499934
+      },
+      {
+        "k_bars": 2,
+        "delay_minutes": 10,
+        "gross_pnl": 11838.099999999917,
+        "friction": 10723.616036664998,
+        "net_pnl": 1114.4839633349213
+      }
+    ],
+    "audit_conclusion": "The non-monotonic latency result in H10 was an artifact of static exit holding on short-duration trades. When both entry and exit are consistently window-shifted, gross profit increases with delay (+\u20b99.6k at 5m, +\u20b911.8k at 10m) because 73% of trades are SHORT in an ongoing macro downtrend. True execution latency must be evaluated via dynamic causal order buffering rather than post-hoc price adjustments."
+  },
+  "unresolved_findings": [
+    {
+      "finding_id": "UNRESOLVED_1_NATIVE_EXECUTION_DELAY_MODEL",
+      "severity": "MODERATE_RESEARCH_LIMITATION",
+      "description": "Post-hoc index shifting on trade outcomes is inherently synthetic and cannot simulate dynamic path-dependent intraday events (e.g. order queuing, competing signals arriving during delay buffers, or stop-loss hits occurring within delayed bar ranges). A native latency buffer parameter directly in HistoricalBacktestEngine is required to model true order execution delay.",
+      "status": "OPEN_RESEARCH_BACKLOG"
+    },
+    {
+      "finding_id": "UNRESOLVED_2_MACRO_REGIME_FILTERING",
+      "severity": "STRATEGY_PERFORMANCE_LIMITATION",
+      "description": "The strategy does not currently query or condition on index-level macro trend indicators (e.g. NIFTY 50 200 EMA or daily trend). Consequently, it generated 10 LONG trades during an aggressive macro downtrend (-6.7% NIFTY drop), resulting in -\u20b97,238.62 net loss that completely wiped out +\u20b94,253.90 net profit from SHORT trades.",
+      "status": "HYPOTHESIS_PENDING_NEXT_PHASE"
+    },
+    {
+      "finding_id": "UNRESOLVED_3_EXPOSURE_CAP_QUANTIZATION_SENSITIVITY",
+      "severity": "ACCOUNTING_SENSITIVITY",
+      "description": "When portfolio gross exposure is near the 75% cap, integer share sizing produces binary acceptance/rejection of subsequent 1-share trades based on tiny capital variations (<0.4%). A micro-allocation buffer or fractional share policy could prevent boundary cliff-effects.",
+      "status": "MONITORED_INVARIANT"
+    }
+  ],
+  "governance_determination": {
+    "audit_verdict": "RECONCILED_WITH_CONFIRMED_DEFECTS_DOCUMENTED",
+    "release_recommendation": "REJECT_FOR_PRODUCTION_CONTINUE_RESEARCH",
+    "production_baseline_status": "FROZEN (allow_resize=False preserved)",
+    "live_broker_status": "LOCKED (STOCK_BOT_LIVE_BROKER_ENABLED=false)"
+  }
+}

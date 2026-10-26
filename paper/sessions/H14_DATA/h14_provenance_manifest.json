@@ -1,0 +1,90 @@
+{
+  "manifest_version": "1.0.0",
+  "milestone": "H14",
+  "generated_at": "2026-10-24T11:00:02.272104+05:30",
+  "qualification_verdict": "BLOCKED_UNQUALIFIED",
+  "dataset_metadata": {
+    "universe_size": 11,
+    "benchmark": "NIFTY 50",
+    "equities": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "target_interval": "5m",
+    "target_period_start": "2025-10-24",
+    "target_period_end": "2026-10-24",
+    "target_trading_sessions_required": 120,
+    "target_trading_sessions_planned": 248
+  },
+  "provider_preflight_summary": {
+    "primary_canonical_provider": "Upstox V3 Historical Candle API",
+    "account_tier": "UPSTOX_FREE_RETAIL",
+    "tier_depth_limit_days": 30,
+    "network_sandbox_mode": "ACTIVE (Standard Sandbox Mode / BypassSandbox: false)",
+    "acquisition_blocker": "BLOCKED_BY_TIER_LIMITATION_AND_NETWORK_SANDBOX"
+  },
+  "qualification_gates": {
+    "overall_qualification_status": "BLOCKED_UNQUALIFIED",
+    "gates_evaluated": [
+      {
+        "gate_number": 1,
+        "name": "Documented provenance and permitted use",
+        "status": "FAIL_BLOCKED",
+        "reason": "Current Upstox free tier is capped at 30 days lookback; Yahoo Finance ToS prohibits commercial use; no commercial institutional license currently active."
+      },
+      {
+        "gate_number": 2,
+        "name": "At least 120 qualifying trading sessions",
+        "status": "FAIL_BLOCKED",
+        "reason": "Available lookback on active Upstox free tier is <=30 days (~21 sessions), far below the mandated 120 qualifying trading sessions."
+      },
+      {
+        "gate_number": 3,
+        "name": "Universe alignment (10 equities + NIFTY 50)",
+        "status": "PASS",
+        "reason": "All 10 target equities and NIFTY 50 benchmark are mapped to canonical Upstox instrument keys in local reference master."
+      },
+      {
+        "gate_number": 4,
+        "name": "Verified benchmark alignment and quantified data gaps",
+        "status": "BLOCKED",
+        "reason": "Cannot verify session synchronization or measure bar gaps across 120+ sessions when underlying historical data is unacquired."
+      },
+      {
+        "gate_number": 5,
+        "name": "Reproducible normalization and validation",
+        "status": "BLOCKED",
+        "reason": "HistoricalMarketDataPipeline and HistoricalDatasetValidator are verified and ready, but awaiting complete acquisition."
+      },
+      {
+        "gate_number": 6,
+        "name": "Frozen content hashes and deterministic manifest",
+        "status": "PASS_ON_SCHEMA_BLOCKED_ON_PAYLOAD",
+        "reason": "Deterministic manifest schema and hashing engine implemented; actual payload marked UNQUALIFIED due to upstream acquisition blocker."
+      }
+    ],
+    "pass_count": 1,
+    "fail_blocked_count": 5
+  },
+  "stop_conditions_enforced": {
+    "synthetic_data_fabrication_attempted": false,
+    "bearish_slice_recycling_attempted": false,
+    "candidate_strategy_promoted": false,
+    "live_broker_enabled": false,
+    "frozen_production_baseline_maintained": true
+  },
+  "artifact_hashes": {
+    "h14_provider_preflight_audit.json": "815b2c9166387d74286d8c68a00bbff50f9d6347d8b42b3aa4a6b78c1bc4712e",
+    "h14_vendor_qualification_comparison.json": "470b128284f5f6238f1b6ad53fd27c7e281cadf463de5e114626d4df0e72cde1",
+    "h14_backfill_execution_status.json": "84ccdb21f4b60584b7e537f4cbdd8456a6af56c618a593a51d1e65db47f792cc",
+    "h14_provenance_manifest.json": "SELF"
+  }
+}

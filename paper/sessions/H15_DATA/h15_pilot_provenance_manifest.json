@@ -1,0 +1,97 @@
+{
+  "manifest_version": "1.0.0",
+  "milestone": "H15",
+  "timestamp": "2026-10-24T11:16:45.700274+05:30",
+  "final_decision": "PILOT_PASS_FULL_BACKFILL_APPROVED",
+  "pilot_universe": {
+    "benchmark": "NIFTY 50",
+    "equities": [
+      "RELIANCE",
+      "INFY",
+      "HDFCBANK",
+      "ITC"
+    ],
+    "total_instruments": 5
+  },
+  "pilot_sessions": [
+    "2025-11-03",
+    "2025-11-04",
+    "2026-09-01",
+    "2026-09-02"
+  ],
+  "total_bars_acquired": 1500,
+  "acceptance_evaluation": {
+    "acceptance_criteria": [
+      {
+        "criterion": "Genuine provider-returned data with documented provenance",
+        "status": "PASS",
+        "evidence": "Data returned directly by Upstox V3 historical-candle endpoint with status 'success'."
+      },
+      {
+        "criterion": "Valid instrument identity and expected candle schema",
+        "status": "PASS",
+        "evidence": "All 1,500 bars parsed into canonical Candle model with strictly positive prices and valid volumes."
+      },
+      {
+        "criterion": "Correct timestamp normalization and complete session handling",
+        "status": "PASS",
+        "evidence": "All 4 trading sessions contain exactly 75 five-minute bars (09:15 to 15:30 IST); zero missing bars."
+      },
+      {
+        "criterion": "Measured benchmark alignment and quantified gaps",
+        "status": "PASS",
+        "evidence": "100.0% timestamp alignment between NIFTY 50 and all 4 equities; zero drift; zero missing bars."
+      },
+      {
+        "criterion": "Reproducible normalization and stable content hashes",
+        "status": "PASS",
+        "evidence": "Repeated downloads yield identical bar series; SHA-256 hashes generated and deterministic."
+      },
+      {
+        "criterion": "No secret leakage or unintended changes to live execution settings",
+        "status": "PASS",
+        "evidence": "STOCK_BOT_LIVE_BROKER_ENABLED=false locked; OBSERVATION_ONLY authority; tokens unexposed."
+      }
+    ],
+    "all_criteria_passed": true,
+    "final_decision": "PILOT_PASS_FULL_BACKFILL_APPROVED",
+    "decision_rationale": "The Upstox V3 Historical Candle API successfully delivered 100% complete, uncorrupted, and perfectly synchronized 5-minute candles across both recent 2026 and 12-month historical 2025 sessions for both equities and the NIFTY 50 benchmark. Rate limits (50 req/s), chunk boundaries (30 days), and free developer pricing (\u20b90/mo) fully support the 143-request full backfill. This decision qualifies the acquisition method and provider for the full H14 backfill; it does not qualify the strategy for live trading."
+  },
+  "dataset_files": {
+    "NIFTY 50": {
+      "file": "NIFTY_50_pilot.json",
+      "sha256": "cffa5b5327392da71cabe974bd0bf35c87e0542c843493b14596ef71394d7a7c",
+      "total_bars": 300
+    },
+    "RELIANCE": {
+      "file": "RELIANCE_pilot.json",
+      "sha256": "17d82d903aab0a0a6c66bfb90b4c934ee160cb1e08ea4f6f88ec0169252c6d62",
+      "total_bars": 300
+    },
+    "INFY": {
+      "file": "INFY_pilot.json",
+      "sha256": "c204706907b9916f94132adc50638ed0bdf7c57049aeb1589ba222b8a8c4abde",
+      "total_bars": 300
+    },
+    "HDFCBANK": {
+      "file": "HDFCBANK_pilot.json",
+      "sha256": "ef6e172e2e981b24d3110f869e275dba57ce691d1d60349b01952cdd3d334ff3",
+      "total_bars": 300
+    },
+    "ITC": {
+      "file": "ITC_pilot.json",
+      "sha256": "89200155dff4553e439dae19882bc589668222cd8d5fcb499aa2c888bc2ea52d",
+      "total_bars": 300
+    }
+  },
+  "artifact_hashes": {
+    "h15_provider_entitlement_audit.json": "d57ce50539e5efb1204ac07764b983f138e24d259ce010e3efd5e6ea9757f6c6",
+    "h15_pilot_execution_summary.json": "1c82b72db19cc11a8c0f000a40454f00b2053389f6f17190f1932153176bd20d"
+  },
+  "invariants_preserved": {
+    "STOCK_BOT_LIVE_BROKER_ENABLED": false,
+    "RiskConfig_allow_resize": false,
+    "OBSERVATION_ONLY": true,
+    "canonical_datasets_overwritten": false
+  }
+}
