@@ -428,11 +428,7 @@ class TestDesktopServerUnifiedEndpoints:
 
     @pytest.fixture
     def desktop_server_port(self) -> int:
-        import socket
-
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]
+        return 0
 
     @pytest.fixture
     def running_server(
@@ -464,10 +460,11 @@ class TestDesktopServerUnifiedEndpoints:
             memory_service=mem_svc,
             notification_sink=sink,
         )
+        actual_port = server.server_address[1]
 
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        yield f"http://127.0.0.1:{desktop_server_port}"
+        yield f"http://127.0.0.1:{actual_port}"
         server.shutdown()
         server.server_close()
 

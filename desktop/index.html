@@ -5,17 +5,124 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>STOCK_BOT Desktop — Stock Scanner</title>
 <style>
-:root{font-family:Inter,system-ui,sans-serif;background:#0b1020;color:#e7ecf7}
-*{box-sizing:border-box}body{margin:0}header{padding:18px 22px;border-bottom:1px solid #26304a;display:flex;justify-content:space-between;gap:16px}
-h1,h2,p{margin:0}.layout{display:grid;grid-template-columns:210px 1fr;min-height:calc(100vh - 69px)}
-nav{border-right:1px solid #26304a;padding:12px}.nav{width:100%;padding:10px;margin:4px 0;background:#121a2e;color:#cbd5e1;border:1px solid #26304a;border-radius:8px;text-align:left;cursor:pointer}.nav.active{border-color:#7aa2ff;color:#fff}
-main{padding:20px;overflow:auto}.view{display:none}.view.active{display:block}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.card{background:#11192c;border:1px solid #26304a;border-radius:12px;padding:16px}.label{font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}.value{font-size:24px;margin-top:6px}.ok{color:#7ee2a8}.warn{color:#ffd166}.bad{color:#ff8d8d}pre{white-space:pre-wrap;word-break:break-word;color:#b8c4d9}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #202a42}.btn{padding:8px 12px;border-radius:8px;border:1px solid #33405f;background:#18223a;color:#fff;cursor:pointer}.muted{color:#94a3b8}
-.badge{padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;display:inline-block}.badge-ok{background:#14532d;color:#86efac;border:1px solid #22c55e}.badge-warn{background:#713f12;color:#fde047;border:1px solid #eab308}.badge-bad{background:#7f1d1d;color:#fca5a5;border:1px solid #ef4444}.badge-muted{background:#1e293b;color:#94a3b8;border:1px solid #475569}.table{width:100%;border-collapse:collapse;margin-top:10px}.table th{text-align:left;color:#94a3b8;font-size:12px;padding:8px;border-bottom:1px solid #26304a}.table td{padding:8px;border-bottom:1px solid #1a233a;font-size:13px}.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-@media(max-width:760px){.layout{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid #26304a;display:flex;overflow:auto}.nav{min-width:max-content}}
+:root{
+  --bg-pitch:#060709;
+  --bg-card:#0d0e14;
+  --bg-card-elevated:#13141d;
+  --border-subtle:#1f202c;
+  --border-highlight:#2c2e3e;
+  --yellow-primary:#ffd60a;
+  --yellow-amber:#f59e0b;
+  --yellow-dim:rgba(255,214,10,0.12);
+  --yellow-glow:0 0 16px rgba(255,214,10,0.35);
+  --red-primary:#ff3b4e;
+  --red-crimson:#dc2626;
+  --red-dim:rgba(255,59,78,0.14);
+  --red-glow:0 0 16px rgba(255,59,78,0.4);
+  --text-white:#ffffff;
+  --text-main:#f3f4f6;
+  --text-muted:#9ca3af;
+  --text-dim:#6b7280;
+  font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"JetBrains Mono",sans-serif;
+  background:var(--bg-pitch);
+  color:var(--text-main);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:radial-gradient(circle at 50% -120px,rgba(255,214,10,0.12),rgba(255,59,78,0.06) 45%,transparent 75%),#060709;
+  min-height:100vh;
+  color:var(--text-main);
+  overflow-x:hidden;
+}
+header{
+  padding:14px 24px;
+  border-bottom:1px solid var(--border-subtle);
+  background:rgba(10,11,16,0.94);
+  backdrop-filter:blur(14px);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  position:sticky;
+  top:0;
+  z-index:100;
+  box-shadow:0 4px 24px rgba(0,0,0,0.7);
+}
+.brand-header{display:flex;align-items:center;gap:12px}
+.brand-badge-dot{width:11px;height:11px;border-radius:50%;background:#ffd60a;box-shadow:0 0 14px #ffd60a;position:relative}
+.brand-badge-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid #ffd60a;animation:pulseDot 2s infinite ease-out}
+@keyframes pulseDot{0%{transform:scale(0.9);opacity:1}100%{transform:scale(2.2);opacity:0}}
+h1{font-size:18px;font-weight:900;letter-spacing:0.04em;color:#ffffff;display:flex;align-items:center;gap:8px;margin:0}
+h1 .gold{color:#ffd60a}
+h2{font-size:17px;font-weight:850;color:#ffffff;letter-spacing:0.03em;margin:0}
+p{margin:0}
+.header-meta{display:flex;align-items:center;gap:10px}
+.theme-pill{font-size:10px;font-weight:800;font-family:ui-monospace,monospace;padding:5px 11px;border-radius:999px;background:rgba(255,214,10,0.1);border:1px solid rgba(255,214,10,0.35);color:#ffd60a;letter-spacing:0.06em}
+#lock{padding:6px 14px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:0.08em;text-transform:uppercase;font-family:ui-monospace,monospace;background:rgba(255,59,78,0.12);border:1px solid rgba(255,59,78,0.5);color:#ff3b4e;box-shadow:0 0 14px rgba(255,59,78,0.25)}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 66px)}
+nav{border-right:1px solid var(--border-subtle);padding:14px 10px;background:#09090e;display:flex;flex-direction:column;gap:3px}
+.nav{width:100%;padding:10px 14px;margin:1px 0;background:#0d0e14;color:#9ca3af;border:1px solid #1a1b26;border-radius:8px;text-align:left;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:0.02em;transition:all 0.18s ease;display:flex;align-items:center;justify-content:space-between}
+.nav:hover{background:#14151e;border-color:rgba(255,214,10,0.3);color:#ffffff;transform:translateX(2px)}
+.nav.active{background:linear-gradient(90deg,rgba(255,214,10,0.16) 0%,rgba(255,214,10,0.02) 100%);border-color:#ffd60a;border-left:3px solid #ffd60a;color:#ffd60a;box-shadow:0 2px 14px rgba(0,0,0,0.6)}
+main{padding:24px;overflow:auto;background:radial-gradient(ellipse at 50% 0%,#15130b 0%,#08080c 60%,#060709 100%)}
+.view{display:none}
+.view.active{display:block;animation:fadeInView 0.2s ease-out}
+@keyframes fadeInView{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:linear-gradient(180deg,#13141d 0%,#0d0e14 100%);border:1px solid #222330;border-radius:12px;padding:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.05),0 10px 28px rgba(0,0,0,0.6);transition:border-color 0.2s,box-shadow 0.2s}
+.card:hover{border-color:rgba(255,214,10,0.25)}
+.label{font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.07em;font-weight:700}
+.value{font-size:24px;font-weight:900;margin-top:6px;color:#ffffff;font-family:Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:-0.01em}
+.ok{color:#ffd60a!important}
+.warn{color:#f59e0b!important}
+.bad{color:#ff3b4e!important}
+pre{white-space:pre-wrap;word-break:break-word;color:#e2e8f0;background:#08080d;border:1px solid #1f202c;border-radius:8px;padding:12px;font-family:ui-monospace,monospace;font-size:12px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #1b1c26;font-size:13px}
+.btn{padding:9px 14px;border-radius:8px;border:1px solid #2a2b3b;background:#14151e;color:#f3f4f6;cursor:pointer;font-size:12px;font-weight:750;transition:all 0.15s ease;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#ffd60a;color:#ffd60a;background:#1a1b27;transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,0.5)}
+.btn:active{transform:translateY(0)}
+.btn-primary,.btn.accept{background:linear-gradient(135deg,#ffd60a,#eab308);border-color:#ffd60a;color:#07070a;font-weight:900;box-shadow:0 0 16px rgba(255,214,10,0.3)}
+.btn-primary:hover,.btn.accept:hover{background:#ffea00;color:#000}
+.btn-danger,.btn.reject{background:linear-gradient(135deg,#ff3b4e,#dc2626);border-color:#ff3b4e;color:#ffffff;font-weight:850;box-shadow:0 0 16px rgba(255,59,78,0.35)}
+.muted{color:#9ca3af}
+.badge{padding:4px 9px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:0.04em;display:inline-block;font-family:ui-monospace,monospace}
+.badge-ok{background:rgba(255,214,10,0.12);color:#ffd60a;border:1px solid rgba(255,214,10,0.45);box-shadow:0 0 10px rgba(255,214,10,0.18)}
+.badge-warn{background:rgba(245,158,11,0.14);color:#fbbf24;border:1px solid rgba(245,158,11,0.45)}
+.badge-bad{background:rgba(255,59,78,0.14);color:#ff3b4e;border:1px solid rgba(255,59,78,0.5);box-shadow:0 0 12px rgba(255,59,78,0.25)}
+.badge-muted{background:#15161f;color:#9ca3af;border:1px solid #2a2b3b}
+.table{width:100%;border-collapse:collapse;margin-top:12px}
+.table th{text-align:left;color:#ffd60a;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.07em;padding:10px 12px;border-bottom:2px solid #262736;background:#101118}
+.table td{padding:10px 12px;border-bottom:1px solid #1a1b25;font-size:13px;color:#f3f4f6}
+.table tr:hover td{background:rgba(255,214,10,0.03)}
+.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+input,select,textarea{background:#090a0f!important;color:#ffffff!important;border:1px solid #242533!important;border-radius:7px;padding:8px 11px;font-size:12px;outline:none;transition:border-color 0.2s,box-shadow 0.2s}
+input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shadow:0 0 0 3px rgba(255,214,10,0.2)!important}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-track{background:#07070a}
+::-webkit-scrollbar-thumb{background:#262736;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#ffd60a}
+@media(max-width:760px){
+  .layout{grid-template-columns:1fr}
+  nav{border-right:0;border-bottom:1px solid var(--border-subtle);flex-direction:row;overflow:auto}
+  .nav{min-width:max-content}
+}
 </style>
 </head>
 <body>
-<header><div><h1>STOCK_BOT Desktop</h1><p class="muted">D01–D10 operator interface · observation/composition only</p></div><strong id="lock" class="ok">LIVE BROKER: LOCKED</strong></header>
+<header>
+  <div class="brand-header">
+    <div class="brand-badge-dot"></div>
+    <div>
+      <h1>STOCK_BOT <span style="color:#ffd60a">Desktop</span></h1>
+      <p class="muted">D01–D10 operator interface · observation/composition only</p>
+    </div>
+  </div>
+  <div class="header-meta">
+    <span class="theme-pill">THEME: RED · YELLOW · BLACK</span>
+    <strong id="lock" class="ok">LIVE BROKER: LOCKED</strong>
+  </div>
+</header>
 <div class="layout"><nav id="nav"></nav><main id="main"></main></div>
 <script>
 const DEFAULT={
@@ -37,11 +144,14 @@ const DEFAULT={
   chat:{status:"READY",conversation_id:"conv_default",messages:[],authority:"OBSERVATION_ONLY"},
   live_review:{status:"OFFLINE",symbol:null,last_price:null,candle_timestamp:null,candle_age_seconds:null,freshness_state:"OFFLINE",freshness_reason:"No live snapshot loaded",snapshot_timestamp:null,signal:"WAIT",direction:null,entry_price:null,stop_loss_price:null,target_price:null,risk_reward:null,setup_status:null,gates_summary:{},authority:"OBSERVATION_ONLY",live_broker_locked:true},
   health:{status:"UNKNOWN",services:[],snapshot_available:false,snapshot_freshness:"MISSING",snapshot_path:null,live_broker_locked:true,authority:"OBSERVATION_ONLY",checked_at:null,details:{}},
-  notifications:{status:"EMPTY",notifications:[],total_count:0,authority:"OBSERVATION_ONLY"}
+  notifications:{status:"EMPTY",notifications:[],total_count:0,authority:"OBSERVATION_ONLY"},
+  config:{status:"ACTIVE",theme:"red_yellow_black",feed_interval:5.0,sound_enabled:true,risk_reward_min:1.5,max_drawdown_pct:2.0,slippage_bps:5,authority:"OBSERVATION_ONLY"}
  }
 };
 const snapshot=window.STOCK_BOT_SNAPSHOT||DEFAULT;
-const allNames=[["scanner","Stock Scanner"],["market","Market Dashboard"],["live_review","Live Market Review"],["health","System Health"],["chat","Jarvis Assistant"],["tasks","Tasks & Scheduler"],["memory","Memory & Context"],["notifications","Notifications"],["prediction","Prediction"],["explanation","Explanation"],["research","Research / News"],["screen","Screen Observer"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["paper","Paper Account"],["replay","Session Replay"]];
+if(!snapshot.views) snapshot.views={};
+if(!snapshot.views.config) snapshot.views.config=DEFAULT.views.config;
+const allNames=[["scanner","Stock Scanner"],["market","Market Dashboard"],["live_review","Live Market Review"],["health","System Health"],["config","⚙️ Configuration"],["chat","Jarvis Assistant"],["tasks","Tasks & Scheduler"],["memory","Memory & Context"],["notifications","Notifications"],["prediction","Prediction"],["explanation","Explanation"],["research","Research / News"],["screen","Screen Observer"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["paper","Paper Account"],["replay","Session Replay"]];
 const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
 let active=names[0]?names[0][0]:"scanner";
 let lastRefreshTime=new Date(),isRefreshing=false;
@@ -357,6 +467,178 @@ function loadResearchData() {
  });
 }
 
+let hypothesesList = [];
+let hypothesisSymbolFilter = "ALL";
+let hypothesisStatusFilter = "ALL";
+let isHypothesesLoaded = false;
+let isBacktestRunning = {};
+
+function loadHypothesesData() {
+ let url = '/api/hypotheses?';
+ if (hypothesisSymbolFilter !== "ALL") url += 'symbol=' + encodeURIComponent(hypothesisSymbolFilter) + '&';
+ if (hypothesisStatusFilter !== "ALL") url += 'status=' + encodeURIComponent(hypothesisStatusFilter) + '&';
+ fetch(url)
+ .then(r => r.json())
+ .then(data => {
+  hypothesesList = data.hypotheses || [];
+  isHypothesesLoaded = true;
+  if (active === "research") renderView(active);
+ })
+ .catch(err => {
+  console.error("Failed loading hypotheses", err);
+ });
+}
+
+function filterHypothesisSymbol(sym) {
+ hypothesisSymbolFilter = sym;
+ loadHypothesesData();
+}
+
+function filterHypothesisStatus(st) {
+ hypothesisStatusFilter = st;
+ loadHypothesesData();
+}
+
+function openCreateHypothesisModal() {
+ const m = document.getElementById("create-hypothesis-modal");
+ if (m) {
+  m.style.display = "flex";
+  const msg = document.getElementById("modal-hypo-msg");
+  if (msg) msg.textContent = "";
+ }
+}
+
+function closeCreateHypothesisModal() {
+ const m = document.getElementById("create-hypothesis-modal");
+ if (m) m.style.display = "none";
+}
+
+function openHypothesisBuilderFromEvidence(title, source, provHash, availAt, sym) {
+ openCreateHypothesisModal();
+ const symEl = document.getElementById("modal-hypo-sym");
+ const titleEl = document.getElementById("modal-hypo-title");
+ const qEl = document.getElementById("modal-hypo-question");
+ const stmtEl = document.getElementById("modal-hypo-statement");
+ const ratEl = document.getElementById("modal-hypo-rationale");
+ const edgeEl = document.getElementById("modal-hypo-edge");
+ const hashEl = document.getElementById("modal-hypo-hash");
+ const srcEl = document.getElementById("modal-hypo-source");
+ const availEl = document.getElementById("modal-hypo-avail");
+
+ if (symEl && sym) symEl.value = sym;
+ if (titleEl) titleEl.value = "Hypothesis: " + String(title || "").slice(0, 50);
+ if (qEl) qEl.value = "Does " + (source || "research") + " context produce a repeatable 5m edge on " + (sym || "asset") + "?";
+ if (stmtEl) stmtEl.value = "Under HIGH_VOLATILITY regimes, post-announcement price momentum continues in the news direction over the next 3 bars.";
+ if (ratEl) ratEl.value = "Empirical market reaction to verified regulatory/exchange filings creates asymmetric intraday liquidity.";
+ if (edgeEl) edgeEl.value = "Expected positive net drift of >= 0.25% after 14.0 bps round-trip transaction costs.";
+ if (hashEl) hashEl.value = provHash || "";
+ if (srcEl) srcEl.value = source || "";
+ if (availEl) availEl.value = availAt || "";
+}
+
+function closeInspectHypothesisModal() {
+ const m = document.getElementById("inspect-hypothesis-modal");
+ if (m) m.style.display = "none";
+}
+
+function inspectHypothesis(hypoId) {
+ const h = hypothesesList.find(x => x.hypothesis_id === hypoId);
+ const m = document.getElementById("inspect-hypothesis-modal");
+ const titleEl = document.getElementById("inspect-hypo-title");
+ const bodyEl = document.getElementById("inspect-hypo-body");
+ if (!m || !h) return;
+ if (titleEl) titleEl.textContent = "Hypothesis Specification: " + h.hypothesis_id + " (" + h.version + ")";
+ if (bodyEl) {
+  bodyEl.innerHTML = '<pre style="background:#0b1020;padding:12px;border-radius:8px;color:#a5b4fc;font-size:12px;max-height:480px;overflow:auto;">' + esc(JSON.stringify(h, null, 2)) + '</pre>';
+ }
+ m.style.display = "flex";
+}
+
+async function triggerHypothesisBacktest(hypoId) {
+ if (isBacktestRunning[hypoId]) return;
+ isBacktestRunning[hypoId] = true;
+ const btn = document.getElementById("backtest-btn-" + hypoId);
+ if (btn) btn.innerText = "⚡ Replaying...";
+ try {
+  const res = await fetch("/api/hypotheses/" + encodeURIComponent(hypoId) + "/backtest", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({starting_equity: 100000, quantity: 10})
+  });
+  const data = await res.json();
+  isBacktestRunning[hypoId] = false;
+  if (!res.ok) {
+   alert("Backtest failed: " + (data.error || "Unknown error"));
+  } else {
+   await loadHypothesesData();
+  }
+ } catch (e) {
+  isBacktestRunning[hypoId] = false;
+  alert("Backtest network error: " + e.message);
+ }
+}
+
+async function submitCreateHypothesis() {
+ const sym = (document.getElementById("modal-hypo-sym").value || "").trim().toUpperCase();
+ const title = (document.getElementById("modal-hypo-title").value || "").trim();
+ const q = (document.getElementById("modal-hypo-question").value || "").trim();
+ const stmt = (document.getElementById("modal-hypo-statement").value || "").trim();
+ const rat = (document.getElementById("modal-hypo-rationale").value || "").trim();
+ const edge = (document.getElementById("modal-hypo-edge").value || "").trim();
+ const regime = document.getElementById("modal-hypo-regime").value;
+ const tf = document.getElementById("modal-hypo-tf").value;
+ const hash = (document.getElementById("modal-hypo-hash").value || "").trim();
+ const src = (document.getElementById("modal-hypo-source").value || "").trim();
+ const avail = (document.getElementById("modal-hypo-avail").value || "").trim();
+ const msgEl = document.getElementById("modal-hypo-msg");
+
+ if (!sym || !title || !stmt || !edge) {
+  if (msgEl) msgEl.textContent = "Symbol, Title, Hypothesis Statement, and Expected Edge are required.";
+  return;
+ }
+
+ const payload = {
+  target_symbol: sym,
+  title: title,
+  research_question: q || "Does this setup produce positive risk-adjusted returns?",
+  hypothesis_statement: stmt,
+  rationale: rat || "Empirical momentum under market regime.",
+  expected_edge: edge,
+  market_regime: regime,
+  timeframe: tf,
+  market: "NSE_CASH"
+ };
+
+ if (hash && hash.length === 64) {
+  payload.evidence_references = [{
+   evidence_id: "EVID-" + sym + "-" + Date.now(),
+   source_id: src || "RESEARCH_PANEL",
+   title: title,
+   available_at: avail || new Date().toISOString(),
+   provenance_hash: hash,
+   claim_type: "SOURCE_REPORTED",
+   credibility_score: 0.85
+  }];
+ }
+
+ try {
+  const res = await fetch("/api/hypotheses", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+   if (msgEl) msgEl.textContent = data.error || "Failed to create hypothesis.";
+  } else {
+   closeCreateHypothesisModal();
+   await loadHypothesesData();
+  }
+ } catch (e) {
+  if (msgEl) msgEl.textContent = "Network error: " + e.message;
+ }
+}
+
 function renderResearch(v) {
  const status = v.status || "NO_EVIDENCE";
  const items = Array.isArray(v.items) ? v.items : [];
@@ -447,6 +729,12 @@ function renderResearch(v) {
    const provHash = it.provenance_hash ? it.provenance_hash.slice(0, 16) : '—';
    const extUrl = it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;margin-left:8px;">🔗 View Source</a>' : '';
 
+   const safeTitle = (it.title || "").replace(/'/g, "\\'");
+   const safeSrc = (it.source || "").replace(/'/g, "\\'");
+   const safeHash = (it.provenance_hash || "").replace(/'/g, "\\'");
+   const safeAvail = (it.available_at || "").replace(/'/g, "\\'");
+   const safeSym = (it.symbols && it.symbols[0] ? it.symbols[0] : activeSym).replace(/'/g, "\\'");
+
    return '<div class="card" style="margin-top:12px;background:#11192c;border:1px solid #26304a;">' +
     '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px;">' +
      '<div>' +
@@ -465,9 +753,12 @@ function renderResearch(v) {
      '</div>' +
     '</div>' +
     '<div style="background:#0b1020;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5;color:#cbd5e1;margin:10px 0;">' + esc(it.context) + '</div>' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748b;border-top:1px solid #1e293b;padding-top:8px;margin-top:4px;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748b;border-top:1px solid #1e293b;padding-top:8px;margin-top:4px;flex-wrap:wrap;gap:8px;">' +
      '<span>Provenance SHA-256: <code style="color:#94a3b8;">' + esc(provHash) + '...</code> · Credibility: <b style="color:#94a3b8;">' + (it.credibility_score != null ? it.credibility_score.toFixed(2) : "—") + '</b></span>' +
-     '<span style="color:#f59e0b;font-style:italic;">⚠️ ' + esc(it.causality_note || "Temporal correlation only") + '</span>' +
+     '<div style="display:flex;align-items:center;gap:10px;">' +
+      '<span style="color:#f59e0b;font-style:italic;">⚠️ ' + esc(it.causality_note || "Temporal correlation only") + '</span>' +
+      '<button class="btn" onclick="openHypothesisBuilderFromEvidence(\'' + safeTitle + '\', \'' + safeSrc + '\', \'' + safeHash + '\', \'' + safeAvail + '\', \'' + safeSym + '\')" style="padding:3px 10px;font-size:11px;background:#1e3a8a;border-color:#3b82f6;color:#93c5fd;">🧪 Formulate Hypothesis</button>' +
+     '</div>' +
     '</div>' +
    '</div>';
   }).join("");
@@ -478,7 +769,230 @@ function renderResearch(v) {
   '</div>';
  }
 
- return topControls + metaGrid + safetyBanner + evidenceContent;
+ if (!isHypothesesLoaded) {
+  loadHypothesesData();
+ }
+
+ const hypoTotal = hypothesesList.length;
+ const hypoVal = hypothesesList.filter(h => h.status === "VALIDATED").length;
+ const hypoBt = hypothesesList.filter(h => h.status === "BACKTESTED").length;
+ const hypoFalsified = hypothesesList.filter(h => h.last_evaluation && h.last_evaluation.is_falsified).length;
+ const hypoPassed = hypothesesList.filter(h => h.last_evaluation && !h.last_evaluation.is_falsified).length;
+
+ const hypoSymbolsList = ["ALL", "ITC", "RELIANCE", "TCS", "EICHERMOT", "HDFCBANK"];
+ const hypoSymbolBtns = hypoSymbolsList.map(s =>
+  '<button class="btn" onclick="filterHypothesisSymbol(\'' + s + '\')" style="padding:3px 9px;font-size:11px;' + (hypothesisSymbolFilter === s ? 'background:#2563eb;border-color:#3b82f6;font-weight:600;' : 'background:#18223a;') + '">' + s + '</button>'
+ ).join(" ");
+
+ const hypoStatusList = ["ALL", "VALIDATED", "BACKTESTED", "REJECTED", "DRAFT", "AWAITING_REVIEW"];
+ const hypoStatusOptions = hypoStatusList.map(st =>
+  '<option value="' + st + '"' + (hypothesisStatusFilter === st ? ' selected' : '') + '>' + st + '</option>'
+ ).join("");
+
+ const hypoControlBar = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;margin-bottom:12px;background:#11192c;padding:12px 16px;border-radius:10px;border:1px solid #26304a;flex-wrap:wrap;gap:10px;">' +
+  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+   '<span style="font-size:12px;color:#94a3b8;font-weight:600;">HYPOTHESIS SYMBOL:</span>' +
+   hypoSymbolBtns +
+  '</div>' +
+  '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+   '<select onchange="filterHypothesisStatus(this.value)" style="padding:4px 8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    hypoStatusOptions +
+   '</select>' +
+   '<button class="btn" onclick="openCreateHypothesisModal()" style="padding:4px 12px;font-size:12px;background:#2563eb;border-color:#3b82f6;font-weight:600;">➕ Formulate Hypothesis</button>' +
+   '<button class="btn" onclick="loadHypothesesData()" style="padding:4px 10px;font-size:12px;background:#1e293b;border-color:#3b82f6;">↻ Reload</button>' +
+  '</div>' +
+ '</div>';
+
+ const hypoMetaGrid = '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px;">' +
+  card("Total Hypotheses", hypoTotal) +
+  card("Validated & Ready", hypoVal, hypoVal > 0 ? "ok" : "") +
+  card("Backtested Replays", hypoBt, hypoBt > 0 ? "ok" : "") +
+  card("Falsified Hypotheses", hypoFalsified, hypoFalsified > 0 ? "bad" : "") +
+  card("Surviving Edge Hypotheses", hypoPassed, hypoPassed > 0 ? "ok" : "") +
+ '</div>';
+
+ let hypolistHtml = '';
+ if (hypothesesList.length === 0) {
+  hypolistHtml = '<div class="card" style="text-align:center;padding:24px 16px;background:#0f172a;border:1px dashed #334155;">' +
+   '<p style="color:#94a3b8;margin:0 0 12px;">No strategy hypotheses match current filters.</p>' +
+   '<button class="btn" onclick="openCreateHypothesisModal()" style="background:#2563eb;font-size:12px;">➕ Formulate First Hypothesis</button>' +
+  '</div>';
+ } else {
+  hypolistHtml = hypothesesList.map(h => {
+   const st = h.status || "DRAFT";
+   let stBadge = '<span class="badge" style="background:#1e293b;color:#cbd5e1;">' + esc(st) + '</span>';
+   if (st === "VALIDATED") stBadge = '<span class="badge badge-ok">VALIDATED</span>';
+   else if (st === "BACKTESTED") stBadge = '<span class="badge" style="background:#0e7490;color:#cffafe;border:1px solid #06b6d4;">BACKTESTED</span>';
+   else if (st === "REJECTED") stBadge = '<span class="badge badge-warn">REJECTED</span>';
+   else if (st === "AWAITING_REVIEW") stBadge = '<span class="badge" style="background:#6d28d9;color:#ede9fe;">AWAITING REVIEW</span>';
+
+   let evalCard = '';
+   if (h.last_evaluation) {
+    const ev = h.last_evaluation;
+    const isFals = ev.is_falsified;
+    const pnl = ev.net_pnl != null ? ("₹" + ev.net_pnl.toFixed(2)) : "—";
+    const winRate = ev.win_rate != null ? ((ev.win_rate * 100).toFixed(1) + "%") : "—";
+    const pf = ev.profit_factor != null ? ev.profit_factor.toFixed(2) : "—";
+    const dd = ev.max_drawdown != null ? ("₹" + ev.max_drawdown.toFixed(2)) : "—";
+    const trades = ev.total_trades != null ? ev.total_trades : "—";
+    const verdictBadge = isFals ?
+     '<span class="badge badge-bad" style="font-weight:700;">❌ FALSIFIED (HYPOTHESIS DISPROVED)</span>' :
+     '<span class="badge badge-ok" style="font-weight:700;">✅ SURVIVED FALSIFICATION (EDGE OBSERVED)</span>';
+
+    const reasonsList = (ev.violation_reasons && ev.violation_reasons.length) ?
+     '<div style="font-size:11px;color:#f87171;margin-top:6px;">Violations: ' + esc(ev.violation_reasons.join("; ")) + '</div>' : '';
+
+    evalCard = '<div style="margin-top:10px;background:#060d1a;border:1px solid ' + (isFals ? '#ef4444' : '#10b981') + ';border-radius:8px;padding:10px 12px;">' +
+     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">' +
+      verdictBadge +
+      '<span style="font-size:11px;color:#64748b;">Lineage SHA-256: <code>' + esc((h.lineage_hash || "").slice(0, 16)) + '...</code></span>' +
+     '</div>' +
+     '<div style="display:flex;gap:14px;font-size:12px;color:#cbd5e1;flex-wrap:wrap;">' +
+      '<span>Trades: <b style="color:#fff;">' + trades + '</b></span>' +
+      '<span>Net PnL (14.0 bps): <b style="color:' + (ev.net_pnl >= 0 ? '#4ade80' : '#f87171') + ';">' + pnl + '</b></span>' +
+      '<span>Win Rate: <b style="color:#fff;">' + winRate + '</b></span>' +
+      '<span>Profit Factor: <b style="color:#fff;">' + pf + '</b></span>' +
+      '<span>Max Drawdown: <b style="color:#f87171;">' + dd + '</b></span>' +
+     '</div>' +
+     reasonsList +
+    '</div>';
+   }
+
+   const evidCount = (h.evidence_references || []).length;
+   const critPills = (h.invalidation_criteria || []).map(c =>
+    '<span class="badge badge-muted" style="font-size:10px;padding:2px 6px;">' + esc(c.metric + " " + c.operator + " " + c.threshold) + '</span>'
+   ).join(" ");
+
+   return '<div class="card" style="margin-top:12px;background:#11192c;border:1px solid #26304a;">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px;">' +
+     '<div>' +
+      '<div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:3px;">' +
+       '<span style="color:#38bdf8;">' + esc(h.hypothesis_id) + '</span> ' +
+       '<span style="font-size:11px;color:#64748b;font-weight:normal;">v' + esc(h.version) + '</span> · ' +
+       esc(h.title) +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8;flex-wrap:wrap;">' +
+       '<span>Symbol: <b style="color:#e2e8f0;">' + esc(h.target_symbol) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>Regime: <b style="color:#e2e8f0;">' + esc(h.market_regime) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>Timeframe: <b style="color:#e2e8f0;">' + esc(h.timeframe) + '</b></span>' +
+       '<span>·</span>' +
+       '<span>C01 Evidence Cited: <b style="color:#38bdf8;">' + evidCount + '</b></span>' +
+      '</div>' +
+     '</div>' +
+     '<div style="display:flex;gap:6px;align-items:center;">' +
+      stBadge +
+     '</div>' +
+    '</div>' +
+    '<div style="background:#0b1020;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5;color:#e2e8f0;margin:8px 0;">' +
+     '<div style="margin-bottom:4px;"><b style="color:#93c5fd;">Hypothesis Statement:</b> ' + esc(h.hypothesis_statement) + '</div>' +
+     '<div style="font-size:12px;color:#94a3b8;"><b style="color:#cbd5e1;">Expected Edge:</b> ' + esc(h.expected_edge) + '</div>' +
+    '</div>' +
+    '<div style="margin:6px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+     '<span style="font-size:11px;color:#64748b;font-weight:600;">Falsification Conditions:</span>' +
+     critPills +
+    '</div>' +
+    evalCard +
+    '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#64748b;border-top:1px solid #1e293b;padding-top:8px;margin-top:8px;flex-wrap:wrap;gap:8px;">' +
+     '<span>Created: <b style="color:#94a3b8;">' + esc(h.created_at || "—") + '</b> · Author: <code>' + esc(h.author || "RESEARCH_LEAD") + '</code></span>' +
+     '<div style="display:flex;gap:8px;align-items:center;">' +
+      '<button class="btn" onclick="inspectHypothesis(\'' + esc(h.hypothesis_id) + '\')" style="padding:4px 10px;font-size:11px;background:#1e293b;border-color:#475569;">🔍 Inspect Spec</button>' +
+      '<button id="backtest-btn-' + esc(h.hypothesis_id) + '" class="btn" onclick="triggerHypothesisBacktest(\'' + esc(h.hypothesis_id) + '\')" style="padding:4px 12px;font-size:11px;background:#0284c7;border-color:#38bdf8;font-weight:600;">⚡ Run Controlled Backtest</button>' +
+     '</div>' +
+    '</div>' +
+   '</div>';
+  }).join("");
+ }
+
+ const hypothesisSection = '<div style="margin-top:28px;">' +
+  '<div class="section-title"><h2 style="font-size:16px;">🔬 C02 — Strategy Hypothesis Builder & Controlled Backtest Engine</h2><span style="font-size:12px;color:#94a3b8;">Falsifiable Research Hypotheses</span></div>' +
+  hypoControlBar +
+  hypoMetaGrid +
+  hypolistHtml +
+ '</div>';
+
+ const hypoModals = '<div id="create-hypothesis-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.75);z-index:999;align-items:center;justify-content:center;">' +
+  '<div class="card" style="width:90%;max-width:640px;background:#0d1527;border:1px solid #334155;border-radius:12px;padding:20px;max-height:90vh;overflow-y:auto;">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid #1e293b;padding-bottom:10px;">' +
+    '<h2 style="font-size:16px;margin:0;color:#f8fafc;">🔬 Formulate Falsifiable Strategy Hypothesis</h2>' +
+    '<button class="btn" onclick="closeCreateHypothesisModal()" style="padding:2px 8px;font-size:12px;">✕</button>' +
+   '</div>' +
+   '<div style="display:grid;gap:12px;">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+     '<div>' +
+      '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Target Symbol *</label>' +
+      '<input id="modal-hypo-sym" type="text" value="' + esc(activeSym) + '" placeholder="e.g. ITC" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+     '</div>' +
+     '<div>' +
+      '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Timeframe *</label>' +
+      '<select id="modal-hypo-tf" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+       '<option value="5m">5m (Intraday Candlestick)</option>' +
+       '<option value="15m">15m</option>' +
+       '<option value="1h">1h</option>' +
+       '<option value="1d">1d</option>' +
+      '</select>' +
+     '</div>' +
+    '</div>' +
+    '<div>' +
+     '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Hypothesis Title *</label>' +
+     '<input id="modal-hypo-title" type="text" placeholder="e.g. ITC Post-Earnings Volatility Momentum" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    '</div>' +
+    '<div>' +
+     '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Research Question *</label>' +
+     '<input id="modal-hypo-question" type="text" placeholder="e.g. Does verified regulatory news trigger repeatable 5m momentum?" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    '</div>' +
+    '<div>' +
+     '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Hypothesis Statement (Falsifiable) *</label>' +
+     '<textarea id="modal-hypo-statement" rows="2" placeholder="e.g. Under HIGH_VOLATILITY regimes, positive price momentum persists over the next 3 bars with win rate >= 50%." style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;"></textarea>' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+     '<div>' +
+      '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Market Regime</label>' +
+      '<select id="modal-hypo-regime" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+       '<option value="HIGH_VOLATILITY">HIGH_VOLATILITY</option>' +
+       '<option value="TRENDING_UP">TRENDING_UP</option>' +
+       '<option value="TRENDING_DOWN">TRENDING_DOWN</option>' +
+       '<option value="RANGE_BOUND">RANGE_BOUND</option>' +
+       '<option value="ANY">ANY</option>' +
+      '</select>' +
+     '</div>' +
+     '<div>' +
+      '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Expected Edge *</label>' +
+      '<input id="modal-hypo-edge" type="text" placeholder="e.g. Net returns >= 0.25% after 14 bps friction" style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+     '</div>' +
+    '</div>' +
+    '<div>' +
+     '<label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Theoretical Rationale</label>' +
+     '<input id="modal-hypo-rationale" type="text" placeholder="e.g. Asymmetric price discovery following point-in-time regulatory disclosure." style="width:100%;padding:7px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:12px;">' +
+    '</div>' +
+    '<div style="border-top:1px solid #1e293b;padding-top:10px;">' +
+     '<label style="font-size:11px;color:#93c5fd;display:block;margin-bottom:4px;">🔗 Linked C01 Research Evidence (Optional Causal Attribution)</label>' +
+     '<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;">' +
+      '<input id="modal-hypo-source" type="text" placeholder="Source ID (e.g. exchange)" style="padding:6px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:11px;">' +
+      '<input id="modal-hypo-hash" type="text" placeholder="64-char SHA-256 Provenance Hash" style="padding:6px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:#fff;font-size:11px;">' +
+     '</div>' +
+     '<input id="modal-hypo-avail" type="hidden" value="">' +
+    '</div>' +
+    '<div id="modal-hypo-msg" style="font-size:12px;color:#f87171;"></div>' +
+    '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;">' +
+     '<button class="btn" onclick="closeCreateHypothesisModal()" style="background:#334155;font-size:12px;">Cancel</button>' +
+     '<button class="btn" onclick="submitCreateHypothesis()" style="background:#2563eb;border-color:#3b82f6;font-size:12px;font-weight:600;">Validate & Register Hypothesis</button>' +
+    '</div>' +
+   '</div>' +
+  '</div>' +
+ '</div>' +
+ '<div id="inspect-hypothesis-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.75);z-index:999;align-items:center;justify-content:center;">' +
+  '<div class="card" style="width:90%;max-width:720px;background:#0d1527;border:1px solid #334155;border-radius:12px;padding:20px;max-height:90vh;overflow-y:auto;">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #1e293b;padding-bottom:10px;">' +
+    '<h2 id="inspect-hypo-title" style="font-size:16px;margin:0;color:#f8fafc;">Hypothesis Inspector</h2>' +
+    '<button class="btn" onclick="closeInspectHypothesisModal()" style="padding:2px 8px;font-size:12px;">✕</button>' +
+   '</div>' +
+   '<div id="inspect-hypo-body" style="margin-top:10px;"></div>' +
+  '</div>' +
+ '</div>';
+
+ return topControls + metaGrid + safetyBanner + evidenceContent + hypothesisSection + hypoModals;
 }
 function renderScreenObserver(v){
  const capSt = v.capture_status || "UNAVAILABLE";
@@ -1091,7 +1605,224 @@ function render(id){
  if(id==="live_review") return renderLiveReview(v);
  if(id==="health") return renderSystemHealth(v);
  if(id==="notifications") return renderNotifications(v);
+ if(id==="config") return renderConfig(v);
  return '<div class="card">No view data.</div>';
+}
+
+function renderConfig(v){
+ const cfg = Object.assign({}, (DEFAULT.views||{}).config||{}, v || {}, JSON.parse(localStorage.getItem("stock_bot_operator_config") || "{}"));
+ return '<div style="display:grid;gap:18px;">' +
+   '<div class="card" style="border-color:rgba(255,214,10,0.3);background:linear-gradient(135deg,rgba(255,214,10,0.08) 0%,rgba(255,59,78,0.05) 50%,#0e0f16 100%);padding:20px;">' +
+     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
+       '<div>' +
+         '<div style="display:flex;align-items:center;gap:10px;">' +
+           '<span style="font-size:22px;">⚙️</span>' +
+           '<h2 style="margin:0;font-size:18px;color:#ffffff;font-weight:900;">Workstation &amp; Runtime Configuration</h2>' +
+         '</div>' +
+         '<p class="muted" style="margin-top:6px;font-size:12px;">Customize theme ergonomics, real-time market cadence, AI copilot parameters, and risk management bounds.</p>' +
+       '</div>' +
+       '<div style="display:flex;gap:8px;align-items:center;">' +
+         '<span class="badge badge-ok">THEME: RED · YELLOW · BLACK ACTIVE</span>' +
+         '<span class="badge badge-bad">EXECUTION: LOCKED</span>' +
+       '</div>' +
+     '</div>' +
+   '</div>' +
+
+   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">' +
+
+     '<div class="card">' +
+       '<div class="section-title"><h3>🎨 UI &amp; Theme Engine</h3><span class="badge badge-ok">CURRENT</span></div>' +
+       '<p class="muted" style="font-size:11px;margin-bottom:14px;">High-aesthetic Obsidian Black, Neon Crimson Red, and Canary Yellow color system.</p>' +
+       
+       '<div style="display:flex;gap:8px;margin-bottom:14px;padding:10px;background:#08080d;border-radius:8px;border:1px solid #1f202c;align-items:center;">' +
+         '<div style="width:26px;height:26px;border-radius:6px;background:#060709;border:1px solid #333;box-shadow:0 0 6px #000;" title="Obsidian Black"></div>' +
+         '<div style="width:26px;height:26px;border-radius:6px;background:#ff3b4e;box-shadow:0 0 10px rgba(255,59,78,0.5);" title="Neon Crimson Red"></div>' +
+         '<div style="width:26px;height:26px;border-radius:6px;background:#ffd60a;box-shadow:0 0 10px rgba(255,214,10,0.5);" title="Electric Canary Yellow"></div>' +
+         '<span style="font-size:11px;color:#ffd60a;font-weight:800;margin-left:4px;">Pro Cyberpunk Workstation Palette</span>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Active Theme Preset</span>' +
+         '<select id="cfg-theme" style="width:190px;">' +
+           '<option value="red_yellow_black" selected>Red, Yellow &amp; Black (Cyberpunk)</option>' +
+           '<option value="crimson_obsidian">Crimson &amp; Obsidian</option>' +
+           '<option value="gold_terminal">Amber Gold Terminal</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Accent Glow Intensity</span>' +
+         '<select id="cfg-glow" style="width:190px;">' +
+           '<option value="vivid" selected>High Glow (Cyberpunk)</option>' +
+           '<option value="subtle">Subtle Ambient</option>' +
+           '<option value="flat">Minimal / Clean</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Interface Density</span>' +
+         '<select id="cfg-density" style="width:190px;">' +
+           '<option value="standard" selected>Standard Cockpit</option>' +
+           '<option value="compact">Compact Trader Grid</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Audio / Sound Effects</span>' +
+         '<input type="checkbox" id="cfg-sound" ' + (cfg.sound_enabled ? 'checked' : '') + ' style="width:20px;height:20px;accent-color:#ffd60a;">' +
+       '</div>' +
+     '</div>' +
+
+     '<div class="card">' +
+       '<div class="section-title"><h3>⏱️ Market Data &amp; Feed Stream</h3><span class="badge badge-ok">CONNECTED</span></div>' +
+       '<p class="muted" style="font-size:11px;margin-bottom:14px;">Controls the streaming publisher interval and fallback reconciliation.</p>' +
+
+       '<div class="row"><span class="muted">Polling Cadence</span>' +
+         '<select id="cfg-interval" style="width:190px;">' +
+           '<option value="1.0"' + (cfg.feed_interval === 1.0 ? ' selected' : '') + '>1.0s (High Frequency)</option>' +
+           '<option value="3.0"' + (cfg.feed_interval === 3.0 ? ' selected' : '') + '>3.0s (Fast Refresh)</option>' +
+           '<option value="5.0"' + (cfg.feed_interval === 5.0 || !cfg.feed_interval ? ' selected' : '') + '>5.0s (Standard Balanced)</option>' +
+           '<option value="10.0"' + (cfg.feed_interval === 10.0 ? ' selected' : '') + '>10.0s (Low Resource)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Data Ingestion Source</span>' +
+         '<select id="cfg-source" style="width:190px;">' +
+           '<option value="upstox_live" selected>Upstox Market Feed (Live)</option>' +
+           '<option value="replay_shadow">Replay / Shadow Buffer</option>' +
+           '<option value="mock_canary">Synthetic Canary Feed</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Stale Data Timeout</span>' +
+         '<select id="cfg-stale-timeout" style="width:190px;">' +
+           '<option value="30">30 seconds</option>' +
+           '<option value="60" selected>60 seconds (Standard)</option>' +
+           '<option value="120">120 seconds</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Circuit Breaker Cooldown</span>' +
+         '<select id="cfg-circuit-cooldown" style="width:190px;">' +
+           '<option value="15">15 seconds</option>' +
+           '<option value="30" selected>30 seconds (Default)</option>' +
+           '<option value="60">60 seconds</option>' +
+         '</select>' +
+       '</div>' +
+     '</div>' +
+
+     '<div class="card">' +
+       '<div class="section-title"><h3>🛡️ Risk &amp; Execution Safeties</h3><span class="badge badge-bad">LOCKED</span></div>' +
+       '<p class="muted" style="font-size:11px;margin-bottom:14px;">Hard-coded governance limits enforcing risk-reward and capital preservation.</p>' +
+
+       '<div class="row"><span class="muted">Min Risk-to-Reward Ratio</span>' +
+         '<select id="cfg-rr-min" style="width:190px;">' +
+           '<option value="1.5"' + (cfg.risk_reward_min === 1.5 ? ' selected' : '') + '>1.5x (Baseline Gate)</option>' +
+           '<option value="2.0"' + (cfg.risk_reward_min === 2.0 ? ' selected' : '') + '>2.0x (High Confidence)</option>' +
+           '<option value="3.0"' + (cfg.risk_reward_min === 3.0 ? ' selected' : '') + '>3.0x (Strict Asymmetric)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Max Daily Drawdown Stop</span>' +
+         '<select id="cfg-drawdown" style="width:190px;">' +
+           '<option value="1.0">1.0% (Conservative)</option>' +
+           '<option value="2.0" selected>2.0% (Standard Limit)</option>' +
+           '<option value="3.0">3.0% (Aggressive)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Max Slippage Tolerance</span>' +
+         '<select id="cfg-slippage" style="width:190px;">' +
+           '<option value="2">2 bps (Strict)</option>' +
+           '<option value="5" selected>5 bps (Default)</option>' +
+           '<option value="10">10 bps (High Volatility)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Live Broker Execution</span>' +
+         '<span class="badge badge-bad" style="font-size:10px;">HARD-LOCKED (OFFLINE)</span>' +
+       '</div>' +
+     '</div>' +
+
+     '<div class="card">' +
+       '<div class="section-title"><h3>🤖 Jarvis AI Copilot Settings</h3><span class="badge badge-ok">ACTIVE</span></div>' +
+       '<p class="muted" style="font-size:11px;margin-bottom:14px;">Configure Copilot reasoning chain depth, speech synthesis, and telemetry.</p>' +
+
+       '<div class="row"><span class="muted">Decision Evidence Depth</span>' +
+         '<select id="cfg-explain-mode" style="width:190px;">' +
+           '<option value="FULL_EVIDENCE" selected>Full Causal Chain &amp; News</option>' +
+           '<option value="SUMMARY">Executive Summary Only</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Model Inference Temperature</span>' +
+         '<select id="cfg-temperature" style="width:190px;">' +
+           '<option value="0.1" selected>0.1 (Deterministic / Strict)</option>' +
+           '<option value="0.3">0.3 (Balanced Copilot)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Voice Output Speed</span>' +
+         '<select id="cfg-voice-speed" style="width:190px;">' +
+           '<option value="0.9">0.9x (Deliberate)</option>' +
+           '<option value="1.0" selected>1.0x (Natural Pace)</option>' +
+           '<option value="1.2">1.2x (Fast Briefing)</option>' +
+         '</select>' +
+       '</div>' +
+
+       '<div class="row"><span class="muted">Hardware Telemetry Cadence</span>' +
+         '<select id="cfg-telem-interval" style="width:190px;">' +
+           '<option value="1.0" selected>1.0s (Live Profiling)</option>' +
+           '<option value="2.5">2.5s</option>' +
+           '<option value="5.0">5.0s</option>' +
+         '</select>' +
+       '</div>' +
+     '</div>' +
+
+   '</div>' +
+
+   '<div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:#0d0e14;border-color:#2a2b3b;">' +
+     '<div style="display:flex;gap:10px;align-items:center;">' +
+       '<button class="btn btn-primary" onclick="saveWorkstationConfig()" style="font-size:13px;padding:10px 18px;">💾 Save &amp; Apply Configuration</button>' +
+       '<button class="btn" onclick="resetWorkstationConfig()">🔄 Reset to Defaults</button>' +
+       '<button class="btn" onclick="exportWorkstationConfig()">📥 Export JSON</button>' +
+     '</div>' +
+     '<div id="cfg-save-msg" style="display:none;font-size:12px;color:#ffd60a;font-weight:800;">✓ Configuration applied and saved successfully.</div>' +
+   '</div>' +
+ '</div>';
+}
+
+function saveWorkstationConfig(){
+ const cfg = {
+   theme: document.getElementById("cfg-theme") ? document.getElementById("cfg-theme").value : "red_yellow_black",
+   glow: document.getElementById("cfg-glow") ? document.getElementById("cfg-glow").value : "vivid",
+   density: document.getElementById("cfg-density") ? document.getElementById("cfg-density").value : "standard",
+   sound_enabled: document.getElementById("cfg-sound") ? document.getElementById("cfg-sound").checked : true,
+   feed_interval: document.getElementById("cfg-interval") ? parseFloat(document.getElementById("cfg-interval").value) : 5.0,
+   source: document.getElementById("cfg-source") ? document.getElementById("cfg-source").value : "upstox_live",
+   risk_reward_min: document.getElementById("cfg-rr-min") ? parseFloat(document.getElementById("cfg-rr-min").value) : 1.5,
+   drawdown_pct: document.getElementById("cfg-drawdown") ? parseFloat(document.getElementById("cfg-drawdown").value) : 2.0,
+   slippage_bps: document.getElementById("cfg-slippage") ? parseInt(document.getElementById("cfg-slippage").value,10) : 5,
+   explain_mode: document.getElementById("cfg-explain-mode") ? document.getElementById("cfg-explain-mode").value : "FULL_EVIDENCE",
+   saved_at: new Date().toISOString()
+ };
+ localStorage.setItem("stock_bot_operator_config", JSON.stringify(cfg));
+ if(snapshot.views && snapshot.views.config) Object.assign(snapshot.views.config, cfg);
+ const msg = document.getElementById("cfg-save-msg");
+ if(msg){ msg.style.display="inline-block"; setTimeout(()=>{ msg.style.display="none"; }, 3500); }
+}
+
+function resetWorkstationConfig(){
+ localStorage.removeItem("stock_bot_operator_config");
+ if(snapshot.views && snapshot.views.config) Object.assign(snapshot.views.config, (DEFAULT.views||{}).config||{});
+ select("config");
+}
+
+function exportWorkstationConfig(){
+ const data = localStorage.getItem("stock_bot_operator_config") || JSON.stringify((DEFAULT.views||{}).config||{}, null, 2);
+ const blob = new Blob([data], {type: "application/json"});
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement("a");
+ a.href = url;
+ a.download = "stock_bot_config.json";
+ a.click();
+ URL.revokeObjectURL(url);
 }
 function renderTasks(v){
  const counts = v.task_counts || {};
@@ -1560,23 +2291,65 @@ function renderSystemHealth(v){
 }
 function renderNotifications(v){
  const notifs=Array.isArray(v.notifications)?v.notifications:[];
+ const unreadCount = typeof v.unread_count === "number" ? v.unread_count : notifs.filter(n => !n.is_read).length;
+ const isReady = v.status === "READY";
+ const isEmpty = v.status === "EMPTY";
+ const isUnavail = v.status === "UNAVAILABLE";
+
+ const statusColor = isReady ? "ok" : (isEmpty ? "ok" : "bad");
+ const statusLabel = isReady ? "ONLINE (ALERTS ACTIVE)" : (isEmpty ? "HEALTHY (0 PENDING)" : "UNAVAILABLE");
+
  const meta='<div class="grid">'+
-  card("Status",v.status,v.status==="READY"?"ok":"warn")+
-  card("Total Notifications",v.total_count||notifs.length)+
-  card("Authority",v.authority||"OBSERVATION_ONLY","ok")+
+  card("Status", statusLabel, statusColor)+
+  card("Total Notifications", v.total_count || notifs.length)+
+  card("Unread Alerts", unreadCount, unreadCount > 0 ? "warn" : "ok")+
+  card("Authority", v.authority || "OBSERVATION_ONLY", "ok")+
   '</div>';
 
+ let bodyContent = '';
+ if(isUnavail){
+  bodyContent = '<div style="padding:16px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;color:#fca5a5;">'+
+   '<b>⚠️ Notification Service Unavailable</b><br>'+
+   '<span style="font-size:12px;color:#cbd5e1;">The backend notification store or sink is currently unreachable or uninitialized. Check service health and audit logs.</span>'+
+   '</div>';
+ } else if(!notifs.length){
+  bodyContent = '<div style="padding:18px;text-align:center;color:#94a3b8;border:1px dashed #26304a;border-radius:8px;">'+
+   '<div style="font-size:24px;margin-bottom:8px;">🔔</div>'+
+   '<b>No Active Notifications or Security Alerts</b><br>'+
+   '<span style="font-size:12px;color:#64748b;">The persistent notification store is active and healthy. System events, risk vetoes, and task outcomes will appear here automatically.</span>'+
+   '</div>';
+ } else {
+  bodyContent = notifs.map(n=>{
+   const sev = n.severity || "INFO";
+   const sevCls = (sev === "ERROR" || sev === "CRITICAL") ? "bad" : (sev === "WARNING" ? "warn" : "ok");
+   const isRead = !!n.is_read;
+   const isAck = !!n.is_acknowledged;
+   const typeBadge = n.type ? '<span class="badge badge-muted" style="margin-left:6px;font-size:10px;">'+esc(n.type)+'</span>' : '';
+   const ackBadge = isAck ? '<span class="badge badge-ok" style="margin-left:6px;font-size:10px;">ACKNOWLEDGED</span>' : (isRead ? '<span class="badge badge-muted" style="margin-left:6px;font-size:10px;">READ</span>' : '<span class="badge badge-warn" style="margin-left:6px;font-size:10px;">UNREAD</span>');
+
+   const ackBtn = !isAck ? '<button class="btn" style="padding:4px 8px;font-size:11px;margin-left:10px;" onclick="acknowledgeNotification(\''+esc(n.id)+'\')">Acknowledge</button>' : '';
+
+   return '<div class="row" style="align-items:flex-start;padding:10px 0;opacity:'+(isRead ? '0.75' : '1.0')+';">'+
+    '<div style="flex:1;">'+
+    '<span><b class="'+sevCls+'">['+esc(sev)+']</b> <b>'+esc(n.title)+'</b>'+typeBadge+ackBadge+'<br><span style="font-size:13px;color:#cbd5e1;">'+esc(n.message)+'</span></span>'+
+    (n.correlation_id ? '<br><span class="muted" style="font-size:10px;">CID: '+esc(n.correlation_id)+'</span>' : '')+
+    '</div>'+
+    '<div style="text-align:right;min-width:140px;">'+
+    '<span class="muted" style="font-size:11px;white-space:nowrap;">'+esc(n.timestamp || "")+'</span>'+
+    '<div style="margin-top:6px;">'+ackBtn+'</div>'+
+    '</div>'+
+    '</div>';
+  }).join("");
+ }
+
+ const headerAction = unreadCount > 0 ? '<button class="btn" style="padding:6px 12px;font-size:12px;" onclick="markAllNotificationsRead()">Mark All Read</button>' : '';
+
  const list='<div class="card" style="margin-top:14px;">'+
+  '<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">'+
   '<h2>Notifications & Audit Alerts ('+notifs.length+')</h2>'+
-  (!notifs.length?'<p class="muted">No unread notifications or security alerts recorded.</p>':
-   notifs.map(n=>{
-    const sev=n.severity||"INFO";
-    const sevCls=(sev==="ERROR"||sev==="CRITICAL")?"bad":(sev==="WARNING"?"warn":"ok");
-    return '<div class="row" style="align-items:flex-start;">'+
-     '<span><b class="'+sevCls+'">['+esc(sev)+']</b> <b>'+esc(n.title)+'</b><br><span class="muted">'+esc(n.message)+'</span></span>'+
-     '<span class="muted" style="font-size:11px;white-space:nowrap;">'+esc(n.timestamp||"")+'</span>'+
-     '</div>';
-   }).join(""))+
+  headerAction+
+  '</div>'+
+  bodyContent+
   '</div>';
 
  return meta+list;
@@ -2543,6 +3316,41 @@ async function deleteSchedule(schedId){
   }
  }catch(e){
   alert("Error: " + e.message);
+ }
+}
+
+async function acknowledgeNotification(notifId){
+ try{
+  const res = await fetch("/api/notifications/acknowledge", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({notification_id: notifId, acknowledged_by: "OPERATOR"})
+  });
+  if(res.ok){
+   await poll();
+  } else {
+   const err = await res.json();
+   alert("Failed to acknowledge notification: " + (err.error || res.statusText));
+  }
+ }catch(e){
+  alert("Error acknowledging notification: " + e.message);
+ }
+}
+
+async function markAllNotificationsRead(){
+ try{
+  const res = await fetch("/api/notifications/read-all", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"}
+  });
+  if(res.ok){
+   await poll();
+  } else {
+   const err = await res.json();
+   alert("Failed to mark all read: " + (err.error || res.statusText));
+  }
+ }catch(e){
+  alert("Error marking all read: " + e.message);
  }
 }
 

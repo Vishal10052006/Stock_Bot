@@ -263,10 +263,16 @@ def test_recovery_from_feed_error_to_live_market(tmp_path: Path):
 # 4. Atomic Publication Integrity & Cleanup
 # ===========================================================================
 
-def test_atomic_file_write_permissions_and_cleanup(tmp_path: Path):
+def test_atomic_file_write_permissions_and_cleanup(tmp_path: Path, monkeypatch):
     """Verify published snapshot has 0o644 permissions and leaves no orphan temporary files."""
     snap_path = tmp_path / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json"
     
+    # Mock network & heavy risk calls to prevent external connection attempt and heavy IO in sandboxed testing
+    monkeypatch.setattr("scripts.publish_live_review_snapshot.fetch_live_quotes", lambda *a, **k: {})
+    monkeypatch.setattr("maahi.market_feed.MaahiMarketFeed.fetch_full_quotes", lambda *a, **k: {})
+    monkeypatch.setattr("maahi.market_feed.MaahiMarketFeed.fetch_candles", lambda *a, **k: [])
+    monkeypatch.setattr("scripts.publish_live_review_snapshot._get_live_news_risk", lambda *a, **k: {"gate_status": "ALLOW", "risk_level": "LOW", "risk_score": 0.0, "status": "ALLOW"})
+
     # Run real publisher function
     info = publish_snapshot(
         snap_path,

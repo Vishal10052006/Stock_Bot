@@ -432,6 +432,7 @@ def test_desktop_server_engine_telemetry_endpoint() -> None:
         server.server_close()
 
 
+
 def test_html_contains_market_dashboard_improvements() -> None:
     """desktop/index.html includes renderMarketDashboard with all required operational panels."""
     html_path = Path("desktop/index.html")
@@ -481,4 +482,22 @@ def test_trading_safety_zero_live_broker_mutation() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_dynamic_ephemeral_port_allocation_and_reuse_safety() -> None:
+    """Regression test: verify ephemeral port allocation and socket reuse resilience."""
+    server1 = create_desktop_server(host="127.0.0.1", port=0)
+    server2 = create_desktop_server(host="127.0.0.1", port=0)
+    try:
+        assert server1.allow_reuse_address is True
+        assert getattr(server1, "allow_reuse_port", False) is True
+        port1 = server1.server_address[1]
+        port2 = server2.server_address[1]
+        assert port1 > 1024
+        assert port2 > 1024
+        assert port1 != port2, "Ephemeral ports must be distinct"
+    finally:
+        server1.server_close()
+        server2.server_close()
+
 

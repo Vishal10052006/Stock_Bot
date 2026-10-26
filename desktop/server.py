@@ -80,6 +80,7 @@ def _json_bytes(payload: Any) -> bytes:
 
 class ResilientThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    allow_reuse_port = True
     daemon_threads = True
 
 
@@ -640,6 +641,10 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     if hasattr(active_policy, "as_dict")
                     else (asdict(active_policy) if is_dataclass(active_policy) else dict(active_policy))
                 )
+                from research.hypothesis import HypothesisStore
+                store = HypothesisStore()
+                registered = store.list_all()
+
                 self._send_json(200, {
                     "strategy_lab_status": "OPERATIONAL",
                     "authority": "OBSERVATION_ONLY",
@@ -647,7 +652,44 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     "active_policy": policy_dict,
                     "active_baseline": "Frozen Momentum Baseline (allow_resize=False)",
                     "falsified_candidates_count": 5,
+                    "registered_hypotheses_count": len(registered),
+                    "hypotheses": [h.to_dict() for h in registered[:10]],
                 })
+                return
+
+            if route == "/api/hypotheses":
+                from research.hypothesis import HypothesisStore
+                store = HypothesisStore()
+                query_params = parse_qs(parsed_url.query)
+                sym_filter = query_params.get("symbol", [None])[0]
+                status_filter = query_params.get("status", [None])[0]
+                try:
+                    limit_val = int(query_params.get("limit", [50])[0])
+                except (ValueError, TypeError):
+                    limit_val = 50
+
+                all_hypo = store.list_all(symbol=sym_filter, status=status_filter)
+                self._send_json(200, {
+                    "total": len(all_hypo),
+                    "hypotheses": [h.to_dict() for h in all_hypo[:limit_val]],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/hypotheses/"):
+                hypo_id = route[len("/api/hypotheses/"):].strip("/")
+                from research.hypothesis import HypothesisStore
+                store = HypothesisStore()
+                hypo = store.get(hypo_id)
+                if hypo is None:
+                    self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
+                else:
+                    self._send_json(200, {
+                        "hypothesis": hypo.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
                 return
 
             if route == "/api/research":
@@ -896,6 +938,92 @@ class DesktopHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
         try:
+            if route == "/api/hypotheses":
+                payload = self._request_json()
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "Invalid JSON body for hypothesis creation"})
+                    return
+
+                from research.hypothesis import (
+                    EvidenceReference,
+                    FalsificationCriterion,
+                    RuleCondition,
+                    StrategyHypothesisBuilder,
+                    HypothesisStore,
+                )
+                try:
+                    ev_refs = [EvidenceReference.from_dict(d) for d in payload.get("evidence_references", ())]
+                    entry_conds = [RuleCondition.from_dict(d) for d in payload.get("entry_conditions", ())]
+                    exit_conds = [RuleCondition.from_dict(d) for d in payload.get("exit_conditions", ())]
+                    inval_crit = (
+                        [FalsificationCriterion.from_dict(d) for d in payload.get("invalidation_criteria", ())]
+                        if payload.get("invalidation_criteria")
+                        else None
+                    )
+
+                    hypo = StrategyHypothesisBuilder.create_hypothesis(
+                        hypothesis_id=str(payload["hypothesis_id"]),
+                        title=str(payload["title"]),
+                        research_question=str(payload["research_question"]),
+                        target_symbol=str(payload["target_symbol"]),
+                        hypothesis_statement=str(payload["hypothesis_statement"]),
+                        rationale=str(payload["rationale"]),
+                        expected_edge=str(payload["expected_edge"]),
+                        evidence_references=ev_refs,
+                        entry_conditions=entry_conds,
+                        exit_conditions=exit_conds,
+                        invalidation_criteria=inval_crit,
+                        market=str(payload.get("market", "NSE_CASH")),
+                        timeframe=str(payload.get("timeframe", "5m")),
+                        market_regime=str(payload.get("market_regime", "ANY")),
+                        decision_timestamp=payload.get("decision_timestamp"),
+                        author=str(payload.get("author", "OPERATOR")),
+                    )
+                    store = HypothesisStore()
+                    store.save(hypo)
+                    self._send_json(201, {
+                        "hypothesis": hypo.to_dict(),
+                        "is_valid": hypo.status.value == "VALIDATED",
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Failed creating hypothesis: {exc}"})
+                return
+
+            if route.startswith("/api/hypotheses/") and route.endswith("/backtest"):
+                parts = route[len("/api/hypotheses/"):].strip("/").split("/")
+                hypo_id = parts[0]
+                from research.hypothesis import HypothesisBacktestBridge, HypothesisStore
+                store = HypothesisStore()
+                hypo = store.get(hypo_id)
+                if hypo is None:
+                    self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
+                    return
+
+                bridge = HypothesisBacktestBridge()
+                try:
+                    updated_hypo, backtest_result, eval_result = bridge.run_backtest(hypo)
+                    store.save(updated_hypo)
+                    self._send_json(200, {
+                        "hypothesis_id": hypo_id,
+                        "status": updated_hypo.status.value,
+                        "hypothesis": updated_hypo.to_dict(),
+                        "evaluation": eval_result.to_dict(),
+                        "evaluation_result": eval_result.to_dict(),
+                        "metrics": {
+                            "completed_trades": backtest_result.completed_trades,
+                            "net_pnl": backtest_result.net_pnl,
+                        },
+                        "completed_trades": backtest_result.completed_trades,
+                        "net_pnl": backtest_result.net_pnl,
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                except Exception as exc:
+                    self._send_json(500, {"error": f"Controlled backtest failed: {exc}"})
+                return
+
             if route in ("/api/paper/refresh", "/api/paper"):
                 from desktop.read_models import build_paper_account
                 from desktop.snapshot_bridge import RuntimeSnapshotBridge

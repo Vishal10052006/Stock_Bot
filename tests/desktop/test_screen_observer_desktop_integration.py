@@ -49,9 +49,7 @@ class DummyRegionDetector:
 
 @pytest.fixture
 def desktop_server_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return 0
 
 
 @pytest.fixture
@@ -69,9 +67,10 @@ def running_desktop_server(desktop_server_port: int):
         screen_service=screen_svc,
         index_html_path=Path(__file__).resolve().parents[2] / "desktop" / "index.html",
     )
+    actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    base_url = f"http://127.0.0.1:{desktop_server_port}"
+    base_url = f"http://127.0.0.1:{actual_port}"
     yield base_url, screen_svc
     server.shutdown()
     server.server_close()

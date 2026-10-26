@@ -833,23 +833,58 @@ def build_prediction_panel(prediction: Any = None) -> PredictionPanelState:
     timestamp = _iso(_get(prediction, "timestamp"))
     values = [_finite(long_p), _finite(short_p), _finite(no_edge)]
     valid = all(v is not None and 0.0 <= v <= 1.0 for v in values) and abs(sum(values) - 1.0) <= 1e-6
-    raw_prov = _get(prediction, "provenance", {})
-    if not raw_prov and isinstance(prediction, Mapping):
-        model_v = _get(prediction, "model_version")
-        feat_v = _get(prediction, "feature_version")
-        calib_v = _get(prediction, "calibration_version")
+    raw_prov = _get(prediction, "provenance")
+    prov_dict = dict(raw_prov) if isinstance(raw_prov, Mapping) else {}
+
+    if isinstance(prediction, Mapping):
+        for k in (
+            "model_version", "feature_version", "calibration_version",
+            "analysis_version", "horizon", "data_provenance", "dataset_version",
+            "input_freshness", "inference_engine",
+        ):
+            val = _get(prediction, k)
+            if val is not None and k not in prov_dict:
+                prov_dict[k] = val
+
         pred_cls = _get(prediction, "predicted_class")
-        if model_v or feat_v or calib_v or pred_cls:
-            raw_prov = {
-                "model_version": model_v or "phase9-logistic-v1",
-                "feature_version": feat_v or "v1.0",
-                "calibration_version": calib_v or "isotonic-v1",
-                "prediction_timestamp": timestamp,
-                "horizon": _get(prediction, "horizon") or "5m",
-                "inference_engine": "ml.prediction.inference.PredictionInferenceEngine",
-                "class_selection": pred_cls or "NO_EDGE",
-                "source": "v1_canonical_inference_pipeline",
-            }
+        if pred_cls is not None and "class_selection" not in prov_dict:
+            prov_dict["class_selection"] = pred_cls
+
+        reason = _get(prediction, "class_selection_reason") or _get(prediction, "reason")
+        if reason is not None and "class_selection_reason" not in prov_dict:
+            prov_dict["class_selection_reason"] = reason
+
+        if timestamp is not None and "prediction_timestamp" not in prov_dict:
+            prov_dict["prediction_timestamp"] = timestamp
+
+    # Determine traceability without pretending missing data is present
+    has_model = bool(prov_dict.get("model_version") or _get(prediction, "model_version"))
+    has_features = bool(prov_dict.get("feature_version") or _get(prediction, "feature_version"))
+    has_timestamp = bool(prov_dict.get("prediction_timestamp") or timestamp)
+    has_source = bool(prov_dict.get("data_provenance") or prov_dict.get("dataset_version"))
+    is_traceable = has_model and has_features and has_timestamp and has_source
+
+    if prov_dict or isinstance(prediction, Mapping):
+        prov_dict["traceable"] = is_traceable
+        if not prov_dict or (not has_model and not has_features and not has_timestamp and not has_source):
+            prov_dict["traceability_status"] = "EMPTY"
+        elif is_traceable:
+            prov_dict["traceability_status"] = "VERIFIED"
+        else:
+            prov_dict["traceability_status"] = "PARTIAL"
+
+        missing = []
+        if not has_model:
+            missing.append("model_version")
+        if not has_features:
+            missing.append("feature_version")
+        if not has_timestamp:
+            missing.append("prediction_timestamp")
+        if not has_source:
+            missing.append("data_provenance")
+        if missing:
+            prov_dict["missing_fields"] = missing
+
     return PredictionPanelState(
         timestamp=timestamp,
         symbol=_get(prediction, "symbol"),
@@ -857,13 +892,13 @@ def build_prediction_panel(prediction: Any = None) -> PredictionPanelState:
         short_success=values[1],
         no_edge=values[2],
         predicted_class=_get(prediction, "predicted_class"),
-        model_version=_get(prediction, "model_version"),
-        feature_version=_get(prediction, "feature_version"),
-        analysis_version=_get(prediction, "analysis_version"),
-        prediction_timestamp=timestamp,
-        horizon=_get(prediction, "horizon"),
-        calibration_version=_get(prediction, "calibration_version"),
-        provenance=_json(raw_prov),
+        model_version=_get(prediction, "model_version") or prov_dict.get("model_version"),
+        feature_version=_get(prediction, "feature_version") or prov_dict.get("feature_version"),
+        analysis_version=_get(prediction, "analysis_version") or prov_dict.get("analysis_version"),
+        prediction_timestamp=timestamp or prov_dict.get("prediction_timestamp"),
+        horizon=_get(prediction, "horizon") or prov_dict.get("horizon"),
+        calibration_version=_get(prediction, "calibration_version") or prov_dict.get("calibration_version"),
+        provenance=_json(prov_dict),
         status="VALID" if valid else "INVALID",
     )
 
@@ -2796,7 +2831,18 @@ class EngineTelemetryState:
     live_broker_locked: bool = True
 
     def as_dict(self) -> dict[str, Any]:
-        return _json(asdict(self))
+        data = _json(asdict(self))
+        data["engines"] = {
+            "market": data.get("market_engine", {}),
+            "analysis": data.get("analysis_engine", {}),
+            "prediction": data.get("prediction_engine", {}),
+            "strategy": data.get("strategy_engine", {}),
+            "risk": data.get("risk_engine", {}),
+            "execution": data.get("execution_engine", {}),
+            "monitoring": data.get("monitoring_engine", {}),
+            "self_learning": data.get("self_learning_engine", {}),
+        }
+        return data
 
 
 def build_engine_telemetry(

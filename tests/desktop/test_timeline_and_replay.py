@@ -233,7 +233,7 @@ class TestHistoricalTimelineReader:
         assert total == 0
         assert status == "EMPTY"
 
-    def test_06_idempotent_event_id_deduplication(self, tmp_path: Path) -> None:
+    def test_07_idempotent_event_id_deduplication(self, tmp_path: Path) -> None:
         sessions_dir = tmp_path / "sessions"
         sess_id = "DEDUP-TEST"
         sess_dir = sessions_dir / sess_id
@@ -260,7 +260,7 @@ class TestHistoricalTimelineReader:
         assert events[1].sequence == 1
         assert events[1].event_type == "SIGNAL_CONFIRMED"
 
-    def test_07_advanced_filtering_and_sorting(self, mock_session_environment: tuple[Path, str]) -> None:
+    def test_08_advanced_filtering_and_sorting(self, mock_session_environment: tuple[Path, str]) -> None:
         sessions_dir, sess_id = mock_session_environment
         reader = HistoricalTimelineReader(sessions_dir=sessions_dir, default_session_id=sess_id)
 
@@ -299,7 +299,7 @@ class TestHistoricalTimelineReader:
         assert desc_ev[0].event_id == "CYC-003"  # newest (04:10:00)
         assert desc_ev[-1].event_id == "CYC-001"  # oldest (04:00:00)
 
-    def test_08_get_session_summary(self, mock_session_environment: tuple[Path, str]) -> None:
+    def test_09_get_session_summary(self, mock_session_environment: tuple[Path, str]) -> None:
         sessions_dir, sess_id = mock_session_environment
         reader = HistoricalTimelineReader(sessions_dir=sessions_dir, default_session_id=sess_id)
 
