@@ -14,6 +14,12 @@ import pandas as pd
 from market.candles.models import Candle
 from market.data.validation import FreshnessResult, FreshnessState, MarketDataFreshnessValidator
 from ml.integration.analysis_prediction import PredictionContext
+from research.lineage.contracts import (
+    DecisionEvidenceLineage,
+    EvidenceStatus,
+    ResearchEvidenceRecord,
+)
+from research.lineage.enforcer import CausalLineageEnforcer
 from trading.ab30_pipeline import MarketAnalysisResult
 from trading.decision.contracts import (
     CanonicalDecisionRecord,
@@ -23,6 +29,7 @@ from trading.decision.contracts import (
     GateResult,
     compute_decision_id,
 )
+from trading.decision.journal import PaperDecisionJournal
 from trading.decision.reconciliation import DecisionReconciler
 from trading.decision.store import JsonlDecisionStore
 from trading.live.risk_context import LiveManualRiskContext
@@ -55,6 +62,8 @@ class DecisionPipeline:
         policy_version: str = "M4-DECISION-v1.0",
         reconciler: DecisionReconciler | None = None,
         store: JsonlDecisionStore | None = None,
+        journal: PaperDecisionJournal | None = None,
+        lineage_enforcer: CausalLineageEnforcer | None = None,
         news_risk_gate: NewsRiskGate | None = None,
         freshness_validator: MarketDataFreshnessValidator | None = None,
         fail_safe_on_unknown: bool = True,
@@ -62,6 +71,8 @@ class DecisionPipeline:
         self.policy_version = policy_version
         self.reconciler = reconciler or DecisionReconciler()
         self.store = store or JsonlDecisionStore()
+        self.journal = journal
+        self.lineage_enforcer = lineage_enforcer or CausalLineageEnforcer()
         self.news_risk_gate = news_risk_gate or NewsRiskGate()
         self.freshness_validator = freshness_validator
         self.fail_safe_on_unknown = fail_safe_on_unknown
@@ -77,6 +88,7 @@ class DecisionPipeline:
         candidate_id: str | None = None,
         news_risk_gate: NewsRiskGate | None = None,
         research_context: Any | None = None,
+        evidence_records: Sequence[ResearchEvidenceRecord] | None = None,
         as_of: datetime | pd.Timestamp | None = None,
         freshness_result: FreshnessResult | None = None,
         persist: bool = True,
@@ -182,7 +194,16 @@ class DecisionPipeline:
             r_ctx = getattr(analysis_result, "research_context", getattr(getattr(analysis_result, "analysis", None), "research_context", None))
 
         r_status: dict[str, Any] = {}
-        if r_ctx is None:
+        lineage_record: DecisionEvidenceLineage | None = None
+        ev_records: list[ResearchEvidenceRecord] = list(evidence_records or ())
+
+        if r_ctx is not None and not ev_records and hasattr(self.lineage_enforcer, "create_evidence_from_context"):
+            try:
+                ev_records.extend(self.lineage_enforcer.create_evidence_from_context(r_ctx))
+            except Exception:
+                pass
+
+        if not ev_records and r_ctx is None:
             r_status["availability"] = "MISSING"
             gate_results.append(
                 GateResult(
@@ -194,6 +215,49 @@ class DecisionPipeline:
                     details=r_status,
                 )
             )
+        elif ev_records:
+            val_res = self.lineage_enforcer.verify_lineage(
+                ev_records,
+                decision_time=decision_time,
+                expected_symbol=symbol,
+            )
+            r_status["evidence_count"] = len(ev_records)
+            r_status["status"] = val_res.status.value
+            r_status["is_valid"] = val_res.is_valid
+            r_status["reasons"] = list(val_res.reasons)
+
+            if not val_res.is_valid or val_res.status is EvidenceStatus.INVALID:
+                gate_results.append(
+                    GateResult(
+                        gate_name=DecisionGateName.RESEARCH_CAUSALITY.value,
+                        passed=False,
+                        blocked=True,
+                        status="INVALID_INPUT",
+                        reason=f"Research lineage violation: {'; '.join(val_res.reasons)}",
+                        details=r_status,
+                    )
+                )
+            else:
+                gate_results.append(
+                    GateResult(
+                        gate_name=DecisionGateName.RESEARCH_CAUSALITY.value,
+                        passed=True,
+                        blocked=False,
+                        status="CAUSAL",
+                        reason="Research evidence lineage verified point-in-time causal.",
+                        details=r_status,
+                    )
+                )
+                try:
+                    lineage_record = self.lineage_enforcer.build_decision_lineage(
+                        decision_id=cid,
+                        candidate_id=cid,
+                        symbol=symbol,
+                        decision_timestamp=decision_time,
+                        evidence_records=ev_records,
+                    )
+                except Exception:
+                    pass
         else:
             r_as_of = getattr(r_ctx, "as_of", getattr(r_ctx, "timestamp", None))
             r_status["as_of"] = pd.Timestamp(r_as_of).isoformat() if r_as_of is not None else None
@@ -657,6 +721,9 @@ class DecisionPipeline:
                 "prediction_timestamp": pred_dict.get("timestamp"),
                 "model_version": pred_dict.get("model_version"),
                 "news_risk_assessment_id": news_assessment_dict.get("assessment_id") if news_assessment_dict else None,
+                "lineage_id": lineage_record.composite_lineage_hash if lineage_record else None,
+                "lineage_status": lineage_record.validation_status if lineage_record else ("MISSING" if not ev_records else "REJECTED"),
+                "evidence_count": len(ev_records),
             },
             policy_version=self.policy_version,
             warnings=warnings,
@@ -670,7 +737,13 @@ class DecisionPipeline:
             execution_locked=True,
         )
 
-        if persist and self.store is not None:
-            self.store.append_unique(record)
+        if persist:
+            if self.store is not None:
+                self.store.append_unique(record)
+            if self.journal is not None:
+                try:
+                    self.journal.record_decision(record, lineage=lineage_record)
+                except Exception:
+                    pass
 
         return record

@@ -8,6 +8,12 @@ from trading.decision.contracts import (
     GateResult,
     compute_decision_id,
 )
+from trading.decision.journal import (
+    PaperDecisionJournal,
+    PaperDecisionJournalEntry,
+    PaperDecisionLifecycleStatus,
+    PaperOutcomeStatus,
+)
 from trading.decision.pipeline import DecisionPipeline
 from trading.decision.reconciliation import DecisionReconciler
 from trading.decision.store import JsonlDecisionStore
@@ -21,5 +27,9 @@ __all__ = [
     "EligibilityStatus",
     "GateResult",
     "JsonlDecisionStore",
+    "PaperDecisionJournal",
+    "PaperDecisionJournalEntry",
+    "PaperDecisionLifecycleStatus",
+    "PaperOutcomeStatus",
     "compute_decision_id",
 ]
