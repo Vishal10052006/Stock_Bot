@@ -201,6 +201,30 @@ The live session observation was conducted during active NSE trading hours betwe
 - **Chat Turn Execution:**
   - `POST /api/chat`: Processed in 4.89ms, returning system health verification.
 
+#### 8.5 Midday Trading Session Observation (Monday, October 26, 2026, 12:50–12:52 IST)
+A comprehensive secondary observation window was conducted during peak midday liquidity on October 26, 2026:
+- **WebSocket Protocol Verification (`scripts/smoke_test_upstox_feed.py`):**
+  - Protocol: Upstox Market Data Feed V3 Protobuf stream over WebSocket (`wss://wsfe...`).
+  - `ITC`: Streaming real-time trades; LTP ₹258.15, Volume 9.0 shares, exchange timestamp `2026-10-26T07:20:37.015000+00:00` (12:50:37 IST), feed latency 1,818ms.
+  - `RELIANCE`: Streaming real-time trades; LTP ₹1195.10, Volume 1.0 shares, exchange timestamp `2026-10-26T07:20:52.698000+00:00` (12:50:52 IST), feed latency 665ms.
+  - Data Quality Snapshot: `events_received=1`, `events_accepted=1`, `events_rejected=0`, `stale_events=0`, `duplicate_events=0`, `clock_skew_events=0`, `connection_failures=0`, `reconnect_attempts=0`.
+- **Universe Multi-Cycle Observation Runner (`scripts/run_phase08_5_stage_b_observation.py`):**
+  - Run ID: `STAGE_B_OBS_20261026_072108`
+  - Evidence SHA-256: `22d0892f7bad7d133ac81f49e75dde6fcedaa84dcebe6b911586c965b6377ea3`
+  - Cycle 1 (`12:51:08 IST`):
+    - `ITC`: LTP ₹258.05, Volume 10,299,140, clock skew +0.07s, freshness `LIVE`.
+    - `RELIANCE`: LTP ₹1195.50, Volume 4,718,191, clock skew +0.07s, freshness `LIVE`.
+    - `HDFCBANK`: LTP ₹687.00, Volume 13,452,680, clock skew +0.07s, freshness `LIVE`.
+    - `TCS`: LTP ₹2511.50, Volume 2,561,846, clock skew +0.07s, freshness `LIVE`.
+    - `EICHERMOT`: LTP ₹7020.50, Volume 194,064, clock skew +0.07s, freshness `LIVE`.
+  - Cycle 2 (`12:51:09 IST`):
+    - Volume increments verified on-wire: `ITC` +34 shares, `HDFCBANK` +83 shares (price shifted to ₹686.75), `RELIANCE` +1 share.
+    - Zero data gaps, zero circuit breaker trips (`CLOSED`), 100% data quality acceptance.
+  - Artifacts Persisted:
+    - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_feed_telemetry.json`
+    - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`
+    - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_observation_summary.json`
+
 ---
 
 ### 9. Final Verification Verdict

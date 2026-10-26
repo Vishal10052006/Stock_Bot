@@ -98,6 +98,26 @@ Contains comparative metrics between baseline and candidate:
 - `regime_breakdown`: Performance partitioned by market regime (`TREND_UP`, `RANGE`, etc.).
 - `leakage_passed`, `oos_passed`, `walk_forward_passed`, `sample_size_passed`.
 - `decision`: Final status classification (`ELIGIBLE_FOR_REVIEW`, `REJECTED`, or `BLOCKED`).
+- `stage_results`: Complete mapping of the 5 required validation stages (`BACKTEST`, `LEAKAGE_AUDIT`, `OUT_OF_SAMPLE`, `WALK_FORWARD`, `PAPER_TRADING`) containing stage-specific evidence, metrics, artifact fingerprints, and reproducibility metadata.
+
+### 3.4 `CandidateValidationStage` & `StageValidationResult`
+The 5 authoritative validation stages required by Phase 19:
+1. `BACKTEST`: In-sample simulation under realistic costs, turnover fees, and sample size constraints.
+2. `LEAKAGE_AUDIT`: Strict temporal boundary, causal cutoff verification, and lookahead/leakage detection.
+3. `OUT_OF_SAMPLE`: Chronological out-of-sample comparison against the frozen baseline under transaction costs.
+4. `WALK_FORWARD`: Multi-fold chronological walk-forward stability and regime sensitivity analysis.
+5. `PAPER_TRADING`: Paper execution feasibility and strict assertion that live broker execution is LOCKED.
+
+### 3.5 `CandidateRanker` & `CandidateRankingReport`
+Multi-metric composite evaluation and ranking across candidates:
+- Evaluates net PnL advantage, drawdown excess penalty, win rate, profit factor, and walk-forward stability.
+- Enforces an uncertainty discount penalty for low sample sizes (`trade_count < 30`).
+- Authoritative frozen baseline benchmark is preserved as rank 0 / reference anchor.
+- Enforces the non-negotiable risk disclaimer: *"Superior historical backtest results do not prove future profitability."*
+
+### 3.6 `CandidateTelemetryEmitter`
+- Bridges candidate validation results into operational monitoring telemetry (`StrategyMonitoringSnapshot`, M-series).
+- Converts failed or blocked candidates into immutable `LearningExperience` evidence (SL-series) so future learning cycles avoid recurring failure modes.
 
 ---
 
@@ -105,20 +125,24 @@ Contains comparative metrics between baseline and candidate:
 
 1. **Zero Strategy Mutation**: Production/champion strategy objects are strictly immutable. Candidates are materialized into detached research-only configurations.
 2. **Zero Broker/Execution Access**: No broker order routing, placement, modification, or BUY/SELL execution.
-3. **No Automatic Promotion**: Passing validation stages marks a candidate as `ELIGIBLE_FOR_REVIEW`, never `PROMOTED`.
-4. **Fail-Closed Gatekeeper**: If leakage is detected or dataset timestamps exceed `causal_cutoff`, the candidate is immediately `BLOCKED`.
-5. **Net Cost Awareness**: Raw predictive accuracy is never accepted as proof of trading profitability; all trade metrics deduct slippage and commissions.
+3. **Live Broker Execution Strictly Locked**: `assert_live_broker_locked()` asserts that `STOCK_BOT_LIVE_BROKER_ENABLED` is false throughout all candidate evaluations and transitions.
+4. **No Automatic Promotion**: Passing validation stages marks a candidate as `ELIGIBLE_FOR_REVIEW`, never `PROMOTED`. Controlled release requires dual-role human authorization.
+5. **Fail-Closed Gatekeeper**: If leakage is detected or dataset timestamps exceed `causal_cutoff`, the candidate is immediately `BLOCKED`.
+6. **Net Cost Awareness**: Raw predictive accuracy is never accepted as proof of trading profitability; all trade metrics deduct slippage and commissions.
 
 ---
 
 ## 5. Verification & Test Suite
 
-All 54 tests in `tests/candidate_improvement/` pass:
-- Extended contracts, immutability, and lineage validation.
+All 239 tests in `tests/candidate_improvement/` pass:
+- Extended contracts, immutability, falsifiable hypothesis, and lineage validation.
 - Ingestion of Phase 17 `PatternFinding` and Phase 18 `LearningEvidence`.
+- Parameter boundary validation and strict rejection of forbidden risk/broker/kill-switch fields.
 - Store append-only integrity, JSONL persistence, and duplicate conflict rejection.
+- 5-stage automated validation orchestration (`BACKTEST`, `LEAKAGE_AUDIT`, `OUT_OF_SAMPLE`, `WALK_FORWARD`, `PAPER_TRADING`).
+- Multi-metric candidate ranking with uncertainty penalties and forward-looking risk disclaimer.
+- Canonical lifecycle state machine (`RESEARCH -> CANDIDATE -> VALIDATING -> PAPER -> PROMOTION_REVIEW -> APPROVED / REJECTED`).
+- Operational monitoring telemetry bridge and self-learning feedback emission.
 - Fail-closed blocking on causal boundary and leakage violations.
-- Rejection on insufficient sample size, deteriorated net PnL, or excessive drawdown.
-- Approval of superior candidates as `ELIGIBLE_FOR_REVIEW` without promoting.
 - Proof of zero broker execution authority and unmutated baseline.
 
