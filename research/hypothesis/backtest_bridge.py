@@ -42,7 +42,14 @@ class HypothesisBacktestBridge:
         cost_config: CostConfig | None = None,
         risk_config: RiskConfig | None = None,
     ) -> None:
-        self.experiment_registry = experiment_registry
+        if experiment_registry is not None:
+            self.experiment_registry = experiment_registry
+        else:
+            try:
+                from experiments.registry import ExperimentRegistry as C03Registry
+                self.experiment_registry = C03Registry()
+            except Exception:
+                self.experiment_registry = None
         self.cost_config = cost_config or CostConfig()
         # Strictly freeze live broker execution and dynamic resizing
         self.risk_config = risk_config or RiskConfig(allow_resize=False)
@@ -185,15 +192,48 @@ class HypothesisBacktestBridge:
             artifact_fingerprints=artifact_fingerprints,
         )
 
-        if self.experiment_registry is not None:
-            self.experiment_registry.register(definition, exp_record)
-
         # 6. Update Hypothesis status and attach evaluation result
         final_status = (
             HypothesisStatus.REJECTED
             if is_falsified
             else (HypothesisStatus.AWAITING_REVIEW if total_trades > 0 else HypothesisStatus.BACKTESTED)
         )
+
+        if self.experiment_registry is not None:
+            try:
+                self.experiment_registry.register(
+                    definition=definition,
+                    record=exp_record,
+                    lineage=lineage,
+                    hypothesis=hypothesis,
+                    status=final_status.value if hasattr(final_status, "value") else str(final_status),
+                    timeframe=hypothesis.timeframe,
+                    metrics={
+                        "total_trades": total_trades,
+                        "win_rate": win_rate,
+                        "profit_factor": profit_factor,
+                        "gross_pnl": gross_pnl,
+                        "net_pnl": net_pnl,
+                        "total_transaction_costs": total_costs,
+                        "max_drawdown": max_dd,
+                        "sharpe_ratio": sharpe,
+                    },
+                    falsification_outcomes={
+                        "is_falsified": is_falsified,
+                        "reasons": list(falsification_reasons),
+                    },
+                    execution_metadata={
+                        "dataset_path": str(DEFAULT_DATASET_PATH),
+                        "friction_bps": 14.0,
+                        "allow_resize": False,
+                        "brokerage_bps": getattr(self.cost_config, "brokerage_bps", 3.0),
+                        "stt_bps": getattr(self.cost_config, "stt_bps", 2.5),
+                    },
+                    allow_idempotent=True,
+                )
+            except TypeError:
+                # Legacy registry signature fallback: register(definition, record)
+                self.experiment_registry.register(definition, exp_record)
 
         eval_result = HypothesisEvaluationResult(
             experiment_id=exp_id,

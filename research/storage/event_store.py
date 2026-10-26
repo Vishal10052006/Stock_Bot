@@ -26,6 +26,9 @@ class JsonlEventStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._lock = Lock()
+        self._cached_rows: tuple[ResearchEvent, ...] | None = None
+        self._last_mtime: float = 0.0
+        self._last_size: int = -1
 
     def append(self, event: ResearchEvent) -> None:
         self.append_batch((event,))
@@ -48,6 +51,7 @@ class JsonlEventStore:
         with self._lock:
             with self.path.open("a", encoding="utf-8") as handle:
                 handle.writelines(lines)
+            self._cached_rows = None
 
         return len(events)
 
@@ -65,8 +69,20 @@ class JsonlEventStore:
         if not self.path.exists():
             return ()
 
-        rows: list[ResearchEvent] = []
+        try:
+            stat = self.path.stat()
+        except OSError:
+            return ()
+
         with self._lock:
+            if (
+                self._cached_rows is not None
+                and stat.st_mtime == self._last_mtime
+                and stat.st_size == self._last_size
+            ):
+                return self._cached_rows
+
+            rows: list[ResearchEvent] = []
             with self.path.open("r", encoding="utf-8") as handle:
                 for line_number, line in enumerate(handle, start=1):
                     if not line.strip():
@@ -80,7 +96,10 @@ class JsonlEventStore:
                     except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
                         raise ValueError(f"invalid event JSONL at line {line_number}") from exc
 
-        return tuple(rows)
+            self._cached_rows = tuple(rows)
+            self._last_mtime = stat.st_mtime
+            self._last_size = stat.st_size
+            return self._cached_rows
 
     def deduplicated(self) -> tuple[ResearchEvent, ...]:
         """Deduplicate records by event_id, retaining the latest record."""
