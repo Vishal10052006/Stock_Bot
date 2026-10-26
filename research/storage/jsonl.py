@@ -14,12 +14,22 @@ class JsonlResearchStore:
         self.path = Path(path)
 
     def append(self, document: ResearchDocument) -> None:
+        self.append_batch((document,))
+
+    def append_batch(self, documents: Sequence[ResearchDocument]) -> int:
+        """Atomically append a sequence of research documents to storage."""
+        if not documents:
+            return 0
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = asdict(document)
-        for key in ("published_at", "observed_at", "processed_at", "available_at"):
-            payload[key] = payload[key].isoformat()
+        lines = []
+        for document in documents:
+            payload = asdict(document)
+            for key in ("published_at", "observed_at", "processed_at", "available_at"):
+                payload[key] = payload[key].isoformat()
+            lines.append(json.dumps(payload, sort_keys=True) + "\n")
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload, sort_keys=True) + "\n")
+            handle.writelines(lines)
+        return len(documents)
 
     def read(self) -> tuple[ResearchDocument, ...]:
         if not self.path.exists():
@@ -41,5 +51,11 @@ class JsonlResearchStore:
         return tuple(rows)
 
     def deduplicated(self) -> tuple[ResearchDocument, ...]:
-        unique = {document.document_id: document for document in self.read()}
-        return tuple(sorted(unique.values(), key=lambda d: (d.available_at, d.document_id)))
+        """Deduplicate records by document_id, retaining the latest version for any updates."""
+        from research.storage.deduplication import DocumentDeduplicator
+        return DocumentDeduplicator.deduplicate_by_id(self.read())
+
+    def deduplicated_by_content(self) -> tuple[ResearchDocument, ...]:
+        """Deduplicate syndicated stories sharing identical content_hash across multiple feeds."""
+        from research.storage.deduplication import DocumentDeduplicator
+        return DocumentDeduplicator.deduplicate_syndicated(self.read())
