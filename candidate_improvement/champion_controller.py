@@ -32,17 +32,6 @@ from .models import (
     PromotionPolicy,
     ReleaseHealthMetrics,
 )
-from .store import CandidateImprovementStore
-
-
-class GovernanceApprovalError(ValueError):
-    """Raised when human approvals fail validation or role criteria."""
-
-
-class PromotionStateError(ValueError):
-    """Raised when an illegal lifecycle transition is attempted."""
-
-
 class LiveTradingLockedError(PermissionError):
     """Raised if any execution path attempts to enable live trading."""
 
@@ -55,6 +44,17 @@ def assert_live_broker_locked() -> None:
             "CRITICAL GOVERNANCE VIOLATION: STOCK_BOT_LIVE_BROKER_ENABLED is true. "
             "Live broker execution is strictly locked during candidate promotion and controlled release."
         )
+
+
+from .store import CandidateImprovementStore
+
+
+class GovernanceApprovalError(ValueError):
+    """Raised when human approvals fail validation or role criteria."""
+
+
+class PromotionStateError(ValueError):
+    """Raised when an illegal lifecycle transition is attempted."""
 
 
 class ChampionController:

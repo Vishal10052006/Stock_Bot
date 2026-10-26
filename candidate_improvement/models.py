@@ -31,6 +31,57 @@ class CandidateStatus(str, Enum):
     BLOCKED = "BLOCKED"
     ROLLED_BACK = "ROLLED_BACK"
 
+    # Canonical Phase 19 lifecycle milestones
+    RESEARCH = "RESEARCH"
+    CANDIDATE = "CANDIDATE"
+    VALIDATING = "VALIDATING"
+    PAPER = "PAPER"
+    PROMOTION_REVIEW = "PROMOTION_REVIEW"
+    APPROVED = "APPROVED"
+
+
+class CandidateValidationStage(str, Enum):
+    """The 5 authoritative validation stages required by Phase 19."""
+
+    BACKTEST = "BACKTEST"
+    LEAKAGE_AUDIT = "LEAKAGE_AUDIT"
+    OUT_OF_SAMPLE = "OUT_OF_SAMPLE"
+    WALK_FORWARD = "WALK_FORWARD"
+    PAPER_TRADING = "PAPER_TRADING"
+
+
+@dataclass(frozen=True, slots=True)
+class StageValidationResult:
+    """Stage-specific evaluation evidence, metrics, limitations, and reproducibility metadata."""
+
+    stage: CandidateValidationStage
+    passed: bool
+    status: str  # "PASSED", "FAILED", "BLOCKED", "SKIPPED_PREREQUISITE_FAILED"
+    metrics: Mapping[str, Any] = field(default_factory=dict)
+    failures: tuple[str, ...] = ()
+    limitations: tuple[str, ...] = ()
+    artifact_fingerprint: str = ""
+    reproducibility_metadata: Mapping[str, Any] = field(default_factory=dict)
+    created_at: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "stage": self.stage.value,
+            "passed": self.passed,
+            "status": self.status,
+            "metrics": dict(self.metrics),
+            "failures": list(self.failures),
+            "limitations": list(self.limitations),
+            "artifact_fingerprint": self.artifact_fingerprint,
+            "reproducibility_metadata": dict(self.reproducibility_metadata),
+            "created_at": self.created_at,
+        }
+
+    @property
+    def fingerprint(self) -> str:
+        canonical = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
 
 class CandidateChangeField(str, Enum):
     MINIMUM_RVOL = "baseline.minimum_rvol"
@@ -47,6 +98,105 @@ class CandidateChangeField(str, Enum):
 
 
 ALLOWED_CHANGE_FIELDS = frozenset(item.value for item in CandidateChangeField)
+
+FORBIDDEN_PARAMETER_KEYWORDS = frozenset({
+    "risk",
+    "size",
+    "sizing",
+    "stop",
+    "target",
+    "broker",
+    "token",
+    "key",
+    "secret",
+    "permission",
+    "live",
+    "kill",
+    "weight",
+    "runtime",
+})
+
+
+def validate_parameter_bounds(key: str, value: Any) -> None:
+    """Enforce strict parameter bounds, types, and schema whitelist for candidates.
+
+    Rejects modifications to risk limits, sizing, safety controls, broker settings,
+    execution permissions, kill switches, model weights, or runtime configuration.
+    """
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("parameter field name must be a non-empty string")
+
+    lower_key = str(key).lower()
+    for kw in FORBIDDEN_PARAMETER_KEYWORDS:
+        if kw in lower_key and key not in ALLOWED_CHANGE_FIELDS:
+            raise ValueError(
+                f"Forbidden parameter field '{key}': modifying risk limits, sizing, safety controls, "
+                "broker settings, execution permissions, or model weights is strictly forbidden."
+            )
+
+    if key not in ALLOWED_CHANGE_FIELDS:
+        raise ValueError(f"forbidden candidate change field: {key}")
+
+    # Deserialize value if serialized string
+    parsed_value = value
+    if isinstance(value, str):
+        try:
+            parsed_value = json.loads(value)
+        except Exception:
+            parsed_value = value
+
+    if key == CandidateChangeField.MINIMUM_RVOL.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+        if float(parsed_value) <= 0.0:
+            raise ValueError(f"{key} must be positive (> 0.0)")
+
+    elif key == CandidateChangeField.MINIMUM_REGIME_PROBABILITY.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+        if not 0.0 <= float(parsed_value) <= 1.0:
+            raise ValueError(f"{key} must be in [0.0, 1.0]")
+
+    elif key == CandidateChangeField.PREDICTION_MIN_PROBABILITY.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+        if not 0.0 <= float(parsed_value) <= 1.0:
+            raise ValueError(f"{key} must be in [0.0, 1.0]")
+
+    elif key == CandidateChangeField.PREDICTION_MIN_MARGIN.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+        if float(parsed_value) < 0.0:
+            raise ValueError(f"{key} must be non-negative (>= 0.0)")
+
+    elif key == CandidateChangeField.PREDICTION_MAX_AGE_SECONDS.value:
+        if not isinstance(parsed_value, int) or isinstance(parsed_value, bool) or parsed_value <= 0:
+            raise ValueError(f"{key} must be a positive integer")
+
+    elif key == CandidateChangeField.EXPECTED_VALUE_THRESHOLD.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+
+    elif key == CandidateChangeField.MAX_COST_FRACTION.value:
+        if not isinstance(parsed_value, (int, float)) or not isfinite(float(parsed_value)):
+            raise ValueError(f"{key} must be a finite number")
+        if not 0.0 < float(parsed_value) <= 1.0:
+            raise ValueError(f"{key} must be in (0.0, 1.0]")
+
+    elif key == CandidateChangeField.ALLOWED_REGIMES.value:
+        if not isinstance(parsed_value, (list, tuple)) or not parsed_value:
+            raise ValueError(f"{key} must be a non-empty sequence")
+        if any(not isinstance(r, str) or not r.strip() for r in parsed_value):
+            raise ValueError(f"{key} items must be non-empty strings")
+
+    elif key in (
+        CandidateChangeField.REQUIRE_PREDICTION_DIRECTION_ALIGNMENT.value,
+        CandidateChangeField.REQUIRE_ANALYSIS_ALIGNMENT.value,
+        CandidateChangeField.REQUIRE_LIQUIDITY_WHEN_PRESENT.value,
+    ):
+        if not isinstance(parsed_value, bool):
+            raise ValueError(f"{key} must be a boolean")
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +227,9 @@ class CandidateImprovementProposal:
     validation_fingerprints: tuple[str, ...] = ()
     rejection_reasons: tuple[str, ...] = ()
     known_limitations: tuple[str, ...] = ()
+    expected_benefit: str = ""
+    failure_conditions: tuple[str, ...] = ()
+    acceptance_criteria: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name in (
@@ -104,6 +257,18 @@ class CandidateImprovementProposal:
         if not 0.0 <= self.evidence_confidence <= 1.0:
             raise ValueError("evidence_confidence must be in [0, 1]")
 
+        # Falsifiable hypothesis check
+        h_lower = self.hypothesis.lower().strip()
+        unfalsifiable_terms = (
+            "always profitable",
+            "never loses",
+            "guaranteed profit",
+            "cannot fail",
+            "unfalsifiable claim",
+        )
+        if any(term in h_lower for term in unfalsifiable_terms):
+            raise ValueError("hypothesis must be falsifiable and cannot contain unfalsifiable assertions")
+
     def to_dict(self) -> dict[str, object]:
         return {
             "candidate_id": self.candidate_id,
@@ -130,6 +295,9 @@ class CandidateImprovementProposal:
             "validation_fingerprints": list(self.validation_fingerprints),
             "rejection_reasons": list(self.rejection_reasons),
             "known_limitations": list(self.known_limitations),
+            "expected_benefit": self.expected_benefit,
+            "failure_conditions": list(self.failure_conditions),
+            "acceptance_criteria": list(self.acceptance_criteria),
         }
 
     def with_status(
@@ -201,6 +369,7 @@ class CandidateComparisonReport:
     rejection_reasons: tuple[str, ...] = ()
     limitations: tuple[str, ...] = ()
     created_at: str = ""
+    stage_results: Mapping[str, StageValidationResult] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.candidate_id.strip():
@@ -208,7 +377,41 @@ class CandidateComparisonReport:
 
     @property
     def passed(self) -> bool:
-        return self.decision is CandidateStatus.ELIGIBLE_FOR_REVIEW
+        return self.decision in (CandidateStatus.ELIGIBLE_FOR_REVIEW, CandidateStatus.PROMOTION_REVIEW)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "candidate_id": self.candidate_id,
+            "baseline_fingerprint": self.baseline_fingerprint,
+            "candidate_fingerprint": self.candidate_fingerprint,
+            "baseline_metrics": {
+                "net_pnl": self.baseline_metrics.net_pnl,
+                "expectancy": self.baseline_metrics.expectancy,
+                "max_drawdown": self.baseline_metrics.max_drawdown,
+                "trade_count": self.baseline_metrics.trade_count,
+                "win_rate": self.baseline_metrics.win_rate,
+                "profit_factor": self.baseline_metrics.profit_factor,
+                "regime_breakdown": dict(self.baseline_metrics.regime_breakdown),
+            },
+            "candidate_metrics": {
+                "net_pnl": self.candidate_metrics.net_pnl,
+                "expectancy": self.candidate_metrics.expectancy,
+                "max_drawdown": self.candidate_metrics.max_drawdown,
+                "trade_count": self.candidate_metrics.trade_count,
+                "win_rate": self.candidate_metrics.win_rate,
+                "profit_factor": self.candidate_metrics.profit_factor,
+                "regime_breakdown": dict(self.candidate_metrics.regime_breakdown),
+            },
+            "leakage_passed": self.leakage_passed,
+            "oos_passed": self.oos_passed,
+            "walk_forward_passed": self.walk_forward_passed,
+            "sample_size_passed": self.sample_size_passed,
+            "decision": self.decision.value,
+            "rejection_reasons": list(self.rejection_reasons),
+            "limitations": list(self.limitations),
+            "created_at": self.created_at,
+            "stage_results": {k: v.to_dict() for k, v in self.stage_results.items()},
+        }
 
     @property
     def fingerprint(self) -> str:

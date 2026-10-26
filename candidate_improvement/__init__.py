@@ -9,6 +9,11 @@ from .champion_controller import (
 )
 from .engine import CandidateImprovementEngine
 from .evaluator import CandidateEvaluator
+from .lifecycle import (
+    can_transition,
+    transition_candidate,
+    validate_lifecycle_transition,
+)
 from .models import (
     ALLOWED_CHANGE_FIELDS,
     CandidateChangeField,
@@ -20,6 +25,7 @@ from .models import (
     CandidateImprovementProposal,
     CandidateStatus,
     CandidateValidation,
+    CandidateValidationStage,
     ChampionRecord,
     HumanApproval,
     HumanApprovalRole,
@@ -29,8 +35,10 @@ from .models import (
     PromotionPolicy,
     RESEARCH_PROMOTION_POLICY,
     ReleaseHealthMetrics,
+    StageValidationResult,
     create_production_promotion_policy,
     create_research_promotion_policy,
+    validate_parameter_bounds,
 )
 from .promotion_gate import PromotionGate
 from .provenance import (
@@ -38,12 +46,19 @@ from .provenance import (
     create_candidate_proposal_from_experiment,
     verify_proposal_lineage,
 )
+from .ranking import (
+    FORWARD_LOOKING_DISCLAIMER,
+    CandidateRanker,
+    CandidateRankingItem,
+    CandidateRankingReport,
+)
 from .store import (
     CandidateImprovementStore,
     CandidateNotFoundError,
     DuplicateCandidateError,
     DuplicateEvaluationError,
 )
+from .telemetry import CandidateTelemetryEmitter
 
 __all__ = [
     "ALLOWED_CHANGE_FIELDS",
@@ -58,12 +73,18 @@ __all__ = [
     "CandidateImprovementProposal",
     "CandidateImprovementStore",
     "CandidateNotFoundError",
+    "CandidateRanker",
+    "CandidateRankingItem",
+    "CandidateRankingReport",
     "CandidateStatus",
+    "CandidateTelemetryEmitter",
     "CandidateValidation",
+    "CandidateValidationStage",
     "ChampionController",
     "ChampionRecord",
     "DuplicateCandidateError",
     "DuplicateEvaluationError",
+    "FORWARD_LOOKING_DISCLAIMER",
     "GovernanceApprovalError",
     "HumanApproval",
     "HumanApprovalRole",
@@ -77,9 +98,14 @@ __all__ = [
     "PromotionStateError",
     "RESEARCH_PROMOTION_POLICY",
     "ReleaseHealthMetrics",
+    "StageValidationResult",
     "assert_live_broker_locked",
+    "can_transition",
     "create_candidate_proposal_from_experiment",
     "create_production_promotion_policy",
     "create_research_promotion_policy",
+    "transition_candidate",
+    "validate_lifecycle_transition",
+    "validate_parameter_bounds",
     "verify_proposal_lineage",
 ]

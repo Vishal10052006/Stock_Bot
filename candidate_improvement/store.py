@@ -15,15 +15,18 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, Sequence
 
+from .lifecycle import validate_lifecycle_transition
 from .models import (
     CandidateComparisonMetrics,
     CandidateComparisonReport,
     CandidateImprovementProposal,
     CandidateStatus,
+    CandidateValidationStage,
     ChampionRecord,
     HumanApproval,
     PromotionDecisionRecord,
     PromotionDecisionState,
+    StageValidationResult,
 )
 
 
@@ -204,7 +207,7 @@ class CandidateImprovementStore:
         rejection_reasons: tuple[str, ...] | None = None,
         validation_fingerprints: tuple[str, ...] | None = None,
     ) -> CandidateImprovementProposal:
-        """Update the status of an existing proposal immutably."""
+        """Update the status of an existing proposal immutably after validating lifecycle transition."""
         with self._lock:
             if self.path is not None:
                 with self._file_lock():
@@ -213,6 +216,7 @@ class CandidateImprovementStore:
                     if existing is None:
                         raise CandidateNotFoundError(f"Candidate ID '{candidate_id}' not found")
 
+                    validate_lifecycle_transition(existing.status, new_status)
                     updated = existing.with_status(
                         new_status,
                         rejection_reasons=rejection_reasons,
@@ -232,6 +236,7 @@ class CandidateImprovementStore:
                 if existing is None:
                     raise CandidateNotFoundError(f"Candidate ID '{candidate_id}' not found")
 
+                validate_lifecycle_transition(existing.status, new_status)
                 updated = existing.with_status(
                     new_status,
                     rejection_reasons=rejection_reasons,
@@ -387,6 +392,9 @@ class CandidateImprovementStore:
             validation_fingerprints=tuple(data.get("validation_fingerprints", ())),
             rejection_reasons=tuple(data.get("rejection_reasons", ())),
             known_limitations=tuple(data.get("known_limitations", ())),
+            expected_benefit=data.get("expected_benefit", ""),
+            failure_conditions=tuple(data.get("failure_conditions", ())),
+            acceptance_criteria=tuple(data.get("acceptance_criteria", ())),
         )
 
     @staticmethod
@@ -411,6 +419,22 @@ class CandidateImprovementStore:
             profit_factor=float(c_m.get("profit_factor", 1.0)),
             regime_breakdown=c_m.get("regime_breakdown", {}),
         )
+        stages_data = data.get("stage_results", {})
+        stage_results: dict[str, StageValidationResult] = {}
+        for st_name, st_val in stages_data.items():
+            if isinstance(st_val, dict):
+                stage_results[st_name] = StageValidationResult(
+                    stage=CandidateValidationStage(st_val.get("stage", st_name)),
+                    passed=bool(st_val.get("passed", False)),
+                    status=str(st_val.get("status", "UNKNOWN")),
+                    metrics=dict(st_val.get("metrics", {})),
+                    failures=tuple(st_val.get("failures", ())),
+                    limitations=tuple(st_val.get("limitations", ())),
+                    artifact_fingerprint=str(st_val.get("artifact_fingerprint", "")),
+                    reproducibility_metadata=dict(st_val.get("reproducibility_metadata", {})),
+                    created_at=str(st_val.get("created_at", "")),
+                )
+
         return CandidateComparisonReport(
             candidate_id=data["candidate_id"],
             baseline_fingerprint=data["baseline_fingerprint"],
@@ -425,6 +449,7 @@ class CandidateImprovementStore:
             rejection_reasons=tuple(data.get("rejection_reasons", ())),
             limitations=tuple(data.get("limitations", ())),
             created_at=data.get("created_at", ""),
+            stage_results=stage_results,
         )
 
     @staticmethod

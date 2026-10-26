@@ -27,8 +27,11 @@ from .models import (
     CandidateImprovementProposal,
     CandidateStatus,
     CandidateValidation,
+    validate_parameter_bounds,
 )
+from .ranking import CandidateRanker, CandidateRankingReport
 from .store import CandidateImprovementStore
+from .telemetry import CandidateTelemetryEmitter
 
 
 class CandidateImprovementEngine:
@@ -55,9 +58,17 @@ class CandidateImprovementEngine:
         causal_cutoff: str = "",
         source_evidence_ids: tuple[str, ...] = (),
         created_at: str | None = None,
+        expected_benefit: str = "",
+        failure_conditions: tuple[str, ...] | None = None,
+        acceptance_criteria: tuple[str, ...] = (),
+        hypothesis: str | None = None,
     ) -> CandidateImprovementProposal:
         if not isinstance(experience, LearningExperience):
             raise TypeError("experience must be a LearningExperience")
+        if experience.evidence_count < 1:
+            raise ValueError("experience must contain at least 1 evidence count")
+        if not experience.source_trade_ids:
+            raise ValueError("experience must contain non-empty source_trade_ids")
         if not isinstance(experiment_definition, ExperimentDefinition):
             raise TypeError("experiment_definition must be an ExperimentDefinition")
         if not isinstance(baseline_strategy_fingerprint, str) or not baseline_strategy_fingerprint.strip():
@@ -71,8 +82,7 @@ class CandidateImprovementEngine:
 
         normalized = []
         for key, value in sorted(parameter_changes.items()):
-            if key not in ALLOWED_CHANGE_FIELDS:
-                raise ValueError(f"forbidden candidate change field: {key}")
+            validate_parameter_bounds(key, value)
             normalized.append((key, self._serialize_value(value)))
 
         allowed_by_experiment = set(experiment_definition.allowed_change)
@@ -94,10 +104,43 @@ class CandidateImprovementEngine:
         expected_experiment = experiment_definition.fingerprint()
         learning_fingerprint = self._learning_fingerprint(experience)
 
-        hypothesis = (
-            f"Test whether changing {', '.join(key for key, _ in normalized)} "
-            f"reduces the observed {experience.pattern.value} condition without "
-            "degrading the frozen baseline under the defined experiment."
+        resolved_hypothesis = (
+            hypothesis.strip()
+            if (hypothesis is not None and hypothesis.strip())
+            else (
+                f"Test whether changing {', '.join(key for key, _ in normalized)} "
+                f"reduces the observed {experience.pattern.value} condition without "
+                "degrading the frozen baseline under the defined experiment."
+            )
+        )
+
+        resolved_expected_benefit = (
+            expected_benefit.strip()
+            if expected_benefit.strip()
+            else f"Reduces {experience.pattern.value} losses while maintaining baseline risk-adjusted returns."
+        )
+
+        if failure_conditions is not None and len(failure_conditions) == 0:
+            raise ValueError("hypothesis must be falsifiable with at least one testable failure condition")
+
+        resolved_failure_conditions = (
+            tuple(failure_conditions)
+            if failure_conditions is not None
+            else (
+                "Candidate OOS net PnL is inferior to frozen baseline",
+                "Maximum drawdown exceeds degradation tolerance",
+                "Chronological walk-forward consistency falls below threshold",
+            )
+        )
+
+        resolved_acceptance_criteria = (
+            tuple(acceptance_criteria)
+            if acceptance_criteria
+            else (
+                "OOS net PnL > baseline net PnL after realistic transaction costs",
+                "OOS max drawdown <= baseline max drawdown + tolerance",
+                "Sample size >= minimum trades",
+            )
         )
 
         dataset_ver = dataset_version or getattr(experiment_definition, "dataset_version", "")
@@ -106,7 +149,7 @@ class CandidateImprovementEngine:
         return CandidateImprovementProposal(
             candidate_id=candidate_id.strip(),
             status=CandidateStatus.PROPOSED,
-            hypothesis=hypothesis,
+            hypothesis=resolved_hypothesis,
             rationale=experience.rationale,
             source_learning_fingerprint=learning_fingerprint,
             source_trade_ids=experience.source_trade_ids,
@@ -124,6 +167,57 @@ class CandidateImprovementEngine:
             created_at=created_at or "",
             causal_cutoff=causal_cutoff,
             source_evidence_ids=source_evidence_ids,
+            expected_benefit=resolved_expected_benefit,
+            failure_conditions=resolved_failure_conditions,
+            acceptance_criteria=resolved_acceptance_criteria,
+        )
+
+    def propose_candidate_from_strategy_hypothesis(
+        self,
+        strategy_hypothesis: Any,
+        experience: LearningExperience,
+        parameter_changes: Mapping[str, object],
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        baseline_strategy_fingerprint: str = "",
+        parent_version: str = "STRAT-v1.0",
+        dataset_version: str = "",
+        feature_version: str = "",
+        model_version: str = "",
+        strategy_version: str = "",
+        causal_cutoff: str = "",
+        created_at: str | None = None,
+    ) -> CandidateImprovementProposal:
+        """Create a CandidateImprovementProposal directly bounded to a verified StrategyHypothesis (C02)."""
+        hypo_statement = getattr(strategy_hypothesis, "hypothesis_statement", str(strategy_hypothesis))
+        hypo_edge = getattr(strategy_hypothesis, "expected_edge", "")
+        hypo_invalidation = tuple(
+            f"{c.metric} {c.operator} {c.threshold}"
+            for c in getattr(strategy_hypothesis, "invalidation_criteria", ())
+        ) or None
+        ev_refs = tuple(
+            e.evidence_id for e in getattr(strategy_hypothesis, "evidence_references", ())
+        )
+
+        eff_baseline_fp = baseline_strategy_fingerprint or "BASELINE_MOMENTUM_FROZEN_V1"
+
+        return self.propose(
+            experience=experience,
+            baseline_strategy_fingerprint=eff_baseline_fp,
+            parameter_changes=parameter_changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_version,
+            dataset_version=dataset_version or getattr(strategy_hypothesis, "dataset_version", ""),
+            feature_version=feature_version,
+            model_version=model_version,
+            strategy_version=strategy_version,
+            causal_cutoff=causal_cutoff or getattr(strategy_hypothesis, "decision_timestamp", "") or "",
+            source_evidence_ids=ev_refs,
+            created_at=created_at,
+            expected_benefit=hypo_edge,
+            failure_conditions=hypo_invalidation,
+            hypothesis=hypo_statement,
         )
 
     def propose_from_error_analysis(
@@ -143,6 +237,10 @@ class CandidateImprovementEngine:
         source_trades = tuple(getattr(finding, "source_trade_ids", ()))
         if not source_trades:
             raise ValueError("finding must contain non-empty source_trade_ids")
+
+        finding_ts = getattr(finding, "created_at", None) or getattr(finding, "timestamp", None)
+        if causal_cutoff and finding_ts and str(finding_ts) > str(causal_cutoff):
+            raise ValueError("finding timestamp postdates causal_cutoff (look-ahead violation)")
 
         detail = getattr(finding, "detail", "Phase 17 error analysis finding")
         conditions = tuple(getattr(finding, "conditions", ()))
@@ -219,8 +317,17 @@ class CandidateImprovementEngine:
         """Create a candidate proposal from Phase 18 learning evidence."""
         pattern = str(getattr(evidence, "pattern", "UNKNOWN"))
         source_trades = tuple(getattr(evidence, "source_trade_ids", ()))
+        if not source_trades:
+            raise ValueError("evidence must contain non-empty source_trade_ids")
+        ev_count = int(getattr(evidence, "evidence_count", len(source_trades) or 0))
+        if ev_count < 1:
+            raise ValueError("evidence must contain at least 1 evidence count")
+
+        ev_ts = getattr(evidence, "created_at", None) or getattr(evidence, "timestamp", None)
+        if causal_cutoff and ev_ts and str(ev_ts) > str(causal_cutoff):
+            raise ValueError("evidence timestamp postdates causal_cutoff (look-ahead violation)")
+
         ev_id = str(getattr(evidence, "evidence_id", "EV-UNKNOWN"))
-        ev_count = int(getattr(evidence, "evidence_count", len(source_trades) or 1))
         confidence = float(getattr(evidence, "confidence", 0.5))
         rationale = str(getattr(evidence, "rationale", "Phase 18 learning evidence"))
 
@@ -522,6 +629,39 @@ class CandidateImprovementEngine:
         return hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
+
+
+    @staticmethod
+    def rank_candidates(
+        reports: Sequence[CandidateComparisonReport],
+        *,
+        baseline_report: CandidateComparisonReport | None = None,
+        created_at: str = "",
+    ) -> CandidateRankingReport:
+        """Rank multiple evaluated candidates against the authoritative frozen baseline."""
+        ranker = CandidateRanker()
+        return ranker.rank(reports, baseline_report=baseline_report, created_at=created_at)
+
+    @staticmethod
+    def emit_monitoring_telemetry(
+        report: CandidateComparisonReport,
+        *,
+        pipeline: Any | None = None,
+    ) -> Any:
+        """Emit candidate validation metrics to operational monitoring telemetry."""
+        return CandidateTelemetryEmitter.emit_monitoring_telemetry(report, pipeline=pipeline)
+
+    @staticmethod
+    def emit_learning_feedback(
+        candidate: CandidateImprovementProposal,
+        report: CandidateComparisonReport,
+        *,
+        learning_store: Any | None = None,
+    ) -> Any:
+        """Emit failed candidate evidence back into the self-learning engine."""
+        return CandidateTelemetryEmitter.emit_learning_feedback(
+            candidate, report, learning_store=learning_store
+        )
 
 
 __all__ = ["CandidateImprovementEngine"]
