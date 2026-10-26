@@ -334,10 +334,7 @@ class TestVoiceSessionSafetyInvariants:
 class TestDesktopVoiceSessionHttpEndpoints:
     @pytest.fixture
     def server_port(self) -> int:
-        import socket
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]
+        return 0
 
     @pytest.fixture
     def voice_session_server(self, server_port: int, orchestrator_bundle):
@@ -363,9 +360,10 @@ class TestDesktopVoiceSessionHttpEndpoints:
             tts_service=tts_svc,
             voice_session_manager=vsm,
         )
+        actual_port = server.server_address[1]
         t = threading.Thread(target=server.serve_forever, daemon=True)
         t.start()
-        yield f"http://127.0.0.1:{server_port}", vsm
+        yield f"http://127.0.0.1:{actual_port}", vsm
         server.shutdown()
         server.server_close()
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+import re
 import time
 from typing import Any, Callable, Mapping, Sequence
 
@@ -19,6 +21,9 @@ from .permissions import (
     _FORBIDDEN_NAME_PATTERNS,
 )
 
+MAX_TOOL_TIMEOUT_SECONDS: float = 300.0
+_IDENTIFIER_PATTERN = re.compile(r"^[a-zA-Z0-9_.-]+$")
+
 
 class ToolStatus(str, Enum):
     """Execution status of a tool invocation."""
@@ -27,6 +32,24 @@ class ToolStatus(str, Enum):
     ERROR = "ERROR"
     PERMISSION_DENIED = "PERMISSION_DENIED"
     TIMEOUT = "TIMEOUT"
+    CANCELLED = "CANCELLED"
+
+
+class CancellationToken:
+    """Thread-safe cooperative cancellation token for tool execution."""
+
+    def __init__(self) -> None:
+        self._cancelled = False
+        self._lock = concurrent.futures.thread.threading.RLock()
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._cancelled = True
+
+    @property
+    def is_cancelled(self) -> bool:
+        with self._lock:
+            return self._cancelled
 
 
 class ToolNotFoundError(KeyError):
@@ -50,6 +73,8 @@ class ToolParameter:
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("Parameter name must not be empty")
+        if not _IDENTIFIER_PATTERN.match(self.name.strip()):
+            raise ValueError(f"Invalid parameter name '{self.name}': must match identifier pattern ^[a-zA-Z0-9_.-]+$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,18 +87,32 @@ class ToolDefinition:
     tier: PermissionTier
     parameters: tuple[ToolParameter, ...]
     handler: Callable[[Mapping[str, Any]], Any]
+    output_type: type | tuple[type, ...] | None = None
+    output_schema: Mapping[str, type] | None = None
     timeout_seconds: float = 30.0
     is_idempotent: bool = True
+    max_retries: int = 0
+    retry_backoff_seconds: float = 0.5
 
     def __post_init__(self) -> None:
         if not self.tool_id.strip():
             raise ValueError("tool_id must not be empty")
+        if not _IDENTIFIER_PATTERN.match(self.tool_id.strip()):
+            raise ValueError(f"Invalid tool_id '{self.tool_id}': must match identifier pattern ^[a-zA-Z0-9_.-]+$")
         if not self.name.strip():
             raise ValueError("name must not be empty")
+        if not _IDENTIFIER_PATTERN.match(self.name.strip()):
+            raise ValueError(f"Invalid tool name '{self.name}': must match identifier pattern ^[a-zA-Z0-9_.-]+$")
         if not callable(self.handler):
             raise TypeError("handler must be callable")
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if self.timeout_seconds > MAX_TOOL_TIMEOUT_SECONDS:
+            raise ValueError(f"timeout_seconds {self.timeout_seconds} exceeds maximum bound of {MAX_TOOL_TIMEOUT_SECONDS}s")
+        if self.max_retries < 0:
+            raise ValueError("max_retries must be non-negative")
+        if self.retry_backoff_seconds < 0.0:
+            raise ValueError("retry_backoff_seconds must be non-negative")
         # Enforce non-negotiable safety invariant at registration time
         if self.tier == PermissionTier.FORBIDDEN or _FORBIDDEN_NAME_PATTERNS.search(self.name):
             raise SecurityViolationError(
@@ -114,6 +153,19 @@ class ToolRegistry:
         self._tools: dict[str, ToolDefinition] = {}
         self._audit_log = audit_log or AuditLog()
         self._permission_manager = permission_manager or PermissionManager(audit_log=self._audit_log)
+        self._executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=4, thread_name_prefix="jarvis_tool_worker"
+        )
+
+    def shutdown(self, wait: bool = False) -> None:
+        """Shutdown the underlying thread pool executor."""
+        try:
+            self._executor.shutdown(wait=wait, cancel_futures=True)
+        except Exception:
+            pass
+
+    def __del__(self) -> None:
+        self.shutdown(wait=False)
 
     @property
     def permission_manager(self) -> PermissionManager:
@@ -149,6 +201,10 @@ class ToolRegistry:
         self, tool: ToolDefinition, raw_params: Mapping[str, Any]
     ) -> dict[str, Any]:
         """Validate parameter names and types against the tool schema."""
+        if not isinstance(raw_params, Mapping):
+            raise ToolValidationError(
+                f"Tool '{tool.name}' parameters must be a key-value mapping, got {type(raw_params).__name__}"
+            )
         validated: dict[str, Any] = {}
         provided_keys = set(raw_params.keys())
         expected_params = {p.name: p for p in tool.parameters}
@@ -164,10 +220,22 @@ class ToolRegistry:
         for param in tool.parameters:
             if param.name in raw_params:
                 val = raw_params[param.name]
-                if val is not None and not isinstance(val, param.expected_type):
-                    raise ToolValidationError(
-                        f"Parameter '{param.name}' for tool '{tool.name}' expected {param.expected_type.__name__}, got {type(val).__name__}"
-                    )
+                if val is not None:
+                    # Strict validation for numeric and boolean types
+                    if param.expected_type is int:
+                        if isinstance(val, bool) or not isinstance(val, int):
+                            raise ToolValidationError(
+                                f"Parameter '{param.name}' for tool '{tool.name}' expected int, got {type(val).__name__}"
+                            )
+                    elif param.expected_type is float:
+                        if isinstance(val, bool) or not isinstance(val, (float, int)):
+                            raise ToolValidationError(
+                                f"Parameter '{param.name}' for tool '{tool.name}' expected float, got {type(val).__name__}"
+                            )
+                    elif not isinstance(val, param.expected_type):
+                        raise ToolValidationError(
+                            f"Parameter '{param.name}' for tool '{tool.name}' expected {param.expected_type.__name__}, got {type(val).__name__}"
+                        )
                 validated[param.name] = val
             elif param.required:
                 raise ToolValidationError(
@@ -185,8 +253,23 @@ class ToolRegistry:
         approval_token: str | None = None,
         request_id: str | None = None,
     ) -> ToolResult:
-        """Safely execute a tool through permission gating and schema validation."""
+        """Safely execute a tool through permission gating, schema validation, and timeouts."""
         req_id = request_id or f"req_{int(time.time() * 1000)}"
+        if params is not None and not isinstance(params, Mapping):
+            err_msg = f"Malformed parameters for tool '{name}': expected mapping, got {type(params).__name__}"
+            self._audit_log.record(
+                event_id=req_id,
+                event_type=AuditEventType.TOOL_EXECUTION,
+                subject=name,
+                outcome="VALIDATION_FAILED",
+                details={"error": err_msg},
+            )
+            return ToolResult(
+                tool_id=name,
+                status=ToolStatus.ERROR,
+                error=err_msg,
+            )
+
         raw_params = dict(params or {})
 
         # 1. Lookup tool
@@ -241,12 +324,51 @@ class ToolRegistry:
                 error=str(e),
             )
 
-        # 4. Invoke handler with telemetry
+        # 4. Invoke handler with telemetry and safe timeout enforcement
         start_time = time.perf_counter()
         try:
-            result_data = tool.handler(clean_params)
+            future = self._executor.submit(tool.handler, clean_params)
+            try:
+                result_data = future.result(timeout=tool.timeout_seconds)
+            except concurrent.futures.TimeoutError:
+                duration_ms = (time.perf_counter() - start_time) * 1000.0
+                error_msg = f"Tool '{tool.name}' timed out after {tool.timeout_seconds}s"
+                self._audit_log.record(
+                    event_id=req_id,
+                    event_type=AuditEventType.TOOL_EXECUTION,
+                    subject=tool.name,
+                    outcome="TIMEOUT",
+                    details={"error": error_msg, "timeout_seconds": tool.timeout_seconds, "duration_ms": duration_ms},
+                )
+                return ToolResult(
+                    tool_id=tool.tool_id,
+                    status=ToolStatus.TIMEOUT,
+                    error=error_msg,
+                    execution_time_ms=round(duration_ms, 2),
+                )
+
             duration_ms = (time.perf_counter() - start_time) * 1000.0
 
+            # 5. Output contract validation
+            if tool.output_type is not None and not isinstance(result_data, tool.output_type):
+                expected_desc = getattr(tool.output_type, "__name__", str(tool.output_type))
+                err_msg = (
+                    f"Tool '{tool.name}' returned invalid output type: "
+                    f"expected {expected_desc}, got {type(result_data).__name__}"
+                )
+                self._audit_log.record(
+                    event_id=req_id,
+                    event_type=AuditEventType.TOOL_EXECUTION,
+                    subject=tool.name,
+                    outcome="OUTPUT_VALIDATION_FAILED",
+                    details={"error": err_msg, "duration_ms": duration_ms},
+                )
+                return ToolResult(
+                    tool_id=tool.tool_id,
+                    status=ToolStatus.ERROR,
+                    error=err_msg,
+                    execution_time_ms=round(duration_ms, 2),
+                )
             tool_result = ToolResult(
                 tool_id=tool.tool_id,
                 status=ToolStatus.SUCCESS,

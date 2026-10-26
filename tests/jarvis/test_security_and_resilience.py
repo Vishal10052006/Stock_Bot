@@ -207,6 +207,71 @@ def test_g03_hash_chain_integrity_and_tamper_detection():
     assert broken_idx == 1
 
 
+def test_g03_audit_trail_file_persistence_and_restart_continuity(tmp_path):
+    log_file = tmp_path / "audit.jsonl"
+    trail1 = StructuredAuditTrail(persistence_path=log_file)
+
+    # Record 3 events on instance 1
+    e1 = trail1.record_event(
+        event_id="e1",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="market_status_lookup",
+        outcome="SUCCESS",
+        details={"symbol": "TCS"},
+    )
+    e2 = trail1.record_event(
+        event_id="e2",
+        event_type=AuditEventType.PERMISSION_EVALUATION,
+        subject="paper_portfolio_summary",
+        outcome="GRANTED",
+    )
+    e3 = trail1.record_event(
+        event_id="e3",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="research_corpus_query",
+        outcome="SUCCESS",
+    )
+    assert trail1.entry_count == 3
+    is_valid, count = trail1.verify_chain_integrity()
+    assert is_valid is True
+    assert count == 3
+
+    # Instantiate trail2 on the same log_file (simulating server process restart)
+    trail2 = StructuredAuditTrail(persistence_path=log_file)
+    assert trail2.entry_count == 3
+    is_valid2, count2 = trail2.verify_chain_integrity()
+    assert is_valid2 is True
+    assert count2 == 3
+
+    # Record 4th event on resumed trail2
+    e4 = trail2.record_event(
+        event_id="e4",
+        event_type=AuditEventType.TOOL_EXECUTION,
+        subject="system_health_check",
+        outcome="SUCCESS",
+    )
+    assert e4.entry_index == 3
+    assert e4.previous_hash == e3.entry_hash
+    assert trail2.entry_count == 4
+    is_valid3, count3 = trail2.verify_chain_integrity()
+    assert is_valid3 is True
+    assert count3 == 4
+
+    # Direct file inspection: 4 lines present in valid JSON Lines
+    lines = log_file.read_text(encoding="utf-8").strip().split("\n")
+    assert len(lines) == 4
+
+    # Tamper with line 2 on disk and reload
+    lines[1] = lines[1].replace('"GRANTED"', '"FORGED_GRANT"')
+    log_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    trail3 = StructuredAuditTrail(persistence_path=log_file)
+    is_valid_disk, broken_idx_disk = trail3.verify_chain_integrity()
+    assert is_valid_disk is False
+    assert broken_idx_disk == 1
+
+
+
 # ============================================================================
 # G04: Failure Recovery, Retries, and Circuit Breakers Tests
 # ============================================================================

@@ -62,6 +62,45 @@ class StructuredAuditTrail:
         self._entries: list[ChainedAuditEntry] = []
         self._persistence_path = Path(persistence_path) if persistence_path else None
         self._last_hash = GENESIS_HASH
+        if self._persistence_path and self._persistence_path.exists():
+            self._load_from_disk()
+
+    def _load_from_disk(self) -> None:
+        """Load existing audit records from disk and reconstruct cryptographic chain state."""
+        if not self._persistence_path or not self._persistence_path.exists():
+            return
+
+        with self._lock:
+            loaded_entries: list[ChainedAuditEntry] = []
+            try:
+                with open(self._persistence_path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line_str = line.strip()
+                        if not line_str:
+                            continue
+                        record = json.loads(line_str)
+                        entry = ChainedAuditEntry(
+                            entry_index=int(record["entry_index"]),
+                            event_id=str(record["event_id"]),
+                            timestamp=datetime.fromisoformat(record["timestamp"]),
+                            event_type=AuditEventType(record["event_type"]),
+                            subject=str(record["subject"]),
+                            outcome=str(record["outcome"]),
+                            task_id=record.get("task_id"),
+                            tool_id=record.get("tool_id"),
+                            previous_hash=str(record["previous_hash"]),
+                            entry_hash=str(record["entry_hash"]),
+                            details=dict(record.get("details", {})),
+                        )
+                        loaded_entries.append(entry)
+            except Exception:
+                pass
+
+            self._entries = loaded_entries
+            if loaded_entries:
+                self._last_hash = loaded_entries[-1].entry_hash
+            else:
+                self._last_hash = GENESIS_HASH
 
     @property
     def entry_count(self) -> int:

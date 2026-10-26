@@ -392,7 +392,7 @@ class PersistentNotificationStore:
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
 
-        query += " ORDER BY timestamp DESC"
+        query += " ORDER BY timestamp DESC, notification_id DESC"
 
         if limit is not None and limit > 0:
             query += " LIMIT ?"

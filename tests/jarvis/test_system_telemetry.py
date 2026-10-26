@@ -476,10 +476,7 @@ class TestSystemDiagnosticTools:
 class TestDesktopTelemetryHttpEndpoints:
     @pytest.fixture
     def server_port(self) -> int:
-        import socket
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]
+        return 0
 
     @pytest.fixture
     def telemetry_server(self, server_port: int):
@@ -495,11 +492,12 @@ class TestDesktopTelemetryHttpEndpoints:
             desktop_app=app,
             telemetry_service=svc,
         )
+        actual_port = server.server_address[1]
 
         import threading
         t = threading.Thread(target=server.serve_forever, daemon=True)
         t.start()
-        url = f"http://127.0.0.1:{server_port}"
+        url = f"http://127.0.0.1:{actual_port}"
 
         # Wait briefly for server ready
         for _ in range(20):

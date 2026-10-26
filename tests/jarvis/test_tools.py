@@ -184,3 +184,181 @@ def test_tool_handler_exception_handling():
     assert res.status == ToolStatus.ERROR
     assert "RuntimeError: Engine connection crashed" in (res.error or "")
 
+
+def test_tool_execution_timeout_enforcement():
+    import time
+    audit = AuditLog()
+    pm = PermissionManager(audit_log=audit)
+    registry = ToolRegistry(permission_manager=pm, audit_log=audit)
+
+    def slow_handler(params):
+        time.sleep(0.3)
+        return {"done": True}
+
+    tool = ToolDefinition(
+        tool_id="slow",
+        name="slow_tool",
+        description="Simulates hanging execution",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=slow_handler,
+        timeout_seconds=0.1,
+    )
+    registry.register(tool)
+
+    res = registry.execute("slow_tool")
+    assert res.status == ToolStatus.TIMEOUT
+    assert "timed out after 0.1s" in (res.error or "")
+    assert res.data is None
+
+    # Verify audit log recorded timeout event
+    timeout_entries = [e for e in audit.get_entries() if e.outcome == "TIMEOUT"]
+    assert len(timeout_entries) >= 1
+    assert timeout_entries[0].subject == "slow_tool"
+
+
+def test_tool_strict_type_validation_rejects_bool_for_int_and_float():
+    registry = ToolRegistry()
+    tool = ToolDefinition(
+        tool_id="math",
+        name="calculate_ratio",
+        description="Calculates ratio",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(
+            ToolParameter("count", int, "integer count"),
+            ToolParameter("ratio", float, "float ratio"),
+        ),
+        handler=lambda p: {"result": p["count"] * p["ratio"]},
+    )
+    registry.register(tool)
+
+    # Boolean True passed for int parameter must be rejected
+    with pytest.raises(ToolValidationError, match="expected int, got bool"):
+        registry.validate_parameters(tool, {"count": True, "ratio": 1.5})
+
+    # Boolean False passed for float parameter must be rejected
+    with pytest.raises(ToolValidationError, match="expected float, got bool"):
+        registry.validate_parameters(tool, {"count": 10, "ratio": False})
+
+    # Valid int passed for float parameter is allowed
+    clean = registry.validate_parameters(tool, {"count": 10, "ratio": 2} )
+    assert clean == {"count": 10, "ratio": 2}
+
+
+def test_tool_identifier_and_timeout_bounds_validation():
+    # Invalid tool_id with spaces or punctuation
+    with pytest.raises(ValueError, match="Invalid tool_id"):
+        ToolDefinition(
+            tool_id="bad id with spaces",
+            name="valid_name",
+            description="desc",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(),
+            handler=lambda p: None,
+        )
+
+    # Invalid tool name
+    with pytest.raises(ValueError, match="Invalid tool name"):
+        ToolDefinition(
+            tool_id="valid_id",
+            name="bad name!",
+            description="desc",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(),
+            handler=lambda p: None,
+        )
+
+    # Invalid parameter name
+    with pytest.raises(ValueError, match="Invalid parameter name"):
+        ToolParameter(name="param with space", expected_type=str, description="desc")
+
+    # Excessive timeout exceeding 300s bound
+    with pytest.raises(ValueError, match="exceeds maximum bound of 300.0s"):
+        ToolDefinition(
+            tool_id="valid_id",
+            name="valid_name",
+            description="desc",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(),
+            handler=lambda p: None,
+            timeout_seconds=500.0,
+        )
+
+    # Non-positive timeout
+    with pytest.raises(ValueError, match="timeout_seconds must be positive"):
+        ToolDefinition(
+            tool_id="valid_id",
+            name="valid_name",
+            description="desc",
+            tier=PermissionTier.READ_ONLY_OBSERVATION,
+            parameters=(),
+            handler=lambda p: None,
+            timeout_seconds=0.0,
+        )
+
+
+def test_tool_output_contract_validation():
+    audit = AuditLog()
+    registry = ToolRegistry(audit_log=audit)
+
+    # Tool expecting a dict return type
+    tool_dict = ToolDefinition(
+        tool_id="dict_output_tool",
+        name="dict_output_tool",
+        description="Expects dict output",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: "invalid_string_return",
+        output_type=dict,
+    )
+    registry.register(tool_dict)
+
+    # Executing tool that returns string instead of dict fails closed with ToolStatus.ERROR
+    res = registry.execute("dict_output_tool")
+    assert res.status == ToolStatus.ERROR
+    assert "returned invalid output type: expected dict, got str" in (res.error or "")
+
+    # Audit records OUTPUT_VALIDATION_FAILED
+    entries = [e for e in audit.get_entries() if e.outcome == "OUTPUT_VALIDATION_FAILED"]
+    assert len(entries) == 1
+    assert entries[0].subject == "dict_output_tool"
+
+    # Tool returning valid output
+    tool_valid = ToolDefinition(
+        tool_id="valid_output_tool",
+        name="valid_output_tool",
+        description="Expects dict output",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: {"status": "ok"},
+        output_type=dict,
+    )
+    registry.register(tool_valid)
+    res_valid = registry.execute("valid_output_tool")
+    assert res_valid.status == ToolStatus.SUCCESS
+    assert res_valid.data == {"status": "ok"}
+
+
+def test_tool_rejects_malformed_non_mapping_parameters():
+    registry = ToolRegistry()
+    tool = ToolDefinition(
+        tool_id="sample_tool",
+        name="sample_tool",
+        description="desc",
+        tier=PermissionTier.READ_ONLY_OBSERVATION,
+        parameters=(),
+        handler=lambda p: {"ok": True},
+    )
+    registry.register(tool)
+
+    # Passing a string or list instead of mapping to execute() fails closed
+    res_str = registry.execute("sample_tool", params="not_a_mapping")  # type: ignore
+    assert res_str.status == ToolStatus.ERROR
+    assert "expected mapping, got str" in (res_str.error or "")
+
+    res_list = registry.execute("sample_tool", params=["item1", "item2"])  # type: ignore
+    assert res_list.status == ToolStatus.ERROR
+    assert "expected mapping, got list" in (res_list.error or "")
+
+
+
