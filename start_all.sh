@@ -61,6 +61,11 @@ echo "Launching Jarvis Desktop Server on http://127.0.0.1:$PORT..."
 "$PYTHON_BIN" desktop/server.py --port "$PORT" &
 SERVER_PID=$!
 
+# Auto-open desktop browser if running inside a GUI desktop environment
+if [ -n "$DISPLAY" ] || [ -n "$WAYLAND_DISPLAY" ]; then
+    (sleep 1.5 && (xdg-open "http://127.0.0.1:$PORT/" || firefox "http://127.0.0.1:$PORT/") 2>/dev/null || true) &
+fi
+
 echo ""
 echo "=========================================================="
 echo " STOCK_BOT JARVIS is ONLINE and STREAMING LIVE DATA"

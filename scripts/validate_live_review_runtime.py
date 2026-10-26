@@ -27,6 +27,7 @@ import pandas as pd
 
 from market.data.events import MarketEvent
 from market.data.ingestion.providers.upstox.config import UpstoxFeedConfig
+from market.data.ingestion.providers.upstox.diagnostics import classify_connectivity_error
 from market.data.ingestion.providers.upstox.feed import UpstoxMarketFeed
 from market.data.ingestion.providers.upstox.generated import MarketDataFeedV3_pb2
 from market.data.ingestion.providers.upstox.instrument_mapper import UpstoxInstrumentMapper
@@ -234,15 +235,21 @@ def run_live_review_validation(symbol: str) -> LiveReviewValidationReport:
     )
 
     try:
-        feed.connect()
-        feed.subscribe([symbol])
-        event = _wait_for_market_event(
-            feed,
-            symbol,
-            max_wait_seconds=max_wait_seconds,
-        )
-    finally:
-        feed.disconnect()
+        try:
+            feed.connect()
+            feed.subscribe([symbol])
+            event = _wait_for_market_event(
+                feed,
+                symbol,
+                max_wait_seconds=max_wait_seconds,
+            )
+        finally:
+            feed.disconnect()
+    except Exception as exc:
+        diag = classify_connectivity_error(exc)
+        raise LiveReviewValidationError(
+            f"[{diag.category.value}] {diag.summary}. {diag.actionable_guidance}"
+        ) from exc
 
     provider = UpstoxManualRiskContextProvider.from_env(
         day_state_path=Path(_required_env("STOCK_BOT_RISK_DAY_STATE_PATH")).expanduser(),
@@ -303,6 +310,13 @@ def main() -> int:
         report = run_live_review_validation(symbol)
     except (PreflightError, LiveReviewValidationError, LiveRiskContextUnavailable, ValueError) as exc:
         print(f"[LIVE-REVIEW VALIDATION] BLOCKED: {exc}")
+        print("Broker orders      : 0")
+        print("Execution authority: HUMAN_MANUAL_BUY_SELL")
+        return 2
+    except Exception as exc:
+        diag = classify_connectivity_error(exc)
+        print(f"[LIVE-REVIEW VALIDATION] BLOCKED [{diag.category.value}]: {diag.summary}")
+        print(f"Actionable guidance: {diag.actionable_guidance}")
         print("Broker orders      : 0")
         print("Execution authority: HUMAN_MANUAL_BUY_SELL")
         return 2

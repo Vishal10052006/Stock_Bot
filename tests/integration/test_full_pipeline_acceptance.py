@@ -109,9 +109,7 @@ def sample_wav_bytes() -> bytes:
 @pytest.fixture
 def free_port() -> int:
     """Allocate an ephemeral loopback port for isolated server testing."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    return 0
 
 
 # ============================================================================
@@ -344,9 +342,10 @@ class TestWorkflowC_JarvisConversationalOrchestration:
                 telemetry_service=telem_svc,
             )
 
+            actual_port = server.server_address[1]
             t = threading.Thread(target=server.serve_forever, daemon=True)
             t.start()
-            url = f"http://127.0.0.1:{free_port}"
+            url = f"http://127.0.0.1:{actual_port}"
 
             for _ in range(20):
                 try:
@@ -569,9 +568,10 @@ class TestWorkflowE_HardwareTelemetry:
             telemetry_service=telem_svc,
         )
 
+        actual_port = server.server_address[1]
         t = threading.Thread(target=server.serve_forever, daemon=True)
         t.start()
-        url = f"http://127.0.0.1:{free_port}"
+        url = f"http://127.0.0.1:{actual_port}"
 
         for _ in range(20):
             try:

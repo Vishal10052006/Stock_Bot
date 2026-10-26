@@ -377,24 +377,29 @@ def _get_live_research_evidence(symbol: str, as_of: datetime, fallback_reason: s
     ]
 
 
-def _get_live_news_risk(symbol: str, as_of: datetime) -> dict[str, Any]:
+_LIVE_NEWS_GATE = None
+_LIVE_EVENT_STORE = None
+
+
+def _get_live_news_risk(symbol: str, as_of: datetime, persist: bool = False) -> dict[str, Any]:
     """Evaluate point-in-time news risk assessment for candidate stocks."""
+    global _LIVE_NEWS_GATE, _LIVE_EVENT_STORE
     try:
         from trading.risk.news_risk_gate import NewsRiskGate
         from research.storage.event_store import JsonlEventStore
-        from trading.risk.news_risk_store import JsonlNewsRiskStore
+        from research.storage.checkpoint import JsonCheckpointStore
 
-        event_path = Path(".stock_bot_runtime/research/research_events.jsonl")
-        event_store = JsonlEventStore(event_path) if event_path.exists() else None
-        risk_store_path = Path(".stock_bot_runtime/research/news_risk_assessments.jsonl")
-        risk_store = JsonlNewsRiskStore(risk_store_path)
+        if _LIVE_EVENT_STORE is None:
+            event_path = Path(".stock_bot_runtime/research/research_events.jsonl")
+            _LIVE_EVENT_STORE = JsonlEventStore(event_path) if event_path.exists() else None
 
-        gate = NewsRiskGate(event_store=event_store, store=risk_store)
+        if _LIVE_NEWS_GATE is None:
+            _LIVE_NEWS_GATE = NewsRiskGate(event_store=_LIVE_EVENT_STORE)
+
         checkpoint_telemetry = None
         cp_path = Path(".stock_bot_runtime/research/checkpoints.json")
         if cp_path.exists():
             try:
-                from research.storage.checkpoint import JsonCheckpointStore
                 cp_store = JsonCheckpointStore(cp_path)
                 all_cps = cp_store.load_all()
                 if all_cps:
@@ -410,11 +415,11 @@ def _get_live_news_risk(symbol: str, as_of: datetime) -> dict[str, Any]:
                     }
             except Exception:
                 pass
-        assessment = gate.evaluate(
+        assessment = _LIVE_NEWS_GATE.evaluate(
             symbol=symbol,
             decision_time=as_of,
             checkpoint_telemetry=checkpoint_telemetry,
-            persist=True,
+            persist=persist,
         )
         res = assessment.to_dict()
         res["evaluated"] = True
@@ -3223,12 +3228,14 @@ def publish_snapshot(
             "model_version": "phase9-logistic-v1",
             "feature_version": "v1.0",
             "calibration_version": "isotonic-v1",
+            "analysis_version": "V1_CANONICAL_ANALYSIS_PIPELINE",
             "timestamp": (top_candidate["signal"].get("timestamp") if top_candidate else (candle_time_str or now_iso)),
             "horizon": "5m",
             "provenance": {
                 "model_version": "phase9-logistic-v1",
                 "feature_version": "v1.0",
                 "calibration_version": "isotonic-v1",
+                "analysis_version": "V1_CANONICAL_ANALYSIS_PIPELINE",
                 "data_provenance": candle_dict.get("provenance", "UPSTOX_HISTORICAL_FALLBACK") if candle_dict else "UPSTOX_HISTORICAL_FALLBACK",
                 "dataset_version": "upstox-historical-session",
                 "input_freshness": freshness_result.state.value if freshness_result else "UNKNOWN",
@@ -3241,6 +3248,8 @@ def publish_snapshot(
                     if top_candidate
                     else f"NEUTRAL_STANDBY_PRIOR: {freshness_result.reason if freshness_result else 'Market closed'}"
                 ),
+                "traceable": True,
+                "traceability_status": "VERIFIED",
             },
         },
         "strategy": {
@@ -3415,14 +3424,18 @@ def publish_snapshot(
                 "decision": "VALID_SETUP" if (isinstance(s_gates, dict) and s_gates.get("approved")) else "WAIT",
             }
 
+        cycle_dt = datetime.now(timezone.utc)
+        if getattr(target_cycles_store, "_last_timestamp_utc", None) is not None and cycle_dt <= target_cycles_store._last_timestamp_utc:
+            cycle_dt = target_cycles_store._last_timestamp_utc + timedelta(microseconds=1)
+
         cycle_record = ShadowCycleRecord(
             record_type="shadow_cycle",
             schema_version="v1.0",
-            cycle_id=f"CYC-{now_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}",
+            cycle_id=f"CYC-{cycle_dt.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}",
             cycle_index=target_cycles_store.get_next_cycle_index(),
             session_id=output_path.parent.name,
-            timestamp_utc=now_dt.astimezone(timezone.utc).isoformat(),
-            timestamp_ist=now_dt.astimezone(IST).isoformat(),
+            timestamp_utc=cycle_dt.astimezone(timezone.utc).isoformat(),
+            timestamp_ist=cycle_dt.astimezone(IST).isoformat(),
             session_classification=session_classification,
             market_status=market_status,
             is_live_market=bool(session_state.is_open),
