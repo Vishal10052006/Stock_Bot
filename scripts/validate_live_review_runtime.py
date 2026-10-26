@@ -14,9 +14,14 @@ import argparse
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import sys
 from threading import Event, Thread
 from time import monotonic
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import pandas as pd
 
@@ -29,6 +34,7 @@ from scripts.validate_live_review_env import (
     PreflightError,
     validate_live_review_environment,
 )
+from core.environment import load_environment
 from trading.live.risk_context import LiveManualRiskContext
 from trading.live.upstox_risk_context import (
     LiveRiskContextUnavailable,
@@ -277,6 +283,7 @@ def run_live_review_validation(symbol: str) -> LiveReviewValidationReport:
 
 
 def main() -> int:
+    load_environment()
     parser = argparse.ArgumentParser(
         description="Validate the personal V1 live-review market/account boundary without orders."
     )
