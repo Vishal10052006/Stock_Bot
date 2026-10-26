@@ -147,14 +147,15 @@ def _compute_percentiles(arr: np.ndarray) -> DistributionPercentiles:
     if len(arr) == 0:
         return DistributionPercentiles(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
+    pcts = np.percentile(arr, [5, 25, 50, 75, 95])
     return DistributionPercentiles(
         mean=float(np.mean(arr)),
         std=float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0,
-        median=float(np.median(arr)),
-        p05=float(np.percentile(arr, 5)),
-        p25=float(np.percentile(arr, 25)),
-        p75=float(np.percentile(arr, 75)),
-        p95=float(np.percentile(arr, 95)),
+        median=float(pcts[2]),
+        p05=float(pcts[0]),
+        p25=float(pcts[1]),
+        p75=float(pcts[3]),
+        p95=float(pcts[4]),
         min=float(np.min(arr)),
         max=float(np.max(arr)),
     )
@@ -221,8 +222,10 @@ def run_monte_carlo_simulation(
     sim_pnls = pnls[sampled_indices]  # shape: (num_sim, sample_size)
 
     # 3. Vectorized Equity Curves: shape (num_sim, sample_size + 1)
-    cum_pnls = np.cumsum(sim_pnls, axis=1)
-    equity_curves = np.column_stack([np.full(num_sim, init_eq), init_eq + cum_pnls])
+    equity_curves = np.empty((num_sim, sample_size + 1), dtype=np.float64)
+    equity_curves[:, 0] = init_eq
+    np.cumsum(sim_pnls, axis=1, out=equity_curves[:, 1:])
+    equity_curves[:, 1:] += init_eq
 
     # 4. Terminal Equity and Returns
     terminal_equities = equity_curves[:, -1]
@@ -248,8 +251,10 @@ def run_monte_carlo_simulation(
     max_runs = np.zeros(num_sim, dtype=np.int32)
 
     for col in range(in_drawdown.shape[1]):
-        curr_runs = np.where(in_drawdown[:, col], curr_runs + 1, 0)
-        max_runs = np.maximum(max_runs, curr_runs)
+        col_dd = in_drawdown[:, col]
+        curr_runs[col_dd] += 1
+        curr_runs[~col_dd] = 0
+        np.maximum(max_runs, curr_runs, out=max_runs)
 
     longest_dd_dist = _compute_percentiles(max_runs.astype(np.float64))
 
@@ -280,12 +285,13 @@ def run_monte_carlo_simulation(
     positive_terminal_rate = float(np.mean(terminal_equities >= init_eq))
 
     # 9. Percentile Curves (Equity Cones)
+    p_all = np.percentile(equity_curves, [5, 25, 50, 75, 95], axis=0)
     percentile_curves = {
-        "p05": tuple(float(x) for x in np.percentile(equity_curves, 5, axis=0)),
-        "p25": tuple(float(x) for x in np.percentile(equity_curves, 25, axis=0)),
-        "p50": tuple(float(x) for x in np.percentile(equity_curves, 50, axis=0)),
-        "p75": tuple(float(x) for x in np.percentile(equity_curves, 75, axis=0)),
-        "p95": tuple(float(x) for x in np.percentile(equity_curves, 95, axis=0)),
+        "p05": tuple(float(x) for x in p_all[0]),
+        "p25": tuple(float(x) for x in p_all[1]),
+        "p50": tuple(float(x) for x in p_all[2]),
+        "p75": tuple(float(x) for x in p_all[3]),
+        "p95": tuple(float(x) for x in p_all[4]),
     }
 
     # 10. Sample Equity Curves for Visualization

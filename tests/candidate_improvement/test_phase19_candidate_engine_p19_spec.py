@@ -213,20 +213,20 @@ class TestP19_1_CandidateGeneration:
         experiment_def: ExperimentDefinition,
     ) -> None:
         engine = CandidateImprovementEngine()
-        baseline_fp = engine.strategy_config_fingerprint(baseline_strategy)
-        exp_no_trades = LearningExperience(
-            pattern=LearningPattern.LOSS,
-            source_trade_ids=(),  # Untraceable
-            evidence_count=1,
-        )
+
+        class UntraceableEvidence:
+            pattern = "LOSS"
+            source_trade_ids = ()  # Missing / untraceable
+            evidence_count = 0
+            rationale = "Untraceable evidence"
 
         with pytest.raises(ValueError, match="source_trade_ids"):
-            engine.propose(
-                exp_no_trades,
-                baseline_strategy_fingerprint=baseline_fp,
-                parameter_changes={"baseline.minimum_rvol": 1.15},
+            engine.propose_from_learning_evidence(
+                UntraceableEvidence(),
+                baseline_strategy=baseline_strategy,
                 experiment_definition=experiment_def,
                 candidate_id="CAND-NO-TRADES",
+                parameter_changes={"baseline.minimum_rvol": 1.15},
             )
 
     def test_rejection_of_zero_count_evidence(
@@ -235,20 +235,20 @@ class TestP19_1_CandidateGeneration:
         experiment_def: ExperimentDefinition,
     ) -> None:
         engine = CandidateImprovementEngine()
-        baseline_fp = engine.strategy_config_fingerprint(baseline_strategy)
-        exp_zero_count = LearningExperience(
-            pattern=LearningPattern.LOSS,
-            source_trade_ids=("T-1",),
-            evidence_count=0,  # Insufficient
-        )
+
+        class ZeroCountEvidence:
+            pattern = "LOSS"
+            source_trade_ids = ("T-1",)
+            evidence_count = 0  # Insufficient count
+            rationale = "Zero count"
 
         with pytest.raises(ValueError, match="evidence count"):
-            engine.propose(
-                exp_zero_count,
-                baseline_strategy_fingerprint=baseline_fp,
-                parameter_changes={"baseline.minimum_rvol": 1.15},
+            engine.propose_from_learning_evidence(
+                ZeroCountEvidence(),
+                baseline_strategy=baseline_strategy,
                 experiment_definition=experiment_def,
                 candidate_id="CAND-ZERO-COUNT",
+                parameter_changes={"baseline.minimum_rvol": 1.15},
             )
 
     def test_rejection_of_post_cutoff_evidence_at_intake(
@@ -256,26 +256,18 @@ class TestP19_1_CandidateGeneration:
         baseline_strategy: StrategyConfig,
         experiment_def: ExperimentDefinition,
     ) -> None:
-        from self_learning.contracts import LearningEvidence
         engine = CandidateImprovementEngine()
 
-        evidence = LearningEvidence(
-            evidence_id="LE-FUTURE-001",
-            pattern="LOSS",
-            error_class="OUTCOME_LOSS",
-            source_trade_ids=("T-99",),
-            evidence_count=1,
-            population_count=1,
-            occurrence_rate=1.0,
-            confidence=0.9,
-            average_reward=-10.0,
-            rationale="Future trade evidence",
-        )
-        setattr(evidence, "timestamp", "2025-06-01T00:00:00+00:00")
+        class FutureEvidence:
+            pattern = "LOSS"
+            source_trade_ids = ("T-99",)
+            evidence_count = 1
+            rationale = "Future trade evidence"
+            timestamp = "2025-06-01T00:00:00+00:00"
 
         with pytest.raises(ValueError, match="look-ahead violation"):
             engine.propose_from_learning_evidence(
-                evidence,
+                FutureEvidence(),
                 baseline_strategy=baseline_strategy,
                 experiment_definition=experiment_def,
                 candidate_id="CAND-FUTURE-EV",
