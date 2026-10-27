@@ -1,14 +1,14 @@
 # STOCK_BOT — CERT-08 CONTROLLED VIRTUAL INTRADAY OBSERVATION REPORT (SESSION 2026-10-28)
 
-**Target Session ID:** `CERT08-OBS-20261028-LIVE`  
-**Scheduled Execution Window:** Wednesday, October 28, 2026 (09:15:00 to 15:30:00 IST)  
-**Pre-Launch Verification Timestamp:** `2026-10-27T10:35:00+05:30` (Tuesday 10:35 AM IST)  
-**Auditor / Role:** Principal Reliability Engineer & Quantitative Validation Lead  
-**Repository:** `/home/vishal-rajbans/STOCK_MODEL/Stock_Bot`  
-**Branch:** `feat/module1-paper-evidence-integrity`  
-**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`  
-**Target Model Artifact:** `data/models/phase9/phase9_logistic_v1.pkl`  
-**Target Model SHA-256:** `2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32`  
+**Target Session ID:** `CERT08-OBS-20261028-LIVE`
+**Scheduled Execution Window:** Wednesday, October 28, 2026 (09:15:00 to 15:30:00 IST)
+**Pre-Launch Verification Timestamp:** `2026-10-27T10:35:00+05:30` (Tuesday 10:35 AM IST)
+**Auditor / Role:** Principal Reliability Engineer & Quantitative Validation Lead
+**Repository:** `/home/vishal-rajbans/STOCK_MODEL/Stock_Bot`
+**Branch:** `feat/module1-paper-evidence-integrity`
+**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`
+**Target Model Artifact:** `data/models/phase9/phase9_logistic_v1.pkl`
+**Target Model SHA-256:** `2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32`
 **Current Verdict:** **INCOMPLETE (PRE-LAUNCH GATE VERIFIED; EXECUTION PENDING ELIGIBLE WEDNESDAY MARKET WINDOW)**
 
 ---
@@ -179,6 +179,6 @@ Launch the virtual paper observation process:
 
 ## 6. Certification Verdict
 
-**VERDICT: INCOMPLETE**  
+**VERDICT: INCOMPLETE**
 - **Reason:** All pre-launch gates, syntax checks, security boundaries, model hashes, benchmark mappers, and soak harnesses are **VERIFIED AND PASSING**.
 - **Pending Action:** Full 6-hour market observation must execute during the live NSE market window on **Wednesday, October 28, 2026, from 09:15 to 15:30 IST** following operator OAuth2 token refresh.

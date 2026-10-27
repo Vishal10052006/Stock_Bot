@@ -50,139 +50,139 @@ All mandatory safety invariants remain strictly enforced across the entire codeb
 ## 3. Comprehensive 35-Module Audit Matrix (Groups A–H)
 
 ### Group A — Desktop and Multimodal Interface
-- **A01: Desktop Assistant Shell & Read Models** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `desktop/shell.py`, `desktop/application.py`, `desktop/read_models.py`, `desktop/index.html`  
+- **A01: Desktop Assistant Shell & Read Models** — `VERIFIED_COMPLETE`
+  *Artifacts:* `desktop/shell.py`, `desktop/application.py`, `desktop/read_models.py`, `desktop/index.html`
   *Evidence:* 32/32 tests pass in `tests/desktop/test_jarvis_desktop_shell.py`. Single-pane shell with live reactive state updates.
-- **A02: Text Conversation Interface** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `desktop/index.html`, `desktop/server.py`, `jarvis/core/orchestrator.py`  
+- **A02: Text Conversation Interface** — `VERIFIED_COMPLETE`
+  *Artifacts:* `desktop/index.html`, `desktop/server.py`, `jarvis/core/orchestrator.py`
   *Evidence:* 22/22 tests pass in `tests/desktop/test_conversation_interface.py`. Full multi-turn text turns with correlation ID tracing.
-- **A03: Speech-to-Text (STT) Subsystem** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/voice/stt.py`, `jarvis/voice/audio_capture.py`, `jarvis/voice/audio_device.py`  
+- **A03: Speech-to-Text (STT) Subsystem** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/voice/stt.py`, `jarvis/voice/audio_capture.py`, `jarvis/voice/audio_device.py`
   *Evidence:* 49/49 tests pass in `tests/jarvis/test_stt.py` and `tests/jarvis/test_audio_device_bridge.py`. Offline Faster-Whisper, hardware device discovery (ALSA), push-to-talk, silence/RMS detection.
-- **A04: Text-to-Speech (TTS) & Session Manager** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/voice/tts.py`, `jarvis/voice/session_manager.py`  
+- **A04: Text-to-Speech (TTS) & Session Manager** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/voice/tts.py`, `jarvis/voice/session_manager.py`
   *Evidence:* 41/41 tests pass in `tests/jarvis/test_voice_session.py` and `tests/jarvis/test_audio_device_bridge.py`. Push-to-talk, manual confirmation state machine (`WAITING_CONFIRMATION`), credential scrubbing (`scrub_secrets_from_speech`).
 
 ### Group B — Personal Intelligence Core
-- **B01: Intent & Context Parser** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/core/intents.py`, `jarvis/core/intent_parser.py`  
+- **B01: Intent & Context Parser** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/core/intents.py`, `jarvis/core/intent_parser.py`
   *Evidence:* 13/13 tests pass in `tests/jarvis/test_intents.py`. Classifies queries with context symbol inheritance and prompt-injection scrubbing.
-- **B02: Task Planner & Orchestrator** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/core/plan_models.py`, `jarvis/core/planner.py`, `jarvis/core/orchestrator.py`  
+- **B02: Task Planner & Orchestrator** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/core/plan_models.py`, `jarvis/core/planner.py`, `jarvis/core/orchestrator.py`
   *Evidence:* 24/24 tests pass in `tests/jarvis/test_planner.py` and `test_orchestrator.py`. Bounded step DAG execution, timeouts, retries, and task state transitions.
-- **B03: Tool Registry & Adapter Layer** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/core/tools.py`, `jarvis/core/adapters.py`, `jarvis/skills/day_trader.py`  
+- **B03: Tool Registry & Adapter Layer** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/core/tools.py`, `jarvis/core/adapters.py`, `jarvis/skills/day_trader.py`
   *Evidence:* 18/18 tests pass in `tests/jarvis/test_tools.py` and `test_adapters.py`. Read-only observation adapters, strict parameter validation, ThreadPoolExecutor bounds.
-- **B04: Permission & Autonomy Manager** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/core/permissions.py`, `jarvis/core/audit.py`  
+- **B04: Permission & Autonomy Manager** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/core/permissions.py`, `jarvis/core/audit.py`
   *Evidence:* 21/21 tests pass in `tests/jarvis/test_permissions.py`. Tiered RBAC (`READ_ONLY_OBSERVATION` to `ADMIN`), strict prohibition on live mutating orders.
-- **B05: Persistent Memory & Knowledge Store** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/memory/models.py`, `jarvis/memory/store.py`, `jarvis/memory/service.py`  
+- **B05: Persistent Memory & Knowledge Store** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/memory/models.py`, `jarvis/memory/store.py`, `jarvis/memory/service.py`
   *Evidence:* 38/38 tests pass across memory suites. SQLite WAL persistence (`.stock_bot_runtime/memory.db`), restart continuity, and privacy redaction.
-- **B06: Task Journal, Scheduler & Notifications** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/tasks/journal.py`, `jarvis/tasks/service.py`, `jarvis/tasks/daemon.py`, `jarvis/tasks/notifications.py`  
+- **B06: Task Journal, Scheduler & Notifications** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/tasks/journal.py`, `jarvis/tasks/service.py`, `jarvis/tasks/daemon.py`, `jarvis/tasks/notifications.py`
   *Evidence:* 42/42 tests pass. Durable SQLite journal (`tasks.db`), background daemon, and `PersistentNotificationStore` with deduplication and acknowledgment tracking.
 
 ### Group C — Research & Strategy Lab
-- **C01: Research Workbench & Historical Corpus** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `research/corpus/`, `desktop/read_models.py`, `desktop/snapshot_bridge.py`  
+- **C01: Research Workbench & Historical Corpus** — `VERIFIED_COMPLETE`
+  *Artifacts:* `research/corpus/`, `desktop/read_models.py`, `desktop/snapshot_bridge.py`
   *Evidence:* 35/35 tests pass in `test_research_and_experiment_lineage.py` and `test_research_news_workbench.py`. Point-in-time document loaders, SHA-256 manifests, causal cutoff anti-leakage.
-- **C02: Strategy Hypothesis Builder** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `research/hypothesis/`, `research/hypothesis/backtest_bridge.py`  
+- **C02: Strategy Hypothesis Builder** — `VERIFIED_COMPLETE`
+  *Artifacts:* `research/hypothesis/`, `research/hypothesis/backtest_bridge.py`
   *Evidence:* 29/29 tests pass in `test_strategy_hypothesis_builder.py`. Falsifiable hypothesis creation, causal boundary verification, atomic JSONL `HypothesisStore`.
-- **C03: Experiment Registry & Lineage Engine** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `experiments/registry.py`, `experiments/lineage.py`, `experiments/definition.py`, `experiments/record.py`  
+- **C03: Experiment Registry & Lineage Engine** — `VERIFIED_COMPLETE`
+  *Artifacts:* `experiments/registry.py`, `experiments/lineage.py`, `experiments/definition.py`, `experiments/record.py`
   *Evidence:* 8/8 tests pass in `tests/research/test_experiment_registry.py`. Immutable append-only JSONL registry, SHA-256 lineage chaining, bidirectional lookup (`HYPO-*` $\leftrightarrow$ `EXP-*` $\leftrightarrow$ `LineageRecord`), tamper detection.
-- **C04: Backtesting Engine & Cost Model** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `backtesting/engine.py`, `backtesting/costs.py`, `backtesting/monte_carlo.py`  
+- **C04: Backtesting Engine & Cost Model** — `VERIFIED_COMPLETE`
+  *Artifacts:* `backtesting/engine.py`, `backtesting/costs.py`, `backtesting/monte_carlo.py`
   *Evidence:* 105/105 tests pass in `tests/backtesting/`. High-fidelity 14.0 bps turnover friction model, chronological execution, deterministic Monte Carlo permutation analysis.
-- **C05: Out-of-Sample & Robustness Evaluator** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `backtesting/walk_forward.py`, `backtesting/leakage_audit.py`, `candidate_improvement/evaluator.py`  
+- **C05: Out-of-Sample & Robustness Evaluator** — `VERIFIED_COMPLETE`
+  *Artifacts:* `backtesting/walk_forward.py`, `backtesting/leakage_audit.py`, `candidate_improvement/evaluator.py`
   *Evidence:* 34/34 tests pass in `tests/candidate_improvement/`. Chronological walk-forward splits, parameter stability checks, and regime decomposition.
-- **C06: Strategy Comparison & Promotion Gate** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `candidate_improvement/promotion_gate.py`, `candidate_improvement/champion_controller.py`  
+- **C06: Strategy Comparison & Promotion Gate** — `VERIFIED_COMPLETE`
+  *Artifacts:* `candidate_improvement/promotion_gate.py`, `candidate_improvement/champion_controller.py`
   *Evidence:* 71/71 tests pass in `tests/candidate_improvement/`. Attributable dual authorization, deterministic champion/challenger comparison, fail-closed lineage validation.
 
 ### Group D — STOCK_BOT Engine Integration
-- **D01: Market Data & Canonical Contracts** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `market_data/`, `market/candles/models.py`, `v1_signal/contracts.py`  
+- **D01: Market Data & Canonical Contracts** — `VERIFIED_COMPLETE`
+  *Artifacts:* `market_data/`, `market/candles/models.py`, `v1_signal/contracts.py`
   *Evidence:* 42/42 tests pass across market data suites. Strict chronological validation, missing bar detection, zero forward-looking bias.
-- **D02: Indicator & Feature Engineering** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `market/indicators/`, `market/indicators/confirmation.py`  
+- **D02: Indicator & Feature Engineering** — `VERIFIED_COMPLETE`
+  *Artifacts:* `market/indicators/`, `market/indicators/confirmation.py`
   *Evidence:* 48/48 tests pass across indicator suites. Multi-timeframe caching, causal windowing, ATR/RVOL calculations.
-- **D03: ML Prediction Engine** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `ml/models/`, `ml/prediction/`, `prediction/`  
+- **D03: ML Prediction Engine** — `VERIFIED_COMPLETE`
+  *Artifacts:* `ml/models/`, `ml/prediction/`, `prediction/`
   *Evidence:* Inference contracts pass, latency bounded, model lineage verified.
-- **D04: Strategy Engine** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `trading/strategy/`, `v1_signal/`  
+- **D04: Strategy Engine** — `VERIFIED_COMPLETE`
+  *Artifacts:* `trading/strategy/`, `v1_signal/`
   *Evidence:* Deterministic baseline signal generation, rule evaluation, strict state immutability.
-- **D05: Risk & Portfolio Engine** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `trading/risk/`, `risk/circuit_breakers.py`  
+- **D05: Risk & Portfolio Engine** — `VERIFIED_COMPLETE`
+  *Artifacts:* `trading/risk/`, `risk/circuit_breakers.py`
   *Evidence:* 38/38 tests pass. Authoritative risk vetoes, circuit breakers, hard exposure caps.
-- **D06: Paper Trading & Execution Authority** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `paper/`, `paper/sessions/`, `trading/manual_decision_authority.py`  
+- **D06: Paper Trading & Execution Authority** — `VERIFIED_COMPLETE`
+  *Artifacts:* `paper/`, `paper/sessions/`, `trading/manual_decision_authority.py`
   *Evidence:* 77/77 passed in paper simulation suites. Zero broker mutation, strict human decision review required for signal promotion.
 
 ### Group E — Human Review, Monitoring & Learning
-- **E01: Human Decision Review Subsystem** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `dashboard/`, `trading/manual_decision_authority.py`, `scripts/publish_live_review_snapshot.py`  
+- **E01: Human Decision Review Subsystem** — `VERIFIED_COMPLETE`
+  *Artifacts:* `dashboard/`, `trading/manual_decision_authority.py`, `scripts/publish_live_review_snapshot.py`
   *Evidence:* Interactive ACCEPT/REJECT review, live snapshot bus, observation-only authority.
-- **E02: Decision & Outcome Journal** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `trading/decision/journal.py`, `paper/sessions/`  
+- **E02: Decision & Outcome Journal** — `VERIFIED_COMPLETE`
+  *Artifacts:* `trading/decision/journal.py`, `paper/sessions/`
   *Evidence:* Append-only JSONL decision journal, SHA-256 causality linkage, delayed outcome resolution.
-- **E03: Monitoring & Alerting** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `monitoring/`, `monitoring/alerts.py`  
+- **E03: Monitoring & Alerting** — `VERIFIED_COMPLETE`
+  *Artifacts:* `monitoring/`, `monitoring/alerts.py`
   *Evidence:* Stale feed detection, process heartbeat monitoring, telemetry publishing.
-- **E04: Self-Learning & Error Analysis** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `analysis/error_analysis.py`, `candidate_improvement/`  
+- **E04: Self-Learning & Error Analysis** — `VERIFIED_COMPLETE`
+  *Artifacts:* `analysis/error_analysis.py`, `candidate_improvement/`
   *Evidence:* 189/189 tests pass. Empirical post-mortem attribution, trade categorization, evidence-backed candidate generation.
-- **E05: Safe Model/Strategy Release Gate** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `candidate_improvement/champion_controller.py`, `candidate_improvement/promotion_gate.py`  
+- **E05: Safe Model/Strategy Release Gate** — `VERIFIED_COMPLETE`
+  *Artifacts:* `candidate_improvement/champion_controller.py`, `candidate_improvement/promotion_gate.py`
   *Evidence:* Multi-role cryptographic authorization, candidate rollback, frozen baseline immutability.
 
 ### Group F — Desktop Operations & System Integrations
-- **F01: Ubuntu System Adapter** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/integrations/system_adapter.py`, `jarvis/system/service.py`  
+- **F01: Ubuntu System Adapter** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/integrations/system_adapter.py`, `jarvis/system/service.py`
   *Evidence:* 11/11 tests pass in `tests/jarvis/test_desktop_integrations.py`. Approved application launcher, non-blocking telemetry.
-- **F02: File & Project Assistant** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/integrations/file_assistant.py`  
+- **F02: File & Project Assistant** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/integrations/file_assistant.py`
   *Evidence:* 11/11 tests pass. Path-traversal confinement, safe workspace inspection.
-- **F03: Browser & Research Adapter** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/integrations/browser_adapter.py`  
+- **F03: Browser & Research Adapter** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/integrations/browser_adapter.py`
   *Evidence:* 11/11 tests pass. Domain-allowlisted research queries with SHA-256 provenance hashes.
-- **F04: External Service Connectors** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/integrations/external_connectors.py`  
+- **F04: External Service Connectors** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/integrations/external_connectors.py`
   *Evidence:* 11/11 tests pass. Exchange calendar, Git repository status, operator notifications.
-- **F05: Desktop Automation Guard** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/integrations/automation_guard.py`  
+- **F05: Desktop Automation Guard** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/integrations/automation_guard.py`
   *Evidence:* 11/11 tests pass. Least-privilege action boundaries, prohibited command interception.
 
 ### Group G — Reliability, Security & Observability
-- **G01: Authentication & Local Access Control** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/security/access_control.py`  
+- **G01: Authentication & Local Access Control** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/security/access_control.py`
   *Evidence:* 10/10 tests pass in `tests/jarvis/test_security_and_resilience.py`. Cryptographic session tokens, RBAC tiers.
-- **G02: Secrets & Configuration Manager** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/security/secrets_manager.py`  
+- **G02: Secrets & Configuration Manager** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/security/secrets_manager.py`
   *Evidence:* 10/10 tests pass. Automated secret scrubbing, credential masking in logs/TTS, broker lock invariant auditing.
-- **G03: Structured Logs & Audit Trail** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/security/audit_trail.py`  
+- **G03: Structured Logs & Audit Trail** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/security/audit_trail.py`
   *Evidence:* 11/11 tests pass. SHA-256 cryptographic hash chaining (`GENESIS_HASH`), file rotation, disk reload continuity, tamper detection.
-- **G04: Failure Recovery & Health Checks** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/security/resilience.py`  
+- **G04: Failure Recovery & Health Checks** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/security/resilience.py`
   *Evidence:* 10/10 tests pass. Circuit breakers (`CLOSED`, `OPEN`, `HALF_OPEN`), exponential backoff, graceful degraded mode operation.
-- **G05: Automated Test & Release Pipeline Gate** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `scripts/run_release_gate.py`, `.github/workflows/release-gate.yml`  
+- **G05: Automated Test & Release Pipeline Gate** — `VERIFIED_COMPLETE`
+  *Artifacts:* `scripts/run_release_gate.py`, `.github/workflows/release-gate.yml`
   *Evidence:* 7/7 automated pipeline gates pass in 16.90s (Manifest SHA-256: `d27a5d855576bcaa5baf15a3c7a223446073a73269bb502c7d4eccf14cb180ba`).
 
 ### Group H — Product Experience & Acceptance
-- **H01: Unified Jarvis Desktop Application** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `desktop/application.py`, `desktop/server.py`, `desktop/index.html`  
+- **H01: Unified Jarvis Desktop Application** — `VERIFIED_COMPLETE`
+  *Artifacts:* `desktop/application.py`, `desktop/server.py`, `desktop/index.html`
   *Evidence:* 188/188 tests pass in `tests/desktop/`. Single-pane integration of Live Review, Assistant Chat, Health, Tasks, Memory, Notifications, Decision Timeline, and Historical Replay.
-- **H02: Preferences & Autonomy Settings** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `jarvis/settings/preferences.py`  
+- **H02: Preferences & Autonomy Settings** — `VERIFIED_COMPLETE`
+  *Artifacts:* `jarvis/settings/preferences.py`
   *Evidence:* 3/3 tests pass in `tests/jarvis/test_preferences_and_settings.py`. Multilingual Hindi/English settings, task allowlists.
-- **H03: End-to-End Acceptance Suite** — `VERIFIED_COMPLETE`  
-  *Artifacts:* `tests/integration/test_roadmap_e2e_acceptance.py`, `scripts/run_acceptance_suite.py`  
+- **H03: End-to-End Acceptance Suite** — `VERIFIED_COMPLETE`
+  *Artifacts:* `tests/integration/test_roadmap_e2e_acceptance.py`, `scripts/run_acceptance_suite.py`
   *Evidence:* 7/7 acceptance tests pass validating all Definition-of-Done criteria.
 
 ---
@@ -208,11 +208,11 @@ All research milestones H01 through H25 are completed, audited, and governance-c
 
 ## 5. Release Gate Verification Audit (Module G05)
 
-- **Execution Command:** `.venv/bin/python scripts/run_release_gate.py`  
-- **Exit Code:** `0`  
-- **Duration:** **16.90s**  
-- **Overall Status:** **ALL_GATES_PASSED**  
-- **Release Manifest SHA-256:** `d27a5d855576bcaa5baf15a3c7a223446073a73269bb502c7d4eccf14cb180ba`  
+- **Execution Command:** `.venv/bin/python scripts/run_release_gate.py`
+- **Exit Code:** `0`
+- **Duration:** **16.90s**
+- **Overall Status:** **ALL_GATES_PASSED**
+- **Release Manifest SHA-256:** `d27a5d855576bcaa5baf15a3c7a223446073a73269bb502c7d4eccf14cb180ba`
 - **Verification Report:** `docs/RELEASE_GATE_VERIFICATION_REPORT.json`
 
 ```
@@ -230,9 +230,9 @@ All research milestones H01 through H25 are completed, audited, and governance-c
 
 ## 6. Preflight Session Readiness Audit
 
-- **Execution Command:** `.venv/bin/python scripts/preflight_session_readiness.py`  
-- **Exit Code:** `0`  
-- **Timestamp (IST):** `2026-10-26T16:14:43.141501+05:30`  
+- **Execution Command:** `.venv/bin/python scripts/preflight_session_readiness.py`
+- **Exit Code:** `0`
+- **Timestamp (IST):** `2026-10-26T16:14:43.141501+05:30`
 - **Overall Verdict:** **READY FOR CONTROLLED OBSERVATION**
 
 ```

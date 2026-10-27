@@ -1,12 +1,12 @@
 # STOCK_BOT — CERT-08 CONTROLLED VIRTUAL INTRADAY OBSERVATION REPORT (SESSION 2026-10-27)
 
-**Session ID:** `CERT08-OBS-20261027-PRECHECK`  
-**Planned Target Date:** Tuesday, October 27, 2026 (09:15:00 to 15:30:00 IST)  
-**Execution Timestamp:** `2026-10-26T21:09:01+05:30` (Monday 09:09 PM IST)  
-**Auditor / Role:** Production Reliability Lead  
-**Repository:** `~/STOCK_MODEL/Stock_Bot`  
-**Branch:** `feat/module1-paper-evidence-integrity`  
-**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`  
+**Session ID:** `CERT08-OBS-20261027-PRECHECK`
+**Planned Target Date:** Tuesday, October 27, 2026 (09:15:00 to 15:30:00 IST)
+**Execution Timestamp:** `2026-10-26T21:09:01+05:30` (Monday 09:09 PM IST)
+**Auditor / Role:** Production Reliability Lead
+**Repository:** `~/STOCK_MODEL/Stock_Bot`
+**Branch:** `feat/module1-paper-evidence-integrity`
+**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`
 **Verdict:** **INCOMPLETE (BLOCKED BY MARKET CLOSE / PRE-SESSION TIME GATE)**
 
 ---

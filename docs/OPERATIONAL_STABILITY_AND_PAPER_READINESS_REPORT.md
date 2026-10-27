@@ -1,13 +1,13 @@
 # STOCK_BOT — OPERATIONAL STABILITY AND PAPER-TRADING READINESS REPORT
 
-**Document Version:** 1.0.0  
-**Audit Date:** 2026-10-26T17:21:00+05:30  
-**Role:** Production Operations and Quantitative Validation Lead  
-**Repository:** `~/STOCK_MODEL/Stock_Bot`  
-**Branch:** `feat/module1-paper-evidence-integrity`  
-**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`  
-**Live Broker Order Execution:** `LOCKED` (`STOCK_BOT_LIVE_BROKER_ENABLED=false`)  
-**Holdout Status:** Partition 4 (`2026-09-16` to `2026-10-24`) `SEALED_PRISTINE`  
+**Document Version:** 1.0.0
+**Audit Date:** 2026-10-26T17:21:00+05:30
+**Role:** Production Operations and Quantitative Validation Lead
+**Repository:** `~/STOCK_MODEL/Stock_Bot`
+**Branch:** `feat/module1-paper-evidence-integrity`
+**Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`
+**Live Broker Order Execution:** `LOCKED` (`STOCK_BOT_LIVE_BROKER_ENABLED=false`)
+**Holdout Status:** Partition 4 (`2026-09-16` to `2026-10-24`) `SEALED_PRISTINE`
 **Verdict:** **QUALIFIED FOR CONTROLLED PAPER-TRADING OBSERVATION**
 
 ---
@@ -44,7 +44,7 @@ The quantitative modeling, transaction friction, and evaluation protocols establ
 
 ### 3.1 Transaction Friction & Cost Accounting
 - **Statutory & Brokerage Charges:** Verified in `backtesting/costs.py` and `paper/runtime.py`.
-- **Base Case Turnover Friction:** 
+- **Base Case Turnover Friction:**
   - Brokerage / Fees: **2.0 bps per fill** (4.0 bps round trip).
   - Adverse Execution Slippage: **5.0 bps per fill** (10.0 bps round trip).
   - Total Retail Round-Trip Drag: **14.0 bps** of executed turnover.

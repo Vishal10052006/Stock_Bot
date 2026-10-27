@@ -1,10 +1,10 @@
 # CERT-08 FINAL PRE-LAUNCH SAFETY VERIFICATION REPORT
 
-**Target Session ID:** `CERT08-OBS-20261027-LIVE`  
-**Scheduled Execution Window:** Tuesday, October 27, 2026, 09:15:00 IST – 15:30:00 IST  
-**Target Instrument:** `RELIANCE` (NSE Equity)  
-**Benchmark Instrument:** `NIFTY 50` (`NSE_INDEX|Nifty 50`)  
-**Operating Mode:** Virtual In-Memory Observation (`--mode live-paper`)  
+**Target Session ID:** `CERT08-OBS-20261027-LIVE`
+**Scheduled Execution Window:** Tuesday, October 27, 2026, 09:15:00 IST – 15:30:00 IST
+**Target Instrument:** `RELIANCE` (NSE Equity)
+**Benchmark Instrument:** `NIFTY 50` (`NSE_INDEX|Nifty 50`)
+**Operating Mode:** Virtual In-Memory Observation (`--mode live-paper`)
 **Safety Verdict:** **PASS (READY FOR 09:15 IST SCHEDULED LAUNCH)**
 
 ---
@@ -131,5 +131,5 @@ If any hash mismatch occurs at startup, `trading/runtime_cli.py` raises `ValueEr
 
 ## 7. Final Verdict
 
-**FINAL SAFETY VERIFICATION: PASS**  
+**FINAL SAFETY VERIFICATION: PASS**
 The execution path is 100% in-memory virtual paper trading with all safety gates locked, bitwise model checksum verified, and shutdown watchdogs active. The system is certified ready for the Tuesday, October 27, 2026 intraday observation window.

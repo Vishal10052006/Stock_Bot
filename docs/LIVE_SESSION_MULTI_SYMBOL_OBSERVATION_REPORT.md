@@ -1,10 +1,10 @@
 # STOCK_BOT Live-Session Multi-Symbol Observation & Validation Report
 
-**Session Date:** Tuesday, October 27, 2026  
-**Session Execution Window:** 09:21:33 IST – 09:55:00 IST (Live Exchange Hours: 09:15 – 15:30 IST)  
-**Execution Authority:** OBSERVATION ONLY (`STOCK_BOT_LIVE_BROKER_ENABLED=false`)  
-**Holdout Partition 4:** SEALED  
-**Safety Gate Status:** ALL SAFETY GATES ENFORCED (Fail-Closed)  
+**Session Date:** Tuesday, October 27, 2026
+**Session Execution Window:** 09:21:33 IST – 09:55:00 IST (Live Exchange Hours: 09:15 – 15:30 IST)
+**Execution Authority:** OBSERVATION ONLY (`STOCK_BOT_LIVE_BROKER_ENABLED=false`)
+**Holdout Partition 4:** SEALED
+**Safety Gate Status:** ALL SAFETY GATES ENFORCED (Fail-Closed)
 
 ---
 
