@@ -161,6 +161,7 @@ class TestCrossSymbolDataAndTimestampIsolation:
             return [_make_candle("2026-10-26T04:20:00+00:00", open_p=100.0, close_p=101.0)] * 5
 
         monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", mock_fetch_candles)
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda *a, **k: {})
 
         snap = pub.publish_snapshot(
             output_path=snap_path,
@@ -186,6 +187,83 @@ class TestCrossSymbolDataAndTimestampIsolation:
         assert charts_meta["TCS"]["candle_time"] == tcs_stamp
         assert charts_meta["ITC"]["candle_time"] == itc_stamp
         assert charts_meta["TCS"]["candle_age_seconds"] != charts_meta["ITC"]["candle_age_seconds"]
+
+    def test_selected_symbol_quote_precedence_over_candle(self, tmp_path: Path, monkeypatch) -> None:
+        """Verifies that a valid live quote for the selected symbol takes precedence over its candle close."""
+        snap_path = tmp_path / "quote_precedence_snapshot.json"
+        setup_store = SetupStore(tmp_path / "setups.jsonl")
+        cycles_store = pub.ShadowCycleStore(tmp_path / "cycles.jsonl")
+        test_now = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
+        tcs_stamp = "2026-10-26T04:25:00+00:00"
+
+        def mock_fetch_candles(self, symbol, **kw):
+            return [_make_candle(tcs_stamp, open_p=2200.0, close_p=2208.5)] * 5
+
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", mock_fetch_candles)
+        monkeypatch.setattr(
+            pub,
+            "fetch_live_quotes",
+            lambda *a, **k: {
+                "NSE_EQ|INE467B01029": {"last_price": 2215.0, "net_change": 6.5, "ohlc": {"open": 2200.0, "close": 2200.0}},
+            },
+        )
+
+        snap = pub.publish_snapshot(
+            output_path=snap_path,
+            now_dt=test_now,
+            setup_store=setup_store,
+            cycles_store=cycles_store,
+            primary_symbol="TCS",
+        )
+
+        market = snap["market"]
+        assert market["symbol"] == "TCS"
+        # Quote precedence: 2215.0 overrides candle close 2208.5
+        assert market["price"] == pytest.approx(2215.0)
+
+    def test_selected_symbol_candle_fallback_when_quote_missing_or_other_symbol_only(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Verifies that missing quote falls back to symbol's own candle close, never leaking another symbol's quote."""
+        snap_path = tmp_path / "candle_fallback_snapshot.json"
+        setup_store = SetupStore(tmp_path / "setups.jsonl")
+        cycles_store = pub.ShadowCycleStore(tmp_path / "cycles.jsonl")
+        test_now = datetime(2026, 10, 26, 4, 30, tzinfo=UTC)
+        tcs_stamp = "2026-10-26T04:25:00+00:00"
+        itc_stamp = "2026-10-26T04:10:00+00:00"
+
+        def mock_fetch_candles(self, symbol, **kw):
+            if symbol == "TCS":
+                return [_make_candle(tcs_stamp, open_p=2200.0, close_p=2208.5)] * 5
+            elif symbol == "ITC":
+                return [_make_candle(itc_stamp, open_p=258.0, close_p=259.35)] * 5
+            return [_make_candle("2026-10-26T04:20:00+00:00", open_p=100.0, close_p=101.0)] * 5
+
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", mock_fetch_candles)
+        # Quote is ONLY present for ITC, NOT TCS
+        monkeypatch.setattr(
+            pub,
+            "fetch_live_quotes",
+            lambda *a, **k: {
+                "NSE_EQ|INE154A01025": {"last_price": 259.35, "net_change": 0.5, "ohlc": {"open": 258.0, "close": 258.0}},
+            },
+        )
+
+        snap = pub.publish_snapshot(
+            output_path=snap_path,
+            now_dt=test_now,
+            setup_store=setup_store,
+            cycles_store=cycles_store,
+            primary_symbol="TCS",
+        )
+
+        market = snap["market"]
+        assert market["symbol"] == "TCS"
+        # Must fall back to TCS candle price 2208.5, NOT ITC price 259.35
+        assert market["price"] == pytest.approx(2208.5)
+        assert market["candle_time"] == tcs_stamp
+        assert market["last_valid_candle_time"] == tcs_stamp
+        assert snap["metadata"]["candle_start_time"] == tcs_stamp
 
     def test_stale_symbol_does_not_contaminate_fresh_symbol(self, tmp_path: Path, monkeypatch) -> None:
         snap_path = tmp_path / "stale_isolation.json"
@@ -335,6 +413,65 @@ class TestMarketSessionAndClosingReferences:
         for sym, meta in snap["views"]["charts_meta"].items():
             assert meta["freshness_state"] == "MARKET_CLOSED"
             assert "Historical fallback" in meta["data_provider"] or meta["data_provenance"] == "UPSTOX_HISTORICAL_FALLBACK"
+
+    def test_post_market_session_historical_session_provenance_variant(self, tmp_path: Path, monkeypatch) -> None:
+        """Verifies that non-live historical session candles are tagged as non-live with UPSTOX_HISTORICAL_SESSION."""
+        snap_path = tmp_path / "closed_hist_session_snap.json"
+        setup_store = SetupStore(tmp_path / "setups.jsonl")
+        cycles_store = pub.ShadowCycleStore(tmp_path / "cycles.jsonl")
+        weekend_now = datetime(2026, 10, 25, 6, 0, tzinfo=UTC)
+        hist_stamp = "2026-10-23T15:25:00+05:30"
+
+        def mock_fetch_candles(self, symbol, **kw):
+            return [_make_candle(hist_stamp, open_p=100.0, close_p=102.0, provenance="UPSTOX_HISTORICAL_SESSION")] * 10
+
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", mock_fetch_candles)
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda *a, **k: {})
+
+        snap = pub.publish_snapshot(
+            output_path=snap_path,
+            now_dt=weekend_now,
+            setup_store=setup_store,
+            cycles_store=cycles_store,
+        )
+
+        market = snap["market"]
+        assert market["is_live"] is False
+        assert market["freshness_state"] == "MARKET_CLOSED"
+        assert "Historical fallback" in market["data_provider"]
+
+        for sym, meta in snap["views"]["charts_meta"].items():
+            assert meta["freshness_state"] == "MARKET_CLOSED"
+            assert "Historical fallback" in meta["data_provider"]
+            assert meta["data_provenance"] == "UPSTOX_HISTORICAL_SESSION"
+
+    def test_post_market_session_historical_fallback_provenance_variant(self, tmp_path: Path, monkeypatch) -> None:
+        """Verifies that generated fallback candles are tagged with UPSTOX_HISTORICAL_FALLBACK and Historical fallback."""
+        snap_path = tmp_path / "closed_hist_fallback_snap.json"
+        setup_store = SetupStore(tmp_path / "setups.jsonl")
+        cycles_store = pub.ShadowCycleStore(tmp_path / "cycles.jsonl")
+        weekend_now = datetime(2026, 10, 25, 6, 0, tzinfo=UTC)
+
+        # Empty feed triggers canonical _get_fallback_candle_series
+        monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", lambda *a, **k: [])
+        monkeypatch.setattr(pub, "fetch_live_quotes", lambda *a, **k: {})
+
+        snap = pub.publish_snapshot(
+            output_path=snap_path,
+            now_dt=weekend_now,
+            setup_store=setup_store,
+            cycles_store=cycles_store,
+        )
+
+        market = snap["market"]
+        assert market["is_live"] is False
+        assert market["freshness_state"] == "MARKET_CLOSED"
+        assert "Historical fallback" in market["data_provider"]
+
+        for sym, meta in snap["views"]["charts_meta"].items():
+            assert meta["freshness_state"] == "MARKET_CLOSED"
+            assert "Historical fallback" in meta["data_provider"]
+            assert meta["data_provenance"] == "UPSTOX_HISTORICAL_FALLBACK"
 
 
 class TestDesktopReadModelsAndDashboardIntegration:
@@ -570,4 +707,3 @@ class TestLiveSessionObservationValidation:
             assert panel.gates_summary["states"]["research_valid"] is False
             assert panel.signal == "WAIT"
             assert panel.setup_status == "BLOCKED"
-

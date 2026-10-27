@@ -1375,6 +1375,40 @@ DEFAULT_SYMBOL_FALLBACKS: dict[str, dict[str, Any]] = {
 }
 
 
+def _has_usable_live_quote(item: dict[str, Any] | None) -> bool:
+    """Return True if quote dictionary contains a usable positive numerical last_price."""
+    if not isinstance(item, dict):
+        return False
+    lp = item.get("last_price")
+    if lp is None:
+        return False
+    try:
+        val = float(lp)
+        return val > 0 and math.isfinite(val)
+    except (ValueError, TypeError):
+        return False
+
+
+def _resolve_data_provider_and_provenance(
+    candle: dict[str, Any] | None,
+    is_open: bool,
+    fallback_provider: str = "Unavailable",
+) -> tuple[str, str]:
+    """Accurately distinguish live quotes, historical session candles, and explicit fallback candles."""
+    if not candle:
+        return fallback_provider, "UNAVAILABLE"
+
+    prov = str(candle.get("provenance", "")).strip().upper()
+    if "FALLBACK" in prov:
+        return "Historical fallback (non-live)", prov or "UPSTOX_HISTORICAL_FALLBACK"
+    elif "HISTORICAL" in prov or not is_open:
+        resolved_prov = prov if prov else "UPSTOX_HISTORICAL_SESSION"
+        return "Historical fallback (Upstox historical session)", resolved_prov
+    else:
+        resolved_prov = prov if prov else "UPSTOX_LIVE_SESSION"
+        return "Upstox V3", resolved_prov
+
+
 def publish_snapshot(
     output_path: Path,
     *,
@@ -1478,6 +1512,10 @@ def publish_snapshot(
 
     def get_candle_quote_metrics(symbol: str, default_ltp: float, default_chg: float) -> tuple[float, float, bool]:
         ltp, change_pct, is_short = get_quote_metrics(symbol, default_ltp, default_chg)
+        key = instrument_map.get(symbol)
+        item = (quotes_data.get(key) or quotes_data.get(f"NSE_EQ:{symbol}") or {}) if key else {}
+        has_quote = _has_usable_live_quote(item)
+
         series = real_chart_candles.get(symbol) or []
         if series:
             valid_series = []
@@ -1488,20 +1526,21 @@ def publish_snapshot(
                         valid_series.append(b)
                 except Exception:
                     continue
-            today_bars = [b for b in valid_series if cur_date_str in str(b.get("timestamp"))]
-            prev_bars = [b for b in valid_series if cur_date_str not in str(b.get("timestamp"))]
-            if today_bars:
-                candle_ltp = float(today_bars[-1]["close"])
-                key = instrument_map.get(symbol)
-                item = (quotes_data.get(key) or quotes_data.get(f"NSE_EQ:{symbol}") or {}) if key else {}
-                if item.get("net_change") is not None or item.get("last_price") is not None:
+            if valid_series:
+                latest_candle_close = float(valid_series[-1]["close"])
+                today_bars = [b for b in valid_series if cur_date_str in str(b.get("timestamp"))]
+                prev_bars = [b for b in valid_series if cur_date_str not in str(b.get("timestamp"))]
+
+                if has_quote:
+                    # Preserve existing quote precedence when a valid quote is available
                     return ltp, change_pct, is_short
-                prev_close = float(prev_bars[-1]["close"]) if prev_bars else candle_ltp
-                candle_chg = (candle_ltp - prev_close) / prev_close if prev_close > 0 else 0.0
-                return candle_ltp, candle_chg, candle_chg < -0.0015
-            elif prev_bars:
-                candle_ltp = float(prev_bars[-1]["close"])
-                return candle_ltp, default_chg, is_short
+                else:
+                    # When no usable live quote, use symbol's valid latest candle price
+                    # rather than another symbol's price or static fallback
+                    candle_ltp = latest_candle_close
+                    prev_close = float(prev_bars[-1]["close"]) if prev_bars else candle_ltp
+                    candle_chg = (candle_ltp - prev_close) / prev_close if prev_close > 0 else 0.0
+                    return candle_ltp, candle_chg, candle_chg < -0.0015
         return ltp, change_pct, is_short
 
     quote_metrics: dict[str, tuple[float, float, bool]] = {}
@@ -1613,6 +1652,7 @@ def publish_snapshot(
             source_provenance=latest.get("provenance") if latest else None,
         )
         chart_freshness_results[chart_symbol] = f_res
+        c_provider, c_prov = _resolve_data_provider_and_provenance(latest, is_open)
         chart_metadata[chart_symbol] = {
             "freshness_state": f_res.state.value,
             "freshness_reason": f_res.reason,
@@ -1621,12 +1661,8 @@ def publish_snapshot(
             "candle_time": latest.get("timestamp") if latest else None,
             "last_valid_candle_time": latest.get("timestamp") if latest else None,
             "session_date": chart_session_date,
-            "data_provider": (
-                "Historical fallback (non-live)"
-                if latest and "FALLBACK" in str(latest.get("provenance", "")).upper()
-                else "Upstox V3" if latest else "Unavailable"
-            ),
-            "data_provenance": latest.get("provenance") if latest else "UNAVAILABLE",
+            "data_provider": c_provider,
+            "data_provenance": c_prov,
             "bar_count": len(series),
         }
 
@@ -1804,6 +1840,17 @@ def publish_snapshot(
         candles = chart_candles.get(symbol) or []
         meta = chart_metadata.get(symbol) or {}
         ltp, change_pct, is_sh = quote_metrics[symbol]
+        s_key = instrument_map.get(symbol)
+        s_item = (quotes_data.get(s_key) or quotes_data.get(f"NSE_EQ:{symbol}") or {}) if s_key else {}
+        if not _has_usable_live_quote(s_item) and candles:
+            for b in reversed(candles):
+                try:
+                    c_p = float(b.get("close", 0))
+                    if c_p > 0 and math.isfinite(c_p):
+                        ltp = c_p
+                        break
+                except (ValueError, TypeError):
+                    continue
         vwap = vwap_map.get(symbol)
         is_forming = bool(meta.get("is_forming", False))
         sym_fresh = is_feed_healthy and (meta.get("freshness_state") in ("LIVE", "FRESH", "CURRENT_FORMING"))
@@ -2167,14 +2214,13 @@ def publish_snapshot(
             active_shortlist.append(cand)
             pinned_symbols.add(cand["symbol"])
 
-    if primary_symbol and primary_symbol in cand_by_symbol:
-        top_candidate = cand_by_symbol[primary_symbol]
+    target_primary_sym = target_primary or (primary_symbol.strip().upper() if primary_symbol else None)
+    if target_primary_sym and target_primary_sym in cand_by_symbol:
+        top_candidate = cand_by_symbol[target_primary_sym]
     elif active_shortlist:
         top_candidate = active_shortlist[0]
     elif valid_candidates:
         top_candidate = valid_candidates[0]
-    elif target_primary and target_primary in cand_by_symbol:
-        top_candidate = cand_by_symbol[target_primary]
     else:
         top_candidate = cand_by_symbol.get(chart_symbols[0])
 
@@ -2189,6 +2235,20 @@ def publish_snapshot(
     top_candle_dict = top_latest_candle or {}
     top_candle_time_str = str(top_candle_dict.get("timestamp", "")) if top_latest_candle else ""
     top_fresh_res = chart_freshness_results.get(top_symbol)
+
+    # Re-verify quote precedence vs candle fallback for selected symbol
+    top_key = instrument_map.get(top_symbol)
+    top_quote_item = (quotes_data.get(top_key) or quotes_data.get(f"NSE_EQ:{top_symbol}") or {}) if top_key else {}
+    if _has_usable_live_quote(top_quote_item):
+        top_ltp = float(top_quote_item["last_price"])
+    elif top_latest_candle and top_latest_candle.get("close") is not None:
+        try:
+            c_close = float(top_latest_candle["close"])
+            if c_close > 0 and math.isfinite(c_close):
+                top_ltp = c_close
+        except (ValueError, TypeError):
+            pass
+    top_candidate["ltp"] = top_ltp
 
     top_freshness_state = top_fresh_res.state.value if top_fresh_res else "UNAVAILABLE"
     top_freshness_reason = top_fresh_res.reason if top_fresh_res else "Data not evaluated"
@@ -2504,6 +2564,7 @@ def publish_snapshot(
         "historical_candidates": [s.as_dict() for s in historical_setups],
     }
 
+    top_provider, top_prov = _resolve_data_provider_and_provenance(top_latest_candle, is_open)
     snapshot = {
         "mode": "live_market_manual_review",
         "authority": "OBSERVATION_ONLY",
@@ -2523,7 +2584,7 @@ def publish_snapshot(
             "symbol": top_symbol,
             "exchange": "NSE",
             "timeframe": "5m",
-            "data_provider": "Upstox (V3 API)",
+            "data_provider": top_provider,
             "session_date": str(session_state.session_date),
             "symbols": list(chart_symbols),
             "benchmark_symbol": "NIFTY50",
@@ -2540,11 +2601,7 @@ def publish_snapshot(
             "symbol": top_symbol,
             "exchange": "NSE",
             "timeframe": "5m",
-            "data_provider": (
-                "Historical fallback (non-live)"
-                if top_latest_candle and "FALLBACK" in str(top_latest_candle.get("provenance", "")).upper()
-                else "Upstox (V3 API)" if top_latest_candle else "Unavailable"
-            ),
+            "data_provider": top_provider,
             "session_date": str(session_state.session_date),
             "is_forming": bool(top_fresh_res.details.get("is_forming", False)) if top_fresh_res else False,
             "last_valid_candle_time": top_candle_time_str,
@@ -2560,15 +2617,11 @@ def publish_snapshot(
             "candle_end_time": top_candle_dict.get("end_time", top_candle_time_str),
             "ingestion_time": top_candle_dict.get("ingestion_time", now_iso),
             "snapshot_generation_time": now_iso,
-            "data_provenance": top_candle_dict.get("provenance", "UPSTOX_HISTORICAL_SESSION") if top_latest_candle else "UNAVAILABLE",
+            "data_provenance": top_prov,
             "provider_health": market_feed.health_report(),
             "exchange": "NSE",
             "timeframe": "5m",
-            "data_provider": (
-                "Historical fallback (non-live)"
-                if top_latest_candle and "FALLBACK" in str(top_latest_candle.get("provenance", "")).upper()
-                else "Upstox (V3 API)" if top_latest_candle else "Unavailable"
-            ),
+            "data_provider": top_provider,
             "session_date": str(session_state.session_date),
             "is_forming": bool(top_fresh_res.details.get("is_forming", False)) if top_fresh_res else False,
             "last_valid_candle_time": top_candle_time_str,
