@@ -84,7 +84,8 @@ def test_feed_observation_with_live_quotes():
                 "NSE_EQ:ITC": {
                     "last_price": 257.65,
                     "volume": 8500000,
-                    "timestamp": "2026-10-26T11:30:00+05:30",
+                    "last_trade_time": "2026-10-26T11:30:00+05:30",
+                    "timestamp": "2026-10-26T11:30:04+05:30",
                 }
             }
 
@@ -94,6 +95,9 @@ def test_feed_observation_with_live_quotes():
     assert obs.symbol == "ITC"
     assert obs.price == 257.65
     assert obs.volume == 8500000.0
+    assert obs.exchange_timestamp == "2026-10-26T11:30:00+05:30"
+    assert obs.response_timestamp == "2026-10-26T11:30:04+05:30"
+    assert obs.feed_mode == "REST_SNAPSHOT"
     assert obs.freshness_state == "LIVE"
     assert obs.is_forming is True
 
@@ -167,3 +171,193 @@ def test_execute_stage_b_observation_end_to_end():
         assert desk["live_review_present"] is True
         assert desk["live_review_authority"] == "OBSERVATION_ONLY"
         assert desk["paper_view_present"] is True
+
+
+def test_feed_observation_field_precedence_and_response_preservation():
+    """Exchange timestamp must extract last_trade_time and preserve timestamp as response_timestamp."""
+    class MockFeed:
+        instrument_map = {"RELIANCE": "NSE_EQ|INE002A01018"}
+
+        def fetch_full_quotes(self, symbols):
+            return {
+                "NSE_EQ:RELIANCE": {
+                    "last_price": 1195.50,
+                    "volume": 1200000,
+                    "last_trade_time": "2026-10-26T11:29:50+05:30",
+                    "timestamp": "2026-10-26T11:30:02+05:30",
+                }
+            }
+
+    now = datetime(2026, 10, 26, 11, 30, 5, tzinfo=IST_TIMEZONE)
+    obs, _ = observe_market_asset("RELIANCE", MockFeed(), now)
+
+    assert obs.symbol == "RELIANCE"
+    assert obs.exchange_timestamp == "2026-10-26T11:29:50+05:30"
+    assert obs.response_timestamp == "2026-10-26T11:30:02+05:30"
+    assert obs.latency_ms == pytest.approx(15000.0, rel=0.1)
+    assert obs.freshness_state == "LIVE"
+
+
+def test_missing_exchange_timestamp_fails_closed_to_unavailable():
+    """If quote lacks last_trade_time, it must fail closed to UNAVAILABLE without fabricating time."""
+    class MockFeed:
+        instrument_map = {"TCS": "NSE_EQ|INE467B01029"}
+
+        def fetch_full_quotes(self, symbols):
+            return {
+                "NSE_EQ:TCS": {
+                    "last_price": 2480.0,
+                    "volume": 500000,
+                    # No last_trade_time provided, only batch API response timestamp
+                    "timestamp": "2026-10-26T11:30:04+05:30",
+                }
+            }
+
+    now = datetime(2026, 10, 26, 11, 30, 5, tzinfo=IST_TIMEZONE)
+    obs, _ = observe_market_asset("TCS", MockFeed(), now)
+
+    assert obs.symbol == "TCS"
+    assert obs.exchange_timestamp is None
+    assert obs.response_timestamp == "2026-10-26T11:30:04+05:30"
+    assert obs.status == "UNAVAILABLE"
+    assert obs.freshness_state == "UNAVAILABLE"
+    assert "absent" in obs.freshness_reason.lower()
+
+
+@pytest.mark.parametrize(
+    "raw_val,expected_ist_str",
+    [
+        (1793004600000, "2026-10-26T14:20:00+05:30"),  # epoch ms int
+        ("1793004600000", "2026-10-26T14:20:00+05:30"),  # epoch ms string
+        ("2026-10-26T08:50:00Z", "2026-10-26T14:20:00+05:30"),  # UTC ISO string
+        ("2026-10-26 14:20:00", "2026-10-26T14:20:00+05:30"),  # naive string localized to IST
+        ("2026-10-26T14:20:00+05:30", "2026-10-26T14:20:00+05:30"),  # already IST
+    ],
+)
+def test_timezone_normalization_across_formats(raw_val, expected_ist_str):
+    """Timestamp normalization must convert epoch, UTC, naive strings to timezone-aware IST."""
+    from scripts.run_phase08_5_stage_b_observation import parse_exchange_timestamp
+    dt = parse_exchange_timestamp(raw_val)
+    assert dt is not None
+    assert dt.tzinfo is not None
+    assert dt.isoformat() == expected_ist_str
+
+
+def test_stale_and_delayed_timestamps_classified_accurately():
+    """Quotes with stale exchange timestamps must be classified as DELAYED or STALE."""
+    class MockFeed:
+        instrument_map = {"HDFCBANK": "NSE_EQ|INE040A01034"}
+
+        def __init__(self, last_trade):
+            self.last_trade = last_trade
+
+        def fetch_full_quotes(self, symbols):
+            return {
+                "NSE_EQ:HDFCBANK": {
+                    "last_price": 688.0,
+                    "volume": 2000000,
+                    "last_trade_time": self.last_trade,
+                    "timestamp": "2026-10-26T11:30:05+05:30",
+                }
+            }
+
+    now = datetime(2026, 10, 26, 11, 30, 0, tzinfo=IST_TIMEZONE)
+
+    # 1. Delayed quote (6 minutes old = 360s > 300s, <= 900s)
+    obs_delayed, _ = observe_market_asset(
+        "HDFCBANK", MockFeed("2026-10-26T11:24:00+05:30"), now
+    )
+    assert obs_delayed.freshness_state == "DELAYED"
+    assert obs_delayed.status == "DELAYED"
+
+    # 2. Stale quote (20 minutes old = 1200s > 900s)
+    obs_stale, _ = observe_market_asset(
+        "HDFCBANK", MockFeed("2026-10-26T11:10:00+05:30"), now
+    )
+    assert obs_stale.freshness_state == "STALE"
+    assert obs_stale.status == "STALE"
+
+    # 3. Prior session quote (yesterday)
+    obs_prior, _ = observe_market_asset(
+        "HDFCBANK", MockFeed("2026-10-25T15:29:00+05:30"), now
+    )
+    assert obs_prior.freshness_state == "STALE"
+
+
+def test_future_exchange_timestamp_fails_closed():
+    """Future exchange timestamps exceeding 2.0s clock skew must fail closed to UNAVAILABLE."""
+    class MockFeed:
+        instrument_map = {"EICHERMOT": "NSE_EQ|INE066A01021"}
+
+        def fetch_full_quotes(self, symbols):
+            return {
+                "NSE_EQ:EICHERMOT": {
+                    "last_price": 7100.0,
+                    "volume": 30000,
+                    # 10 seconds into the future relative to now
+                    "last_trade_time": "2026-10-26T11:30:15+05:30",
+                    "timestamp": "2026-10-26T11:30:05+05:30",
+                }
+            }
+
+    now = datetime(2026, 10, 26, 11, 30, 5, tzinfo=IST_TIMEZONE)
+    obs, _ = observe_market_asset("EICHERMOT", MockFeed(), now)
+
+    assert obs.freshness_state == "UNAVAILABLE"
+    assert obs.status == "UNAVAILABLE"
+    assert "future" in obs.freshness_reason.lower() or "skew" in obs.freshness_reason.lower()
+
+
+def test_distinct_exchange_timestamps_across_symbols():
+    """Different instruments in a batch response must retain their distinct last_trade_time."""
+    class MultiSymbolFeed:
+        instrument_map = {
+            "ITC": "NSE_EQ|INE154A01025",
+            "RELIANCE": "NSE_EQ|INE002A01018",
+            "TCS": "NSE_EQ|INE467B01029",
+        }
+
+        def fetch_full_quotes(self, symbols):
+            return {
+                "NSE_EQ:ITC": {
+                    "last_price": 259.0,
+                    "volume": 1400000,
+                    "last_trade_time": "2026-10-26T11:29:45+05:30",
+                    "timestamp": "2026-10-26T11:30:00+05:30",
+                },
+                "NSE_EQ:RELIANCE": {
+                    "last_price": 1194.0,
+                    "volume": 1500000,
+                    "last_trade_time": "2026-10-26T11:29:55+05:30",
+                    "timestamp": "2026-10-26T11:30:00+05:30",
+                },
+                "NSE_EQ:TCS": {
+                    "last_price": 2485.0,
+                    "volume": 530000,
+                    "last_trade_time": "2026-10-26T11:29:50+05:30",
+                    "timestamp": "2026-10-26T11:30:00+05:30",
+                },
+            }
+
+    feed = MultiSymbolFeed()
+    now = datetime(2026, 10, 26, 11, 30, 2, tzinfo=IST_TIMEZONE)
+    batch = feed.fetch_full_quotes(["ITC", "RELIANCE", "TCS"])
+
+    obs_itc, _ = observe_market_asset("ITC", feed, now, quotes_dict=batch)
+    obs_rel, _ = observe_market_asset("RELIANCE", feed, now, quotes_dict=batch)
+    obs_tcs, _ = observe_market_asset("TCS", feed, now, quotes_dict=batch)
+
+    # Exchange timestamps must be distinct and match each symbol's last_trade_time
+    assert obs_itc.exchange_timestamp == "2026-10-26T11:29:45+05:30"
+    assert obs_rel.exchange_timestamp == "2026-10-26T11:29:55+05:30"
+    assert obs_tcs.exchange_timestamp == "2026-10-26T11:29:50+05:30"
+
+    # All three must share the identical batch API response_timestamp
+    assert obs_itc.response_timestamp == "2026-10-26T11:30:00+05:30"
+    assert obs_rel.response_timestamp == "2026-10-26T11:30:00+05:30"
+    assert obs_tcs.response_timestamp == "2026-10-26T11:30:00+05:30"
+
+    # All three must explicitly identify feed mode as REST_SNAPSHOT
+    assert obs_itc.feed_mode == "REST_SNAPSHOT"
+    assert obs_rel.feed_mode == "REST_SNAPSHOT"
+    assert obs_tcs.feed_mode == "REST_SNAPSHOT"

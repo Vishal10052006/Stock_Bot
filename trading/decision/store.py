@@ -187,12 +187,9 @@ class JsonlDecisionStore:
         """
         records = self.deduplicated()
 
-        if as_of is not None:
-            as_of_utc = _require_aware(as_of, "as_of")
-            records = tuple(
-                r for r in records
-                if _require_aware(r.decision_available_at, "decision_available_at") <= as_of_utc
-            )
+        if decision_id is not None:
+            norm_did = decision_id.strip()
+            records = tuple(r for r in records if r.decision_id == norm_did)
 
         if symbol is not None:
             norm_sym = symbol.strip().upper()
@@ -202,9 +199,12 @@ class JsonlDecisionStore:
             norm_cid = candidate_id.strip()
             records = tuple(r for r in records if r.candidate_id == norm_cid)
 
-        if decision_id is not None:
-            norm_did = decision_id.strip()
-            records = tuple(r for r in records if r.decision_id == norm_did)
+        if as_of is not None:
+            as_of_utc = _require_aware(as_of, "as_of")
+            records = tuple(
+                r for r in records
+                if _require_aware(r.decision_available_at, "decision_available_at") <= as_of_utc
+            )
 
         return tuple(sorted(records, key=lambda r: (r.decision_available_at, r.decision_id)))
 

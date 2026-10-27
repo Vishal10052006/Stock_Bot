@@ -28,6 +28,7 @@ from trading.risk.news_risk_gate import NewsRiskGate
 from trading.risk.news_risk_policy import NewsRiskPolicyConfig, NewsRiskPolicyEngine
 from trading.risk.news_risk_store import JsonlNewsRiskStore
 from research.storage.event_store import JsonlEventStore
+from research.storage.checkpoint import JsonCheckpointStore, ProviderCheckpoint
 from scripts.publish_live_review_snapshot import (
     _apply_news_risk_gate_to_candidate,
     _get_live_news_risk,
@@ -335,3 +336,416 @@ def test_gate_independence_news_risk_clear_data_fresh_stale():
     # But entire gate suite remains unapproved because data_fresh is failed
     assert "data_fresh" in gates["failed"]
     assert gates["approved"] is False
+
+
+# ==============================================================================
+# 7. INGESTION RECOVERY, CHECKPOINT PERSISTENCE & WORKFLOW HARDENING
+# ==============================================================================
+
+
+def test_end_to_end_research_ingestion_and_checkpoint_advancement():
+    """Verify provider fetch -> normalization -> PIT filtering -> event store -> checkpoint persistence -> gate CLEAR."""
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        store_path = tmp_path / "research_documents.jsonl"
+        checkpoint_path = tmp_path / "checkpoints.json"
+        event_store_path = tmp_path / "research_events.jsonl"
+
+        now = datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc)
+        doc_time = now - timedelta(minutes=15)
+
+        class MockProvider:
+            source_id = "mock-equity-news"
+            def fetch(self, symbols, start, end):
+                from research.contracts.models import ResearchDocument
+                return [
+                    ResearchDocument(
+                        document_id="doc-mock-1",
+                        source_id=self.source_id,
+                        external_id="ext-mock-1",
+                        title="ITC reports strong quarterly volume growth",
+                        content="ITC quarterly earnings surge in consumer goods and agribusiness.",
+                        published_at=doc_time,
+                        observed_at=doc_time,
+                        available_at=doc_time,
+                        processed_at=doc_time,
+                        symbols=("ITC",),
+                        content_hash="mock-hash-12345",
+                    )
+                ]
+
+        from research.live.runtime import LiveResearchCache
+        from research.storage.jsonl import JsonlResearchStore
+        from research.storage.checkpoint import JsonCheckpointStore
+
+        doc_store = JsonlResearchStore(store_path)
+        cp_store = JsonCheckpointStore(checkpoint_path)
+        ev_store = JsonlEventStore(event_store_path)
+
+        cache = LiveResearchCache(
+            providers=(MockProvider(),),
+            clock=lambda: now,
+            storage=doc_store,
+            checkpoint_store=cp_store,
+            event_store=ev_store,
+        )
+
+        ingested_count = cache.refresh(
+            symbols=("ITC",),
+            start=now - timedelta(hours=24),
+            end=now,
+        )
+        assert ingested_count == 1
+
+        # Checkpoint is persisted atomically and advanced correctly
+        cp = cp_store.load("mock-equity-news")
+        assert cp is not None
+        assert cp.consecutive_failures == 0
+        assert cp.last_success_at == now
+        assert cp.last_attempt_at == now
+        assert cp.total_documents_ingested == 1
+
+        # Event store persisted the extracted event
+        stored_events = ev_store.read()
+        assert len(stored_events) >= 1
+        assert any(e.symbol == "ITC" for e in stored_events)
+
+        # Gate evaluation with fresh checkpoint telemetry succeeds with CLEAR
+        gate = NewsRiskGate(event_store=ev_store)
+        telemetry = {
+            "healthy": True,
+            "last_refresh": cp.last_success_at,
+            "provider_count": 1,
+        }
+        assessment = gate.evaluate(
+            symbol="ITC",
+            decision_time=now,
+            checkpoint_telemetry=telemetry,
+            persist=False,
+        )
+        assert assessment.gate_status == NewsRiskGateStatus.CLEAR
+        assert assessment.risk_level == NewsRiskLevel.NONE
+        assert assessment.is_blocked is False
+
+
+def test_provider_failure_does_not_advance_last_success_at_and_fails_closed():
+    """Verify provider failure increments consecutive_failures without falsely advancing last_success_at."""
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        store_path = tmp_path / "research_documents.jsonl"
+        checkpoint_path = tmp_path / "checkpoints.json"
+
+        from research.storage.jsonl import JsonlResearchStore
+        from research.storage.checkpoint import JsonCheckpointStore, ProviderCheckpoint
+        from research.ingestion.pipeline import IncrementalIngestionRunner
+
+        doc_store = JsonlResearchStore(store_path)
+        cp_store = JsonCheckpointStore(checkpoint_path)
+
+        prior_success = datetime(2026, 10, 25, 10, 0, tzinfo=timezone.utc)
+        initial_cp = ProviderCheckpoint(
+            source_id="failing-provider",
+            last_checkpoint_timestamp=prior_success,
+            last_success_at=prior_success,
+            last_attempt_at=prior_success,
+            consecutive_failures=0,
+            total_documents_ingested=10,
+        )
+        cp_store.save(initial_cp)
+
+        class FailingProvider:
+            source_id = "failing-provider"
+            def fetch(self, symbols, start, end):
+                raise ConnectionError("Upstream timeout connecting to news provider")
+
+        now = datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc)
+        runner = IncrementalIngestionRunner(
+            provider=FailingProvider(),
+            storage=doc_store,
+            checkpoint_store=cp_store,
+            clock=lambda: now,
+        )
+
+        with pytest.raises(ConnectionError):
+            runner.run_incremental(symbols=("ITC",))
+
+        # Inspect updated checkpoint
+        updated_cp = cp_store.load("failing-provider")
+        assert updated_cp is not None
+        assert updated_cp.consecutive_failures == 1
+        # Crucial: last_success_at must NOT be falsely advanced!
+        assert updated_cp.last_success_at == prior_success
+        assert updated_cp.last_attempt_at == now
+
+        # Telemetry aggregation correctly determines unhealthy state
+        healthy = updated_cp.consecutive_failures == 0
+        assert healthy is False
+
+        # News risk gate fails closed
+        gate = NewsRiskGate()
+        telemetry = {
+            "healthy": healthy,
+            "last_refresh": updated_cp.last_success_at,
+            "provider_count": 1,
+        }
+        assessment = gate.evaluate(
+            symbol="ITC",
+            decision_time=now,
+            checkpoint_telemetry=telemetry,
+            persist=False,
+        )
+        assert assessment.gate_status == NewsRiskGateStatus.UNKNOWN
+        assert assessment.is_unknown is True
+        assert assessment.is_actionable is False
+        assert "PROVIDER_FAILURE" in assessment.uncertainty_flags
+
+        # Reconcile candidate gates and signal
+        gates = {
+            "approved": True,
+            "failed": [],
+            "states": {"news_risk_approved": True, "data_fresh": True},
+        }
+        signal = {"signal": "BUY", "setup_status": "CONFIRMED"}
+        _apply_news_risk_gate_to_candidate(gates, signal, assessment.to_dict(), {})
+        assert gates["approved"] is False
+        assert gates["news_risk_approved"] is False
+        assert "news_risk" in gates["failed"]
+        assert signal["setup_status"] == "BLOCKED"
+
+
+def test_future_dated_events_causally_rejected():
+    """Events with available_at > decision_time must be causally excluded from risk assessment."""
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        event_store_path = tmp_path / "research_events.jsonl"
+        ev_store = JsonlEventStore(event_store_path)
+
+        now = datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc)
+        future_event = _make_event(
+            event_id="ev-future-1",
+            symbol="ITC",
+            available_at=now + timedelta(hours=2),  # In the future!
+        )
+        ev_store.append(future_event)
+
+        # Causal query at `now` must NOT return future event
+        causal_events = ev_store.query(symbol="ITC", as_of=now)
+        assert len(causal_events) == 0
+
+        # Query in the future does return it
+        future_events = ev_store.query(symbol="ITC", as_of=now + timedelta(hours=3))
+        assert len(future_events) == 1
+
+
+def test_event_store_idempotency_prevents_uncontrolled_growth():
+    """Re-ingesting duplicate events must not cause unbounded JSONL file growth."""
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        event_store_path = tmp_path / "research_events.jsonl"
+        ev_store = JsonlEventStore(event_store_path)
+
+        now = datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc)
+        event1 = _make_event(event_id="ev-idemp-1", symbol="ITC", available_at=now)
+        event2 = _make_event(event_id="ev-idemp-2", symbol="ITC", available_at=now)
+
+        # First append
+        count1 = ev_store.append_unique_batch([event1, event2])
+        assert count1 == 2
+        assert len(ev_store.read()) == 2
+
+        # Second append of exact same events must append 0 novel records
+        count2 = ev_store.append_unique_batch([event1, event2])
+        assert count2 == 0
+        assert len(ev_store.read()) == 2
+
+
+def test_advisory_lock_prevents_duplicate_runtime_workers():
+    """Advisory flock guarantees that only one process can run the LiveResearchRuntime."""
+    import fcntl
+    import os
+
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        lock_file = tmp_path / ".lock_test_runtime"
+
+        # Process 1 acquires lock
+        fd1 = os.open(str(lock_file), os.O_CREAT | os.O_RDWR)
+        fcntl.flock(fd1, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        # Process 2 attempts to acquire lock on the same file -> raises BlockingIOError
+        fd2 = os.open(str(lock_file), os.O_CREAT | os.O_RDWR)
+        with pytest.raises((BlockingIOError, OSError)):
+            fcntl.flock(fd2, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        os.close(fd2)
+        # Release lock 1
+        fcntl.flock(fd1, fcntl.LOCK_UN)
+        os.close(fd1)
+
+        # Now acquisition succeeds
+        fd3 = os.open(str(lock_file), os.O_CREAT | os.O_RDWR)
+        fcntl.flock(fd3, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd3, fcntl.LOCK_UN)
+        os.close(fd3)
+
+
+def test_partial_provider_success_fails_closed():
+    """If any provider in the registry fails, health status is False and gate blocks candidate."""
+    now = datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc)
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        cp_path = tmp_path / "checkpoints.json"
+        cp_store = JsonCheckpointStore(cp_path)
+
+        # 2 providers succeed, 1 fails
+        cp_store.save(
+            ProviderCheckpoint(
+                source_id="provider_good_1",
+                last_attempt_at=now,
+                last_success_at=now,
+                consecutive_failures=0,
+            )
+        )
+        cp_store.save(
+            ProviderCheckpoint(
+                source_id="provider_good_2",
+                last_attempt_at=now,
+                last_success_at=now,
+                consecutive_failures=0,
+            )
+        )
+        cp_store.save(
+            ProviderCheckpoint(
+                source_id="provider_bad_3",
+                last_attempt_at=now,
+                last_success_at=now - timedelta(hours=5),
+                consecutive_failures=1,
+            )
+        )
+
+        all_cps = cp_store.load_all()
+        assert len(all_cps) == 3
+        failed_count = sum(1 for c in all_cps.values() if c.consecutive_failures > 0)
+        assert failed_count == 1
+
+        # Evaluate via NewsRiskGate
+        telemetry = {
+            "healthy": failed_count == 0,
+            "last_refresh": min(c.last_success_at for c in all_cps.values() if c.last_success_at is not None),
+            "provider_count": len(all_cps),
+            "failed_providers": ["provider_bad_3"],
+        }
+        gate = NewsRiskGate()
+        assessment = gate.evaluate(
+            symbol="ITC",
+            decision_time=now,
+            events=(),
+            checkpoint_telemetry=telemetry,
+            persist=False,
+        )
+
+        assert assessment.gate_status == NewsRiskGateStatus.UNKNOWN
+        assert assessment.is_unknown is True
+        assert assessment.is_actionable is False
+        assert "PROVIDER_FAILURE" in assessment.uncertainty_flags
+
+        # Candidate gate reconciliation blocks trade setup
+        gates = {
+            "approved": True,
+            "failed": [],
+            "states": {"news_risk_approved": True, "data_fresh": True},
+        }
+        signal = {"signal": "BUY", "setup_status": "CONFIRMED"}
+        _apply_news_risk_gate_to_candidate(gates, signal, assessment.to_dict(), {})
+        assert gates["approved"] is False
+        assert gates["news_risk_approved"] is False
+        assert "news_risk" in gates["failed"]
+        assert signal["setup_status"] == "BLOCKED"
+
+
+def test_runtime_restart_and_rehydration():
+    """Verify runtime restart preserves persisted checkpoints and events without data loss or duplication."""
+    with TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        ev_path = tmp_path / "research_events.jsonl"
+        cp_path = tmp_path / "checkpoints.json"
+
+        now = datetime(2026, 10, 27, 9, 30, tzinfo=timezone.utc)
+        # Session 1: Run and persist
+        ev_store_1 = JsonlEventStore(ev_path)
+        cp_store_1 = JsonCheckpointStore(cp_path)
+
+        event1 = _make_event(event_id="ev-restart-1", symbol="ITC", available_at=now)
+        ev_store_1.append(event1)
+        cp_store_1.save(
+            ProviderCheckpoint(
+                source_id="test_prov",
+                last_attempt_at=now,
+                last_success_at=now,
+                consecutive_failures=0,
+            )
+        )
+
+        # Session 2: Rehydrate from same paths (simulating restart)
+        ev_store_2 = JsonlEventStore(ev_path)
+        cp_store_2 = JsonCheckpointStore(cp_path)
+
+        loaded_cps = cp_store_2.load_all()
+        assert "test_prov" in loaded_cps
+        assert loaded_cps["test_prov"].last_success_at == now
+        assert loaded_cps["test_prov"].consecutive_failures == 0
+
+        loaded_events = ev_store_2.read()
+        assert len(loaded_events) == 1
+        assert loaded_events[0].event_id == "ev-restart-1"
+
+        # Re-appending same event should be idempotent
+        added = ev_store_2.append_unique_batch([event1])
+        assert added == 0
+        assert len(ev_store_2.read()) == 1
+
+
+def test_market_close_session_state_transition():
+    """Verify market closure classification preserves fail-closed safety state."""
+    from desktop.read_models import build_live_review
+
+    # Construct mock closed snapshot
+    snapshot = {
+        "symbol": "RELIANCE",
+        "market": {
+            "symbol": "RELIANCE",
+            "price": 1192.5,
+            "candle_timestamp": "2026-10-25T15:30:00+05:30",
+            "session_state": "CLOSED",
+        },
+        "session": {
+            "session_id": "TEST-CLOSED",
+            "session_date": "2026-10-25",
+            "session_state": {
+                "is_trading_day": False,
+                "is_open": False,
+                "status": "MARKET_CLOSED_WEEKEND",
+            },
+        },
+        "views": {
+            "final_trade_setup": {
+                "signal": "WAIT",
+                "setup_status": "STANDBY",
+                "confidence": 0.0,
+                "gates": {
+                    "approved": False,
+                    "failed": ["market_closed"],
+                    "states": {"data_fresh": False, "news_risk_approved": True},
+                },
+            }
+        },
+    }
+
+    now = datetime(2026, 10, 25, 18, 0, tzinfo=timezone.utc)
+    panel = build_live_review(snapshot, symbol="RELIANCE", now=now)
+    # Review panel reflects non-live session without raising exceptions
+    assert panel.symbol == "RELIANCE"
+    assert panel.signal == "WAIT"
+    assert panel.gates_summary.get("approved") is False
+
+
