@@ -1,10 +1,11 @@
 {
-  "run_id": "STAGE_B_OBS_20261026_072302",
+  "run_id": "STAGE_B_OBS_20261027_044404",
   "phase": "08.5_STAGE_B",
   "title": "Phase 08.5 Stage B Live-Market Observation & Verification",
-  "timestamp_start": "2026-10-26T07:23:02.701065+00:00",
-  "timestamp_end": "2026-10-26T07:23:03.826815+00:00",
+  "timestamp_start": "2026-10-27T04:44:04.666963+00:00",
+  "timestamp_end": "2026-10-27T04:44:05.127950+00:00",
   "authority": "OBSERVATION_ONLY",
+  "feed_mode": "REST_SNAPSHOT",
   "live_broker_locked": true,
   "broker_orders_submitted": 0,
   "preflight_safety": {
@@ -17,12 +18,12 @@
     "passed": true
   },
   "exchange_calendar": {
-    "timestamp": "2026-10-26T07:23:02.701065+00:00",
-    "date": "2026-10-26",
+    "timestamp": "2026-10-27T04:44:04.666963+00:00",
+    "date": "2026-10-27",
     "is_trading_day": true,
     "is_open": true,
-    "session_open": "2026-10-26T09:15:00+05:30",
-    "session_close": "2026-10-26T15:30:00+05:30",
+    "session_open": "2026-10-27T09:15:00+05:30",
+    "session_close": "2026-10-27T15:30:00+05:30",
     "session_status": "LIVE_MARKET_OPEN"
   },
   "universe_symbols": [
@@ -32,9 +33,142 @@
     "TCS",
     "EICHERMOT"
   ],
-  "cycles_executed": 2,
-  "feed_telemetry_count": 10,
-  "model_inferences_count": 10,
+  "cycles_executed": 1,
+  "feed_telemetry_count": 5,
+  "model_inferences_count": 5,
+  "candle_rollover_verified": true,
+  "candle_rollover_evidence": {
+    "ITC": {
+      "symbol": "ITC",
+      "previous_finalized_candle": {
+        "interval_start": "2026-10-27T10:05:00+05:30",
+        "interval_end": "2026-10-27T10:10:00+05:30",
+        "open": 259.65,
+        "high": 259.75,
+        "low": 259.25,
+        "close": 259.5,
+        "volume": 69972,
+        "status": "FINALIZED",
+        "provenance": "UPSTOX_HISTORICAL_SESSION"
+      },
+      "current_forming_candle": {
+        "interval_start": "2026-10-27T10:10:00+05:30",
+        "interval_end": "2026-10-27T10:15:00+05:30",
+        "open": 259.5,
+        "high": 259.7,
+        "low": 259.3,
+        "close": 259.5,
+        "volume": 61012,
+        "status": "FORMING",
+        "provenance": "UPSTOX_LIVE_SESSION"
+      },
+      "rollover_transition_verified": true
+    },
+    "RELIANCE": {
+      "symbol": "RELIANCE",
+      "previous_finalized_candle": {
+        "interval_start": "2026-10-27T10:05:00+05:30",
+        "interval_end": "2026-10-27T10:10:00+05:30",
+        "open": 1196.6,
+        "high": 1196.9,
+        "low": 1194.6,
+        "close": 1196.1,
+        "volume": 75659,
+        "status": "FINALIZED",
+        "provenance": "UPSTOX_HISTORICAL_SESSION"
+      },
+      "current_forming_candle": {
+        "interval_start": "2026-10-27T10:10:00+05:30",
+        "interval_end": "2026-10-27T10:15:00+05:30",
+        "open": 1196.4,
+        "high": 1196.6,
+        "low": 1194.8,
+        "close": 1195.0,
+        "volume": 45516,
+        "status": "FORMING",
+        "provenance": "UPSTOX_LIVE_SESSION"
+      },
+      "rollover_transition_verified": true
+    },
+    "HDFCBANK": {
+      "symbol": "HDFCBANK",
+      "previous_finalized_candle": {
+        "interval_start": "2026-10-27T10:05:00+05:30",
+        "interval_end": "2026-10-27T10:10:00+05:30",
+        "open": 689.35,
+        "high": 689.4,
+        "low": 688.2,
+        "close": 688.5,
+        "volume": 182403,
+        "status": "FINALIZED",
+        "provenance": "UPSTOX_HISTORICAL_SESSION"
+      },
+      "current_forming_candle": {
+        "interval_start": "2026-10-27T10:10:00+05:30",
+        "interval_end": "2026-10-27T10:15:00+05:30",
+        "open": 688.5,
+        "high": 689.0,
+        "low": 688.35,
+        "close": 688.75,
+        "volume": 107676,
+        "status": "FORMING",
+        "provenance": "UPSTOX_LIVE_SESSION"
+      },
+      "rollover_transition_verified": true
+    },
+    "TCS": {
+      "symbol": "TCS",
+      "previous_finalized_candle": {
+        "interval_start": "2026-10-27T10:05:00+05:30",
+        "interval_end": "2026-10-27T10:10:00+05:30",
+        "open": 2491.9,
+        "high": 2492.2,
+        "low": 2482.0,
+        "close": 2482.4,
+        "volume": 28500,
+        "status": "FINALIZED",
+        "provenance": "UPSTOX_HISTORICAL_SESSION"
+      },
+      "current_forming_candle": {
+        "interval_start": "2026-10-27T10:10:00+05:30",
+        "interval_end": "2026-10-27T10:15:00+05:30",
+        "open": 2482.9,
+        "high": 2483.8,
+        "low": 2470.4,
+        "close": 2473.2,
+        "volume": 37351,
+        "status": "FORMING",
+        "provenance": "UPSTOX_LIVE_SESSION"
+      },
+      "rollover_transition_verified": true
+    },
+    "EICHERMOT": {
+      "symbol": "EICHERMOT",
+      "previous_finalized_candle": {
+        "interval_start": "2026-10-27T10:05:00+05:30",
+        "interval_end": "2026-10-27T10:10:00+05:30",
+        "open": 7123.0,
+        "high": 7124.0,
+        "low": 7110.0,
+        "close": 7110.5,
+        "volume": 457,
+        "status": "FINALIZED",
+        "provenance": "UPSTOX_HISTORICAL_SESSION"
+      },
+      "current_forming_candle": {
+        "interval_start": "2026-10-27T10:10:00+05:30",
+        "interval_end": "2026-10-27T10:15:00+05:30",
+        "open": 7112.0,
+        "high": 7121.0,
+        "low": 7107.0,
+        "close": 7109.5,
+        "volume": 676,
+        "status": "FORMING",
+        "provenance": "UPSTOX_LIVE_SESSION"
+      },
+      "rollover_transition_verified": true
+    }
+  },
   "desktop_verification": {
     "telemetry_view_present": true,
     "telemetry_model_version": "phase9-logistic-v1",
@@ -51,11 +185,11 @@
   "circuit_breaker_telemetry": {
     "name": "upstox_market_feed",
     "state": "CLOSED",
-    "consecutive_failures": 2,
+    "consecutive_failures": 0,
     "consecutive_successes": 0,
-    "total_calls": 2,
-    "total_failures": 2,
-    "last_failure_reason": "DNS_RESOLUTION_FAILURE: DNS resolution failure: unable to resolve 'api.upstox.com'",
+    "total_calls": 6,
+    "total_failures": 0,
+    "last_failure_reason": null,
     "recovery_timeout_seconds": 15.0,
     "cooldown_remaining_seconds": 0.0
   }
