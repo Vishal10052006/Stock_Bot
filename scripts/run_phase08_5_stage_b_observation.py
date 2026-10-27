@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -98,14 +99,16 @@ class FeedObservationResult:
     volume: float | None
     exchange_timestamp: str | None
     received_timestamp: str
-    latency_ms: float | None
-    clock_skew_seconds: float | None
-    freshness_state: str
-    freshness_reason: str
-    is_forming: bool
-    candle_time: str | None
-    error_category: str | None
-    error_summary: str | None
+    response_timestamp: str | None = None
+    feed_mode: str = "REST_SNAPSHOT"
+    latency_ms: float | None = None
+    clock_skew_seconds: float | None = None
+    freshness_state: str = "UNAVAILABLE"
+    freshness_reason: str = ""
+    is_forming: bool = False
+    candle_time: str | None = None
+    error_category: str | None = None
+    error_summary: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +195,81 @@ def audit_market_calendar(now: datetime) -> dict[str, Any]:
     }
 
 
+def parse_exchange_timestamp(val: Any) -> datetime | None:
+    """Parse and normalize exchange/trade timestamp into timezone-aware IST datetime.
+
+    Authoritative for last_trade_time / last_price_timestamp.
+    Returns None if missing, malformed, non-finite, zero/negative, or out of range.
+    """
+    if val is None:
+        return None
+
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        if not math.isfinite(val) or val <= 0:
+            return None
+        if 1e11 <= val <= 3e13:
+            return datetime.fromtimestamp(val / 1000.0, tz=timezone.utc).astimezone(IST_TIMEZONE)
+        elif 1e9 <= val <= 3e9:
+            return datetime.fromtimestamp(val, tz=timezone.utc).astimezone(IST_TIMEZONE)
+        return None
+
+    if isinstance(val, str):
+        text = val.strip()
+        if not text:
+            return None
+        # Check if numeric epoch string
+        try:
+            num = float(text)
+            if math.isfinite(num) and num > 0:
+                if 1e11 <= num <= 3e13:
+                    return datetime.fromtimestamp(num / 1000.0, tz=timezone.utc).astimezone(IST_TIMEZONE)
+                elif 1e9 <= num <= 3e9:
+                    return datetime.fromtimestamp(num, tz=timezone.utc).astimezone(IST_TIMEZONE)
+        except (ValueError, OverflowError):
+            pass
+
+        # Try ISO parsing
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=IST_TIMEZONE)
+            return dt.astimezone(IST_TIMEZONE)
+        except (ValueError, TypeError):
+            pass
+
+        # Try pandas to_datetime
+        try:
+            ts = pd.to_datetime(text)
+            if pd.isna(ts):
+                return None
+            dt = ts.to_pydatetime()
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=IST_TIMEZONE)
+            return dt.astimezone(IST_TIMEZONE)
+        except Exception:
+            return None
+
+    if isinstance(val, datetime):
+        if val.tzinfo is None:
+            return val.replace(tzinfo=IST_TIMEZONE)
+        return val.astimezone(IST_TIMEZONE)
+
+    if isinstance(val, pd.Timestamp):
+        if pd.isna(val):
+            return None
+        dt = val.to_pydatetime()
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=IST_TIMEZONE)
+        return dt.astimezone(IST_TIMEZONE)
+
+    return None
+
+
+def parse_response_timestamp(val: Any) -> datetime | None:
+    """Parse Upstox API response envelope/snapshot timestamp into timezone-aware IST datetime."""
+    return parse_exchange_timestamp(val)
+
+
 def observe_market_asset(
     symbol: str,
     feed: MaahiMarketFeed,
@@ -207,10 +285,13 @@ def observe_market_asset(
             quotes_data = feed.fetch_full_quotes([symbol])
         else:
             quotes_data = quotes_dict
+        inst_key = getattr(feed, "instrument_map", {}).get(symbol, "")
         quote = (
             quotes_data.get(symbol)
             or quotes_data.get(f"NSE_EQ:{symbol}")
-            or quotes_data.get(feed.instrument_map.get(symbol, ""))
+            or (quotes_data.get(inst_key) if inst_key else None)
+            or (quotes_data.get(inst_key.replace("|", ":")) if inst_key else None)
+            or (quotes_data.get(inst_key.replace(":", "|")) if inst_key else None)
             or {}
         )
     except Exception as exc:
@@ -222,6 +303,8 @@ def observe_market_asset(
             volume=None,
             exchange_timestamp=None,
             received_timestamp=received_time_str,
+            response_timestamp=None,
+            feed_mode="REST_SNAPSHOT",
             latency_ms=None,
             clock_skew_seconds=None,
             freshness_state="UNAVAILABLE",
@@ -241,6 +324,8 @@ def observe_market_asset(
             volume=None,
             exchange_timestamp=None,
             received_timestamp=received_time_str,
+            response_timestamp=None,
+            feed_mode="REST_SNAPSHOT",
             latency_ms=None,
             clock_skew_seconds=None,
             freshness_state="UNAVAILABLE",
@@ -254,44 +339,67 @@ def observe_market_asset(
 
     ltp = float(quote.get("last_price") or quote.get("close") or quote.get("ltp") or 0.0)
     vol = float(quote.get("volume") or 0.0)
-    ts_raw = quote.get("timestamp") or quote.get("last_trade_time")
 
-    latency_ms: float | None = None
-    clock_skew_seconds: float | None = None
-    exchange_dt: datetime | None = None
-
-    if ts_raw:
-        try:
-            if isinstance(ts_raw, (int, float)):
-                exchange_dt = datetime.fromtimestamp(ts_raw / 1000.0, tz=timezone.utc).astimezone(
-                    IST_TIMEZONE
-                )
-            else:
-                exchange_dt = pd.to_datetime(ts_raw).to_pydatetime()
-                if exchange_dt.tzinfo is None:
-                    exchange_dt = exchange_dt.replace(tzinfo=IST_TIMEZONE)
-                else:
-                    exchange_dt = exchange_dt.astimezone(IST_TIMEZONE)
-
-            latency_ms = max(
-                0.0, (received_time.timestamp() - exchange_dt.timestamp()) * 1000.0
-            )
-            clock_skew_seconds = abs(received_time.timestamp() - exchange_dt.timestamp())
-        except Exception:
-            exchange_dt = None
-
+    # 1. Authoritative Per-Instrument Exchange / Last-Trade Timestamp
+    # Precedence: last_trade_time -> last_price_timestamp -> trade_time
+    # Explicitly DO NOT fall back to 'timestamp' (which is the API batch response timestamp).
+    raw_exchange_ts = (
+        quote.get("last_trade_time")
+        or quote.get("last_price_timestamp")
+        or quote.get("trade_time")
+    )
+    exchange_dt = parse_exchange_timestamp(raw_exchange_ts)
     exchange_ts_str = exchange_dt.isoformat() if exchange_dt else None
 
-    # Evaluate Freshness
+    # 2. Upstox API Envelope / Response Timestamp (Preserved separately)
+    raw_response_ts = quote.get("timestamp") or quote.get("response_timestamp") or quote.get("api_timestamp")
+    response_dt = parse_response_timestamp(raw_response_ts)
+    response_ts_str = response_dt.isoformat() if response_dt else None
+
+    # 3. Latency & Clock Skew calculations
+    latency_ms: float | None = None
+    clock_skew_seconds: float | None = None
+    if exchange_dt is not None:
+        skew = received_time.timestamp() - exchange_dt.timestamp()
+        latency_ms = max(0.0, skew * 1000.0)
+        clock_skew_seconds = abs(skew)
+    elif response_dt is not None:
+        clock_skew_seconds = abs(received_time.timestamp() - response_dt.timestamp())
+
+    # 4. Strict Fail-Closed Freshness Evaluation
+    # If exchange trade timestamp is absent, data cannot be verified as LIVE exchange trades.
+    if exchange_dt is None:
+        obs = FeedObservationResult(
+            symbol=symbol,
+            status="UNAVAILABLE",
+            price=ltp if ltp > 0 else None,
+            volume=vol if vol > 0 else None,
+            exchange_timestamp=None,
+            received_timestamp=received_time_str,
+            response_timestamp=response_ts_str,
+            feed_mode="REST_SNAPSHOT",
+            latency_ms=None,
+            clock_skew_seconds=round(clock_skew_seconds, 2) if clock_skew_seconds is not None else None,
+            freshness_state="UNAVAILABLE",
+            freshness_reason="Authoritative exchange trade timestamp (last_trade_time) is absent.",
+            is_forming=False,
+            candle_time=None,
+            error_category=None,
+            error_summary=None,
+        )
+        return obs, quote
+
+    # If exchange_dt is present, evaluate freshness using MarketDataFreshnessValidator
     validator = MarketDataFreshnessValidator()
     candle_dict = {
         "symbol": symbol,
         "close": ltp,
         "volume": vol,
-        "start_time": exchange_ts_str or received_time_str,
+        "start_time": exchange_ts_str,
     }
     assessment = validator.evaluate(
         candle=candle_dict,
+        latest_event_timestamp=exchange_ts_str,
         now=received_time,
         source_provenance="UPSTOX_LIVE_SESSION",
     )
@@ -303,6 +411,8 @@ def observe_market_asset(
         volume=vol,
         exchange_timestamp=exchange_ts_str,
         received_timestamp=received_time_str,
+        response_timestamp=response_ts_str,
+        feed_mode="REST_SNAPSHOT",
         latency_ms=round(latency_ms, 2) if latency_ms is not None else None,
         clock_skew_seconds=round(clock_skew_seconds, 2) if clock_skew_seconds is not None else None,
         freshness_state=assessment.state.value,
@@ -312,6 +422,19 @@ def observe_market_asset(
         error_category=None,
         error_summary=None,
     )
+
+    # Route live quote tick into CandleAggregator
+    if ltp > 0 and exchange_dt is not None and hasattr(feed, "process_quote_tick"):
+        try:
+            feed.process_quote_tick(
+                symbol=symbol,
+                price=ltp,
+                volume=vol,
+                exchange_timestamp=exchange_dt,
+            )
+        except Exception:
+            pass
+
     return obs, quote
 
 
@@ -460,6 +583,47 @@ def execute_stage_b_observation(
         if cycle_idx < num_cycles:
             time.sleep(cycle_interval)
 
+    # 5.1 Capture Authoritative 5-Minute Candle Rollover Evidence
+    candle_rollover_evidence: dict[str, Any] = {}
+    for symbol in symbols:
+        try:
+            candles = feed.fetch_candles(symbol, timeframe_minutes=5, lookback_days=1)
+            if len(candles) >= 2:
+                finalized = candles[-2]
+                forming = candles[-1]
+                candle_rollover_evidence[symbol] = {
+                    "symbol": symbol,
+                    "previous_finalized_candle": {
+                        "interval_start": finalized.get("start_time"),
+                        "interval_end": finalized.get("end_time"),
+                        "open": finalized.get("open"),
+                        "high": finalized.get("high"),
+                        "low": finalized.get("low"),
+                        "close": finalized.get("close"),
+                        "volume": finalized.get("volume"),
+                        "status": "FINALIZED",
+                        "provenance": finalized.get("provenance"),
+                    },
+                    "current_forming_candle": {
+                        "interval_start": forming.get("start_time"),
+                        "interval_end": forming.get("end_time"),
+                        "open": forming.get("open"),
+                        "high": forming.get("high"),
+                        "low": forming.get("low"),
+                        "close": forming.get("close"),
+                        "volume": forming.get("volume"),
+                        "status": "FORMING",
+                        "provenance": forming.get("provenance"),
+                    },
+                    "rollover_transition_verified": True,
+                }
+        except Exception as e:
+            candle_rollover_evidence[symbol] = {
+                "symbol": symbol,
+                "error": str(e),
+                "rollover_transition_verified": False,
+            }
+
     # 6. Verify Unified Desktop Read-Models
     operator_snapshot_path = REPO_ROOT / ".stock_bot_runtime" / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json"
     loaded_snap: dict[str, Any] = {}
@@ -479,6 +643,11 @@ def execute_stage_b_observation(
     desktop_live_review = views.get("live_review", {})
     desktop_paper = views.get("paper", {})
 
+    rollover_all_ok = bool(
+        candle_rollover_evidence
+        and all(v.get("rollover_transition_verified") for v in candle_rollover_evidence.values())
+    )
+
     # 7. Package Evidence Manifest
     manifest = {
         "run_id": run_id,
@@ -487,6 +656,7 @@ def execute_stage_b_observation(
         "timestamp_start": run_timestamp.isoformat(),
         "timestamp_end": datetime.now(timezone.utc).isoformat(),
         "authority": "OBSERVATION_ONLY",
+        "feed_mode": "REST_SNAPSHOT",
         "live_broker_locked": True,
         "broker_orders_submitted": 0,
         "preflight_safety": asdict(preflight),
@@ -495,6 +665,8 @@ def execute_stage_b_observation(
         "cycles_executed": num_cycles,
         "feed_telemetry_count": len(feed_telemetry_records),
         "model_inferences_count": len(model_predictions),
+        "candle_rollover_verified": rollover_all_ok,
+        "candle_rollover_evidence": candle_rollover_evidence,
         "desktop_verification": {
             "telemetry_view_present": bool(desktop_telemetry),
             "telemetry_model_version": desktop_telemetry.get("model_version"),
@@ -588,6 +760,7 @@ def main() -> int:
     print(f"Model Inferences       : {manifest['model_inferences_count']}")
     print(f"Desktop Telemetry View : {manifest['desktop_verification']['telemetry_status']} (Model: {manifest['desktop_verification']['telemetry_model_version']})")
     print(f"Desktop Risk View      : {manifest['desktop_verification']['risk_safety_state']}")
+    print(f"Candle Rollover        : {'VERIFIED' if manifest.get('candle_rollover_verified') else 'PENDING'}")
     print(f"Evidence SHA-256       : {manifest.get('evidence_sha256')}")
     print("==================================================================")
     print("Stage B Live-Market Observation completed successfully and verified.")

@@ -611,6 +611,7 @@ def test_13_scheduler_research_ingestion_adapter(tmp_path: Path):
     """Scheduled task RESEARCH_INGESTION executes lineage and journal integrity audit."""
     journal_path = tmp_path / "sched_journal.jsonl"
     lineage_path = tmp_path / "sched_lineage.jsonl"
+    audit_path = tmp_path / "sched_audit.jsonl"
     journal = PaperDecisionJournal(journal_path)
     decision = _make_decision(symbol="RELIANCE", approved=True)
     journal.record_decision(decision)
@@ -629,6 +630,7 @@ def test_13_scheduler_research_ingestion_adapter(tmp_path: Path):
             "dataset_name": "NSE_EQUITY_RESEARCH_PILOT",
             "journal_path": str(journal_path),
             "lineage_path": str(lineage_path),
+            "audit_trail_path": str(audit_path),
         },
     )
 
@@ -639,7 +641,7 @@ def test_13_scheduler_research_ingestion_adapter(tmp_path: Path):
     assert "Lineage intact" in result.summary
 
     # Verify structured audit trail entry was recorded
-    audit_trail = StructuredAuditTrail()
+    audit_trail = StructuredAuditTrail(persistence_path=audit_path)
     entries = audit_trail.query(event_type=AuditEventType.LINEAGE_VERIFICATION)
     assert len(entries) >= 1
     assert entries[-1].subject == "task:task_sched_lineage_001"
