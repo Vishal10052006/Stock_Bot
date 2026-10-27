@@ -189,4 +189,3 @@ def test_cert08_cli_entry_point_help_and_execution(tmp_path: Path):
     assert out_file.exists()
     evidence = json.loads(out_file.read_text(encoding="utf-8"))
     assert evidence["status"] == "PASS"
-

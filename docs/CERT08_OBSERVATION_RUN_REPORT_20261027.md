@@ -131,4 +131,3 @@ Commence the 6.0-hour CERT-08 live virtual observation run on Tuesday, October 2
 - **Session Close Reconciliation:** 15:30:00 IST.
 - **Execution Script:** `python paper/virtual_session.py` with real-time Upstox V3 feed.
 - **Post-Session Verification:** `python scripts/validate_virtual_session.py` and `python scripts/cert08_paper_soak.py`.
-

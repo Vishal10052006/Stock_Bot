@@ -330,4 +330,3 @@ The automated release gate pipeline (`scripts/run_release_gate.py`) was executed
 - Task 4 (Test & Release Gate Verification): **DONE** (84/84 unit/integration tests passed; all 7 G05 release gates passed; SHA-256 certified).
 - Task 5 (Mandatory Safety Checks): **DONE** (Live broker locked, risk frozen, partition 4 sealed).
 - Task 6 (Observation Report & Evidence): **DONE** (Full telemetry, metrics, and logs persisted in `docs/LIVE_SESSION_MULTI_SYMBOL_OBSERVATION_REPORT.md`).
-

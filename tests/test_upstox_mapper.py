@@ -179,4 +179,3 @@ def test_mapper_rejects_unknown_symbols_and_invalid_inputs():
 
     with pytest.raises(KeyError, match="No Upstox instrument key"):
         mapper.instrument_key("   ")
-

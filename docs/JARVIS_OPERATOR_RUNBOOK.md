@@ -330,5 +330,3 @@ To sustain operational reliability, maintain audit-readiness, and prevent drift 
 1. **Upstox Daily Token Expiry:** Upstox OAuth2 tokens expire daily at 03:30 AM IST. Operator must obtain a fresh access token before the morning NSE market opening and update `.env` via `STOCK_BOT_ENV_FILE` or environment variables without committing secrets to Git.
 2. **Desktop UI Observation Confinement:** The desktop server (`desktop/server.py`) operates strictly under `OBSERVATION_ONLY` authority. Any browser turn attempting `buy`, `sell`, or broker order placement is rejected fail-closed at the `IntentParser` and `PermissionManager` boundaries.
 3. **Repository Tree Stewardship:** Working tree changes (e.g. uncommitted features in `jarvis/`, `desktop/`, and governance records) must never be cleaned or reset using destructive Git operations (`git reset --hard` or `git clean -fd`). All operational maintenance must run non-destructively.
-
-

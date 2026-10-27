@@ -747,5 +747,3 @@ def test_market_close_session_state_transition():
     assert panel.symbol == "RELIANCE"
     assert panel.signal == "WAIT"
     assert panel.gates_summary.get("approved") is False
-
-
