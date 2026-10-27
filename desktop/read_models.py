@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
@@ -74,6 +75,27 @@ def _tuple_strings(values: Any) -> tuple[str, ...]:
     if isinstance(values, str):
         return (values,)
     return tuple(str(v) for v in values)
+
+
+def _is_demo_payload(payload: Any) -> bool:
+    """Return True if payload originates from synthetic/demo fixtures and must not be used as live-feed evidence."""
+    if not isinstance(payload, Mapping):
+        return False
+    if str(payload.get("timestamp", "")).strip().upper() == "DEMO":
+        return True
+    if str(payload.get("mode", "")).strip().lower() in ("research_paper_demo", "demo"):
+        return True
+    if str(payload.get("data_provenance", "")).strip().upper() in ("DEMO", "SYNTHETIC", "FIXTURE"):
+        return True
+    meta = payload.get("metadata")
+    if isinstance(meta, Mapping):
+        if str(meta.get("data_provenance", "")).strip().upper() in ("DEMO", "SYNTHETIC", "FIXTURE"):
+            return True
+        if str(meta.get("mode", "")).strip().lower() in ("research_paper_demo", "demo"):
+            return True
+        if str(meta.get("timestamp", "")).strip().upper() == "DEMO":
+            return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -456,6 +478,7 @@ def build_market_dashboard(
     paper_state: str = "IDLE",
     observed_at: Any = None,
     now: datetime | None = None,
+    snapshot_path: Path | str | None = None,
 ) -> MarketDashboardState:
     now_dt = now or datetime.now(timezone.utc)
     if now_dt.tzinfo is None:
@@ -463,6 +486,101 @@ def build_market_dashboard(
     else:
         now_dt = now_dt.astimezone(timezone.utc)
     timestamp = _iso(now_dt) or now_dt.isoformat()
+
+    diagnostic_reasons: list[str] = []
+
+    # 0. Reject synthetic / demo payloads from being treated as live-feed evidence
+    if _is_demo_payload(market):
+        diagnostic_reasons.append("Demo/synthetic fixture payload rejected: must not be treated as live-feed evidence.")
+        return MarketDashboardState(
+            timestamp=timestamp,
+            symbol=symbol or _get(market, "symbol") or _get(market, "focus_symbol"),
+            session_state="UNKNOWN",
+            timeframe=timeframe or _get(market, "timeframe") or "5m",
+            price=None,
+            candle={},
+            freshness_seconds=None,
+            pipeline_health={},
+            monitoring_readiness="UNKNOWN",
+            paper_state=paper_state,
+            live_execution_state="LOCKED",
+            authority="OBSERVATION_ONLY",
+            session_detail="DEMO_FIXTURE_REJECTED",
+            freshness_state="UNAVAILABLE",
+            freshness_reason="Demo/synthetic fixture payload; not genuine live market data.",
+            price_status="UNAVAILABLE",
+            feed_status="STANDBY",
+            data_age_seconds=None,
+            candle_timestamp=None,
+            event_timestamp=None,
+            ingestion_timestamp=None,
+            last_feed_update=None,
+            indicators={},
+            regime=None,
+            candles=(),
+            diagnostic_reasons=tuple(diagnostic_reasons),
+        )
+
+    # Resolve genuine live market payload from runtime snapshot when market is not provided
+    if market is None and (symbol is not None or snapshot_path is not None):
+        candidate_paths: list[Path] = []
+        if snapshot_path is not None:
+            candidate_paths.append(Path(snapshot_path))
+        else:
+            env_sid = os.getenv("STOCK_BOT_SESSION_ID", "").strip()
+            if env_sid:
+                candidate_paths.append(Path(f".stock_bot_runtime/sessions/{env_sid}/operator_snapshot.json"))
+            candidate_paths.append(Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json"))
+            candidate_paths.append(Path(".stock_bot_runtime/operator_snapshot.json"))
+
+        for cand in candidate_paths:
+            if cand.exists() and cand.is_file():
+                try:
+                    snap_content = json.loads(cand.read_text(encoding="utf-8"))
+                    if isinstance(snap_content, Mapping):
+                        if _is_demo_payload(snap_content):
+                            diagnostic_reasons.append(f"Rejected demo fixture at {cand}: cannot be used as live-feed evidence.")
+                            if snapshot_path is not None:
+                                return MarketDashboardState(
+                                    timestamp=timestamp,
+                                    symbol=symbol or _get(snap_content, "symbol") or _get(snap_content, "focus_symbol"),
+                                    session_state="UNKNOWN",
+                                    timeframe=timeframe or _get(snap_content, "timeframe") or "5m",
+                                    price=None,
+                                    candle={},
+                                    freshness_seconds=None,
+                                    pipeline_health={},
+                                    monitoring_readiness="UNKNOWN",
+                                    paper_state=paper_state,
+                                    live_execution_state="LOCKED",
+                                    authority="OBSERVATION_ONLY",
+                                    session_detail="DEMO_FIXTURE_REJECTED",
+                                    freshness_state="UNAVAILABLE",
+                                    freshness_reason="Demo/synthetic fixture payload; not genuine live market data.",
+                                    price_status="UNAVAILABLE",
+                                    feed_status="STANDBY",
+                                    data_age_seconds=None,
+                                    candle_timestamp=None,
+                                    event_timestamp=None,
+                                    ingestion_timestamp=None,
+                                    last_feed_update=None,
+                                    indicators={},
+                                    regime=None,
+                                    candles=(),
+                                    diagnostic_reasons=tuple(diagnostic_reasons),
+                                )
+                            continue
+                        from .snapshot_bridge import RuntimeSnapshotBridge
+                        extracted_m, extracted_obs = RuntimeSnapshotBridge.extract_market_payload(snap_content)
+                        if isinstance(extracted_m, Mapping):
+                            snap_sym = extracted_m.get("symbol") or snap_content.get("session", {}).get("symbol")
+                            if symbol is None or not snap_sym or str(snap_sym).strip().upper() == str(symbol).strip().upper():
+                                market = extracted_m
+                                if observed_at is None:
+                                    observed_at = extracted_obs
+                                break
+                except Exception:
+                    pass
 
     # 1. Exchange calendar evaluation (NSE India, Asia/Kolkata)
     IST = ZoneInfo("Asia/Kolkata")
@@ -472,7 +590,6 @@ def build_market_dashboard(
 
     derived_detail = "UNKNOWN"
     derived_session = "UNKNOWN"
-    diagnostic_reasons: list[str] = []
 
     # Check for metadata session state from snapshot if present
     market_meta = _get(market, "metadata", {}) if isinstance(market, Mapping) else {}
@@ -601,30 +718,41 @@ def build_market_dashboard(
     else:
         feed_status = "CONNECTED"
 
-    # 4. Chronological data age calculation
-    ref_dt = None
-    if candle_iso:
-        try:
-            ref_dt = datetime.fromisoformat(candle_iso)
-        except Exception:
-            pass
-    elif decision_iso:
-        try:
-            ref_dt = datetime.fromisoformat(decision_iso)
-        except Exception:
-            pass
-    elif ingest_iso:
-        try:
-            ref_dt = datetime.fromisoformat(ingest_iso)
-        except Exception:
-            pass
+    # 4. Chronological data age calculation and clock skew verification
+    candidate_dts: list[datetime] = []
+    for ts in (last_feed_iso, event_iso, ingest_iso, candle_iso, decision_iso):
+        if ts:
+            try:
+                dt = datetime.fromisoformat(ts)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                else:
+                    dt = dt.astimezone(timezone.utc)
+                candidate_dts.append(dt)
+            except Exception:
+                pass
+
+    clock_skew_violation = False
+    skew_amount = 0.0
+    valid_dts: list[datetime] = []
+    for dt in candidate_dts:
+        diff_sec = (dt - now_dt).total_seconds()
+        if diff_sec > 2.0:
+            clock_skew_violation = True
+            skew_amount = max(skew_amount, diff_sec)
+            diagnostic_reasons.append(
+                f"Clock skew violation: observation timestamp {dt.isoformat()} is {diff_sec:.1f}s in the future relative to system clock {now_dt.isoformat()}."
+            )
+        else:
+            valid_dts.append(dt)
 
     data_age_seconds: float | None = None
-    if ref_dt is not None:
-        if ref_dt.tzinfo is None:
-            ref_dt = ref_dt.replace(tzinfo=timezone.utc)
-        else:
-            ref_dt = ref_dt.astimezone(timezone.utc)
+    ref_dt: datetime | None = None
+
+    if clock_skew_violation:
+        data_age_seconds = None
+    elif valid_dts:
+        ref_dt = max(valid_dts)
         data_age_seconds = round(max(0.0, (now_dt - ref_dt).total_seconds()), 1)
 
     # 5. Freshness classification
@@ -641,7 +769,12 @@ def build_market_dashboard(
 
     freshness_seconds: float | None = None
 
-    if final_session_state == "CLOSED":
+    if clock_skew_violation:
+        freshness_state = "UNAVAILABLE"
+        freshness_seconds = None
+        freshness_reason = f"Clock skew violation: future timestamp detected ({skew_amount:.1f}s ahead of clock)."
+        diagnostic_reasons.append(freshness_reason)
+    elif final_session_state == "CLOSED":
         freshness_state = "MARKET_CLOSED"
         freshness_seconds = data_age_seconds
         if data_age_seconds is not None:
@@ -682,6 +815,9 @@ def build_market_dashboard(
     if price is None:
         price_status = "UNAVAILABLE"
         diagnostic_reasons.append("Price observation unavailable or non-positive")
+    elif clock_skew_violation:
+        price_status = "UNAVAILABLE"
+        diagnostic_reasons.append("Price observation rejected due to future clock skew violation")
     elif circuit_open or circuit_recovering or market_status_str.startswith("FEED_ERROR") or (raw_freshness == "UNAVAILABLE" and final_session_state == "OPEN"):
         price_status = "UNVERIFIED_FALLBACK"
         diagnostic_reasons.append(f"Price ₹{price:.2f} is an unverified fallback observation due to feed error")
@@ -2302,11 +2438,13 @@ def build_live_review(
     snapshot_path: Path | str | None = None,
     max_freshness_seconds: float = 300.0,
     now: datetime | None = None,
+    symbol: str | None = None,
 ) -> LiveReviewPanelState:
     """Build the Live Market Review read model for observation-only operator review.
 
     Treats backend data as source of truth; never fabricates live prices or statuses.
-    Explicitly flags stale or missing snapshot data.
+    Supports querying specific symbols from multi-symbol snapshots while maintaining
+    strict per-symbol freshness, provenance, and setup isolation.
     """
     now_dt = now or datetime.now(timezone.utc)
     raw_data = snapshot
@@ -2319,7 +2457,7 @@ def build_live_review(
             except Exception:
                 return LiveReviewPanelState(
                     status="OFFLINE",
-                    symbol=None,
+                    symbol=symbol,
                     last_price=None,
                     candle_timestamp=None,
                     candle_age_seconds=None,
@@ -2338,7 +2476,7 @@ def build_live_review(
         else:
             return LiveReviewPanelState(
                 status="OFFLINE",
-                symbol=None,
+                symbol=symbol,
                 last_price=None,
                 candle_timestamp=None,
                 candle_age_seconds=None,
@@ -2358,7 +2496,7 @@ def build_live_review(
     if not isinstance(raw_data, Mapping):
         return LiveReviewPanelState(
             status="UNAVAILABLE",
-            symbol=None,
+            symbol=symbol,
             last_price=None,
             candle_timestamp=None,
             candle_age_seconds=None,
@@ -2375,18 +2513,89 @@ def build_live_review(
             gates_summary={},
         )
 
+    req_symbol = str(symbol or "").strip().upper() or None
+    views = raw_data.get("views", {}) if isinstance(raw_data.get("views"), Mapping) else {}
+
     # Extract market details
     market = raw_data.get("market") if isinstance(raw_data.get("market"), Mapping) else {}
     final_setup = raw_data.get("final_trade_setup") if isinstance(raw_data.get("final_trade_setup"), Mapping) else (
-        raw_data.get("views", {}).get("final_trade_setup") if isinstance(raw_data.get("views", {}).get("final_trade_setup"), Mapping) else {}
+        views.get("final_trade_setup") if isinstance(views.get("final_trade_setup"), Mapping) else {}
     )
-    symbol = market.get("symbol") or raw_data.get("symbol") or final_setup.get("symbol")
-    last_price = _finite(market.get("price") or raw_data.get("price"))
-    candle_time = market.get("candle_time") or market.get("last_valid_candle_time")
-    snapshot_time = raw_data.get("timestamp") or market.get("decision_time")
+
+    root_symbol = str(market.get("symbol") or raw_data.get("symbol") or final_setup.get("symbol") or "").strip().upper() or None
+
+    # If a specific symbol is requested and differs from the root candidate:
+    if req_symbol and req_symbol != root_symbol:
+        v1_sigs = views.get("v1_signals", {}) if isinstance(views.get("v1_signals"), Mapping) else {}
+        charts_meta = views.get("charts_meta", {}) if isinstance(views.get("charts_meta"), Mapping) else {}
+        charts = views.get("charts", {}) if isinstance(views.get("charts"), Mapping) else {}
+        cand_audit = views.get("candidate_audit", {}) if isinstance(views.get("candidate_audit"), Mapping) else (
+            views.get("candidate_decision_audit", {}) if isinstance(views.get("candidate_decision_audit"), Mapping) else {}
+        )
+
+        has_sym_data = (req_symbol in v1_sigs) or (req_symbol in charts_meta) or (req_symbol in charts) or (req_symbol in cand_audit)
+        if not has_sym_data:
+            return LiveReviewPanelState(
+                status="UNAVAILABLE",
+                symbol=req_symbol,
+                last_price=None,
+                candle_timestamp=None,
+                candle_age_seconds=None,
+                freshness_state="UNAVAILABLE",
+                freshness_reason=f"Symbol '{req_symbol}' is not present in live market snapshot",
+                snapshot_timestamp=_iso(raw_data.get("timestamp")),
+                signal="NONE",
+                direction=None,
+                entry_price=None,
+                stop_loss_price=None,
+                target_price=None,
+                risk_reward=None,
+                setup_status="UNAVAILABLE",
+                gates_summary={},
+                authority="OBSERVATION_ONLY",
+                live_broker_locked=True,
+            )
+
+        sym_sig = v1_sigs.get(req_symbol) if isinstance(v1_sigs.get(req_symbol), Mapping) else {}
+        sym_meta = charts_meta.get(req_symbol) if isinstance(charts_meta.get(req_symbol), Mapping) else {}
+        sym_candles = charts.get(req_symbol) if isinstance(charts.get(req_symbol), (list, tuple)) else []
+        sym_audit = cand_audit.get(req_symbol) if isinstance(cand_audit.get(req_symbol), Mapping) else {}
+
+        latest_c = sym_candles[-1] if sym_candles else {}
+        symbol = req_symbol
+        last_price = _finite(
+            sym_sig.get("entry")
+            or sym_audit.get("technical_evidence", {}).get("ltp")
+            or latest_c.get("close")
+            or raw_data.get("price")
+        )
+        candle_time = sym_meta.get("candle_time") or latest_c.get("timestamp") or latest_c.get("start_time")
+        candle_age = sym_meta.get("candle_age_seconds")
+        snapshot_time = raw_data.get("timestamp") or market.get("decision_time")
+        raw_freshness = str(sym_meta.get("freshness_state") or market.get("freshness_state") or "").upper().strip()
+        raw_reason = str(sym_meta.get("freshness_reason") or market.get("freshness_reason") or "").strip()
+
+        v1_sig = sym_sig
+        confirmed = v1_sig.get("confirmed_setup") if isinstance(v1_sig.get("confirmed_setup"), Mapping) else {}
+        gates = v1_sig.get("gates") if isinstance(v1_sig.get("gates"), Mapping) else (
+            sym_audit.get("hard_gates") if isinstance(sym_audit.get("hard_gates"), Mapping) else {}
+        )
+    else:
+        symbol = root_symbol
+        last_price = _finite(market.get("price") or raw_data.get("price"))
+        candle_time = market.get("candle_time") or market.get("last_valid_candle_time")
+        snapshot_time = raw_data.get("timestamp") or market.get("decision_time")
+        candle_age = market.get("candle_age_seconds")
+        raw_freshness = str(market.get("freshness_state") or "").upper().strip()
+        raw_reason = str(market.get("freshness_reason") or "").strip()
+
+        v1_sig = raw_data.get("v1_signal") if isinstance(raw_data.get("v1_signal"), Mapping) else {}
+        confirmed = v1_sig.get("confirmed_setup") if isinstance(v1_sig.get("confirmed_setup"), Mapping) else {}
+        gates = v1_sig.get("gates") if isinstance(v1_sig.get("gates"), Mapping) else (
+            raw_data.get("gates") if isinstance(raw_data.get("gates"), Mapping) else {}
+        )
 
     # Determine candle age and freshness
-    candle_age = market.get("candle_age_seconds")
     if candle_age is None and candle_time:
         try:
             candle_dt = datetime.fromisoformat(str(candle_time).replace("Z", "+00:00"))
@@ -2411,9 +2620,6 @@ def build_live_review(
             snap_age = None
 
     # Evaluate freshness
-    raw_freshness = str(market.get("freshness_state") or "").upper().strip()
-    raw_reason = str(market.get("freshness_reason") or "").strip()
-
     if raw_freshness in ("MARKET_CLOSED",):
         freshness_state = raw_freshness
         status = raw_freshness
@@ -2437,19 +2643,13 @@ def build_live_review(
         freshness_reason = raw_reason or "No valid market price observed"
 
     # Signal and setup details
-    v1_sig = raw_data.get("v1_signal") if isinstance(raw_data.get("v1_signal"), Mapping) else {}
-    confirmed = v1_sig.get("confirmed_setup") if isinstance(v1_sig.get("confirmed_setup"), Mapping) else {}
-    gates = v1_sig.get("gates") if isinstance(v1_sig.get("gates"), Mapping) else (
-        raw_data.get("gates") if isinstance(raw_data.get("gates"), Mapping) else {}
-    )
-
     signal = str(v1_sig.get("signal") or raw_data.get("signal") or "WAIT").upper()
-    direction = confirmed.get("direction")
-    entry_p = _finite(confirmed.get("entry_price") or v1_sig.get("entry") or final_setup.get("entry"))
-    sl_p = _finite(confirmed.get("stop_loss_price") or confirmed.get("stop_loss") or v1_sig.get("stop_loss") or final_setup.get("stop_loss"))
-    target_p = _finite(confirmed.get("target_price") or confirmed.get("target") or v1_sig.get("target") or final_setup.get("target"))
-    rr = _finite(confirmed.get("risk_reward_ratio") or confirmed.get("risk_reward") or v1_sig.get("risk_reward") or final_setup.get("risk_reward"))
-    setup_status = str(v1_sig.get("setup_status") or confirmed.get("status") or final_setup.get("status") or "OBSERVING")
+    direction = confirmed.get("direction") or (final_setup.get("direction") if req_symbol in (None, root_symbol) else None)
+    entry_p = _finite(confirmed.get("entry_price") or v1_sig.get("entry") or (final_setup.get("entry") if req_symbol in (None, root_symbol) else None))
+    sl_p = _finite(confirmed.get("stop_loss_price") or confirmed.get("stop_loss") or v1_sig.get("stop_loss") or (final_setup.get("stop_loss") if req_symbol in (None, root_symbol) else None))
+    target_p = _finite(confirmed.get("target_price") or confirmed.get("target") or v1_sig.get("target") or (final_setup.get("target") if req_symbol in (None, root_symbol) else None))
+    rr = _finite(confirmed.get("risk_reward_ratio") or confirmed.get("risk_reward") or v1_sig.get("risk_reward") or (final_setup.get("risk_reward") if req_symbol in (None, root_symbol) else None))
+    setup_status = str(v1_sig.get("setup_status") or confirmed.get("status") or (final_setup.get("status") if req_symbol in (None, root_symbol) else "OBSERVING") or "OBSERVING")
 
     gates_summary = {
         "approved": bool(gates.get("approved", False)),

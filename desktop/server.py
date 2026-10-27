@@ -275,6 +275,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/snapshot":
+                query_params = parse_qs(parsed_url.query)
+                sym_param = query_params.get("symbol", [None])[0]
                 snapshot = self.desktop_app.snapshot(
                     monitoring=self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None),
                     orchestrator=self.orchestrator,
@@ -287,6 +289,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     timeline_reader=self.timeline_reader,
                     replay_controller=self.replay_controller,
                     screen_service=self._get_screen_service(),
+                    symbol=sym_param,
                 )
                 self._send_json(200, snapshot.as_dict())
                 return
@@ -306,12 +309,18 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
             if route == "/api/live_review":
                 from desktop.read_models import build_live_review
+                query_params = parse_qs(parsed_url.query)
+                sym_filter = query_params.get("symbol", [None])[0]
                 target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
                 if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
                     snap_data, _ = self.snapshot_bridge.read_snapshot()
-                    live = build_live_review(snap_data, snapshot_path=target_snap_path if snap_data is None else None)
+                    live = build_live_review(
+                        snap_data,
+                        snapshot_path=target_snap_path if snap_data is None else None,
+                        symbol=sym_filter,
+                    )
                 else:
-                    live = build_live_review(snapshot_path=target_snap_path)
+                    live = build_live_review(snapshot_path=target_snap_path, symbol=sym_filter)
                 self._send_json(200, live.as_dict())
                 return
 

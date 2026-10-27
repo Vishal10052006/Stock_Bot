@@ -550,20 +550,19 @@ class IntentParser:
         if any(p.search(raw) for p in _MARKET_PATTERNS):
             extracted_sym = cls._extract_symbol(raw)
 
-            # Check if user asked for a price without naming any symbol and without session context
+            # Check if user asked for a price without naming any symbol
             if not extracted_sym and re.search(r"^\s*(?:check\s+)?(?:the\s+)?(?:price|quote|stock price|market price)\s*$", raw, re.IGNORECASE):
-                if not (ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")):
-                    return ParsedIntent(
-                        intent_type=IntentType.CLARIFICATION_REQUIRED,
-                        confidence=0.7,
-                        raw_text=raw,
-                        missing_entities=("symbol",),
-                        clarification_prompt="Please specify which stock symbol or index you want to inspect (e.g. RELIANCE, NIFTY 50).",
-                        is_actionable=False,
-                        is_ambiguous=True,
-                        context=ctx,
-                        correlation_id=correlation_id,
-                    )
+                return ParsedIntent(
+                    intent_type=IntentType.CLARIFICATION_REQUIRED,
+                    confidence=0.7,
+                    raw_text=raw,
+                    missing_entities=("symbol",),
+                    clarification_prompt="Please specify which stock symbol or index you want to inspect (e.g. RELIANCE, NIFTY 50).",
+                    is_actionable=False,
+                    is_ambiguous=True,
+                    context=ctx,
+                    correlation_id=correlation_id,
+                )
 
             # Fallback to context symbol if not in text
             symbol = extracted_sym or ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")

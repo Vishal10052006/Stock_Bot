@@ -409,6 +409,20 @@ let researchSelectedSymbol = null;
 let researchSourceFilter = "ALL";
 let researchClaimFilter = "ALL";
 let isResearchRefreshing = false;
+let liveReviewSelectedSymbol = null;
+
+function selectLiveReviewSymbol(sym) {
+ liveReviewSelectedSymbol = sym;
+ fetch('/api/live_review?symbol=' + encodeURIComponent(sym))
+  .then(r => r.json())
+  .then(data => {
+    if (snapshot && snapshot.views) {
+      snapshot.views.live_review = data;
+    }
+    render();
+  })
+  .catch(err => console.error("Failed to load live review for " + sym, err));
+}
 
 function filterResearchSymbol(sym) {
  researchSelectedSymbol = sym;
@@ -2402,13 +2416,29 @@ function renderLiveReview(v){
  const candleAge=v.candle_age_seconds!=null?v.candle_age_seconds+"s":"—";
  const snapTime=v.snapshot_timestamp||"—";
  const freshness=v.freshness_state||"OFFLINE";
- const freshCls=(freshness==="LIVE"||freshness==="FORMING")?"ok":((freshness==="STALE"||freshness==="DELAYED"||freshness==="MARKET_CLOSED")?"warn":"bad");
+ const isMarketClosed=(freshness==="MARKET_CLOSED"||v.status==="MARKET_CLOSED");
+ const freshCls=(freshness==="LIVE"||freshness==="FORMING")?"ok":(isMarketClosed?"warn":"bad");
  const sig=v.signal||"WAIT";
  const sigCls=sig==="BUY"?"ok":(sig==="SELL"?"bad":"warn");
 
- const marketClosedNotice=v.status==="MARKET_CLOSED"?
+ const symbolsList = (snapshot && snapshot.session && Array.isArray(snapshot.session.symbols) && snapshot.session.symbols.length) ?
+   snapshot.session.symbols :
+   ["ITC", "HDFCBANK", "RELIANCE", "TCS", "EICHERMOT"];
+
+ const symButtons = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">'+
+  '<span style="font-size:12px;font-weight:600;color:#94a3b8;margin-right:4px;">SELECT SYMBOL:</span>'+
+  symbolsList.map(s => {
+    const isActive = (s === (v.symbol || "ITC"));
+    const bg = isActive ? "#2563eb" : "#1e293b";
+    const border = isActive ? "#3b82f6" : "#334155";
+    const col = isActive ? "#fff" : "#cbd5e1";
+    return '<button class="btn" style="padding:6px 14px;font-size:12px;font-weight:600;background:'+bg+';border:1px solid '+border+';color:'+col+';border-radius:6px;cursor:pointer;" onclick="selectLiveReviewSymbol(\''+s+'\')">'+esc(s)+'</button>';
+  }).join('')+
+  '</div>';
+
+ const marketClosedNotice=isMarketClosed?
   '<div class="card" style="background:#1e293b;border-color:#475569;color:#94a3b8;margin-bottom:14px;padding:14px;">'+
-  '<b>Market Session Closed:</b> '+esc(v.freshness_reason||"Exchange trading session is closed. Displayed prices are authoritative closing/reference values.")+
+  '<b>Closing Reference Data:</b> '+esc(v.freshness_reason||"Exchange trading session is closed. Displayed prices and candles are authoritative historical closing reference values and are never labeled as verified live data.")+
   '</div>':'';
 
  const offlineAlert=(v.status==="OFFLINE"||v.status==="UNAVAILABLE"||(!v.symbol&&v.status!=="MARKET_CLOSED"))?
@@ -2488,7 +2518,7 @@ function renderLiveReview(v){
   '<div id="recent-reviews-container"><p class="muted">Loading journal records...</p></div>'+
   '</div>';
 
- return marketClosedNotice+offlineAlert+staleNotice+grid+geometryCard+gatesCard+reviewCard+journalCard;
+ return symButtons+marketClosedNotice+offlineAlert+staleNotice+grid+geometryCard+gatesCard+reviewCard+journalCard;
 }
 function renderSystemHealth(v){
  const status=v.status||"UNKNOWN";

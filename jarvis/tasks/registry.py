@@ -212,7 +212,8 @@ class TaskRegistry:
         now = datetime.now(timezone.utc)
         # Emit structured audit entry
         try:
-            audit_trail = StructuredAuditTrail()
+            audit_trail_path = task.metadata.get("audit_trail_path")
+            audit_trail = StructuredAuditTrail(persistence_path=audit_trail_path)
             audit_trail.record_event(
                 event_id=f"audit_lineage_{task.task_id}_{int(now.timestamp())}",
                 event_type=AuditEventType.LINEAGE_VERIFICATION,
@@ -225,9 +226,8 @@ class TaskRegistry:
                     "journal_audit": journal_audit,
                 },
             )
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
+        except Exception:
+            pass
 
         duration_ms = (time.monotonic() - start_time) * 1000.0
         return TaskResultContract(

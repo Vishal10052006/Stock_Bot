@@ -468,6 +468,7 @@ class DesktopApplication:
             views["live_review"] = build_live_review(
                 live_payload,
                 snapshot_path=eff_path if live_payload is None else None,
+                symbol=resolved_target_symbol,
             ).as_dict()
 
         if (

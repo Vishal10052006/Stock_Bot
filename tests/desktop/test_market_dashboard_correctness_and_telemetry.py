@@ -501,3 +501,157 @@ def test_dynamic_ephemeral_port_allocation_and_reuse_safety() -> None:
         server2.server_close()
 
 
+# ============================================================================
+# Phase 7: Live Feed Telemetry, Clock Skew & Demo Separation Regression Tests
+# ============================================================================
+
+
+def test_market_dashboard_demo_snapshot_rejection(tmp_path: Path) -> None:
+    """dashboard/demo_snapshot.json and demo fixtures must never be treated as live evidence."""
+    demo_file = Path("dashboard/demo_snapshot.json")
+    assert demo_file.exists()
+    demo_data = json.loads(demo_file.read_text(encoding="utf-8"))
+
+    # 1. Direct pass of demo payload
+    state = build_market_dashboard(market=demo_data)
+    assert state.freshness_state == "UNAVAILABLE"
+    assert state.price is None
+    assert state.price_status == "UNAVAILABLE"
+    assert state.feed_status == "STANDBY"
+    assert state.monitoring_readiness == "UNKNOWN"
+    assert state.live_execution_state == "LOCKED"
+    assert state.authority == "OBSERVATION_ONLY"
+    assert "Demo/synthetic fixture payload" in state.freshness_reason
+
+    # 2. Pass via snapshot_path
+    state_path = build_market_dashboard(snapshot_path=demo_file, symbol="RELIANCE")
+    assert state_path.freshness_state == "UNAVAILABLE"
+    assert state_path.price_status == "UNAVAILABLE"
+    assert any("demo fixture" in r.lower() for r in state_path.diagnostic_reasons)
+
+
+def test_market_dashboard_clock_skew_violation_fails_closed() -> None:
+    """Timestamps > 2.0s in the future must trigger clock skew violation and fail closed."""
+    now = datetime(2026, 10, 26, 5, 0, 0, tzinfo=UTC)  # 10:30 IST (market open)
+    future_candle = now + timedelta(seconds=10)  # 10 seconds in future
+
+    market = {
+        "symbol": "RELIANCE",
+        "timeframe": "5m",
+        "price": 1200.0,
+        "candle_time": future_candle.isoformat(),
+        "status": "LIVE_MARKET_OBSERVED",
+    }
+
+    state = build_market_dashboard(market=market, now=now)
+
+    assert state.session_state == "OPEN"
+    assert state.freshness_state == "UNAVAILABLE"
+    assert state.price_status == "UNAVAILABLE"
+    assert state.freshness_seconds is None
+    assert "Clock skew violation" in state.freshness_reason
+    assert any("clock skew violation" in r.lower() for r in state.diagnostic_reasons)
+
+
+def test_market_dashboard_clock_skew_tolerance_within_2_seconds() -> None:
+    """Timestamps up to 2.0s in future (minor system clock jitter) clamp to 0.0s age."""
+    now = datetime(2026, 10, 26, 5, 0, 0, tzinfo=UTC)
+    slight_future_candle = now + timedelta(seconds=1.5)
+
+    market = {
+        "symbol": "RELIANCE",
+        "timeframe": "5m",
+        "price": 1200.0,
+        "candle_time": slight_future_candle.isoformat(),
+        "status": "LIVE_MARKET_OBSERVED",
+    }
+
+    state = build_market_dashboard(market=market, now=now)
+
+    assert state.session_state == "OPEN"
+    assert state.freshness_state == "LIVE"
+    assert state.freshness_seconds == 0.0
+    assert state.price_status == "VERIFIED_LIVE"
+
+
+def test_market_dashboard_multi_timestamp_resolution_picks_latest_telemetry() -> None:
+    """When candle started 400s ago but fresh feed/event tick arrived 5s ago, feed is LIVE."""
+    now = datetime(2026, 10, 26, 5, 10, 0, tzinfo=UTC)  # 10:40 IST
+    candle_start = now - timedelta(seconds=400)  # 10:33:20 (forming bar started > 300s ago)
+    recent_event = now - timedelta(seconds=5)  # Tick arrived 5s ago
+
+    market = {
+        "symbol": "RELIANCE",
+        "timeframe": "5m",
+        "price": 1205.5,
+        "candle_time": candle_start.isoformat(),
+        "source_event_time": recent_event.isoformat(),
+        "metadata": {
+            "provider_health": {
+                "healthy": True,
+                "circuit_state": "CLOSED",
+                "last_success_time": recent_event.isoformat(),
+            },
+        },
+    }
+
+    state = build_market_dashboard(market=market, now=now)
+
+    assert state.session_state == "OPEN"
+    assert state.freshness_state == "LIVE"
+    assert state.freshness_seconds == 5.0
+    assert state.price_status == "VERIFIED_LIVE"
+    assert state.feed_status == "CONNECTED"
+
+
+def test_market_dashboard_missing_all_timestamps_fails_closed() -> None:
+    """When market payload has valid price but no parseable timestamps during open session, fail closed to UNAVAILABLE."""
+    now = datetime(2026, 10, 26, 5, 0, 0, tzinfo=UTC)
+
+    market = {
+        "symbol": "RELIANCE",
+        "timeframe": "5m",
+        "price": 1200.0,
+        "candle_time": None,
+        "status": "UNKNOWN",
+    }
+
+    state = build_market_dashboard(market=market, now=now)
+
+    assert state.session_state == "OPEN"
+    assert state.freshness_state == "UNAVAILABLE"
+    assert state.freshness_seconds is None
+
+
+def test_market_dashboard_snapshot_path_direct_resolution(tmp_path: Path) -> None:
+    """build_market_dashboard resolves market payload directly from valid snapshot file."""
+    now = datetime(2026, 10, 26, 5, 0, 0, tzinfo=UTC)
+    snap_time = now - timedelta(seconds=20)
+    valid_snap = {
+        "mode": "live_market_manual_review",
+        "authority": "OBSERVATION_ONLY",
+        "timestamp": snap_time.isoformat(),
+        "session": {"symbol": "RELIANCE", "timeframe": "5m"},
+        "market": {
+            "symbol": "RELIANCE",
+            "timeframe": "5m",
+            "price": 1250.0,
+            "candle_time": snap_time.isoformat(),
+            "status": "LIVE_MARKET_OBSERVED",
+        },
+        "metadata": {
+            "provider_health": {"healthy": True, "circuit_state": "CLOSED"},
+        },
+    }
+    snap_file = tmp_path / "operator_snapshot.json"
+    snap_file.write_text(json.dumps(valid_snap), encoding="utf-8")
+
+    state = build_market_dashboard(snapshot_path=snap_file, symbol="RELIANCE", now=now)
+
+    assert state.symbol == "RELIANCE"
+    assert state.price == 1250.0
+    assert state.freshness_state == "LIVE"
+    assert state.price_status == "VERIFIED_LIVE"
+    assert state.freshness_seconds == 20.0
+
+
