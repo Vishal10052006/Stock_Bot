@@ -167,9 +167,12 @@ class MaahiOrchestrator:
             "--interval",
             str(self.interval),
         ]
+        child_env = os.environ.copy()
+        child_env["STOCK_BOT_RESEARCH_RUNNER_ACTIVE"] = "1"
         proc = subprocess.Popen(
             cmd,
             cwd=str(self.repo_root),
+            env=child_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -194,12 +197,12 @@ class MaahiOrchestrator:
                 try:
                     from research.live.runtime import create_live_research_runtime
                     self._research_runtime = create_live_research_runtime(
-                        symbols=("ITC", "RELIANCE", "TCS", "HDFCBANK", "EICHERMOT"),
+                        symbols=("ITC", "RELIANCE", "TCS", "HDFCBANK", "EICHERMOT", "INFY"),
                         storage_path=self.repo_root / ".stock_bot_runtime" / "research" / "research_documents.jsonl",
                         checkpoint_path=self.repo_root / ".stock_bot_runtime" / "research" / "checkpoints.json",
                         event_store_path=self.repo_root / ".stock_bot_runtime" / "research" / "research_events.jsonl",
                     )
-                    self._research_runtime.start(initial_refresh=False)
+                    self._research_runtime.start(initial_refresh=True)
                 except Exception as exc:
                     self._research_runtime = None
 

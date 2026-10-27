@@ -148,3 +148,45 @@ def test_cert08_records_cadence_violation_as_partial(tmp_path: Path):
     assert evidence["status"] == "PARTIAL"
     assert evidence["cadence_status"] == "PARTIAL"
     assert evidence["sessions"][0]["gap_violation"] is True
+
+
+def test_cert08_cli_entry_point_help_and_execution(tmp_path: Path):
+    """Verify scripts/cert08_paper_soak.py CLI runs standalone without ModuleNotFoundError."""
+    import subprocess
+    import sys
+
+    # 1. Test CLI help flag
+    res_help = subprocess.run(
+        [sys.executable, "scripts/cert08_paper_soak.py", "--help"],
+        capture_output=True,
+        text=True,
+    )
+    assert res_help.returncode == 0
+    assert "CERT-08 paper-soak evidence harness" in res_help.stdout
+
+    # 2. Test CLI execution on mock session
+    session = tmp_path / "cli_session"
+    _write_session(
+        session,
+        start="2026-10-02T09:15:00+05:30",
+        end="2026-10-02T15:15:00+05:30",
+    )
+    out_file = tmp_path / "cert08_out.json"
+    res_run = subprocess.run(
+        [
+            sys.executable,
+            "scripts/cert08_paper_soak.py",
+            str(session),
+            "--required-hours",
+            "6",
+            "--output",
+            str(out_file),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert res_run.returncode == 0
+    assert out_file.exists()
+    evidence = json.loads(out_file.read_text(encoding="utf-8"))
+    assert evidence["status"] == "PASS"
+
