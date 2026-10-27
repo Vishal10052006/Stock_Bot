@@ -215,19 +215,36 @@ Every module is classified under one of five strict statuses:
   - Documented distinct architectural responsibilities across tick latency, circuit breakers, candle freshness, and UI status pills.
   - Verified 100% of claimed persisted record types (`manual_review.jsonl`, `audit.jsonl`, `cycles.jsonl`, `tasks.db`, `memory.db`).
 
-### Phase 08.3: Research Lineage Audit
-- **Status:** `COMPLETE` (Audited 2026-10-25)
+### Phase 08.3: Research-Evidence Lineage & Paper-Decision Journaling
+- **Status:** `COMPLETE` (Audited 2026-10-25; Implemented & Qualified 2026-10-27)
 - **Report:** `docs/PHASE_08_3_RESEARCH_LINEAGE_REPORT.md`
-- **Verdict:** `PASS WITH LIMITATIONS`
+- **Verdict:** `COMPLETE`
 - **Verification Deliverables:**
-  - Traced complete causal lineage across 10 distinct pipeline stages from market bar input to outcome linkage.
-  - Verified join reliability via deterministic cryptographic identifiers (`event_id` $\rightarrow$ `Candle` $\rightarrow$ `signal_id` $\rightarrow$ `review_id` $\rightarrow$ `outcome_id` $\rightarrow$ `cycle_id`).
-  - Strict timezone normalization to UTC; naive datetimes fail closed with `ValueError`.
-  - Verified architectural boundary: human review (`POST /api/review`) records operator decision without broker order submission; live broker execution remains locked (`broker_orders_allowed == 0`).
-  - Verified outcome linkage requires pre-existing `review_id` in journal; singularity enforced (at most one outcome per review).
-  - Standardized transaction friction verified: 2.0 bps fee per side, 5.0 bps slippage per side, 14.0 bps round-trip friction; portfolio accounting equation strictly enforced.
-  - 51/51 targeted lineage tests collected, executed, and passed (100% pass rate).
-  - Safety invariants re-verified: `STOCK_BOT_LIVE_BROKER_ENABLED=false`, `OBSERVATION_ONLY`, `RiskConfig(allow_resize=False)`, Partition 4 `SEALED_PRISTINE`.
+  - **Research-Evidence Lineage Contracts & Causal Enforcer (`research/lineage/`):**
+    - Implemented `ResearchEvidenceRecord` with SHA-256 fingerprinting, tracking `evidence_id`, `dataset_id`, `dataset_version`, `experiment_id`, timestamps (`published_at`, `observed_at`, `available_at`), status (`VALID`, `STALE`, `INVALID`, `INCOMPLETE`, `UNAVAILABLE`), `symbol`, `timeframe`, and provenance.
+    - Implemented `DecisionEvidenceLineage` with 64-character SHA-256 composite lineage hash binding all evidence items and decision context.
+    - Implemented `CausalLineageEnforcer` enforcing point-in-time causal availability (`available_at <= decision_time`), rejecting lookahead violations fail-closed with `CausalAvailabilityError`, and verifying symbol/timeframe consistency.
+    - Implemented `LineageStore` persistent append-only JSONL storage with idempotent deduplication and conflict detection.
+  - **Authoritative Paper-Decision Journaling (`trading/decision/journal.py`):**
+    - Traced all 7 stages: $\text{Research Evidence} \rightarrow \text{Market Context} \rightarrow \text{Prediction} \rightarrow \text{Strategy} \rightarrow \text{Risk} \rightarrow \text{Paper Execution} \rightarrow \text{Outcome}$.
+    - Implemented `PaperDecisionJournal` recording `PaperDecisionJournalEntry` across multi-stage lifecycle (`DECIDED`, `BLOCKED`, `RISK_REJECTED`, `NO_TRADE`, `ORDER_PENDING`, `FILLED`, `CLOSED`, `EXPIRED`).
+    - Captured actual inputs, component versions, prediction probabilities, strategy conditions, risk gate outcomes, paper order fills (fees, slippage), and trade outcome metrics.
+    - Support for delayed outcome resolution without inventing data; idempotent deduplication.
+  - **Subsystem & Pipeline Integration:**
+    - Integrated `CausalLineageEnforcer` into Stage 2 of `DecisionPipeline` (`trading/decision/pipeline.py`), enriching `CanonicalDecisionRecord.evidence_references` with lineage hashes and statuses, and auto-recording to `PaperDecisionJournal`.
+    - Enhanced `TaskType.RESEARCH_INGESTION` in `TaskRegistry` (`jarvis/tasks/registry.py`) to execute lineage and journal integrity audits and log structured `AuditEventType.LINEAGE_VERIFICATION` entries.
+    - Extended `AuditEventType` in `jarvis/core/audit.py` with `LINEAGE_VERIFICATION`, `DECISION_JOURNAL`, and `OUTCOME_LINKAGE`.
+  - **Empirical Test Verification:**
+    - `tests/research/test_evidence_lineage_and_journaling.py`: 14/14 passed (100%).
+    - Complete research test suite: 235/235 passed (100%).
+    - Related decision and lineage integration suites: 48/48 passed (100%).
+    - Jarvis security & task persistence suites: 27/27 passed (100%).
+  - **Safety Invariants Re-verified:**
+    - `STOCK_BOT_LIVE_BROKER_ENABLED=false` (strictly enforced).
+    - `OBSERVATION_ONLY` operational authority.
+    - `RiskConfig(allow_resize=False)` frozen production baseline.
+    - Partition 4 holdout `SEALED_PRISTINE`.
+    - Point-in-time causality: zero future lookahead.
 
 ### Phase 08.4: Operational Observability and Failure-Recovery Audit
 - **Status:** `COMPLETE` (Audited 2026-10-25)

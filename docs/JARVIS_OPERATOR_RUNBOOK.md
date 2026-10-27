@@ -272,3 +272,63 @@ export STOCK_BOT_LIVE_BROKER_ENABLED=false
 
 **Conclusion:** JARVIS is certified as an **Observation, Research, and Human-Review Workspace**. It is NOT authorized for unattended live trade routing.
 
+---
+
+## 14. Production Maintenance and Continuous Verification Operational Procedure
+
+### 14.1 Continuous Verification Workflow Overview
+To sustain operational reliability, maintain audit-readiness, and prevent drift without creating speculative roadmap phases, operators must follow this continuous verification protocol:
+
+```
+[Preflight Safety Check] -> [Release Gate Pipeline] -> [Subsystem Health Audits] -> [Observational Telemetry]
+```
+
+### 14.2 Non-Destructive Maintenance Audit Commands
+
+1. **Safety Preflight & Release Gate Pipeline (Automated Module G05):**
+   ```bash
+   ./.venv/bin/python scripts/run_release_gate.py
+   ```
+   *Pass Criteria:* All 7 gates pass (Safety preflight, 836 static syntax files, security contracts, persistent tasks, strategy lab, full pipeline, and roadmap E2E). Emits `docs/RELEASE_GATE_VERIFICATION_REPORT.json`.
+
+2. **Live Review Environment Boundary Verification:**
+   ```bash
+   ./.venv/bin/python scripts/validate_live_review_env.py
+   ```
+   *Pass Criteria:* Reports `[LIVE-REVIEW PREFLIGHT] CONFIGURATION OK`, `Network calls: False`, `Broker orders: False`, `Execution authority: HUMAN_MANUAL_BUY_SELL`.
+
+3. **Live Market Feed Observation (NSE Trading Session):**
+   ```bash
+   ./.venv/bin/python scripts/smoke_test_upstox_feed.py
+   ./.venv/bin/python scripts/run_phase08_5_stage_b_observation.py
+   ```
+   *Pass Criteria:* Connects to Upstox V3 WebSocket without credential leakage, receives genuine trade/LTPC ticks, 0 clock skew, circuit breaker `CLOSED`, and saves evidence to `paper/sessions/STAGE_B_LIVE_OBSERVATION/`.
+
+4. **Candidate Improvement & Governance Audit:**
+   ```bash
+   ./.venv/bin/pytest tests/candidate_improvement/ -q
+   ```
+   *Pass Criteria:* All 242 tests pass; Partition 4 holdout verified `SEALED_PRISTINE`.
+
+5. **Subsystem Regression Sweeps:**
+   ```bash
+   ./.venv/bin/pytest tests/trading/ tests/desktop/ -q
+   ./.venv/bin/pytest tests/research/ tests/backtesting/ -q
+   ./.venv/bin/pytest tests/jarvis/ -q
+   ```
+   *Pass Criteria:* 100% pass rate across trading (294), research/backtesting (334), and Jarvis core (329).
+
+### 14.3 Maintenance Audit Results (Verified 2026-10-26)
+- **Total Tests Executed:** 1,470 tests executed; 1,470 passed (0 failed, 0 skipped).
+- **Static Compilation:** 836 Python source files validated without syntax errors.
+- **Release Gate Duration:** 21.41s (Manifest SHA-256: `3f12cfb89162e6326236907bf441be60f752f27ecbc0f36e31523b480f4bd4c9`).
+- **Live Safety Invariant:** `LIVE_LOCKED` verified enforced; `STOCK_BOT_LIVE_BROKER_ENABLED=false`.
+- **Risk Invariant:** `RiskConfig(allow_resize=False)` verified frozen.
+- **Holdout Invariant:** Partition 4 (`2026-09-16` to `2026-10-24`) verified `SEALED_PRISTINE` via `HoldoutGuard`.
+
+### 14.4 Remaining Operational Risks & Manual Run Procedures
+1. **Upstox Daily Token Expiry:** Upstox OAuth2 tokens expire daily at 03:30 AM IST. Operator must obtain a fresh access token before the morning NSE market opening and update `.env` via `STOCK_BOT_ENV_FILE` or environment variables without committing secrets to Git.
+2. **Desktop UI Observation Confinement:** The desktop server (`desktop/server.py`) operates strictly under `OBSERVATION_ONLY` authority. Any browser turn attempting `buy`, `sell`, or broker order placement is rejected fail-closed at the `IntentParser` and `PermissionManager` boundaries.
+3. **Repository Tree Stewardship:** Working tree changes (e.g. uncommitted features in `jarvis/`, `desktop/`, and governance records) must never be cleaned or reset using destructive Git operations (`git reset --hard` or `git clean -fd`). All operational maintenance must run non-destructively.
+
+

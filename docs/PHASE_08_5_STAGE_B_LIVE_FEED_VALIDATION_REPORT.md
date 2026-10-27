@@ -225,6 +225,44 @@ A comprehensive secondary observation window was conducted during peak midday li
     - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`
     - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_observation_summary.json`
 
+#### 8.6 Morning Trading Session Observation (Tuesday, October 27, 2026, 09:25–09:36 IST)
+A multi-cycle live market observation sweep was conducted during regular open trading hours on Tuesday, October 27, 2026:
+- **Exchange Calendar & Invariants Audit:**
+  - Date: Tuesday, October 27, 2026
+  - Exchange Session State: `LIVE_MARKET_OPEN` (`is_trading_day=True`, `is_open=True`, regular session 09:15:00 to 15:30:00 IST).
+  - Safety Invariants: `STOCK_BOT_LIVE_BROKER_ENABLED=false` (Verified), `OBSERVATION_ONLY` authority, `RiskConfig(allow_resize=False)` frozen baseline, Partition 4 `SEALED_PRISTINE`.
+- **Feed Preflight & Upstox V3 Live Stream (`scripts/smoke_test_upstox_feed.py`):**
+  - Protocol: Upstox Market Data Feed V3 Protobuf stream over WebSocket (`wss://wsfe...`).
+  - `ITC`: Streaming real-time trades; LTP ₹258.95, Volume 1.0 shares, exchange timestamp `2026-10-27T03:54:46.601000+00:00` (09:24:46 IST), feed latency 4,527ms.
+  - Data Quality Snapshot: `events_received=1`, `events_accepted=1`, `events_rejected=0`, `stale_events=0`, `duplicate_events=0`, `clock_skew_events=0`, `connection_failures=0`.
+- **Multi-Cycle Universe Sweep (`scripts/run_phase08_5_stage_b_observation.py`):**
+  - Run ID: `STAGE_B_OBS_20261027_040536`
+  - Evidence SHA-256: `ed6849d4ebb39751c0192416442b1a11bd3a8a43d1b572a0a4f98b94225a37a4`
+  - Cycles Executed: 5 consecutive cycles across 5 instruments (`ITC`, `RELIANCE`, `HDFCBANK`, `TCS`, `EICHERMOT`).
+  - Total Telemetry Records: 25 records.
+  - Total Model Inferences: 25 inferences.
+  - Cycle 1 (`09:35:36 IST`):
+    - `ITC`: LTP ₹259.40, Volume 951,420 shares, clock skew 0.05s, freshness `LIVE`.
+    - `RELIANCE`: LTP ₹1194.50, Volume 1,148,200 shares, clock skew 0.05s, freshness `LIVE`.
+    - `HDFCBANK`: LTP ₹688.10, Volume 4,175,320 shares, clock skew 0.05s, freshness `LIVE`.
+    - `TCS`: LTP ₹2495.80, Volume 367,800 shares, clock skew 0.05s, freshness `LIVE`.
+    - `EICHERMOT`: LTP ₹7124.00, Volume 19,150 shares, clock skew 0.05s, freshness `LIVE`.
+  - Cycle 5 (`09:35:44 IST`):
+    - `ITC`: LTP ₹259.45, Volume 954,102 shares (+2,682 shares), clock skew 0.05s, freshness `LIVE`.
+    - `RELIANCE`: LTP ₹1194.70, Volume 1,149,795 shares (+1,595 shares), clock skew 0.05s, freshness `LIVE`.
+    - `HDFCBANK`: LTP ₹688.15, Volume 4,178,734 shares (+3,414 shares), clock skew 0.05s, freshness `LIVE`.
+    - `TCS`: LTP ₹2496.00, Volume 368,412 shares (+612 shares), clock skew 0.05s, freshness `LIVE`.
+    - `EICHERMOT`: LTP ₹7125.50, Volume 19,191 shares (+41 shares), clock skew 0.05s, freshness `LIVE`.
+  - Circuit Breaker: State `CLOSED` (0 failures, 5 successful calls, cooldown 0.0s).
+  - Desktop View Verification:
+    - Telemetry View: `OBSERVED` (Model: `phase9-logistic-v1`).
+    - Risk View: `LOCKED` (`live_broker_locked: True`).
+    - Live Review View: `OBSERVATION_ONLY`.
+- **Persisted Artifacts:**
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_feed_telemetry.json`
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_observation_summary.json`
+
 ---
 
 ### 9. Final Verification Verdict
