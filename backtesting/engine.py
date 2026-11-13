@@ -127,16 +127,20 @@ class HistoricalBacktestEngine:
         self,
         *,
         config: BacktestConfig | None = None,
-        strategy_config: BaselineStrategyConfig | None = None,
+        strategy_config: BaselineStrategyConfig | StrategyConfig | None = None,
         runtime: PaperTradingRuntime | None = None,
         broker: BrokerSimulator | None = None,
         lifecycle: PaperTradeLifecycle | None = None,
         risk_engine: RiskEngine | None = None,
+        strategy_engine: StrategyEngine | None = None,
     ) -> None:
         self.config = config or BacktestConfig()
-        self.strategy_engine = StrategyEngine(
-            StrategyEngine.coerce_config(strategy_config)
-        )
+        if strategy_engine is not None:
+            self.strategy_engine = strategy_engine
+        else:
+            self.strategy_engine = StrategyEngine(
+                StrategyEngine.coerce_config(strategy_config)
+            )
         if broker is not None and runtime is not None:
             raise ValueError("provide either broker or runtime, not both")
         self.broker = broker or BrokerSimulator(runtime=runtime)
@@ -281,10 +285,14 @@ class HistoricalBacktestEngine:
             "lower_low",
             "lower_high",
         )
+        pred = row.get("prediction", None) if hasattr(row, "get") else None
+        if pred is not None and pd.isna(pred):
+            pred = None
         return StrategyInput(
             timestamp=timestamp,
             symbol=symbol,
             decision_features={column: row[column] for column in required},
+            prediction=pred,
             regime=str(row["regime"]),
             regime_probability=float(row["regime_probability"]),
         )

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from typing import TYPE_CHECKING
+
 from .baseline import evaluate_row
 from .models import (
     BaselineStrategyConfig,
@@ -15,6 +17,9 @@ from .models import (
     StrategyInput,
 )
 from .policy import prediction_allows_direction, prediction_evidence
+
+if TYPE_CHECKING:
+    from .economic_edge import EconomicEdgeEvaluator
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,8 +33,13 @@ class StrategyTrace:
 class StrategyEngine:
     """Canonical quantitative trading decision layer."""
 
-    def __init__(self, config: StrategyConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: StrategyConfig | None = None,
+        economic_evaluator: EconomicEdgeEvaluator | None = None,
+    ) -> None:
         self.config = config or StrategyConfig()
+        self.economic_evaluator = economic_evaluator
 
     @staticmethod
     def coerce_config(
@@ -85,6 +95,7 @@ class StrategyEngine:
             ("ANALYSIS_FILTER", self._analysis_reason(strategy_input, baseline.direction)),
             ("LIQUIDITY_FILTER", self._liquidity_reason(strategy_input)),
             ("COST_FILTER", self._cost_reason(strategy_input)),
+            ("ECONOMIC_EDGE_FILTER", self._economic_edge_reason(strategy_input, baseline.direction)),
         )
 
         for stage, reason in checks:
@@ -244,6 +255,46 @@ class StrategyEngine:
             return NoTradeReason.COST_TOO_HIGH
         if value.cost_estimate is not None and value.cost_estimate < 0:
             return NoTradeReason.INVALID_INPUT
+        return None
+
+    def _economic_edge_reason(
+        self,
+        value: StrategyInput,
+        direction: StrategyDirection,
+    ) -> NoTradeReason | None:
+        if self.economic_evaluator is None or direction is StrategyDirection.NO_TRADE:
+            return None
+
+        pred = value.prediction
+        exp_ret = getattr(pred, "expected_return", None) if pred is not None else None
+        if exp_ret is None and "expected_return" in value.decision_features:
+            exp_ret = value.decision_features["expected_return"]
+
+        if exp_ret is None:
+            return None
+
+        uncertainty = getattr(pred, "uncertainty", 0.0) if pred is not None else 0.0
+        if not uncertainty and "uncertainty" in value.decision_features:
+            uncertainty = float(value.decision_features["uncertainty"])
+
+        probs_dict = {}
+        probs_df = getattr(pred, "probabilities", None) if pred is not None else None
+        if probs_df is not None and not probs_df.empty:
+            for col in probs_df.columns:
+                probs_dict[col] = float(probs_df.iloc[0][col])
+
+        econ_res = self.economic_evaluator.evaluate(
+            timestamp=value.timestamp,
+            symbol=value.symbol,
+            probabilities=probs_dict,
+            expected_return=float(exp_ret),
+            uncertainty=float(uncertainty),
+            direction_candidate=direction.value,
+        )
+
+        if not econ_res.is_economically_viable:
+            return NoTradeReason.EXPECTED_VALUE_BELOW_THRESHOLD
+
         return None
 
     def _reject(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Mapping
 
 import pandas as pd
@@ -240,19 +241,48 @@ def build_v1_hard_gate_report(
         reasons["strategy_approved"] = "Strategy does not approve an actionable direction."
 
     risk_status = str(getattr(getattr(risk, "status", None), "value", getattr(risk, "status", "")))
-    states["risk_approved"] = (
-        risk_status == "APPROVED"
-        and risk_context is not None
-        and bool(getattr(risk_context, "market_data_valid", False))
-        and bool(getattr(risk_context, "system_ready", False))
-        and not bool(getattr(risk_context, "kill_switch_active", False))
-    )
-    if not states["risk_approved"]:
-        reasons["risk_approved"] = f"Risk status is {risk_status or 'UNKNOWN'}."
+    ks_state = getattr(risk_context, "kill_switch_state", None) if risk_context is not None else None
+    ks_is_unknown = False
+    ks_is_active = False
+    if ks_state is not None:
+        ks_is_unknown = getattr(ks_state, "is_unknown", False) or getattr(ks_state, "status", None) == "UNKNOWN"
+        ks_is_active = getattr(ks_state, "active", False) or getattr(ks_state, "status", None) == "ACTIVE"
 
-    states["portfolio_approved"] = bool(portfolio_approved)
-    if not states["portfolio_approved"]:
+    gross_exp = getattr(risk_context, "gross_exposure", None) if risk_context is not None else None
+    realized_pnl = getattr(risk_context, "realized_pnl", None) if risk_context is not None else None
+    unrealized_pnl = getattr(risk_context, "unrealized_pnl", None) if risk_context is not None else None
+
+    risk_failure_reasons = []
+    if risk_status != "APPROVED":
+        risk_failure_reasons.append(f"Risk status is {risk_status or 'UNKNOWN'}")
+    if risk_context is None:
+        risk_failure_reasons.append("Risk context unavailable")
+    else:
+        if not bool(getattr(risk_context, "market_data_valid", False)):
+            risk_failure_reasons.append("Market data invalid")
+        if not bool(getattr(risk_context, "system_ready", False)):
+            risk_failure_reasons.append("Risk system not ready")
+        if bool(getattr(risk_context, "kill_switch_active", False)) or ks_is_active:
+            risk_failure_reasons.append("Kill switch active")
+        if ks_is_unknown:
+            risk_failure_reasons.append("Kill switch UNKNOWN")
+        if gross_exp is None or not math.isfinite(float(gross_exp)) or float(gross_exp) < 0:
+            risk_failure_reasons.append("Gross exposure unavailable or invalid")
+        if realized_pnl is None or not math.isfinite(float(realized_pnl)) or unrealized_pnl is None or not math.isfinite(float(unrealized_pnl)):
+            risk_failure_reasons.append("Daily loss tracking unavailable or invalid")
+
+    states["risk_approved"] = len(risk_failure_reasons) == 0
+    if not states["risk_approved"]:
+        reasons["risk_approved"] = "; ".join(risk_failure_reasons)
+
+    if not portfolio_approved:
+        states["portfolio_approved"] = False
         reasons["portfolio_approved"] = "Portfolio gate did not approve the candidate."
+    elif risk_context is None or getattr(risk_context, "available_equity", None) is None:
+        states["portfolio_approved"] = False
+        reasons["portfolio_approved"] = "Portfolio state unavailable."
+    else:
+        states["portfolio_approved"] = True
 
     entry = getattr(getattr(decision, "risk_assessment", None), "entry_price", None)
     stop = getattr(getattr(decision, "risk_assessment", None), "stop_price", None)
