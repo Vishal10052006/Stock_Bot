@@ -17,10 +17,24 @@ __all__ += ["PortfolioContext", "build_portfolio_context", "CrossAssetContext", 
 
 from .explanation_audit import ExplanationAuditResult, audit_decision_explanation
 from .scanner import StockScannerRow, StockScannerSnapshot, StockScannerStore
+from .top_selection import (
+    CandidateRankingWeights,
+    CandidateRejection,
+    RankedIntradayCandidate,
+    TopIntradaySelectionEngine,
+    TopIntradaySelectionResult,
+    select_top_intraday_candidates,
+)
 __all__ += [
     "ExplanationAuditResult",
     "audit_decision_explanation",
     "StockScannerRow",
     "StockScannerSnapshot",
     "StockScannerStore",
+    "CandidateRankingWeights",
+    "CandidateRejection",
+    "RankedIntradayCandidate",
+    "TopIntradaySelectionEngine",
+    "TopIntradaySelectionResult",
+    "select_top_intraday_candidates",
 ]
