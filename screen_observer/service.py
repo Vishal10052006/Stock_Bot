@@ -11,6 +11,8 @@ Invariants:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
+from pathlib import Path
 import threading
 import time
 from typing import Any, Mapping, Sequence
@@ -32,6 +34,37 @@ from .runtime import ScreenEvent, ScreenObserverRuntime
 from .validation import ScreenValidationResult, validate_screen_observation
 from desktop.read_models import ScreenObserverPanelState
 
+DEFAULT_SCREEN_PERMISSION_PATH = Path(".stock_bot_runtime/screen_observer/permission_state.json")
+
+
+def load_screen_permission(path: Path | str | None = None) -> bool:
+    """Load persisted screen capture permission state, failing closed to False."""
+    p = Path(path) if path is not None else DEFAULT_SCREEN_PERMISSION_PATH
+    if not p.exists():
+        return False
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return bool(data.get("permission_granted", False))
+    except Exception:
+        return False
+
+
+def save_screen_permission(granted: bool, reason: str = "", path: Path | str | None = None) -> None:
+    """Atomically save screen capture permission state to disk."""
+    p = Path(path) if path is not None else DEFAULT_SCREEN_PERMISSION_PATH
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        temp_p = p.with_suffix(".tmp")
+        data = {
+            "permission_granted": bool(granted),
+            "reason": str(reason),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        temp_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        temp_p.replace(p)
+    except Exception:
+        pass
+
 
 class ScreenObserverService:
     """Service facade providing permission management, capture lifecycle, reconciliation, and validation."""
@@ -42,13 +75,25 @@ class ScreenObserverService:
         observer: ScreenObserver | None = None,
         runtime: ScreenObserverRuntime | None = None,
         permission_manager: Any | None = None,
-        default_permission: bool = False,
+        default_permission: bool | None = None,
         capture_backend: CaptureBackend | None = None,
         window_detector: WindowDetector | None = None,
         region_detector: TradingViewRegionDetector | None = None,
         allow_fallback_desktop: bool = True,
+        permission_state_path: Path | str | None = None,
     ) -> None:
         self._lock = threading.Lock()
+        self._permission_state_path = (
+            Path(permission_state_path)
+            if permission_state_path is not None
+            else DEFAULT_SCREEN_PERMISSION_PATH
+        )
+
+        # Check persisted permission if not explicitly overridden
+        if default_permission is not None:
+            eff_permission = bool(default_permission)
+        else:
+            eff_permission = load_screen_permission(self._permission_state_path)
 
         # Initialize or adapt permission manager
         if permission_manager is not None:
@@ -56,7 +101,7 @@ class ScreenObserverService:
         else:
             try:
                 from maahi.hardening import PermissionManager, PermissionType
-                default_granted = [PermissionType.SCREEN_CAPTURE] if default_permission else []
+                default_granted = [PermissionType.SCREEN_CAPTURE] if eff_permission else []
                 self._permission_manager = PermissionManager(default_granted=default_granted)
             except ImportError:
                 # Lightweight fallback permission manager
@@ -72,7 +117,7 @@ class ScreenObserverService:
                     def require(self, perm: Any) -> None:
                         if not self._granted:
                             raise PermissionError("Screen capture permission not granted.")
-                self._permission_manager = _SimplePermissionManager(granted=default_permission)
+                self._permission_manager = _SimplePermissionManager(granted=eff_permission)
 
         # Initialize underlying observer
         self._observer = observer or ScreenObserver(
@@ -135,6 +180,7 @@ class ScreenObserverService:
             except (AttributeError, ImportError):
                 if hasattr(self._permission_manager, "grant"):
                     self._permission_manager.grant("SCREEN_CAPTURE", reason=reason)
+            save_screen_permission(True, reason=reason, path=self._permission_state_path)
 
     def revoke_permission(self, reason: str = "Operator revoke via desktop shell") -> None:
         """Explicitly revoke screen capture permission and pause/stop any active background runtime."""
@@ -145,6 +191,7 @@ class ScreenObserverService:
             except (AttributeError, ImportError):
                 if hasattr(self._permission_manager, "revoke"):
                     self._permission_manager.revoke("SCREEN_CAPTURE", reason=reason)
+            save_screen_permission(False, reason=reason, path=self._permission_state_path)
 
             # Fail closed: pause running capture loop immediately
             if self._runtime.running and not self._runtime.paused:
@@ -166,10 +213,14 @@ class ScreenObserverService:
         """Start continuous screen observation in background."""
         if not self.is_permission_granted():
             raise PermissionError("Cannot start screen observation: Permission denied.")
+        with self._lock:
+            self._stopped_explicitly = False
         self._runtime.start()
 
     def stop_continuous(self, timeout: float = 5.0) -> None:
         """Stop background observation."""
+        with self._lock:
+            self._stopped_explicitly = True
         self._runtime.stop(timeout=timeout)
 
     def pause_continuous(self) -> None:
@@ -279,10 +330,58 @@ class ScreenObserverService:
         else:
             self._latest_reconciliation = None
 
-    def get_panel_state(self) -> ScreenObserverPanelState:
+    def observe_image(
+        self,
+        image_data: bytes | Any,
+        *,
+        market_symbol: str | None = None,
+        market_timeframe: str | None = None,
+        market_price: float | None = None,
+    ) -> ScreenObserverPanelState:
+        """Process an uploaded or supplied screenshot directly through the observation pipeline."""
+        if not self.is_permission_granted():
+            with self._lock:
+                self._last_error = "Screen capture permission not granted."
+                return self._build_panel_state_locked(lifecycle="PERMISSION_DENIED")
+
+        with self._lock:
+            self._cached_market_symbol = market_symbol or self._cached_market_symbol
+            self._cached_market_timeframe = market_timeframe or self._cached_market_timeframe
+            self._cached_market_price = market_price if market_price is not None else self._cached_market_price
+
+        try:
+            import io
+            from PIL import Image
+            import numpy as np
+
+            if isinstance(image_data, (bytes, bytearray)):
+                pil_img = Image.open(io.BytesIO(image_data)).convert("RGB")
+                img_arr = np.array(pil_img)
+            else:
+                img_arr = image_data
+
+            ts = pd.Timestamp.now(tz="UTC")
+            observation = self._observer.observe(observed_at=ts, image=img_arr)
+            with self._lock:
+                self._latest_observation = observation
+                self._last_error = observation.error
+                self._last_update_timestamp = datetime.now(timezone.utc).isoformat()
+                self._validate_and_reconcile_locked(
+                    observation,
+                    market_symbol=self._cached_market_symbol,
+                    market_timeframe=self._cached_market_timeframe,
+                    market_price=self._cached_market_price,
+                )
+                return self._build_panel_state_locked()
+        except Exception as exc:
+            with self._lock:
+                self._last_error = str(exc)
+                return self._build_panel_state_locked(lifecycle="ERROR")
+
+    def get_panel_state(self, lifecycle: str | None = None) -> ScreenObserverPanelState:
         """Return the current strongly-typed ScreenObserverPanelState for the desktop interface."""
         with self._lock:
-            return self._build_panel_state_locked()
+            return self._build_panel_state_locked(lifecycle=lifecycle)
 
     def _build_panel_state_locked(
         self,
@@ -290,16 +389,29 @@ class ScreenObserverService:
     ) -> ScreenObserverPanelState:
         """Construct ScreenObserverPanelState from current internal service state."""
         perm_granted = self.is_permission_granted()
-        effective_lifecycle = lifecycle or self.lifecycle_state
+        if lifecycle in ("RUNNING", "PAUSED", "READY", "STOPPED", "PERMISSION_DENIED", "ERROR"):
+            effective_lifecycle = lifecycle
+        elif not perm_granted:
+            effective_lifecycle = "STOPPED"
+        elif self._runtime.running and not self._runtime.paused:
+            effective_lifecycle = "RUNNING"
+        elif self._runtime.paused:
+            effective_lifecycle = "PAUSED"
+        elif getattr(self, "_stopped_explicitly", False):
+            effective_lifecycle = "STOPPED"
+        else:
+            effective_lifecycle = "READY"
+        perm_state = "GRANTED" if perm_granted else ("DENIED" if (self._last_error and "denied" in str(self._last_error).lower()) else "REVOKED")
 
         obs = self._latest_observation
         val = self._latest_validation
         rec = self._latest_reconciliation
 
         if obs is None:
+            eff_cap = "PERMISSION_DENIED" if not perm_granted else "IDLE"
             return ScreenObserverPanelState(
                 observed_at=None,
-                capture_status="PERMISSION_DENIED" if not perm_granted else "UNAVAILABLE",
+                capture_status=eff_cap,
                 target_window={},
                 chart_detected=False,
                 chart_confidence=None,
@@ -315,6 +427,7 @@ class ScreenObserverService:
                 authority="OBSERVATION_ONLY",
                 lifecycle_state=effective_lifecycle,
                 permission_granted=perm_granted,
+                permission_state=perm_state,
                 error=self._last_error,
                 discrepancies=(),
                 validation_reasons=(),
@@ -323,6 +436,7 @@ class ScreenObserverService:
                 screen_ltp=None,
                 last_update_timestamp=self._last_update_timestamp,
                 field_uncertainties={},
+                preview_image=None,
             )
 
         # Extract target window
@@ -336,17 +450,25 @@ class ScreenObserverService:
             "height": tgt.height,
         } if tgt is not None else {}
 
-        # Capture status
+        # Capture status and lifecycle
         if not perm_granted:
             capture_status = "PERMISSION_DENIED"
+            effective_lifecycle = "STOPPED"
+            chart_detected = False
         elif obs.status == "CAPTURE_FAILED":
             capture_status = "CAPTURE_FAILED"
+            effective_lifecycle = "STOPPED"
+            chart_detected = False
         elif obs.status == "NO_TARGET_WINDOW":
             capture_status = "NO_TARGET_WINDOW"
+            effective_lifecycle = "STOPPED"
+            chart_detected = False
         elif obs.image is not None or obs.chart.detected:
             capture_status = "CAPTURED"
+            chart_detected = obs.chart.detected
         else:
             capture_status = "READY"
+            chart_detected = obs.chart.detected
 
         ocr_st = obs.ocr_result.status if obs.ocr_result else ("READY" if obs.ocr_text else "UNAVAILABLE")
 
@@ -367,13 +489,32 @@ class ScreenObserverService:
             for k, v in obs.field_uncertainties.items()
         }
 
+        # Ephemeral preview thumbnail (processed purely in-memory)
+        preview_b64 = None
+        if obs.image is not None:
+            try:
+                import io
+                import base64
+                from PIL import Image
+                from .vision import _as_rgb_array
+                rgb = _as_rgb_array(obs.image)
+                pil_img = Image.fromarray(rgb)
+                if pil_img.width > 720:
+                    ratio = 720.0 / pil_img.width
+                    pil_img = pil_img.resize((720, int(pil_img.height * ratio)), Image.Resampling.BILINEAR)
+                buf = io.BytesIO()
+                pil_img.save(buf, format="JPEG", quality=65, optimize=True)
+                preview_b64 = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+            except Exception:
+                preview_b64 = None
+
         return ScreenObserverPanelState(
             observed_at=obs.observed_at.isoformat() if hasattr(obs.observed_at, "isoformat") else str(obs.observed_at),
             capture_status=capture_status,
             target_window=target_dict,
-            chart_detected=obs.chart.detected,
-            chart_confidence=obs.chart.confidence,
-            ocr_status=ocr_st,
+            chart_detected=chart_detected,
+            chart_confidence=obs.chart.confidence if perm_granted else None,
+            ocr_status=ocr_st if perm_granted else "UNAVAILABLE",
             symbol=obs.symbol,
             timeframe=obs.timeframe,
             indicators=obs.indicators,
@@ -385,6 +526,7 @@ class ScreenObserverService:
             authority="OBSERVATION_ONLY",
             lifecycle_state=effective_lifecycle,
             permission_granted=perm_granted,
+            permission_state=perm_state,
             error=self._last_error or obs.error,
             discrepancies=discrepancies,
             validation_reasons=val_reasons,
@@ -393,4 +535,5 @@ class ScreenObserverService:
             screen_ltp=screen_ltp,
             last_update_timestamp=self._last_update_timestamp,
             field_uncertainties=field_uncs,
+            preview_image=preview_b64,
         )

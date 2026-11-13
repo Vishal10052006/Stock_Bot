@@ -113,7 +113,24 @@ class TradingViewRegionDetector:
         ocr_result: Any | None = None,
     ) -> ChartObservation:
         if window is None:
-            return ChartObservation(detected=False)
+            if image is not None:
+                try:
+                    from .vision import _as_rgb_array
+                    rgb_tmp = _as_rgb_array(image)
+                    h_tmp, w_tmp = rgb_tmp.shape[:2]
+                    window = WindowObservation(
+                        title="Desktop / Display",
+                        application="Desktop",
+                        left=0,
+                        top=0,
+                        width=w_tmp,
+                        height=h_tmp,
+                        is_active=True,
+                    )
+                except Exception:
+                    return ChartObservation(detected=False)
+            else:
+                return ChartObservation(detected=False)
 
         # Metadata-only compatibility path used by older callers/tests.
         header = min(120, max(24, window.height // 8))

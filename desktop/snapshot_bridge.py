@@ -361,6 +361,7 @@ class RuntimeSnapshotBridge:
 
             views = data.get("views")
             if isinstance(views, dict):
+                enriched["views"] = views
                 chart = views.get("chart")
                 if isinstance(chart, dict):
                     enriched["candles"] = chart.get("candles", ())
@@ -368,6 +369,10 @@ class RuntimeSnapshotBridge:
                 charts = views.get("charts")
                 if isinstance(charts, dict):
                     enriched["all_charts"] = charts
+                    enriched["charts"] = charts
+                charts_meta = views.get("charts_meta")
+                if isinstance(charts_meta, dict):
+                    enriched["charts_meta"] = charts_meta
                 conf = views.get("confirmation_profile") or data.get("confirmation_profile")
                 if isinstance(conf, dict):
                     enriched["confirmation_profile"] = conf
@@ -650,18 +655,36 @@ class RuntimeSnapshotBridge:
         symbol = si.get("symbol") or market.get("symbol")
         timeframe = si.get("timeframe") or market.get("timeframe")
 
+        from screen_observer.service import DEFAULT_SCREEN_PERMISSION_PATH, load_screen_permission
+        if DEFAULT_SCREEN_PERMISSION_PATH.exists():
+            perm_granted = load_screen_permission(DEFAULT_SCREEN_PERMISSION_PATH)
+        else:
+            perm_granted = si.get("permission_granted")
+            if perm_granted is None:
+                perm_granted = False
+
+        eff_status = si.get("capture_status") or si.get("status", "OBSERVED")
+        if not perm_granted and eff_status in ("CAPTURED", "READY", "OBSERVED"):
+            eff_status = "IDLE"
+        eff_lifecycle = si.get("lifecycle_state")
+        if not perm_granted:
+            eff_lifecycle = "STOPPED"
+        elif not eff_lifecycle:
+            eff_lifecycle = "READY"
+
         obs = {
             "observed_at": si.get("observed_at") or si.get("last_successful_update"),
-            "image": b"screen_ready" if si.get("status") == "READY" or si.get("capture_status") in ("CAPTURED", "READY") else None,
+            "image": b"screen_ready" if (perm_granted and (si.get("status") == "READY" or si.get("capture_status") in ("CAPTURED", "READY"))) else None,
             "target_window": si.get("target_window") if isinstance(si.get("target_window"), dict) else {"title": si.get("active_window", "")},
-            "chart": {"detected": bool(si.get("chart_detected", True)), "confidence": si.get("chart_confidence") or si.get("confidence")},
-            "ocr_result": {"status": si.get("ocr_status") or si.get("status", "UNAVAILABLE")},
+            "chart": {"detected": bool(si.get("chart_detected", True)) if perm_granted else False, "confidence": (si.get("chart_confidence") or si.get("confidence")) if perm_granted else None},
+            "ocr_result": {"status": (si.get("ocr_status") or si.get("status", "UNAVAILABLE")) if perm_granted else "UNAVAILABLE"},
             "symbol": symbol,
             "timeframe": timeframe,
             "confidence": si.get("confidence") if isinstance(si.get("confidence"), dict) else {"detection": si.get("confidence")},
-            "status": si.get("capture_status") or si.get("status", "OBSERVED"),
-            "permission_granted": bool(si.get("permission_granted", False)),
-            "lifecycle_state": si.get("lifecycle_state", "READY"),
+            "status": eff_status,
+            "permission_granted": bool(perm_granted),
+            "permission_state": "GRANTED" if perm_granted else ("DENIED" if si.get("error") else "REVOKED"),
+            "lifecycle_state": eff_lifecycle,
             "error": si.get("error"),
         }
         reconc = {

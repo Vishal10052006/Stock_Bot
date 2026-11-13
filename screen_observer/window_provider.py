@@ -38,12 +38,22 @@ class LinuxWindowProvider:
             return ()
 
         try:
+            import os
+            env = dict(os.environ)
+            if not env.get("DISPLAY"):
+                for candidate in (":0", ":1", ":0.0"):
+                    if os.path.exists(f"/tmp/.X11-unix/X{candidate.split(':')[1].split('.')[0]}"):
+                        env["DISPLAY"] = candidate
+                        break
+                if not env.get("DISPLAY"):
+                    env["DISPLAY"] = ":0"
             result = subprocess.run(
                 self.command,
                 check=True,
                 capture_output=True,
                 text=True,
                 timeout=self.timeout_seconds,
+                env=env,
             )
         except (OSError, subprocess.SubprocessError):
             return ()

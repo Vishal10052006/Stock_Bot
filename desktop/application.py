@@ -58,7 +58,7 @@ class DesktopApplication:
         ("timeline", "Decision Timeline"),
         ("telemetry", "Model Telemetry"),
         ("risk", "Risk"),
-        ("paper", "Paper Account"),
+        ("paper", "Paper Trading"),
         ("replay", "Session Replay"),
     )
 
@@ -67,9 +67,7 @@ class DesktopApplication:
         ("memory", "Memory & Context"),
     )
 
-    CHAT_VIEW_ORDER = (
-        ("chat", "Jarvis Assistant"),
-    )
+    CHAT_VIEW_ORDER = ()
 
     LIVE_REVIEW_VIEW_ORDER = (
         ("live_review", "Live Market Review"),
@@ -80,7 +78,7 @@ class DesktopApplication:
     )
 
     NOTIFICATIONS_VIEW_ORDER = (
-        ("notifications", "Notifications"),
+        ("notifications", "Notification & News"),
     )
 
     VIEW_ORDER = BASE_VIEW_ORDER
@@ -187,6 +185,7 @@ class DesktopApplication:
         include_health: bool = False,
         include_notifications: bool = False,
         include_unified: bool = False,
+        include_observation: bool = False,
         snapshot_bridge: Any | None = None,
         timeline_reader: Any | None = None,
         replay_controller: Any | None = None,
@@ -196,10 +195,11 @@ class DesktopApplication:
     ) -> None:
         if include_unified:
             include_jarvis = True
-            include_chat = True
+            include_chat = False
             include_live_review = True
             include_health = True
             include_notifications = True
+            include_observation = True
 
         self.include_jarvis = include_jarvis
         self.include_chat = include_chat
@@ -207,6 +207,7 @@ class DesktopApplication:
         self.include_health = include_health
         self.include_notifications = include_notifications
         self.include_unified = include_unified
+        self.include_observation = include_observation
         self.snapshot_bridge = snapshot_bridge
         self.timeline_reader = timeline_reader
         self.replay_controller = replay_controller
@@ -217,6 +218,8 @@ class DesktopApplication:
         order = list(self.BASE_VIEW_ORDER)
         if include_live_review:
             order.insert(0, ("live_review", "Live Market Review"))
+        if include_observation:
+            order.append(("observation", "Controlled Observation"))
         if include_health:
             order.append(("health", "System Health"))
         if include_jarvis:
@@ -224,7 +227,7 @@ class DesktopApplication:
         if include_chat:
             order.extend(self.CHAT_VIEW_ORDER)
         if include_notifications:
-            order.append(("notifications", "Notifications"))
+            order.append(("notifications", "Notification & News"))
 
         self.active_view_order = tuple(order)
         self.shell = DesktopShell(
@@ -270,6 +273,7 @@ class DesktopApplication:
         screen_service: Any = None,
         telemetry: Any = None,
         model_telemetry: Any = None,
+        observation: Any = None,
     ) -> DesktopSnapshot:
         # 1. Resolve snapshot payload via bridge or explicit path
         resolved_snap = None
@@ -310,7 +314,11 @@ class DesktopApplication:
             resolved_val = screen_validation
         else:
             snap_obs, snap_reconc, snap_val = RuntimeSnapshotBridge.extract_screen_payload(resolved_snap)
-            if snap_obs is not None:
+            if screen_service is not None and getattr(screen_service, "_latest_observation", None) is not None:
+                resolved_screen = screen_service.get_panel_state()
+                resolved_reconc = screen_reconciliation
+                resolved_val = screen_validation
+            elif snap_obs is not None:
                 resolved_screen = snap_obs
                 resolved_reconc = screen_reconciliation if screen_reconciliation is not None else snap_reconc
                 resolved_val = screen_validation if screen_validation is not None else snap_val
@@ -419,6 +427,7 @@ class DesktopApplication:
                 reconciliation=resolved_reconc,
                 validation=resolved_val,
                 screen_service=screen_service,
+                permission_granted=screen_service.is_permission_granted() if screen_service is not None and hasattr(screen_service, "is_permission_granted") else None,
             ).as_dict(),
             "timeline": timeline.as_dict(),
             "telemetry": build_model_telemetry(
@@ -450,7 +459,7 @@ class DesktopApplication:
                 memory_service=memory_service
             ).as_dict()
 
-        if self.include_chat or orchestrator is not None:
+        if self.include_chat and orchestrator is not None:
             views["chat"] = build_conversation_panel(
                 orchestrator=orchestrator,
                 conversation_id=conversation_id,
@@ -498,6 +507,17 @@ class DesktopApplication:
                 notification_sink=active_sink,
                 audit_log=active_audit,
             ).as_dict()
+
+        if (
+            self.include_observation
+            or self.include_unified
+            or observation is not None
+        ):
+            if observation is not None:
+                views["observation"] = observation if isinstance(observation, dict) else observation.as_dict()
+            else:
+                from desktop.read_models import build_controlled_observation_workspace
+                views["observation"] = build_controlled_observation_workspace()
 
         # Preserve exact active view ordering for navigation and views consistency
         ordered_views = {
@@ -559,9 +579,11 @@ class UnifiedDesktopApplication(DesktopApplication):
         notification_sink: Any | None = None,
         audit_log: Any | None = None,
         monitoring: Any | None = None,
+        include_observation: bool = True,
     ) -> None:
         super().__init__(
             include_unified=True,
+            include_observation=include_observation,
             snapshot_bridge=snapshot_bridge,
             timeline_reader=timeline_reader,
             replay_controller=replay_controller,

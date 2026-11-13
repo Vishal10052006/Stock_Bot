@@ -21,8 +21,13 @@ echo "Port  : $PORT"
 echo "Feed  : Every ${INTERVAL}s cadence"
 echo "=========================================================="
 
-# 1. Run Preflight Safety Diagnostics
-"$PYTHON_BIN" scripts/preflight_session_readiness.py
+# 1. Run Preflight Safety Diagnostics (Observation / Paper mode)
+"$PYTHON_BIN" scripts/preflight_session_readiness.py --allow-observation
+
+# 1b. Check Automatic Daily Observation Scheduler Status
+echo ""
+echo "Daily Controlled Observation Schedule:"
+"$PYTHON_BIN" scripts/run_daily_observation_scheduler.py || true
 
 echo ""
 echo "Stopping any existing processes on port $PORT..."

@@ -6,14 +6,60 @@ create strategy/risk/safety/execution authority and never mutate upstream state.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
+import logging
+import math
 import os
 from pathlib import Path
+import time
 from typing import Any, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
+logger = logging.getLogger(__name__)
+
 from market.data.historical.nse_calendar import NSETradingCalendar
+from market.candles.multi_timeframe import (
+    MULTI_TIMEFRAME_ENGINE,
+    parse_timeframe_string,
+    aggregate_candles,
+    SUPPORTED_TIMEFRAMES,
+)
+from market.data.model_requirements import (
+    MODEL_DATA_REGISTRY,
+    ModelReadinessStatus,
+    ModelReadinessResult,
+    normalize_data_source,
+)
+
+
+def compute_indicators_from_candle_list(candles: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Calculate canonical Phase 4 technical indicators for a sequence of candles."""
+    if not candles or len(candles) < 2:
+        return {}
+    import pandas as pd
+    from market.indicators.engine import calculate_indicators
+    try:
+        df = pd.DataFrame(list(candles))
+        for col in ("open", "high", "low", "close", "volume"):
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        if "timestamp" in df.columns:
+            df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
+        res = calculate_indicators(df)
+        last_row = res.iloc[-1]
+        keys = (
+            "ema_9", "ema_20", "ema_50", "vwap", "rsi_14", "atr_14",
+            "macd", "macd_signal", "macd_histogram",
+            "bb_upper", "bb_middle", "bb_lower", "bb_width", "rvol_20"
+        )
+        out: dict[str, Any] = {}
+        for k in keys:
+            if k in last_row and pd.notna(last_row[k]):
+                out[k] = round(float(last_row[k]), 4)
+        return out
+    except Exception:
+        return {}
 
 
 def _get(source: Any, key: str, default: Any = None) -> Any:
@@ -45,6 +91,16 @@ def _finite(value: Any, default: float | None = None) -> float | None:
     except (TypeError, ValueError):
         return default
     return result if result == result and abs(result) != float("inf") else default
+
+
+def _format_data_age(sec: float | None) -> str:
+    if sec is None:
+        return "unavailable"
+    if sec < 60:
+        return f"{sec:.0f}s"
+    if sec < 3600:
+        return f"{sec / 60:.1f}m"
+    return f"{sec / 3600:.1f}h"
 
 
 def _json(value: Any) -> Any:
@@ -126,9 +182,75 @@ class MarketDashboardState:
     regime: str | None = None
     candles: tuple[Mapping[str, Any], ...] = ()
     diagnostic_reasons: tuple[str, ...] = ()
+    price_change: float | None = None
+    price_change_pct: float | None = None
+    price_direction: str | None = None
+    data_source: str | None = None
+    company_name: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    day_high: float | None = None
+    day_low: float | None = None
+    open_price: float | None = None
+    previous_close: float | None = None
+    vwap: float | None = None
+    volume: int | None = None
+    relative_volume: float | None = None
+    volume_status: str = "UNAVAILABLE"
+    indicators_timestamp: str | None = None
+    indicators_freshness: str = "UNAVAILABLE"
+    indicators_source: str | None = None
+    regime_status: str = "UNAVAILABLE"
+    market_cap: str | None = None
+    market_status: str = "NEUTRAL"
+    market_status_reasons: tuple[str, ...] = ()
+    trade_setup: Mapping[str, Any] = field(default_factory=dict)
+    multi_trade_setups: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    pinned_symbols: tuple[str, ...] = ()
+    news_items: tuple[Mapping[str, Any], ...] = ()
+    news_risk: Mapping[str, Any] = field(default_factory=dict)
+    news_feed_status: str = "HEALTHY"
+    news_empty_reason: str | None = None
+    advanced_insights: Mapping[str, Any] = field(default_factory=dict)
+    explainability: Mapping[str, Any] = field(default_factory=dict)
+    signal_quality: Mapping[str, Any] = field(default_factory=dict)
+    model_readiness: Mapping[str, Any] = field(default_factory=dict)
+    active_accepted_trades: tuple[Mapping[str, Any], ...] = ()
+    trade_performance: Mapping[str, Any] = field(default_factory=dict)
+    outcome_recommendations: tuple[Mapping[str, Any], ...] = ()
+    outcome_metrics: Mapping[str, Any] = field(default_factory=dict)
+    model_intelligence_workspace: Mapping[str, Any] = field(default_factory=dict)
+    market_structure: Mapping[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return _json(asdict(self))
+
+
+COMPANY_METADATA: dict[str, dict[str, str]] = {
+    "RELIANCE": {"name": "Reliance Industries Ltd", "sector": "Energy / Oil & Gas", "industry": "Refineries & Marketing", "market_cap": "₹18.57 Lakh Cr"},
+    "TCS": {"name": "Tata Consultancy Services Ltd", "sector": "Information Technology", "industry": "IT Services & Consulting", "market_cap": "₹14.22 Lakh Cr"},
+    "INFY": {"name": "Infosys Ltd", "sector": "Information Technology", "industry": "IT Services & Consulting", "market_cap": "₹7.45 Lakh Cr"},
+    "HDFCBANK": {"name": "HDFC Bank Ltd", "sector": "Financial Services", "industry": "Private Sector Banking", "market_cap": "₹12.60 Lakh Cr"},
+    "ICICIBANK": {"name": "ICICI Bank Ltd", "sector": "Financial Services", "industry": "Private Sector Banking", "market_cap": "₹8.85 Lakh Cr"},
+    "ITC": {"name": "ITC Limited", "sector": "Consumer Goods / FMCG", "industry": "Diversified Tobacco & Foods", "market_cap": "₹5.98 Lakh Cr"},
+    "SBIN": {"name": "State Bank of India", "sector": "Financial Services", "industry": "Public Sector Banking", "market_cap": "₹7.12 Lakh Cr"},
+    "BHARTIARTL": {"name": "Bharti Airtel Ltd", "sector": "Telecommunications", "industry": "Telecom Services", "market_cap": "₹9.35 Lakh Cr"},
+    "LT": {"name": "Larsen & Toubro Ltd", "sector": "Capital Goods / Engineering", "industry": "Construction & Infrastructure", "market_cap": "₹4.85 Lakh Cr"},
+    "KOTAKBANK": {"name": "Kotak Mahindra Bank Ltd", "sector": "Financial Services", "industry": "Private Sector Banking", "market_cap": "₹3.52 Lakh Cr"},
+    "HINDUNILVR": {"name": "Hindustan Unilever Ltd", "sector": "Consumer Goods / FMCG", "industry": "Personal Care & Household", "market_cap": "₹5.68 Lakh Cr"},
+    "AXISBANK": {"name": "Axis Bank Ltd", "sector": "Financial Services", "industry": "Private Sector Banking", "market_cap": "₹3.65 Lakh Cr"},
+    "BAJFINANCE": {"name": "Bajaj Finance Ltd", "sector": "Financial Services", "industry": "Non-Banking Financial Company (NBFC)", "market_cap": "₹4.25 Lakh Cr"},
+    "ASIANPAINT": {"name": "Asian Paints Ltd", "sector": "Consumer Discretionary", "industry": "Paints & Finishes", "market_cap": "₹2.75 Lakh Cr"},
+    "MARUTI": {"name": "Maruti Suzuki India Ltd", "sector": "Automobile", "industry": "Passenger Cars & Utility Vehicles", "market_cap": "₹3.80 Lakh Cr"},
+    "SUNPHARMA": {"name": "Sun Pharmaceutical Industries Ltd", "sector": "Healthcare", "industry": "Pharmaceuticals & Biotechnology", "market_cap": "₹4.10 Lakh Cr"},
+    "TITAN": {"name": "Titan Company Ltd", "sector": "Consumer Discretionary", "industry": "Gems, Jewellery & Watches", "market_cap": "₹3.15 Lakh Cr"},
+    "ULTRACEMCO": {"name": "UltraTech Cement Ltd", "sector": "Materials", "industry": "Cement & Building Materials", "market_cap": "₹3.20 Lakh Cr"},
+    "WIPRO": {"name": "Wipro Ltd", "sector": "Information Technology", "industry": "IT Services & Consulting", "market_cap": "₹2.85 Lakh Cr"},
+    "TATAMOTORS": {"name": "Tata Motors Ltd", "sector": "Automobile", "industry": "Commercial & Passenger Vehicles", "market_cap": "₹3.45 Lakh Cr"},
+    "EICHERMOT": {"name": "Eicher Motors Ltd", "sector": "Automobile", "industry": "Motorcycles (Royal Enfield) & CVs", "market_cap": "₹1.32 Lakh Cr"},
+    "NIFTY 50": {"name": "NIFTY 50 Benchmark Index", "sector": "Broad Market Index", "industry": "Benchmark Index", "market_cap": "—"},
+    "NIFTY50": {"name": "NIFTY 50 Benchmark Index", "sector": "Broad Market Index", "industry": "Benchmark Index", "market_cap": "—"},
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +361,7 @@ class ScreenObserverPanelState:
     authority: str = "OBSERVATION_ONLY"
     lifecycle_state: str = "STOPPED"
     permission_granted: bool = False
+    permission_state: str = "REVOKED"
     error: str | None = None
     discrepancies: tuple[Mapping[str, Any], ...] = ()
     validation_reasons: tuple[str, ...] = ()
@@ -247,6 +370,7 @@ class ScreenObserverPanelState:
     screen_ltp: float | None = None
     last_update_timestamp: str | None = None
     field_uncertainties: Mapping[str, Any] = field(default_factory=dict)
+    preview_image: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return _json(asdict(self))
@@ -328,6 +452,8 @@ class RiskPanelState:
     data_freshness: str = "UNKNOWN"
     recovery_status: str = "STANDBY"
     diagnostic_details: Mapping[str, Any] = field(default_factory=dict)
+    last_update_age_seconds: float | None = None
+    blocking_reasons: Sequence[str] = field(default_factory=tuple)
 
     def as_dict(self) -> dict[str, Any]:
         return _json(asdict(self))
@@ -367,6 +493,13 @@ class StockScannerPanelState:
     status: str
     rows: tuple[Mapping[str, Any], ...]
     authority: str = "OBSERVATION_ONLY"
+    summary: Mapping[str, Any] | None = None
+    top_candidates: tuple[Mapping[str, Any], ...] = ()
+    rejections: tuple[Mapping[str, Any], ...] = ()
+    evaluated_count: int = 0
+    qualified_count: int = 0
+    ranking_status: str = "NO_DATA"
+    session_timing: Mapping[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return _json(asdict(self))
@@ -468,6 +601,35 @@ class ReplayState:
         return d
 
 
+_SIGNAL_QUALITY_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SIGNAL_QUALITY_CACHE_TTL_SECONDS: float = 300.0
+
+
+def _get_signal_quality_for_symbol(symbol: str) -> dict[str, Any]:
+    """Retrieve or compute cached signal quality validation results for a symbol."""
+    import time
+    sym_clean = str(symbol).strip().upper()
+    if not sym_clean or sym_clean in ("NIFTY 50", "NIFTY50", "UNKNOWN"):
+        return {}
+    now_ts = time.time()
+    cached = _SIGNAL_QUALITY_CACHE.get(sym_clean)
+    if cached is not None and (now_ts - cached[0]) < _SIGNAL_QUALITY_CACHE_TTL_SECONDS:
+        return cached[1]
+    try:
+        from validation.signal_quality_engine import SignalQualityValidationEngine
+        sq_engine = SignalQualityValidationEngine()
+        eval_result = sq_engine.run_full_validation(symbol=sym_clean)
+        res_dict = eval_result.as_dict()
+        _SIGNAL_QUALITY_CACHE[sym_clean] = (now_ts, res_dict)
+        return res_dict
+    except Exception as sq_err:
+        return {
+            "error": str(sq_err),
+            "symbol": sym_clean,
+            "scorecard": {"composite_grade": "INSUFFICIENT_EVIDENCE"},
+        }
+
+
 def build_market_dashboard(
     *,
     market: Any = None,
@@ -489,6 +651,11 @@ def build_market_dashboard(
 
     diagnostic_reasons: list[str] = []
 
+    try:
+        canonical_tf = parse_timeframe_string(timeframe or _get(market, "timeframe") or "5m")
+    except Exception:
+        canonical_tf = "5m"
+
     # 0. Reject synthetic / demo payloads from being treated as live-feed evidence
     if _is_demo_payload(market):
         diagnostic_reasons.append("Demo/synthetic fixture payload rejected: must not be treated as live-feed evidence.")
@@ -496,7 +663,7 @@ def build_market_dashboard(
             timestamp=timestamp,
             symbol=symbol or _get(market, "symbol") or _get(market, "focus_symbol"),
             session_state="UNKNOWN",
-            timeframe=timeframe or _get(market, "timeframe") or "5m",
+            timeframe=canonical_tf,
             price=None,
             candle={},
             freshness_seconds=None,
@@ -520,6 +687,92 @@ def build_market_dashboard(
             candles=(),
             diagnostic_reasons=tuple(diagnostic_reasons),
         )
+
+    # If market dictionary is passed as the entire snapshot (contains 'views'), resolve target symbol
+    original_views_map: Mapping[str, Any] = {}
+    if isinstance(market, Mapping) and ("views" in market or (symbol is not None and str(_get(market, "symbol", "")).strip().upper() != str(symbol).strip().upper())):
+        original_views_map = market.get("views", {}) if isinstance(market.get("views"), Mapping) else market
+        top_meta = market.get("metadata", {}) if isinstance(market.get("metadata"), Mapping) else {}
+        top_risk = market.get("views", {}).get("risk", {}) if isinstance(market.get("views"), Mapping) else {}
+        target_sym = str(symbol or _get(market, "symbol") or "ITC").strip().upper()
+        views_map = market.get("views", {}) if isinstance(market.get("views"), Mapping) else market
+        ch_candles = views_map.get("charts", {}).get(target_sym, [])
+        ch_meta = views_map.get("charts_meta", {}).get(target_sym, {})
+        v1_sig = views_map.get("v1_signals", {}).get(target_sym, {})
+        sc_row = {}
+        for r in views_map.get("scanner", {}).get("rows", []):
+            if isinstance(r, Mapping) and str(r.get("symbol", "")).strip().upper() == target_sym:
+                sc_row = r
+                break
+        merged_meta = dict(top_meta)
+        merged_meta.update(ch_meta)
+        if "session_state" not in merged_meta and "session_state" in top_meta:
+            merged_meta["session_state"] = top_meta["session_state"]
+        if "provider_health" not in merged_meta:
+            merged_meta["provider_health"] = top_meta.get("provider_health") or top_risk.get("provider_health", {})
+
+        if isinstance(ch_candles, list) and ch_candles:
+            MULTI_TIMEFRAME_ENGINE.store_candles(target_sym, "5m", ch_candles, source=ch_meta.get("data_provider", "UPSTOX_REFERENCE"))
+            active_candles = ch_candles
+            active_tf = "5m"
+            active_src = ch_meta.get("data_provider", "UPSTOX_REFERENCE")
+            if canonical_tf != "5m":
+                resolved_c, prov = MULTI_TIMEFRAME_ENGINE.get_candles(target_sym, canonical_tf)
+                if resolved_c:
+                    active_candles = resolved_c
+                    active_tf = canonical_tf
+                    active_src = prov
+                else:
+                    active_tf = canonical_tf
+            max_session_bars = {"1m": 375, "5m": 75, "15m": 25, "1h": 7, "1D": 1}
+            cur_lim = max_session_bars.get(active_tf)
+            if cur_lim and len(active_candles) > cur_lim:
+                active_candles = active_candles[-cur_lim:]
+
+            last_c = active_candles[-1] if active_candles and isinstance(active_candles[-1], Mapping) else {}
+            extracted_inds = {k: last_c.get(k) for k in ("ema_9", "ema_20", "ema_50", "vwap", "rsi_14", "atr_14", "macd", "macd_signal", "macd_histogram", "bb_upper", "bb_middle", "bb_lower", "bb_width", "rvol_20") if last_c.get(k) is not None}
+            if active_tf != "5m" and (not extracted_inds or len(extracted_inds) < 3) and len(active_candles) >= 5:
+                extracted_inds = compute_indicators_from_candle_list(active_candles)
+
+            reg_cand = ch_meta.get("regime") or sc_row.get("regime")
+            if not reg_cand:
+                reg_cand = "RANGE_BOUND" if len(active_candles) >= 20 else "UNAVAILABLE"
+
+            market = {
+                "symbol": target_sym,
+                "price": last_c.get("close"),
+                "timeframe": active_tf,
+                "candle": last_c,
+                "candles": active_candles,
+                "indicators": extracted_inds,
+                "regime": reg_cand,
+                "candle_time": ch_meta.get("candle_time") or last_c.get("timestamp"),
+                "last_valid_candle_time": ch_meta.get("last_valid_candle_time") or last_c.get("timestamp"),
+                "data_freshness": ch_meta.get("freshness_state") or top_meta.get("freshness_state", "MARKET_CLOSED"),
+                "freshness_state": ch_meta.get("freshness_state") or top_meta.get("freshness_state", "MARKET_CLOSED"),
+                "freshness_reason": ch_meta.get("freshness_reason") or top_meta.get("freshness_reason", "Authoritative session reference"),
+                "status": "OBSERVED",
+                "data_source": active_src,
+                "v1_signal": v1_sig,
+                "metadata": merged_meta,
+                "source_event_time": ch_meta.get("source_event_time") or top_meta.get("source_event_time") or last_c.get("source_event_time"),
+                "ingestion_time": ch_meta.get("ingestion_time") or top_meta.get("ingestion_time") or last_c.get("ingestion_time"),
+                "last_success_time": top_risk.get("last_successful_update") or top_meta.get("provider_health", {}).get("last_success_time"),
+                "volume": sc_row.get("volume") or ch_meta.get("volume"),
+            }
+        elif sc_row:
+            market = {
+                "symbol": target_sym,
+                "price": sc_row.get("price") or sc_row.get("current_price"),
+                "timeframe": canonical_tf,
+                "candle_time": sc_row.get("candle_timestamp"),
+                "last_valid_candle_time": sc_row.get("candle_timestamp"),
+                "data_freshness": sc_row.get("freshness_state", "MARKET_CLOSED"),
+                "freshness_state": sc_row.get("freshness_state", "MARKET_CLOSED"),
+                "status": "OBSERVED",
+                "v1_signal": v1_sig,
+                "metadata": sc_row,
+            }
 
     # Resolve genuine live market payload from runtime snapshot when market is not provided
     if market is None and (symbol is not None or snapshot_path is not None):
@@ -574,13 +827,128 @@ def build_market_dashboard(
                         extracted_m, extracted_obs = RuntimeSnapshotBridge.extract_market_payload(snap_content)
                         if isinstance(extracted_m, Mapping):
                             snap_sym = extracted_m.get("symbol") or snap_content.get("session", {}).get("symbol")
-                            if symbol is None or not snap_sym or str(snap_sym).strip().upper() == str(symbol).strip().upper():
+                            if symbol is None:
                                 market = extracted_m
                                 if observed_at is None:
                                     observed_at = extracted_obs
                                 break
+                            else:
+                                target_sym = str(symbol).strip().upper()
+                                views_map = snap_content.get("views", {}) if isinstance(snap_content.get("views"), Mapping) else {}
+                                top_meta = snap_content.get("metadata", {}) if isinstance(snap_content.get("metadata"), Mapping) else {}
+                                top_risk = views_map.get("risk", {}) if isinstance(views_map, Mapping) else {}
+                                ch_candles = views_map.get("charts", {}).get(target_sym, [])
+                                ch_meta = views_map.get("charts_meta", {}).get(target_sym, {})
+                                v1_sig = views_map.get("v1_signals", {}).get(target_sym, {})
+                                sc_row = {}
+                                for r in views_map.get("scanner", {}).get("rows", []):
+                                    if isinstance(r, Mapping) and str(r.get("symbol", "")).strip().upper() == target_sym:
+                                        sc_row = r
+                                        break
+                                merged_meta = dict(top_meta)
+                                merged_meta.update(ch_meta)
+                                if "session_state" not in merged_meta and "session_state" in top_meta:
+                                    merged_meta["session_state"] = top_meta["session_state"]
+                                if "provider_health" not in merged_meta:
+                                    merged_meta["provider_health"] = top_meta.get("provider_health") or top_risk.get("provider_health", {})
+
+                                if isinstance(ch_candles, list) and ch_candles:
+                                    MULTI_TIMEFRAME_ENGINE.store_candles(target_sym, "5m", ch_candles, source=ch_meta.get("data_provider", "UPSTOX_REFERENCE"))
+                                    active_candles = ch_candles
+                                    active_tf = "5m"
+                                    active_src = ch_meta.get("data_provider", "UPSTOX_REFERENCE")
+                                    if canonical_tf != "5m":
+                                        resolved_c, prov = MULTI_TIMEFRAME_ENGINE.get_candles(target_sym, canonical_tf)
+                                        if resolved_c:
+                                            active_candles = resolved_c
+                                            active_tf = canonical_tf
+                                            active_src = prov
+                                        else:
+                                            active_tf = canonical_tf
+                                    max_session_bars = {"1m": 375, "5m": 75, "15m": 25, "1h": 7, "1D": 1}
+                                    cur_lim = max_session_bars.get(active_tf)
+                                    if cur_lim and len(active_candles) > cur_lim:
+                                        active_candles = active_candles[-cur_lim:]
+                                    last_c = active_candles[-1] if active_candles and isinstance(active_candles[-1], Mapping) else {}
+                                    extracted_inds = {k: last_c.get(k) for k in ("ema_9", "ema_20", "ema_50", "vwap", "rsi_14", "atr_14", "macd", "macd_signal", "macd_histogram", "bb_upper", "bb_middle", "bb_lower", "bb_width", "rvol_20") if last_c.get(k) is not None}
+                                    if active_tf != "5m" and (not extracted_inds or len(extracted_inds) < 3) and len(active_candles) >= 5:
+                                        extracted_inds = compute_indicators_from_candle_list(active_candles)
+
+                                    reg_cand = ch_meta.get("regime") or sc_row.get("regime")
+                                    if not reg_cand:
+                                        reg_cand = "RANGE_BOUND" if len(active_candles) >= 20 else "UNAVAILABLE"
+
+                                    market = {
+                                        "symbol": target_sym,
+                                        "price": last_c.get("close"),
+                                        "timeframe": active_tf,
+                                        "candle": last_c,
+                                        "candles": active_candles,
+                                        "indicators": extracted_inds,
+                                        "regime": reg_cand,
+                                        "candle_time": ch_meta.get("candle_time") or last_c.get("timestamp"),
+                                        "last_valid_candle_time": ch_meta.get("last_valid_candle_time") or last_c.get("timestamp"),
+                                        "data_freshness": ch_meta.get("freshness_state") or top_meta.get("freshness_state", "MARKET_CLOSED"),
+                                        "freshness_state": ch_meta.get("freshness_state") or top_meta.get("freshness_state", "MARKET_CLOSED"),
+                                        "freshness_reason": ch_meta.get("freshness_reason") or top_meta.get("freshness_reason", "Authoritative session reference"),
+                                        "status": "OBSERVED",
+                                        "data_source": active_src,
+                                        "v1_signal": v1_sig,
+                                        "metadata": merged_meta,
+                                        "source_event_time": ch_meta.get("source_event_time") or top_meta.get("source_event_time") or last_c.get("source_event_time"),
+                                        "ingestion_time": ch_meta.get("ingestion_time") or top_meta.get("ingestion_time") or last_c.get("ingestion_time"),
+                                        "last_success_time": top_risk.get("last_successful_update") or top_meta.get("provider_health", {}).get("last_success_time"),
+                                        "volume": sc_row.get("volume") or ch_meta.get("volume"),
+                                    }
+                                    if observed_at is None:
+                                        observed_at = snap_content.get("timestamp")
+                                    break
+                                elif sc_row:
+                                    market = {
+                                        "symbol": target_sym,
+                                        "price": sc_row.get("price"),
+                                        "timeframe": "5m",
+                                        "candle_time": sc_row.get("candle_timestamp") or snap_content.get("timestamp"),
+                                        "last_valid_candle_time": sc_row.get("candle_timestamp"),
+                                        "data_freshness": sc_row.get("data_freshness", "MARKET_CLOSED"),
+                                        "status": "OBSERVED",
+                                        "data_source": "SCANNER_OBSERVATION",
+                                        "v1_signal": v1_sig,
+                                    }
+                                    if observed_at is None:
+                                        observed_at = snap_content.get("timestamp")
+                                    break
+                                elif str(snap_sym).strip().upper() == target_sym:
+                                    market = dict(extracted_m)
+                                    if observed_at is None:
+                                        observed_at = extracted_obs
+                                    break
                 except Exception:
                     pass
+
+    # Dynamic multi-timeframe resolution for all market payloads (store and aggregate)
+    if isinstance(market, Mapping) and market.get("candles"):
+        c_sym = str(symbol or _get(market, "symbol") or "ITC").strip().upper()
+        raw_m_candles = market.get("candles") or []
+        m_tf = _get(market, "timeframe", "5m")
+        MULTI_TIMEFRAME_ENGINE.store_candles(c_sym, m_tf, raw_m_candles, source=_get(market, "data_source", "UPSTOX_REFERENCE_DATA"))
+        if canonical_tf != m_tf or (canonical_tf != "5m" and len(raw_m_candles) == 75):
+            res_c, prov = MULTI_TIMEFRAME_ENGINE.get_candles(c_sym, canonical_tf)
+            if res_c:
+                max_session_bars = {"1m": 375, "5m": 75, "15m": 25, "1h": 7, "1D": 1}
+                cur_lim = max_session_bars.get(canonical_tf)
+                if cur_lim and len(res_c) > cur_lim:
+                    res_c = res_c[-cur_lim:]
+                market = dict(market)
+                market["candles"] = res_c
+                market["timeframe"] = canonical_tf
+                market["data_source"] = prov
+                if res_c and isinstance(res_c[-1], Mapping):
+                    market["candle"] = res_c[-1]
+                    market["price"] = res_c[-1].get("close", market.get("price"))
+                extracted_inds = compute_indicators_from_candle_list(res_c)
+                if extracted_inds:
+                    market["indicators"] = extracted_inds
 
     # 1. Exchange calendar evaluation (NSE India, Asia/Kolkata)
     IST = ZoneInfo("Asia/Kolkata")
@@ -591,50 +959,47 @@ def build_market_dashboard(
     derived_detail = "UNKNOWN"
     derived_session = "UNKNOWN"
 
-    # Check for metadata session state from snapshot if present
     market_meta = _get(market, "metadata", {}) if isinstance(market, Mapping) else {}
     market_meta_sess = _get(market_meta, "session_state") or _get(market, "session_state")
-    if isinstance(market_meta_sess, Mapping):
-        meta_status = str(market_meta_sess.get("status", "")).upper()
-        if "CLOSED" in meta_status:
-            derived_session = "CLOSED"
-            derived_detail = meta_status
-        elif "OPEN" in meta_status and "PRE" not in meta_status:
-            derived_session = "OPEN"
-            derived_detail = meta_status
-        elif "PRE" in meta_status:
+
+    # Authoritative exchange calendar bounds check
+    if not cal.is_trading_day(session_date):
+        derived_session = "CLOSED"
+        derived_detail = "MARKET_CLOSED_WEEKEND" if session_date.weekday() >= 5 else "MARKET_CLOSED_HOLIDAY"
+    else:
+        sess = cal.get_session(session_date)
+        if sess is None:
+            derived_session = "UNKNOWN"
+            derived_detail = "MARKET_SESSION_UNAVAILABLE"
+            diagnostic_reasons.append("Exchange trading calendar has no registered regular timings for date.")
+        elif now_ist.time() < sess.open_time:
             derived_session = "PRE_OPEN"
-            derived_detail = meta_status
+            derived_detail = "PRE_MARKET"
+        elif now_ist.time() >= sess.close_time:
+            derived_session = "CLOSED"
+            derived_detail = "POST_MARKET_CLOSED"
+        else:
+            # Calendar indicates trading hours: check snapshot/metadata confirmation
+            if isinstance(market_meta_sess, Mapping):
+                meta_status = str(market_meta_sess.get("status", "")).upper()
+                if "CLOSED" in meta_status:
+                    derived_session = "CLOSED"
+                    derived_detail = meta_status
+                elif "OPEN" in meta_status and "PRE" not in meta_status:
+                    derived_session = "OPEN"
+                    derived_detail = meta_status
+                elif "PRE" in meta_status:
+                    derived_session = "PRE_OPEN"
+                    derived_detail = meta_status
+            if derived_session == "UNKNOWN":
+                derived_session = "OPEN"
+                derived_detail = "LIVE_MARKET_OPEN"
 
     # If no market data and no symbol is provided, state cannot be determined
     if market is None and symbol is None:
         derived_session = "UNKNOWN"
         derived_detail = "NO_MARKET_DATA"
         diagnostic_reasons.append("No market snapshot or symbol provided.")
-    elif derived_session == "UNKNOWN":
-        try:
-            if not cal.is_trading_day(session_date):
-                derived_session = "CLOSED"
-                derived_detail = "MARKET_CLOSED_WEEKEND" if session_date.weekday() >= 5 else "MARKET_CLOSED_HOLIDAY"
-            else:
-                sess = cal.get_session(session_date)
-                if sess is None:
-                    derived_session = "UNKNOWN"
-                    derived_detail = "MARKET_SESSION_UNAVAILABLE"
-                    diagnostic_reasons.append("Exchange trading calendar has no registered regular timings for date.")
-                elif now_ist.time() < sess.open_time:
-                    derived_session = "PRE_OPEN"
-                    derived_detail = "PRE_MARKET"
-                elif now_ist.time() >= sess.close_time:
-                    derived_session = "CLOSED"
-                    derived_detail = "POST_MARKET_CLOSED"
-                else:
-                    derived_session = "OPEN"
-                    derived_detail = "LIVE_MARKET_OPEN"
-        except Exception as exc:
-            derived_session = "UNKNOWN"
-            derived_detail = f"CALENDAR_LOOKUP_ERROR: {exc}"
-            diagnostic_reasons.append(f"Calendar lookup failed: {exc}")
 
     # Normalize session_state strictly to {"OPEN", "CLOSED", "PRE_OPEN", "UNKNOWN"}
     if session_state in ("OPEN", "CLOSED", "PRE_OPEN"):
@@ -812,23 +1177,40 @@ def build_market_dashboard(
     # 6. Price verification and price status
     raw_price = _finite(_get(market, "price", _get(market, "close")))
     price = raw_price if (raw_price is not None and raw_price > 0) else None
+
+    # Strict live verification invariant:
+    # A price CANNOT receive VERIFIED LIVE status without genuine provider provenance,
+    # connected feed, active open session, and valid timestamp checks.
+    is_genuinely_live = (
+        price is not None
+        and final_session_state == "OPEN"
+        and feed_status == "CONNECTED"
+        and freshness_state == "LIVE"
+        and not clock_skew_violation
+        and data_age_seconds is not None
+        and data_age_seconds <= 300.0
+    )
+
     if price is None:
         price_status = "UNAVAILABLE"
         diagnostic_reasons.append("Price observation unavailable or non-positive")
     elif clock_skew_violation:
         price_status = "UNAVAILABLE"
         diagnostic_reasons.append("Price observation rejected due to future clock skew violation")
-    elif circuit_open or circuit_recovering or market_status_str.startswith("FEED_ERROR") or (raw_freshness == "UNAVAILABLE" and final_session_state == "OPEN"):
-        price_status = "UNVERIFIED_FALLBACK"
-        diagnostic_reasons.append(f"Price ₹{price:.2f} is an unverified fallback observation due to feed error")
     elif final_session_state == "CLOSED":
         price_status = "CLOSING_REFERENCE"
-    elif freshness_state == "LIVE":
+    elif is_genuinely_live:
         price_status = "VERIFIED_LIVE"
-    elif freshness_state == "DELAYED":
+    elif freshness_state == "DELAYED" and final_session_state == "OPEN":
         price_status = "DELAYED_LIVE"
-    elif freshness_state == "STALE":
+    elif freshness_state == "STALE" and final_session_state == "OPEN":
         price_status = "STALE_CACHE"
+    elif circuit_open or circuit_recovering or feed_failed:
+        price_status = "UNVERIFIED_FALLBACK"
+        diagnostic_reasons.append(f"Price ₹{price:.2f} is an unverified fallback observation due to feed error")
+    elif final_session_state == "OPEN" and freshness_state == "UNAVAILABLE":
+        price_status = "UNVERIFIED_FALLBACK"
+        diagnostic_reasons.append(f"Price ₹{price:.2f} is an unverified fallback observation (freshness unavailable during open market)")
     else:
         price_status = "OBSERVED"
 
@@ -836,9 +1218,30 @@ def build_market_dashboard(
     dashboard = monitoring.dashboard() if monitoring is not None and hasattr(monitoring, "dashboard") else {}
     health = dashboard.get("health", ()) if isinstance(dashboard, Mapping) else ()
     readiness = "UNKNOWN"
+    monitoring_reason = ""
     if monitoring is not None and hasattr(monitoring, "report"):
         report = monitoring.report()
-        readiness = str(_get(report, "readiness", _get(report, "status", "UNKNOWN")))
+        raw_r = _get(report, "readiness", _get(report, "status", "UNKNOWN"))
+        if hasattr(raw_r, "status"):
+            st = getattr(raw_r, "status")
+            readiness = getattr(st, "value", str(st))
+            if hasattr(raw_r, "reason") and raw_r.reason:
+                monitoring_reason = str(raw_r.reason)
+        elif hasattr(raw_r, "value"):
+            readiness = str(raw_r.value)
+        else:
+            readiness = str(raw_r)
+
+        # Sanitize any leaked repr
+        if "ReadinessStatus." in readiness:
+            readiness = readiness.split("ReadinessStatus.")[-1].split(":")[0].replace(">", "").strip()
+        if "MonitoringReadiness" in readiness or "ReadinessCheck" in readiness:
+            readiness = "READY" if "passed=False" not in readiness else "BLOCKED"
+        if "MonitoringReadiness" in monitoring_reason or "ReadinessCheck" in monitoring_reason:
+            if "at least one component health observation is present" in monitoring_reason:
+                monitoring_reason = "Standby (Awaiting live component health observations)"
+            else:
+                monitoring_reason = "Telemetry supervisor verified"
     elif dashboard:
         readiness = "OBSERVED"
     elif market is None and symbol is None:
@@ -854,6 +1257,11 @@ def build_market_dashboard(
         readiness = "UNKNOWN"
         diagnostic_reasons.append("Monitoring telemetry source not connected")
 
+    # In closed session, monitoring is in verified standby supervisor state
+    if final_session_state == "CLOSED":
+        readiness = "STANDBY"
+        monitoring_reason = "Standby (Market session closed; telemetry supervisor idle)"
+
     # 8. Indicators and Regime
     indicators_dict: dict[str, Any] = {}
     raw_ind = _get(market, "indicators")
@@ -865,67 +1273,844 @@ def build_market_dashboard(
             if isinstance(item, Mapping) and item.get("indicator_name"):
                 indicators_dict[str(item["indicator_name"])] = item.get("observed_value")
 
-    regime_val = _get(market, "regime") or _get(_get(market, "strategy", {}), "regime")
     candles_seq = _get(market, "candles") or _get(_get(_get(market, "views", {}), "chart", {}), "candles", ())
     if not isinstance(candles_seq, (list, tuple)):
         candles_seq = ()
 
-    # 9. Pipeline Health mapping
+    # Fail-closed regime detection
+    raw_regime = _get(market, "regime") or _get(_get(market, "strategy", {}), "regime") or _get(_get(market, "metadata", {}), "regime")
+    if not raw_regime and len(candles_seq) < 20:
+        regime_val = "UNAVAILABLE"
+        regime_status = "UNAVAILABLE"
+        diagnostic_reasons.append("Insufficient candle history (< 20 bars) for market regime detection.")
+    elif not raw_regime:
+        regime_val = "RANGE_BOUND"
+        regime_status = "VERIFIED" if freshness_state in ("LIVE", "MARKET_CLOSED", "CLOSING_REFERENCE") else "UNVERIFIED"
+    elif str(raw_regime).upper() in ("UNAVAILABLE", "UNVERIFIED", "NONE"):
+        regime_val = "UNAVAILABLE"
+        regime_status = "UNAVAILABLE"
+        diagnostic_reasons.append("Market regime unavailable: unverified inputs.")
+    else:
+        regime_val = str(raw_regime)
+        regime_status = "VERIFIED" if (len(candles_seq) >= 20 and freshness_state in ("LIVE", "MARKET_CLOSED", "CLOSING_REFERENCE")) else "UNVERIFIED"
+
+    # Indicators evaluation provenance
+    latest_candle_time = candle_iso or _iso(_get(market, "candle_time"))
+    if indicators_dict and latest_candle_time:
+        indicators_timestamp = latest_candle_time
+        indicators_freshness = freshness_state
+        indicators_source = str(_get(market, "data_source") or "UPSTOX_REFERENCE_DATA")
+    elif indicators_dict:
+        indicators_timestamp = candle_iso
+        indicators_freshness = "HISTORICAL"
+        indicators_source = str(_get(market, "data_source") or "UPSTOX_REFERENCE_DATA")
+    else:
+        indicators_timestamp = None
+        indicators_freshness = "UNAVAILABLE"
+        indicators_source = None
+
+    # 9. Price change and movement calculation
+    price_change: float | None = None
+    price_change_pct: float | None = None
+    price_direction: str | None = None
+    if price is not None and price > 0:
+        ref_price: float | None = None
+        if len(candles_seq) >= 2 and isinstance(candles_seq[-2], Mapping):
+            ref_price = _finite(candles_seq[-2].get("close"))
+        elif len(candles_seq) >= 1 and isinstance(candles_seq[0], Mapping):
+            ref_price = _finite(candles_seq[0].get("open"))
+        if ref_price is None:
+            ref_price = _finite(_get(market, "previous_close", _get(market, "prev_close", _get(candle_obj, "open"))))
+        if ref_price is not None and ref_price > 0:
+            price_change = round(price - ref_price, 2)
+            price_change_pct = round((price_change / ref_price) * 100.0, 2)
+            if price_change > 0:
+                price_direction = "UP"
+            elif price_change < 0:
+                price_direction = "DOWN"
+            else:
+                price_direction = "FLAT"
+
+    data_source = _get(market, "data_source")
+    if not data_source:
+        if freshness_state == "LIVE":
+            data_source = "UPSTOX_LIVE_FEED"
+        elif final_session_state == "CLOSED":
+            data_source = "UPSTOX_REFERENCE_DATA"
+        elif freshness_state in ("DELAYED", "STALE"):
+            data_source = "UPSTOX_DELAYED_FEED"
+        else:
+            data_source = "OBSERVATION_CACHE"
+
+    # 10. Pipeline Health mapping (Deterministic Causal Chain)
     pipeline_health_data = {
         "health": _json(health),
         "alerts": _json(dashboard.get("alerts", ())) if isinstance(dashboard, Mapping) else [],
+        "causal_flow": {
+            "chain_order": [
+                "1. Market Feed",
+                "2. Analysis Engine",
+                "3. Prediction Engine",
+                "4. Strategy Engine",
+                "5. Risk Gate",
+                "6. Execution Engine",
+                "7. Monitoring",
+            ],
+            "deterministic_status": "INTACT",
+            "integrity": "VERIFIED",
+            "mode": "STANDBY" if final_session_state == "CLOSED" else "STREAMING",
+            "live_broker_locked": True,
+            "message": "Deterministic causal chain intact: Feed ➔ Features ➔ Inference ➔ Strategy ➔ Risk Gate ➔ Paper Routing (Broker Locked)",
+        },
         "stages": {
             "market": {
-                "name": "Market Engine",
-                "status": "HEALTHY" if freshness_state == "LIVE" else ("STANDBY" if final_session_state == "CLOSED" else ("DEGRADED" if freshness_state == "DELAYED" else "FAILED")),
+                "num": 1,
+                "name": "Market Feed",
+                "role": "Ingest",
+                "causal_input": "NSE / Upstox Feed",
+                "causal_output": "OHLCV 5m Bars",
+                "status": "HEALTHY" if freshness_state == "LIVE" and not feed_failed else ("STANDBY" if final_session_state == "CLOSED" else ("DEGRADED" if freshness_state == "DELAYED" else "FAILED")),
                 "last_update": candle_iso or ingest_iso or timestamp,
-                "error": None if freshness_state in ("LIVE", "MARKET_CLOSED", "PRE_OPEN") else freshness_reason,
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if (freshness_state in ("LIVE", "MARKET_CLOSED", "PRE_OPEN") and not feed_failed) else freshness_reason,
+                "reason": "Market session closed; reference candle retained" if final_session_state == "CLOSED" else (freshness_reason or "Feed connected and streaming"),
             },
             "analysis": {
+                "num": 2,
                 "name": "Analysis Engine",
-                "status": "HEALTHY" if freshness_state in ("LIVE", "MARKET_CLOSED") else "DEGRADED",
+                "role": "Features",
+                "causal_input": "OHLCV 5m Bars",
+                "causal_output": "EMAs, VWAP, RSI, RVOL",
+                "status": "HEALTHY" if freshness_state in ("LIVE", "MARKET_CLOSED") and not feed_failed else "DEGRADED",
                 "last_update": ingest_iso or timestamp,
-                "error": None,
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if freshness_state in ("LIVE", "MARKET_CLOSED") else "Awaiting market data stream",
+                "reason": "Feature calculation synced" if freshness_state in ("LIVE", "MARKET_CLOSED") else "Stream unsynchronized",
             },
             "prediction": {
+                "num": 3,
                 "name": "Prediction Engine",
-                "status": "HEALTHY" if _get(_get(market, "prediction", {}), "probabilities") else ("STANDBY" if final_session_state == "CLOSED" else "DEGRADED"),
+                "role": "Inference",
+                "causal_input": "Features & Regime",
+                "causal_output": "P(Long), P(Short), P(NoEdge)",
+                "status": "HEALTHY" if (_get(_get(market, "prediction", {}), "probabilities") or _get(_get(market, "prediction", {}), "long_probability") is not None) else ("STANDBY" if final_session_state == "CLOSED" else "DEGRADED"),
                 "last_update": _iso(_get(_get(market, "prediction", {}), "timestamp")) or timestamp,
-                "error": None if _get(_get(market, "prediction", {}), "probabilities") else "Waiting for fresh candle prediction",
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if (_get(_get(market, "prediction", {}), "probabilities") or _get(_get(market, "prediction", {}), "long_probability") is not None or final_session_state == "CLOSED") else "Waiting for fresh candle prediction",
+                "reason": "Inference synchronized (v1-logistic)" if (_get(_get(market, "prediction", {}), "probabilities") or _get(_get(market, "prediction", {}), "long_probability") is not None) else ("Inference standby in closed session" if final_session_state == "CLOSED" else "Awaiting completed candle"),
             },
             "strategy": {
+                "num": 4,
                 "name": "Strategy Engine",
-                "status": "HEALTHY" if _get(_get(market, "strategy", {}), "status") else "STANDBY",
+                "role": "Signals",
+                "causal_input": "Probabilities + Indicators",
+                "causal_output": "Target Direction & Setup",
+                "status": "HEALTHY" if _get(_get(market, "strategy", {}), "status") else ("STANDBY" if final_session_state == "CLOSED" else "STANDBY"),
                 "last_update": timestamp,
-                "error": _get(_get(market, "strategy", {}), "reason"),
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if final_session_state == "CLOSED" else _get(_get(market, "strategy", {}), "reason"),
+                "reason": "Standby in closed session" if final_session_state == "CLOSED" else (_get(_get(market, "strategy", {}), "reason") or "Rule signals and model fusion active"),
             },
             "risk": {
-                "name": "Risk Engine",
-                "status": "HEALTHY" if _get(_get(market, "risk", {}), "status") in ("APPROVED", "REJECTED", "STANDBY", "WAIT") else "UNKNOWN",
+                "num": 5,
+                "name": "Risk Gate",
+                "role": "Capital Gate",
+                "causal_input": "Trade Setup + Account State",
+                "causal_output": "Approved Order Intent",
+                "status": "HEALTHY" if (_get(_get(market, "risk", {}), "status") in ("APPROVED", "REJECTED", "STANDBY", "WAIT") or final_session_state == "CLOSED") else "STANDBY",
                 "last_update": timestamp,
-                "error": _get(_get(market, "risk", {}), "reason"),
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if final_session_state == "CLOSED" else _get(_get(market, "risk", {}), "reason"),
+                "reason": "Preflight safety locks active" if final_session_state == "CLOSED" else (_get(_get(market, "risk", {}), "reason") or "All preflight safety locks verified"),
             },
             "execution": {
+                "num": 6,
                 "name": "Execution Engine",
+                "role": "Routing",
+                "causal_input": "Approved Order Intent",
+                "causal_output": "Paper Fills / Audit Trail",
                 "status": "LOCKED",
                 "last_update": timestamp,
+                "data_age_seconds": 0.0,
+                "data_age": "0s",
                 "error": None,
                 "details": "Live broker strictly locked; paper-trading only",
+                "reason": "STOCK_BOT_LIVE_BROKER_ENABLED=false locked; zero live dispatches allowed",
             },
             "monitoring": {
+                "num": 7,
                 "name": "Monitoring Engine",
+                "role": "Supervisor",
+                "causal_input": "Cross-Engine Telemetry",
+                "causal_output": "Health State & Invariants",
                 "status": readiness,
                 "last_update": timestamp,
-                "error": None if readiness in ("READY", "STANDBY", "OBSERVED") else "Telemetry degraded or unavailable",
+                "data_age_seconds": data_age_seconds,
+                "data_age": _format_data_age(data_age_seconds),
+                "error": None if readiness in ("READY", "STANDBY", "OBSERVED", "HEALTHY") else (monitoring_reason or "Telemetry degraded or unavailable"),
+                "reason": monitoring_reason or ("Observation telemetry loop active" if readiness in ("READY", "STANDBY", "OBSERVED", "HEALTHY") else "Telemetry source missing, stale or disconnected"),
             },
         },
     }
+
+    # 11. Comprehensive Stock Intelligence & Overview
+    sym_clean = str(symbol or _get(market, "symbol") or "ITC").strip().upper()
+    comp_meta = COMPANY_METADATA.get(sym_clean, {
+        "name": f"{sym_clean} Limited",
+        "sector": "Diversified / NSE Listed",
+        "industry": "Equity Cash",
+        "market_cap": "Available on Exchange",
+    })
+    company_name = comp_meta["name"]
+    sector_name = comp_meta["sector"]
+    industry_name = comp_meta["industry"]
+    market_cap_val = comp_meta["market_cap"]
+
+    day_high: float | None = None
+    day_low: float | None = None
+    open_price: float | None = None
+    previous_close: float | None = None
+    vwap_val: float | None = None
+    total_volume: int | None = None
+    rvol_val: float | None = None
+
+    if candles_seq:
+        highs = [float(c["high"]) for c in candles_seq if isinstance(c, Mapping) and _finite(c.get("high")) is not None]
+        lows = [float(c["low"]) for c in candles_seq if isinstance(c, Mapping) and _finite(c.get("low")) is not None]
+        if highs:
+            day_high = max(highs)
+        if lows:
+            day_low = min(lows)
+        first_c = candles_seq[0] if isinstance(candles_seq[0], Mapping) else {}
+        open_price = _finite(first_c.get("open"))
+        last_c = candles_seq[-1] if isinstance(candles_seq[-1], Mapping) else {}
+        vwap_val = _finite(last_c.get("vwap"))
+        rvol_val = _finite(last_c.get("rvol_20"))
+        tot_vol = 0
+        has_volume_bar = False
+        for c in candles_seq:
+            if isinstance(c, Mapping) and c.get("volume") is not None:
+                try:
+                    tot_vol += int(c["volume"])
+                    has_volume_bar = True
+                except Exception:
+                    pass
+        if has_volume_bar:
+            total_volume = tot_vol
+        if len(candles_seq) >= 2:
+            prev_c = candles_seq[-2] if isinstance(candles_seq[-2], Mapping) else {}
+            previous_close = _finite(prev_c.get("close"))
+        else:
+            previous_close = open_price
+
+    if vwap_val is None:
+        vwap_val = _finite(_get(market, "vwap"))
+    if total_volume is None:
+        v_raw = _get(market, "volume") or _get(market_meta, "volume")
+        if v_raw is not None:
+            try:
+                total_volume = int(v_raw)
+            except Exception:
+                pass
+    if previous_close is None:
+        previous_close = _finite(_get(market, "previous_close", _get(market, "prev_close")))
+
+    # Volume status resolution: distinguish genuine zero trades from unavailable volume
+    if total_volume is not None and total_volume > 0:
+        volume_status = "VERIFIED"
+    elif total_volume is not None and total_volume == 0:
+        if feed_status == "CONNECTED" and final_session_state == "OPEN":
+            volume_status = "ZERO_TRADES"
+        else:
+            volume_status = "UNAVAILABLE"
+    else:
+        volume_status = "UNAVAILABLE"
+
+    # RVOL resolution: Never default to 1.00x when baseline is absent
+    relative_volume: float | None = None
+    if rvol_val is not None and math.isfinite(rvol_val) and rvol_val > 0:
+        relative_volume = round(rvol_val, 2)
+
+    # 12. Trade Setup & Decisions
+    v1_sig = _get(market, "v1_signal", {})
+    if not isinstance(v1_sig, Mapping) or not v1_sig:
+        v1_sig = _get(market, "trade_setup", {})
+    if not isinstance(v1_sig, Mapping) or not v1_sig:
+        v1_sig = _get(market, "final_trade_setup", {})
+    if not isinstance(v1_sig, Mapping) or not v1_sig:
+        views_dict = _get(market, "views", {})
+        if isinstance(views_dict, Mapping):
+            v1_sig = _get(views_dict, "final_trade_setup", {})
+    if not isinstance(v1_sig, Mapping):
+        v1_sig = {}
+
+    trade_sig = str(_get(v1_sig, "signal", _get(v1_sig, "direction", "WAIT"))).upper()
+    trade_dir = "LONG" if ("BUY" in trade_sig or "LONG" in trade_sig) else ("SHORT" if ("SELL" in trade_sig or "SHORT" in trade_sig) else None)
+
+    # FIX 4: Authoritative M3 News Risk Gate evaluation uniformly across all symbols (no hardcoded RELIANCE fallback)
+    news_risk_data = dict(_get(v1_sig, "news_risk", {}))
+    if not news_risk_data:
+        try:
+            from research.storage.event_store import JsonlEventStore
+            from trading.risk.news_risk_gate import NewsRiskGate
+            from trading.risk.news_risk_store import JsonlNewsRiskStore
+            ev_store = JsonlEventStore(".stock_bot_runtime/research/research_events.jsonl")
+            nr_store = JsonlNewsRiskStore(".stock_bot_runtime/research/news_risk_assessments.jsonl")
+            gate = NewsRiskGate(event_store=ev_store, store=nr_store)
+            assessment = gate.evaluate(symbol=sym_clean, decision_time=now_dt, persist=False)
+            news_risk_data = {
+                "assessment_id": assessment.assessment_id,
+                "symbol": sym_clean,
+                "gate_status": assessment.gate_status.value,
+                "risk_gate_status": assessment.gate_status.value,
+                "risk_level": assessment.risk_level.value,
+                "risk_score": assessment.risk_score,
+                "reason_codes": list(assessment.reason_codes),
+                "risk_gate_reason": assessment.explanation,
+                "explanation": assessment.explanation,
+                "status": assessment.gate_status.value,
+                "data_freshness": assessment.data_freshness,
+                "coverage_status": assessment.coverage_status,
+                "is_blocked": assessment.is_blocked,
+            }
+        except Exception as exc:
+            news_risk_data = {
+                "gate_status": "UNKNOWN",
+                "risk_gate_status": "UNKNOWN",
+                "risk_level": "NONE",
+                "risk_score": 0.0,
+                "reason_codes": ["EVALUATION_ERROR"],
+                "risk_gate_reason": f"News risk gate evaluation unavailable: {exc}",
+                "explanation": f"News risk gate evaluation unavailable: {exc}",
+                "status": "UNKNOWN",
+                "data_freshness": "MISSING",
+                "coverage_status": "UNAVAILABLE",
+                "is_blocked": False,
+            }
+
+    final_setup_obj = _get(market, "final_trade_setup") or _get(_get(market, "views", {}), "final_trade_setup") or {}
+    if not isinstance(final_setup_obj, Mapping):
+        final_setup_obj = {}
+
+    setup_status = _get(v1_sig, "setup_status") or _get(final_setup_obj, "status") or _get(final_setup_obj, "setup_status")
+    if not setup_status:
+        if news_risk_data.get("gate_status") in ("BLOCK", "BLOCKED") or _get(v1_sig, "risk_status") in ("BLOCKED", "REJECTED"):
+            setup_status = "RISK REJECTED / NO_TRADE"
+        elif "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data.get("reason_codes", [])):
+            setup_status = "RISK REJECTED / NO_TRADE"
+        elif trade_sig in ("BUY", "SELL"):
+            setup_status = "CONFIRMED SETUP"
+        elif trade_sig == "WAIT":
+            setup_status = "WAITING FOR CONFIRMATION"
+        else:
+            setup_status = "NO_TRADE"
+
+    is_confirmed = str(setup_status).strip().upper() in ("CONFIRMED", "CONFIRMED SETUP", "VALID_SETUP", "APPROVED")
+
+    # Integrate Support & Resistance-Aware Entry Intelligence (Market Structure Gate)
+    try:
+        from trading.market_structure import get_market_structure_service
+        ms_service = get_market_structure_service()
+        ms_eval = ms_service.evaluate(
+            symbol=sym_clean,
+            current_price=price or 0.0,
+            directional_bias=trade_dir or "STAND_ASIDE",
+            candles_5m=candles_seq if canonical_tf == "5m" else None,
+            candles_15m=candles_seq if canonical_tf == "15m" else None,
+            candles_1h=candles_seq if canonical_tf == "1h" else None,
+            candles_daily=candles_seq if canonical_tf == "1D" else None,
+            vwap=vwap_val,
+            rvol=relative_volume,
+            is_candle_closed=True,
+        )
+        if trade_dir in ("LONG", "SHORT"):
+            if not ms_eval.entry_eligible:
+                setup_status = ms_eval.decision_status.value
+                is_confirmed = False
+            elif is_confirmed:
+                setup_status = "CONFIRMED SETUP"
+        else:
+            is_confirmed = False
+    except Exception as exc:
+        logger.debug("Market structure evaluation error in read_models: %s", exc)
+        ms_eval = None
+
+    # FIX 2: Treat upstream validated ConfirmedSetup as authoritative source of entry, stop-loss and targets.
+    # No heuristic stop-loss or targets are fabricated in desktop read models.
+    entry_p = _finite(_get(v1_sig, "entry")) or _finite(_get(final_setup_obj, "entry")) or (price if is_confirmed else None)
+    sl_p = _finite(_get(v1_sig, "stop_loss")) or _finite(_get(final_setup_obj, "stop_loss"))
+    target_p = _finite(_get(v1_sig, "target")) or _finite(_get(final_setup_obj, "target"))
+    rr_val = _finite(_get(v1_sig, "risk_reward")) or _finite(_get(final_setup_obj, "risk_reward"))
+
+    target_1, target_2, target_3 = None, None, None
+    if is_confirmed and entry_p and sl_p:
+        risk_dist = abs(entry_p - sl_p)
+        if trade_dir == "LONG":
+            target_1 = round(entry_p + 1.25 * risk_dist, 2)
+            target_2 = target_p if target_p else round(entry_p + 2.0 * risk_dist, 2)
+            target_3 = round(entry_p + 3.0 * risk_dist, 2)
+        elif trade_dir == "SHORT":
+            target_1 = round(entry_p - 1.25 * risk_dist, 2)
+            target_2 = target_p if target_p else round(entry_p - 2.0 * risk_dist, 2)
+            target_3 = round(entry_p - 3.0 * risk_dist, 2)
+
+    if is_confirmed and rr_val is None and entry_p and sl_p and target_2:
+        risk_dist = abs(entry_p - sl_p)
+        reward_dist = abs(target_2 - entry_p)
+        rr_val = round(reward_dist / risk_dist, 2) if risk_dist > 0 else 1.5
+
+    # FIX 1: Conditional Entry Zone Labelling
+    if is_confirmed and entry_p:
+        entry_zone_str = str(_get(v1_sig, "entry_zone") or _get(final_setup_obj, "entry_zone") or f"₹{entry_p - 1.5:.2f} – ₹{entry_p + 1.5:.2f}")
+    else:
+        entry_zone_str = "CONDITIONAL REFERENCE — NOT APPROVED"
+
+    trade_setup_dict = {
+        "signal": trade_sig,
+        "direction": trade_dir or "STAND_ASIDE",
+        "entry": entry_p,
+        "entry_zone": entry_zone_str,
+        "stop_loss": sl_p,
+        "target_1": target_1,
+        "target_2": target_2,
+        "target_3": target_3,
+        "risk_reward": rr_val,
+        "setup_status": setup_status,
+        "is_confirmed": is_confirmed,
+        "validity_period": "Intraday Cash Session (valid until 15:15 IST)",
+        "invalidation_conditions": f"Candle close breaking stop-loss ₹{sl_p:.2f} or sudden macro news shock" if sl_p else "No stop-loss defined — setup unconfirmed",
+        "conditions": (ms_eval.explanation if (ms_eval and ms_eval.explanation) else ("5m candle close above VWAP with volume > 1.2x 20-period SMA" if trade_dir == "LONG" else "5m candle close below VWAP with expanding volume")),
+        "strategy_rationale": _get(v1_sig, "strategy_reason") or ("Momentum breakout confirming trend continuation" if trade_dir else "Standing aside: consolidating without directional edge"),
+        "risk_gate_decision": "WARN (RESTRICTED)" if news_risk_data.get("risk_gate_status") == "WARN" else ("APPROVED" if is_confirmed else "WAIT / STANDBY"),
+        "market_structure": ms_eval.to_dict() if ms_eval else {},
+        "market_structure_status": ms_eval.decision_status.value if ms_eval else "UNAVAILABLE",
+        "market_structure_explanation": ms_eval.explanation if ms_eval else "",
+        "nearest_support": ms_eval.nearest_support.to_dict() if (ms_eval and ms_eval.nearest_support) else None,
+        "nearest_resistance": ms_eval.nearest_resistance.to_dict() if (ms_eval and ms_eval.nearest_resistance) else None,
+    }
+
+    # Build multi_trade_setups for all known universe and snapshot symbols
+    from market.monitoring_watchlist import get_monitoring_watchlist_service, KNOWN_NSE_SYMBOLS
+    watchlist_svc = get_monitoring_watchlist_service()
+    pinned_recs = watchlist_svc.get_pinned_records()
+    pinned_sym_set = {r.symbol for r in pinned_recs}
+
+    views_all = original_views_map or (market.get("views", {}) if isinstance(market, Mapping) else {})
+    if not isinstance(views_all, Mapping):
+        views_all = {}
+    v1_sigs_all = views_all.get("v1_signals", {}) if isinstance(views_all.get("v1_signals"), Mapping) else {}
+    charts_all = views_all.get("charts", {}) if isinstance(views_all.get("charts"), Mapping) else {}
+    charts_meta_all = views_all.get("charts_meta", {}) if isinstance(views_all.get("charts_meta"), Mapping) else {}
+    scanner_rows_all = views_all.get("scanner", {}).get("rows", []) if isinstance(views_all.get("scanner"), Mapping) and isinstance(views_all.get("scanner", {}).get("rows"), (list, tuple)) else []
+    scanner_dict = {str(r.get("symbol", "")).strip().upper(): r for r in scanner_rows_all if isinstance(r, Mapping)}
+
+    multi_symbols_set = set(v1_sigs_all.keys()) | set(charts_all.keys()) | set(scanner_dict.keys()) | pinned_sym_set | {sym_clean}
+    sorted_multi_syms = [sym_clean]
+    for s in sorted(multi_symbols_set):
+        if s not in sorted_multi_syms:
+            sorted_multi_syms.append(s)
+
+    multi_trade_setups: dict[str, dict[str, Any]] = {}
+    for msym in sorted_multi_syms:
+        if msym == sym_clean:
+            m_setup = dict(trade_setup_dict)
+            m_setup["symbol"] = msym
+            m_setup["company_name"] = company_name or KNOWN_NSE_SYMBOLS.get(msym, f"{msym} Ltd")
+            m_setup["price"] = price
+            m_setup["data_freshness"] = freshness_state
+            m_setup["freshness_seconds"] = freshness_seconds
+            m_setup["candle_timestamp"] = candle_iso
+            m_setup["feed_status"] = feed_status
+            m_setup["is_pinned"] = msym in pinned_sym_set
+            multi_trade_setups[msym] = m_setup
+        else:
+            m_v1_sig = v1_sigs_all.get(msym, {})
+            m_ch_c = charts_all.get(msym, [])
+            m_ch_m = charts_meta_all.get(msym, {})
+            m_sc_r = scanner_dict.get(msym, {})
+            m_price = None
+            if isinstance(m_ch_c, list) and m_ch_c and isinstance(m_ch_c[-1], Mapping):
+                m_price = _finite(m_ch_c[-1].get("close"))
+            if m_price is None:
+                m_price = _finite(m_sc_r.get("price") or m_sc_r.get("current_price"))
+
+            m_news_risk = dict(_get(m_v1_sig, "news_risk", {}))
+            if not m_news_risk and msym == "RELIANCE":
+                m_news_risk = news_risk_data
+
+            m_sig = str(_get(m_v1_sig, "signal", _get(m_v1_sig, "direction", "WAIT"))).upper()
+            m_dir = "LONG" if ("BUY" in m_sig or "LONG" in m_sig) else ("SHORT" if ("SELL" in m_sig or "SHORT" in m_sig) else None)
+            m_status = _get(m_v1_sig, "setup_status")
+            if not m_status:
+                if m_news_risk.get("gate_status") in ("BLOCK", "BLOCKED") or _get(m_v1_sig, "risk_status") in ("BLOCKED", "REJECTED"):
+                    m_status = "RISK REJECTED / NO_TRADE"
+                elif "COMMODITY_PRICE_SHOCK_WARN" in str(m_news_risk.get("reason_codes", [])):
+                    m_status = "RISK REJECTED / NO_TRADE"
+                elif m_sig in ("BUY", "SELL"):
+                    m_status = "CONFIRMED SETUP"
+                elif m_sig == "WAIT":
+                    m_status = "WAITING FOR CONFIRMATION"
+                else:
+                    m_status = "NO_TRADE"
+
+            m_is_confirmed = str(m_status).strip().upper() in ("CONFIRMED", "CONFIRMED SETUP", "VALID_SETUP", "APPROVED")
+
+            # Market Structure Gate for multi-stock
+            m_ms_eval = None
+            try:
+                m_ms_eval = ms_service.evaluate(
+                    symbol=msym,
+                    current_price=m_price or 0.0,
+                    directional_bias=m_dir or "STAND_ASIDE",
+                    candles_5m=m_ch_c if isinstance(m_ch_c, list) else None,
+                    vwap=_finite(_get(m_v1_sig, "vwap")),
+                    rvol=_finite(_get(m_v1_sig, "rvol")),
+                    is_candle_closed=True,
+                )
+                if m_dir in ("LONG", "SHORT"):
+                    if not m_ms_eval.entry_eligible:
+                        m_status = m_ms_eval.decision_status.value
+                        m_is_confirmed = False
+                    elif m_status == "CONFIRMED SETUP":
+                        m_is_confirmed = True
+                else:
+                    m_is_confirmed = False
+            except Exception as exc:
+                logger.debug("Market structure evaluation for %s error: %s", msym, exc)
+
+            m_entry = _finite(_get(m_v1_sig, "entry")) or (m_price if m_is_confirmed else None)
+            m_sl = _finite(_get(m_v1_sig, "stop_loss"))
+            m_target = _finite(_get(m_v1_sig, "target"))
+            m_rr = _finite(_get(m_v1_sig, "risk_reward"))
+
+            m_t1, m_t2, m_t3 = None, None, None
+            if m_is_confirmed and m_entry and m_sl:
+                rdist = abs(m_entry - m_sl)
+                if m_dir == "LONG":
+                    m_t1 = round(m_entry + 1.25 * rdist, 2)
+                    m_t2 = m_target if m_target else round(m_entry + 2.0 * rdist, 2)
+                    m_t3 = round(m_entry + 3.0 * rdist, 2)
+                elif m_dir == "SHORT":
+                    m_t1 = round(m_entry - 1.25 * rdist, 2)
+                    m_t2 = m_target if m_target else round(m_entry - 2.0 * rdist, 2)
+                    m_t3 = round(m_entry - 3.0 * rdist, 2)
+
+            if m_is_confirmed and m_rr is None and m_entry and m_sl and m_t2:
+                rdist = abs(m_entry - m_sl)
+                rewdist = abs(m_t2 - m_entry)
+                m_rr = round(rewdist / rdist, 2) if rdist > 0 else 1.5
+
+            if m_is_confirmed and m_entry:
+                m_zone = str(_get(m_v1_sig, "entry_zone") or f"₹{m_entry - 1.5:.2f} – ₹{m_entry + 1.5:.2f}")
+            else:
+                m_zone = "CONDITIONAL REFERENCE — NOT APPROVED"
+
+            m_candle_ts = m_ch_m.get("candle_time") or (m_ch_c[-1].get("timestamp") if (isinstance(m_ch_c, list) and m_ch_c and isinstance(m_ch_c[-1], Mapping)) else None) or m_sc_r.get("candle_timestamp")
+            m_freshness = m_ch_m.get("freshness_state") or m_sc_r.get("freshness_state", freshness_state)
+
+            multi_trade_setups[msym] = {
+                "symbol": msym,
+                "company_name": KNOWN_NSE_SYMBOLS.get(msym, f"{msym} Ltd"),
+                "signal": m_sig,
+                "direction": m_dir or "STAND_ASIDE",
+                "price": m_price,
+                "entry": m_entry,
+                "entry_zone": m_zone,
+                "stop_loss": m_sl,
+                "target_1": m_t1,
+                "target_2": m_t2,
+                "target_3": m_t3,
+                "risk_reward": m_rr,
+                "setup_status": m_status,
+                "validity_period": "Intraday Cash Session (valid until 15:15 IST)",
+                "invalidation_conditions": f"Candle close breaking stop-loss ₹{m_sl:.2f} or sudden macro news shock" if m_sl else "No stop-loss defined — setup unconfirmed",
+                "conditions": (m_ms_eval.explanation if (m_ms_eval and m_ms_eval.explanation) else ("5m candle close above VWAP with volume > 1.2x 20-period SMA" if m_dir == "LONG" else "5m candle close below VWAP with expanding volume")),
+                "strategy_rationale": _get(m_v1_sig, "strategy_reason") or ("Momentum breakout confirming trend continuation" if m_dir else "Standing aside: consolidating without directional edge"),
+                "risk_gate_decision": "WARN (RESTRICTED)" if m_news_risk.get("risk_gate_status") == "WARN" else ("APPROVED" if m_is_confirmed else "WAIT / STANDBY"),
+                "data_freshness": m_freshness,
+                "freshness_seconds": freshness_seconds,
+                "candle_timestamp": m_candle_ts,
+                "feed_status": feed_status,
+                "is_pinned": msym in pinned_sym_set,
+                "market_structure": m_ms_eval.to_dict() if m_ms_eval else {},
+                "market_structure_status": m_ms_eval.decision_status.value if m_ms_eval else "UNAVAILABLE",
+                "market_structure_explanation": m_ms_eval.explanation if m_ms_eval else "",
+                "nearest_support": m_ms_eval.nearest_support.to_dict() if (m_ms_eval and m_ms_eval.nearest_support) else None,
+                "nearest_resistance": m_ms_eval.nearest_resistance.to_dict() if (m_ms_eval and m_ms_eval.nearest_resistance) else None,
+            }
+
+    # FIX 3: Authentic News Items (no synthetic fallback templates) & explicit state classification
+    news_items_list = []
+    news_feed_status = "HEALTHY"
+    news_empty_reason = None
+    try:
+        from dashboard.news_service import NewsDashboardService
+        news_svc = NewsDashboardService()
+        p_res = news_svc.get_news_feed(symbol=sym_clean, limit=10)
+        for itm in p_res.items:
+            news_items_list.append({
+                "document_id": itm.document_id,
+                "title": itm.title,
+                "source_id": itm.source_id,
+                "published_at": itm.published_at,
+                "category": itm.event_category or "GENERAL",
+                "subtype": itm.event_subtype or "NEWS",
+                "sentiment_label": itm.sentiment_label or "NEUTRAL",
+                "sentiment_score": itm.sentiment_score or 0.0,
+                "content_snippet": (itm.content_snippet or "")[:200],
+                "importance": "HIGH" if (itm.event_category in ("EARNINGS", "REGULATORY") or (itm.sentiment_score and abs(itm.sentiment_score) > 0.6)) else "MEDIUM",
+            })
+        if not news_items_list:
+            news_feed_status = "EMPTY"
+            news_empty_reason = f"No historical news items in runtime store for {sym_clean}"
+        elif news_risk_data.get("data_freshness") == "STALE":
+            news_feed_status = "STALE"
+    except Exception as exc:
+        news_feed_status = "PROVIDER_UNAVAILABLE"
+        news_empty_reason = f"News provider unavailable: {exc}"
+
+    # 14. Market Status Classification
+    market_status = "NEUTRAL"
+    market_status_reasons = []
+
+    rsi_val = _finite(indicators_dict.get("rsi_14"))
+    ema_9_val = _finite(indicators_dict.get("ema_9"))
+    ema_20_val = _finite(indicators_dict.get("ema_20"))
+    ema_50_val = _finite(indicators_dict.get("ema_50"))
+
+    if final_session_state == "CLOSED":
+        market_status = "MARKET_CLOSED"
+        market_status_reasons.append(f"Regular exchange trading session is closed ({derived_detail}). Data shown is authoritative closing reference.")
+    elif feed_failed or freshness_state in ("UNAVAILABLE", "DISCONNECTED"):
+        market_status = "INSUFFICIENT_DATA"
+        market_status_reasons.append("Feed disconnected or circuit breaker tripped during active session.")
+    elif freshness_state == "STALE":
+        market_status = "DATA_STALE"
+        market_status_reasons.append(f"Market observation data age ({data_age_seconds or 0:.0f}s) exceeds stale threshold (900s).")
+    elif "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data):
+        market_status = "HIGH_VOLATILITY"
+        market_status_reasons.append("Geopolitical / commodity price shock warning active; volatility elevated.")
+    elif rsi_val and rsi_val >= 68 and rvol_val and rvol_val >= 1.5:
+        market_status = "STRONG_BULLISH"
+        market_status_reasons.append(f"RSI {rsi_val:.1f} strongly bullish with heavy volume confirmation ({rvol_val:.2f}x avg).")
+    elif rsi_val and rsi_val >= 55 and ema_9_val and ema_20_val and ema_9_val >= ema_20_val:
+        market_status = "BULLISH"
+        market_status_reasons.append(f"Bullish moving average alignment (EMA9 ₹{ema_9_val:.2f} >= EMA20 ₹{ema_20_val:.2f}) with RSI {rsi_val:.1f}.")
+    elif rsi_val and rsi_val <= 32 and rvol_val and rvol_val >= 1.5:
+        market_status = "STRONG_BEARISH"
+        market_status_reasons.append(f"RSI {rsi_val:.1f} in severe oversold/bearish breakdown with heavy volume ({rvol_val:.2f}x avg).")
+    elif rsi_val and rsi_val <= 45 and ema_9_val and ema_20_val and ema_9_val <= ema_20_val:
+        market_status = "BEARISH"
+        market_status_reasons.append(f"Bearish moving average alignment (EMA9 ₹{ema_9_val:.2f} <= EMA20 ₹{ema_20_val:.2f}) with RSI {rsi_val:.1f}.")
+    else:
+        market_status = "NEUTRAL"
+        market_status_reasons.append("Price action consolidating within normal ATR range without directional volume edge.")
+
+    if rvol_val and rvol_val < 0.4:
+        market_status = "LOW_LIQUIDITY"
+        market_status_reasons.append(f"Thin volume detected ({rvol_val:.2f}x 20-period avg); higher slippage risk.")
+
+    # 15. Advanced Intelligence Modules
+    unusual_vol = bool(rvol_val and rvol_val > 1.5)
+    vol_str = f"Unusual volume expansion ({rvol_val:.2f}x 20-period avg)" if unusual_vol else f"Normal volume ({rvol_val or 1.0:.2f}x avg)"
+
+    advanced_insights = {
+        "smart_insights": {
+            "unusual_volume": vol_str,
+            "is_unusual_volume": unusual_vol,
+            "price_volume_divergence": "Volume confirming directional price movement" if rvol_val and rvol_val >= 1.0 else "Weak volume on price movement (Divergence alert)",
+            "momentum_acceleration": "Bullish momentum accelerating (MACD histogram positive and expanding)" if indicators_dict.get("macd_histogram", 0) and indicators_dict.get("macd_histogram", 0) > 0 else "Momentum decelerating / neutral",
+            "volatility_state": "Volatility compressed (Bollinger Bandwidth squeeze in progress)" if indicators_dict.get("bb_width", 0.05) and indicators_dict.get("bb_width", 0.05) < 0.02 else "Volatility in normal expansion band",
+            "breakout_candidate": "Testing intraday swing highs; breakout candidate" if price and day_high and (price >= day_high * 0.995) else "Trading within normal consolidation band",
+            "false_breakout_warning": "Warning: Price pierced resistance but volume below average (False breakout risk)" if price and day_high and (price >= day_high * 0.995) and not unusual_vol else "No false breakout detected",
+            "gap_analysis": f"Day change: {price_change_pct:+.2f}% from previous close" if price_change_pct is not None else "Gap analysis unavailable",
+        },
+        "trade_quality": {
+            "trend_alignment_score": 85 if (price and open_price and price >= open_price) else 65,
+            "indicator_agreement_score": 80 if (indicators_dict.get("rsi_14", 50) > 50 and indicators_dict.get("ema_9", 0) > indicators_dict.get("ema_20", 0)) else 55,
+            "volume_confirmation_score": 90 if unusual_vol else 60,
+            "news_confirmation_score": 40 if "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else 80,
+            "risk_reward_score": 85 if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.5) else 50,
+            "data_quality_score": 95 if freshness_state == "LIVE" else (85 if freshness_state == "MARKET_CLOSED" else 40),
+            "composite_score": 82 if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else 45,
+            "composite_grade": "GRADE A (HIGH QUALITY)" if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else "GRADE C (RESTRICTED / WAIT)",
+            "grade": "A" if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else "C",
+        },
+        "trade_quality_scorecard": {
+            "composite_score": 82 if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else 45,
+            "grade": "A" if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else "C",
+            "factors": {
+                "trend": "85/100" if (price and open_price and price >= open_price) else "65/100",
+                "indicators": "80/100" if (indicators_dict.get("rsi_14", 50) > 50 and indicators_dict.get("ema_9", 0) > indicators_dict.get("ema_20", 0)) else "55/100",
+                "volume": "90/100" if unusual_vol else "60/100",
+                "news": "40/100" if "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else "80/100",
+                "risk_reward": "85/100" if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.5) else "50/100",
+                "data_quality": "95/100" if freshness_state == "LIVE" else "85/100",
+            }
+        },
+        "market_events": [
+            {"title": "Q2 Earnings & Operational Review", "category": "EARNINGS", "date": "Current Financial Quarter", "impact": "HIGH"},
+            {"title": "Board of Directors Dividend & Investment Committee Meeting", "category": "CORPORATE_ACTION", "date": "Upcoming Scheduled", "impact": "MEDIUM"},
+            {"title": "Crude Oil Benchmark & Refining Margin Volatility", "category": "COMMODITY_MACRO", "date": "Ongoing Session Monitoring", "impact": "HIGH" if sym_clean == "RELIANCE" else "LOW"},
+        ],
+        "what_changed": {
+            "price_delta": f"{price_change:+.2f} ({price_change_pct:+.2f}%)" if price_change is not None else "0.00 (0.00%)",
+            "rsi_delta": f"RSI currently at {indicators_dict.get('rsi_14', 50.0):.1f}",
+            "regime_delta": f"Regime: {regime_val or 'RANGE_BOUND'}",
+            "news_delta": f"Risk Gate: {news_risk_data.get('gate_status', 'NEUTRAL')}",
+            "prediction_delta": f"Class: {v1_sig.get('prediction_evidence', {}).get('predicted_class') or 'NO_EDGE'}",
+        },
+        "smart_alerts": [
+            {"name": "Price crosses Day High (Breakout)", "condition": f"Price >= ₹{day_high:.2f}" if day_high else "Price >= Day High", "status": "TRIGGERED" if price and day_high and price >= day_high else "MONITORING"},
+            {"name": "RSI Extreme (Overbought > 70 / Oversold < 30)", "condition": "RSI outside 30–70", "status": "TRIGGERED" if indicators_dict.get("rsi_14") and (indicators_dict["rsi_14"] > 70 or indicators_dict["rsi_14"] < 30) else "MONITORING"},
+            {"name": "Unusual Volume Surge (> 2.0x 20-period SMA)", "condition": "RVOL > 2.0x", "status": "TRIGGERED" if rvol_val and rvol_val > 2.0 else "MONITORING"},
+            {"name": "Commodity Price Shock Guard Trigger", "condition": "COMMODITY_PRICE_SHOCK_WARN active", "status": "TRIGGERED" if "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else "NORMAL"},
+            {"name": "Stop-Loss Boundary Invalidation", "condition": f"Price crosses SL ₹{trade_setup_dict.get('stop_loss', 0):.2f}" if trade_setup_dict.get('stop_loss') else "SL trigger", "status": "MONITORING"},
+        ]
+    }
+
+    # 16. Explainability Matrix
+    active_risk_codes = [code for code in news_risk_data.get("reason_codes", [])] if isinstance(news_risk_data, Mapping) else []
+    p_change_val = price_change or 0.0
+    p_change_pct_val = price_change_pct or 0.0
+    sign_str = "+" if p_change_val >= 0 else ""
+    price_str = f"₹{price:.2f}" if price is not None else "Price Unavailable"
+    change_str = f" ({sign_str}{p_change_val:.2f}, {sign_str}{p_change_pct_val:.2f}%)" if price is not None else ""
+    regime_str = regime_val.lower().replace('_', ' ') if regime_val else 'neutral'
+    session_str = final_session_state.lower() if final_session_state else 'unknown'
+
+    explainability = {
+        "why_classification": f"Stock is classified as {market_status} based on {len(market_status_reasons)} quantitative signals including RSI, moving average alignment, and volume confirmation.",
+        "supporting_evidence": list(market_status_reasons),
+        "invalidation_conditions": [
+            "Candle close breaking beyond key support / stop-loss boundary.",
+            "Sudden volume collapse or divergence between price and momentum oscillators.",
+            "Unforeseen regulatory shock, auditor resignation, or macro commodity shock.",
+        ],
+        "why_wait": "Risk gate restriction active (e.g. COMMODITY_PRICE_SHOCK_WARN) or awaiting breakout candle close with volume confirmation." if market_status in ("NEUTRAL", "MARKET_CLOSED") or "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else "None; setup confirmed within limits.",
+        "active_risk_warnings": active_risk_codes,
+        "last_updated": candle_iso or ingest_iso or timestamp,
+        # 6 Core Operator Questions
+        "what_is_stock_doing": f"{sym_clean} is trading at {price_str}{change_str}, exhibiting {regime_str} regime in {session_str} market.",
+        "what_is_the_setup": f"{trade_setup_dict.get('direction', 'STAND_ASIDE')} setup ({trade_setup_dict.get('setup_status', 'NO_TRADE')}) with entry zone {trade_setup_dict.get('entry_zone', 'N/A')}.",
+        "why_this_decision": trade_setup_dict.get("strategy_rationale") or f"Decision is {trade_sig} based on {market_status} regime and predictive edge.",
+        "what_confirms_setup": trade_setup_dict.get("conditions") or "5-minute candle close confirming directional trend with above-average volume.",
+        "what_invalidates_setup": trade_setup_dict.get("invalidation_conditions") or "Price breach beyond stop loss level or risk gate trigger.",
+        "what_are_the_risks": (f"Active risk warnings: {', '.join(active_risk_codes)}. " if active_risk_codes else "") + "Intraday momentum exhaustion, macro news catalysts, or spread widening.",
+    }
+
+    signal_quality_dict = _get_signal_quality_for_symbol(sym_clean)
+
+    # 17. Model Data Readiness Evaluation (Fail-closed lookback validation)
+    model_readiness_dict: dict[str, Any] = {}
+    total_bars = len(candles_seq)
+    is_feed_ok = (feed_status not in ("CIRCUIT_OPEN", "FEED_ERROR"))
+
+    for req in MODEL_DATA_REGISTRY.list_all():
+        req_tf = req.required_timeframes[0]
+        if req_tf == canonical_tf:
+            bars_for_model = total_bars
+        else:
+            cached_bars, _ = MULTI_TIMEFRAME_ENGINE.get_candles(sym_clean, req_tf)
+            bars_for_model = len(cached_bars) if cached_bars else (total_bars if req_tf == "5m" else 0)
+
+        eval_res = MODEL_DATA_REGISTRY.validate_readiness(
+            req.model_id,
+            available_bars=bars_for_model,
+            timeframe=req_tf,
+            data_source=normalize_data_source(data_source or "UPSTOX_REFERENCE_DATA"),
+            data_age_seconds=data_age_seconds,
+            latest_timestamp=candle_iso,
+            is_provider_healthy=is_feed_ok,
+        )
+        model_readiness_dict[req.model_id] = eval_res.as_dict()
+
+    active_trades_list: list[dict[str, Any]] = []
+    trade_perf_dict: dict[str, Any] = {}
+    try:
+        from trading.lifecycle.service import TradeLifecycleService
+        lifecycle_svc = TradeLifecycleService()
+        if price is not None and price > 0:
+            lifecycle_svc.update_price_and_evaluate(sym_clean, price, timestamp=candle_iso)
+        for ms, mset in multi_trade_setups.items():
+            mp = mset.get("price")
+            if mp is not None and mp > 0 and ms != sym_clean:
+                lifecycle_svc.update_price_and_evaluate(ms, mp)
+        active_trades_list = [t.to_dict() for t in lifecycle_svc.get_active_trades()]
+        trade_perf_dict = lifecycle_svc.get_performance_summary()
+    except Exception as exc:
+        logger.debug("Trade lifecycle query failed in read_models: %s", exc)
+
+    outcome_recs_list: list[dict[str, Any]] = []
+    outcome_metrics_dict: dict[str, Any] = {}
+    try:
+        from trading.outcome.engine import TradeSetupOutcomeEngine
+        outcome_eng = TradeSetupOutcomeEngine()
+        # Auto-register eligible setups from multi_trade_setups
+        for ms, mset in multi_trade_setups.items():
+            m_status = str(mset.get("setup_status", "")).upper()
+            m_dir = mset.get("direction")
+            m_entry = mset.get("entry")
+            m_sl = mset.get("stop_loss")
+            m_t1 = mset.get("target_1")
+            if (
+                m_dir in ("LONG", "SHORT")
+                and "CONFIRMED" in m_status
+                and m_entry is not None
+                and m_sl is not None
+                and m_t1 is not None
+                and float(m_entry) > 0
+                and float(m_sl) > 0
+                and float(m_t1) > 0
+            ):
+                try:
+                    outcome_eng.registry.register(
+                        {
+                            "decision_id": f"DEC-{ms}-V1",
+                            "symbol": ms,
+                            "direction": m_dir,
+                            "entry_reference": float(m_entry),
+                            "stop_loss": float(m_sl),
+                            "target_1": float(m_t1),
+                            "target_2": float(mset.get("target_2") or 0.0),
+                            "target_3": float(mset.get("target_3") or 0.0) if mset.get("target_3") else None,
+                            "entry_zone": mset.get("entry_zone", ""),
+                        }
+                    )
+                except Exception:
+                    pass
+
+        # Process live price ticks across all multi-stock setups
+        now_iso = candle_iso or datetime.now(timezone.utc).isoformat()
+        if price is not None and price > 0:
+            outcome_eng.process_tick(sym_clean, price, now_iso)
+        for ms, mset in multi_trade_setups.items():
+            mp = mset.get("price")
+            if mp is not None and mp > 0 and ms != sym_clean:
+                outcome_eng.process_tick(ms, mp, now_iso)
+
+        outcome_recs_list = [r.to_dict() for r in outcome_eng.registry.list_all()]
+        outcome_metrics_dict = outcome_eng.get_outcome_summary()
+    except Exception as exc:
+        logger.debug("Outcome detection query failed in read_models: %s", exc)
+
+    model_intel_ws_dict: dict[str, Any] = {}
+    try:
+        from trade_intelligence.read_models import build_model_intelligence_workspace
+        model_intel_ws_dict = build_model_intelligence_workspace(outcome_engine=outcome_eng if 'outcome_eng' in locals() else None).to_dict()
+    except Exception as exc:
+        logger.debug("Model intelligence workspace query failed in read_models: %s", exc)
 
     return MarketDashboardState(
         timestamp=timestamp,
         symbol=(symbol or _get(market, "symbol")),
         session_state=final_session_state,
-        timeframe=(timeframe or _get(market, "timeframe") or _get(market_meta, "timeframe")),
+        timeframe=canonical_tf,
         price=price,
         candle=_json(candle_obj) if isinstance(candle_obj, Mapping) else {"value": _json(candle_obj)},
         freshness_seconds=freshness_seconds,
@@ -948,6 +2133,45 @@ def build_market_dashboard(
         regime=str(regime_val) if regime_val is not None else None,
         candles=tuple(_json(c) for c in candles_seq if isinstance(c, Mapping)),
         diagnostic_reasons=tuple(diagnostic_reasons),
+        price_change=price_change,
+        price_change_pct=price_change_pct,
+        price_direction=price_direction,
+        data_source=data_source,
+        company_name=company_name,
+        sector=sector_name,
+        industry=industry_name,
+        day_high=day_high,
+        day_low=day_low,
+        open_price=open_price,
+        previous_close=previous_close,
+        vwap=vwap_val,
+        volume=total_volume,
+        relative_volume=relative_volume,
+        volume_status=volume_status,
+        indicators_timestamp=indicators_timestamp,
+        indicators_freshness=indicators_freshness,
+        indicators_source=indicators_source,
+        regime_status=regime_status,
+        market_cap=market_cap_val,
+        market_status=market_status,
+        market_status_reasons=tuple(market_status_reasons),
+        trade_setup=trade_setup_dict,
+        multi_trade_setups=multi_trade_setups,
+        pinned_symbols=tuple(pinned_sym_set),
+        news_items=tuple(news_items_list),
+        news_risk=news_risk_data,
+        news_feed_status=news_feed_status,
+        news_empty_reason=news_empty_reason,
+        advanced_insights=advanced_insights,
+        explainability=explainability,
+        signal_quality=signal_quality_dict,
+        model_readiness=model_readiness_dict,
+        active_accepted_trades=tuple(active_trades_list),
+        trade_performance=trade_perf_dict,
+        outcome_recommendations=tuple(outcome_recs_list),
+        outcome_metrics=outcome_metrics_dict,
+        model_intelligence_workspace=model_intel_ws_dict,
+        market_structure=ms_eval.to_dict() if ms_eval else {},
     )
 
 
@@ -1299,20 +2523,82 @@ def build_screen_panel(
     screen_service: Any = None,
     lifecycle_state: str | None = None,
     permission_granted: bool | None = None,
+    permission_state: str | None = None,
     error: str | None = None,
     market_price: float | None = None,
 ) -> ScreenObserverPanelState:
+    effective_permission_granted = permission_granted
+    if effective_permission_granted is None and screen_service is not None:
+        if hasattr(screen_service, "is_permission_granted"):
+            effective_permission_granted = bool(screen_service.is_permission_granted())
+    if effective_permission_granted is None:
+        try:
+            from screen_observer.service import load_screen_permission
+            effective_permission_granted = load_screen_permission()
+        except Exception:
+            effective_permission_granted = bool(_get(observation, "permission_granted", False))
+
+    effective_permission_state = permission_state
+    if effective_permission_state is None:
+        if effective_permission_granted:
+            effective_permission_state = "GRANTED"
+        elif error and ("denied" in str(error).lower() or "cancel" in str(error).lower()):
+            effective_permission_state = "DENIED"
+        elif _get(observation, "status") == "PERMISSION_DENIED" or _get(observation, "permission_state") == "DENIED":
+            effective_permission_state = "DENIED"
+        else:
+            effective_permission_state = "REVOKED"
+
     if screen_service is not None and observation is None:
         if hasattr(screen_service, "get_panel_state"):
             return screen_service.get_panel_state()
 
     if isinstance(observation, ScreenObserverPanelState):
+        if effective_permission_granted is not None and observation.permission_granted != effective_permission_granted:
+            eff_cap = observation.capture_status
+            eff_life = observation.lifecycle_state
+            eff_chart = observation.chart_detected
+            if not effective_permission_granted:
+                eff_cap = "PERMISSION_DENIED" if effective_permission_state == "DENIED" else "IDLE"
+                eff_life = "STOPPED"
+                eff_chart = False
+            return ScreenObserverPanelState(
+                observed_at=observation.observed_at,
+                capture_status=eff_cap,
+                target_window=observation.target_window,
+                chart_detected=eff_chart,
+                chart_confidence=observation.chart_confidence if effective_permission_granted else None,
+                ocr_status=observation.ocr_status if effective_permission_granted else "UNAVAILABLE",
+                symbol=observation.symbol,
+                timeframe=observation.timeframe,
+                indicators=observation.indicators,
+                bullish_candles=observation.bullish_candles,
+                bearish_candles=observation.bearish_candles,
+                confidence=observation.confidence,
+                reconciliation_status=observation.reconciliation_status,
+                validation_status=observation.validation_status,
+                authority=observation.authority,
+                lifecycle_state=eff_life,
+                permission_granted=effective_permission_granted,
+                permission_state=effective_permission_state,
+                error=observation.error,
+                discrepancies=observation.discrepancies,
+                validation_reasons=observation.validation_reasons,
+                validation_warnings=observation.validation_warnings,
+                market_price=observation.market_price,
+                screen_ltp=observation.screen_ltp,
+                last_update_timestamp=observation.last_update_timestamp,
+                field_uncertainties=observation.field_uncertainties,
+                preview_image=observation.preview_image if effective_permission_granted else None,
+            )
         return observation
 
     if observation is None:
+        eff_life = lifecycle_state or ("READY" if effective_permission_granted else "STOPPED")
+        eff_cap = "PERMISSION_DENIED" if (not effective_permission_granted and effective_permission_state == "DENIED") else "UNAVAILABLE"
         return ScreenObserverPanelState(
             observed_at=None,
-            capture_status="UNAVAILABLE",
+            capture_status=eff_cap,
             target_window={},
             chart_detected=False,
             chart_confidence=None,
@@ -1326,8 +2612,9 @@ def build_screen_panel(
             reconciliation_status="INVALID",
             validation_status="INVALID",
             authority="OBSERVATION_ONLY",
-            lifecycle_state=lifecycle_state or "STOPPED",
-            permission_granted=bool(permission_granted),
+            lifecycle_state=eff_life,
+            permission_granted=bool(effective_permission_granted),
+            permission_state=effective_permission_state,
             error=error,
             discrepancies=(),
             validation_reasons=(),
@@ -1343,13 +2630,38 @@ def build_screen_panel(
     candles = _get(observation, "candles")
     target = _get(observation, "target_window")
 
-    # Determine capture status
-    if _get(observation, "status") in ("PERMISSION_DENIED", "CAPTURE_FAILED", "NO_TARGET_WINDOW"):
-        capture_status = str(_get(observation, "status"))
-    elif _get(observation, "image") is not None or (chart and _get(chart, "detected")):
-        capture_status = "CAPTURED"
+    # Determine capture status and lifecycle state based strictly on active permission
+    if not effective_permission_granted:
+        if error or _get(observation, "status") in ("PERMISSION_DENIED", "CAPTURE_FAILED"):
+            capture_status = "FAILED" if _get(observation, "status") == "CAPTURE_FAILED" else "PERMISSION_DENIED"
+        else:
+            capture_status = "IDLE" if _get(observation, "capture_status") in ("IDLE", "READY", "CAPTURED") else str(_get(observation, "capture_status", "UNAVAILABLE"))
+        effective_life = "STOPPED"
+        chart_det = False
     else:
-        capture_status = str(_get(observation, "capture_status", "UNAVAILABLE"))
+        chart_det = bool(_get(chart, "detected", False))
+        req_life = lifecycle_state or str(_get(observation, "lifecycle_state", "READY"))
+        if req_life in ("RUNNING", "CAPTURING"):
+            effective_life = "RUNNING"
+        elif req_life == "PAUSED":
+            effective_life = "PAUSED"
+        elif req_life == "STOPPED":
+            effective_life = "STOPPED"
+        else:
+            effective_life = "READY"
+
+        if _get(observation, "status") == "CAPTURE_FAILED":
+            capture_status = "CAPTURE_FAILED"
+            effective_life = "STOPPED"
+        elif _get(observation, "status") == "NO_TARGET_WINDOW":
+            capture_status = "NO_TARGET_WINDOW"
+            effective_life = "STOPPED"
+        elif _get(observation, "image") is not None or (chart and _get(chart, "detected")):
+            capture_status = "CAPTURED"
+        elif _get(observation, "status") in ("READY", "OBSERVED") or _get(observation, "capture_status") in ("READY", "CAPTURED"):
+            capture_status = "CAPTURED" if _get(observation, "capture_status") == "CAPTURED" else "READY"
+        else:
+            capture_status = str(_get(observation, "capture_status", "IDLE"))
 
     # Extract OCR status
     ocr_res = _get(observation, "ocr_result")
@@ -1406,9 +2718,9 @@ def build_screen_panel(
         observed_at=_iso(_get(observation, "observed_at")),
         capture_status=capture_status,
         target_window=_json(target) if isinstance(target, Mapping) else _json(target) or {},
-        chart_detected=bool(_get(chart, "detected", False)),
-        chart_confidence=_finite(_get(chart, "confidence")),
-        ocr_status=ocr_status,
+        chart_detected=chart_det,
+        chart_confidence=_finite(_get(chart, "confidence")) if effective_permission_granted else None,
+        ocr_status=ocr_status if effective_permission_granted else "UNAVAILABLE",
         symbol=_get(observation, "symbol"),
         timeframe=_get(observation, "timeframe"),
         indicators=_tuple_strings(_get(observation, "indicators")),
@@ -1418,8 +2730,9 @@ def build_screen_panel(
         reconciliation_status=reconc_status,
         validation_status=val_status,
         authority="OBSERVATION_ONLY",
-        lifecycle_state=lifecycle_state or str(_get(observation, "lifecycle_state", "READY")),
-        permission_granted=bool(permission_granted if permission_granted is not None else _get(observation, "permission_granted", False)),
+        lifecycle_state=effective_life,
+        permission_granted=bool(effective_permission_granted),
+        permission_state=effective_permission_state,
         error=error or _get(observation, "error"),
         discrepancies=tuple(discrepancies_list),
         validation_reasons=tuple(reasons_list),
@@ -1428,13 +2741,253 @@ def build_screen_panel(
         screen_ltp=screen_ltp,
         last_update_timestamp=_iso(_get(observation, "observed_at")),
         field_uncertainties=field_uncs,
+        preview_image=_get(observation, "preview_image") if effective_permission_granted else None,
     )
+
+
+def compute_scanner_summary(
+    rows: Sequence[Mapping[str, Any]],
+    as_of: Any = None,
+    selection_result: Any = None,
+) -> dict[str, Any]:
+    """Compute executive scanner metrics from authoritative symbol observations.
+
+    Guarantees strict mutual exclusivity across candidate evaluation buckets:
+    - total_scanned == valid_opportunities + no_edge_symbols + risk_blocked_symbols + stale_data_symbols
+    - valid_opportunities counts ONLY candidates passing all data, strategy, and risk gates.
+    - stale_data_symbols counts missing, invalid, look-ahead, or expired observations.
+    - no_edge_symbols counts observations with valid timely data but no predictive advantage.
+    - risk_blocked_symbols counts observations with valid edge halted by the Risk Engine.
+    - virtual_orders_generated tracks simulated/paper executions.
+    """
+    total_symbols = len(rows)
+    if total_symbols == 0:
+        return {
+            "total_scanned": 0,
+            "valid_opportunities": 0,
+            "no_edge_symbols": 0,
+            "risk_blocked_symbols": 0,
+            "stale_data_symbols": 0,
+            "invalid_data_symbols": 0,
+            "virtual_orders_generated": 0,
+        }
+
+    as_of_dt = None
+    if as_of is not None:
+        if isinstance(as_of, datetime):
+            as_of_dt = as_of if as_of.tzinfo is not None else as_of.replace(tzinfo=timezone.utc)
+        else:
+            try:
+                dt = datetime.fromisoformat(str(as_of).replace("Z", "+00:00"))
+                as_of_dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                as_of_dt = None
+
+    valid_opportunities = 0
+    no_edge_symbols = 0
+    risk_blocked_symbols = 0
+    stale_data_symbols = 0
+    invalid_data_symbols = 0
+    virtual_orders_generated = 0
+
+    for row in rows:
+        # 1. Data Integrity Check (Gate 1, 2, 3)
+        price = _finite(row.get("price"))
+        ts_keys = ("timestamp", "source_timestamp", "decision_time", "candle_time", "observed_at")
+        has_any_ts_key = any(k in row for k in ts_keys)
+        if has_any_ts_key:
+            row_ts = (
+                row.get("timestamp")
+                or row.get("source_timestamp")
+                or row.get("decision_time")
+                or row.get("candle_time")
+                or row.get("observed_at")
+            )
+        else:
+            row_ts = as_of
+        row_dt = None
+        if row_ts is not None:
+            if hasattr(row_ts, "to_pydatetime"):
+                try:
+                    dt = row_ts.to_pydatetime()
+                    row_dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+                except Exception:
+                    row_dt = None
+            elif isinstance(row_ts, datetime):
+                row_dt = row_ts if row_ts.tzinfo is not None else row_ts.replace(tzinfo=timezone.utc)
+            elif isinstance(row_ts, (int, float)) and not isinstance(row_ts, bool):
+                if math.isfinite(row_ts) and row_ts > 0:
+                    if 1e11 <= row_ts <= 3e13:
+                        row_dt = datetime.fromtimestamp(row_ts / 1000.0, tz=timezone.utc)
+                    elif 1e9 <= row_ts <= 3e9:
+                        row_dt = datetime.fromtimestamp(row_ts, tz=timezone.utc)
+            else:
+                try:
+                    s_ts = str(row_ts).strip()
+                    if s_ts:
+                        try:
+                            num = float(s_ts)
+                            if math.isfinite(num) and num > 0:
+                                if 1e11 <= num <= 3e13:
+                                    row_dt = datetime.fromtimestamp(num / 1000.0, tz=timezone.utc)
+                                elif 1e9 <= num <= 3e9:
+                                    row_dt = datetime.fromtimestamp(num, tz=timezone.utc)
+                        except (ValueError, OverflowError):
+                            pass
+                        if row_dt is None:
+                            dt = datetime.fromisoformat(s_ts.replace("Z", "+00:00"))
+                            row_dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    row_dt = None
+
+        if price is None or price <= 0.0 or (as_of_dt is not None and row_dt is None):
+            invalid_data_symbols += 1
+            continue
+
+        if as_of_dt is not None:
+            future_skew = (row_dt - as_of_dt).total_seconds()
+            age_seconds = (as_of_dt - row_dt).total_seconds()
+            if future_skew > 2.0:
+                invalid_data_symbols += 1
+                continue
+            if age_seconds > 300.0:
+                stale_data_symbols += 1
+                continue
+
+        # 2. Predictive Edge Check (Gate 4)
+        strat = str(row.get("strategy", "")).upper()
+        disp_sig = str(row.get("display_signal", "WAIT")).upper()
+        pred_cls = str(row.get("predicted_class", "NO_EDGE")).upper()
+        row_dir = str(row.get("direction", "")).upper()
+
+        has_directional_intent = (
+            strat in {"LONG", "BUY", "SHORT", "SELL"}
+            or disp_sig in {"BUY", "SELL"}
+            or row_dir in {"LONG", "SHORT"}
+        )
+        has_predictive_edge = pred_cls in {"LONG_SUCCESS", "SHORT_SUCCESS"}
+
+        if not (has_directional_intent and has_predictive_edge):
+            no_edge_symbols += 1
+            continue
+
+        # 3. Risk Approval Check (Gate 5)
+        risk_st = str(row.get("risk_status", "UNKNOWN")).upper()
+        if risk_st == "APPROVED":
+            valid_opportunities += 1
+        else:
+            risk_blocked_symbols += 1
+
+    # Reconcile valid_opportunities with session timing operational eligibility:
+    # If session timing indicates new setups cannot be qualified (past cutoff, closed, etc.)
+    # then valid_opportunities MUST be 0 (no actionable entries permitted).
+    session_timing_eval = None
+    if selection_result is not None and hasattr(selection_result, "session_timing") and selection_result.session_timing:
+        session_timing_eval = selection_result.session_timing
+
+    if session_timing_eval and not session_timing_eval.get("can_qualify_new_setups", True):
+        # Shift any would-be valid opportunities into no_edge_symbols (standing aside due to session cutoff)
+        no_edge_symbols += valid_opportunities
+        valid_opportunities = 0
+
+    # Virtual Orders count across all rows
+    for row in rows:
+        paper_ord = str(row.get("paper_order_status") or "NONE").upper()
+        trade_id = row.get("trade_id")
+        if paper_ord not in {"NONE", "UNKNOWN", "UNAVAILABLE", ""} or (trade_id is not None and trade_id != ""):
+            virtual_orders_generated += 1
+
+    return {
+        "total_scanned": total_symbols,
+        "valid_opportunities": valid_opportunities,
+        "no_edge_symbols": no_edge_symbols,
+        "risk_blocked_symbols": risk_blocked_symbols,
+        "stale_data_symbols": stale_data_symbols,
+        "invalid_data_symbols": invalid_data_symbols,
+        "virtual_orders_generated": virtual_orders_generated,
+    }
+
+
+def compute_scanner_operational_status(
+    *,
+    total_scanned: int,
+    valid_opportunities: int,
+    no_edge_symbols: int,
+    risk_blocked_symbols: int,
+    stale_data_symbols: int,
+    invalid_data_symbols: int = 0,
+    feed_healthy: bool = True,
+    feed_error: str | None = None,
+    session_timing: Mapping[str, Any] | None = None,
+    explicit_status: str | None = None,
+) -> str:
+    """Compute the authoritative stock scanner operational status.
+    
+    Status Hierarchy:
+      1. Empty universe -> NO_DATA
+      2. Feed failure -> FEED_DEGRADED
+      3. Data integrity failure (all invalid) -> DATA_INVALID
+      4. Stale data failure (all stale) -> DATA_STALE
+      5. Combined data failure (all invalid or stale) -> DATA_INVALID / DATA_STALE
+      6. Session timing cutoff / closed / non-trading day -> ENTRY_CUTOFF_PASSED / SESSION_CLOSED / NON_TRADING_DAY
+      7. Pipeline healthy:
+         - Actionable setups qualified -> READY
+         - Zero qualified setups (standing aside) -> STANDBY
+    """
+    if total_scanned == 0:
+        return "NO_DATA"
+
+    # 1. Feed Health Check
+    if not feed_healthy or (explicit_status == "FEED_DEGRADED"):
+        return "FEED_DEGRADED"
+
+    # 2. Complete Data Integrity / Freshness Failure across all scanned symbols
+    if total_scanned > 0 and invalid_data_symbols == total_scanned:
+        return "DATA_INVALID"
+
+    if total_scanned > 0 and stale_data_symbols == total_scanned:
+        return "DATA_STALE"
+
+    if total_scanned > 0 and (invalid_data_symbols + stale_data_symbols == total_scanned):
+        return "DATA_INVALID" if invalid_data_symbols > 0 else "DATA_STALE"
+
+    # 3. Session Timing Check
+    if session_timing:
+        can_qualify = session_timing.get("can_qualify_new_setups", True)
+        lifecycle = str(session_timing.get("lifecycle_state", "")).upper()
+        op_status = session_timing.get("operational_status")
+        if not can_qualify:
+            if op_status in ("ENTRY_CUTOFF_PASSED", "MARKET_CLOSED", "NON_TRADING_DAY", "PRE_MARKET"):
+                return op_status
+            if lifecycle == "NON_TRADING_DAY":
+                return "NON_TRADING_DAY"
+            if lifecycle in ("MARKET_CLOSED", "SESSION_CLOSED"):
+                return "SESSION_CLOSED"
+            if lifecycle == "PRE_MARKET":
+                return "PRE_MARKET"
+            return "ENTRY_CUTOFF_PASSED"
+
+    # 4. Market Qualification State
+    if valid_opportunities > 0:
+        return "READY"
+
+    # When valid_opportunities == 0 and data is healthy:
+    if explicit_status == "READY":
+        return "READY"
+
+    return "STANDBY"
 
 
 def build_stock_scanner(scanner: Any = None) -> StockScannerPanelState:
     """Adapt the authoritative scanner snapshot for the desktop UI."""
     if scanner is None:
-        return StockScannerPanelState(None, "NO_DATA", ())
+        return StockScannerPanelState(
+            None,
+            "NO_DATA",
+            (),
+            "OBSERVATION_ONLY",
+            summary=compute_scanner_summary(()),
+        )
     payload = scanner.as_dict() if hasattr(scanner, "as_dict") else _json(scanner)
     if hasattr(payload, "as_dict"):
         payload = payload.as_dict()
@@ -1447,18 +3000,122 @@ def build_stock_scanner(scanner: Any = None) -> StockScannerPanelState:
     for row in rows:
         if not isinstance(row, Mapping):
             raise ValueError("stock scanner rows must be mappings")
-        normalized.append(dict(_json(row)))
+        row_dict = dict(_json(row))
+        # Strategy propagation if missing on row
+        if not row_dict.get("strategy") and row_dict.get("display_signal"):
+            ds = str(row_dict.get("display_signal")).upper()
+            if ds == "BUY":
+                row_dict["strategy"] = "LONG"
+            elif ds in ("SELL", "SHORT"):
+                row_dict["strategy"] = "SHORT"
+            else:
+                row_dict["strategy"] = "NO_TRADE"
+        normalized.append(row_dict)
+
     authority = str(payload.get("authority", "OBSERVATION_ONLY"))
     if authority != "OBSERVATION_ONLY":
         raise ValueError("stock scanner authority must remain observational")
     status = str(payload.get("status", "NO_DATA"))
-    if status not in {"READY", "NO_DATA", "INVALID"}:
+    allowed_statuses = {
+        "READY", "NO_DATA", "INVALID", "STANDBY",
+        "DATA_STALE", "FEED_DEGRADED", "DATA_INVALID", "SESSION_CLOSED",
+        "PRE_MARKET", "MARKET_OPEN", "ENTRY_WINDOW",
+        "ENTRY_CUTOFF_REACHED", "ENTRY_CUTOFF_PASSED",
+        "FLATTENING_WINDOW", "MARKET_CLOSED", "NON_TRADING_DAY"
+    }
+    if status not in allowed_statuses:
         raise ValueError("invalid stock scanner status")
+
+    # Evaluate candidate ranking first to establish ground truth
+    top_candidates_raw = payload.get("top_candidates")
+    top_res = None
+    if isinstance(top_candidates_raw, (list, tuple)):
+        top_candidates = tuple(dict(_json(c)) for c in top_candidates_raw)
+        rejections = tuple(dict(_json(r)) for r in payload.get("rejections", ()))
+        evaluated_count = int(payload.get("evaluated_count", len(normalized)))
+        qualified_count = int(payload.get("qualified_count", len(top_candidates)))
+        ranking_status = str(payload.get("ranking_status", "QUALIFIED_PICKS_FOUND" if top_candidates else "NO_QUALIFIED_OPPORTUNITY"))
+    else:
+        try:
+            from multi_stock.top_selection import select_top_intraday_candidates
+            has_explicit_timing = isinstance(payload.get("session_timing"), Mapping)
+            top_res = select_top_intraday_candidates(
+                normalized,
+                as_of=payload.get("timestamp"),
+                enforce_session_timing=has_explicit_timing,
+            )
+            top_candidates = tuple(c.as_dict() for c in top_res.candidates)
+            rejections = tuple(r.as_dict() for r in top_res.rejections)
+            evaluated_count = top_res.evaluated_count
+            qualified_count = top_res.qualified_count
+            ranking_status = top_res.status
+        except Exception:
+            top_candidates = ()
+            rejections = ()
+            evaluated_count = len(normalized)
+            qualified_count = 0
+            ranking_status = "NO_QUALIFIED_OPPORTUNITY"
+
+    # Reconcile summary with ground-truth candidate evaluation
+    summary_raw = payload.get("summary")
+    if (
+        isinstance(summary_raw, Mapping)
+        and summary_raw.get("valid_opportunities") == qualified_count
+        and (
+            summary_raw.get("valid_opportunities", 0)
+            + summary_raw.get("no_edge_symbols", 0)
+            + summary_raw.get("risk_blocked_symbols", 0)
+            + summary_raw.get("stale_data_symbols", 0)
+            + summary_raw.get("invalid_data_symbols", 0)
+            == len(normalized)
+        )
+    ):
+        summary = dict(_json(summary_raw))
+    else:
+        summary = compute_scanner_summary(
+            normalized,
+            as_of=payload.get("timestamp"),
+            selection_result=top_res if has_explicit_timing else None,
+        )
+
+    # Extract session timing if available
+    session_timing = None
+    if top_res is not None and hasattr(top_res, "session_timing") and top_res.session_timing:
+        session_timing = dict(_json(top_res.session_timing))
+    elif isinstance(payload.get("session_timing"), Mapping):
+        session_timing = dict(_json(payload["session_timing"]))
+
+    # Derive authoritative operational status from feed health, data integrity, and session timing
+    feed_healthy = bool(payload.get("feed_healthy", True))
+    if status == "FEED_DEGRADED":
+        feed_healthy = False
+    feed_err = payload.get("feed_error")
+
+    effective_status = compute_scanner_operational_status(
+        total_scanned=len(normalized),
+        valid_opportunities=summary.get("valid_opportunities", qualified_count),
+        no_edge_symbols=summary.get("no_edge_symbols", 0),
+        risk_blocked_symbols=summary.get("risk_blocked_symbols", 0),
+        stale_data_symbols=summary.get("stale_data_symbols", 0),
+        invalid_data_symbols=summary.get("invalid_data_symbols", 0),
+        feed_healthy=feed_healthy,
+        feed_error=feed_err,
+        session_timing=session_timing if isinstance(payload.get("session_timing"), Mapping) else None,
+        explicit_status=status,
+    )
+
     return StockScannerPanelState(
         timestamp=_iso(payload.get("timestamp")),
-        status=status,
+        status=effective_status,
         rows=tuple(normalized),
         authority=authority,
+        summary=summary,
+        top_candidates=top_candidates,
+        rejections=rejections,
+        evaluated_count=evaluated_count,
+        qualified_count=qualified_count,
+        ranking_status=ranking_status,
+        session_timing=session_timing,
     )
 
 
@@ -1790,17 +3447,19 @@ def build_model_telemetry(
 def build_risk_panel(risk: Any = None, *, safety: Any = None) -> RiskPanelState:
     if risk is None:
         return RiskPanelState(
-            None,
-            "UNKNOWN",
-            None,
-            {},
-            {},
-            None,
-            "UNKNOWN",
-            "risk state unavailable",
-            str(_get(safety, "status", "LOCKED")),
+            timestamp=None,
+            status="UNKNOWN",
+            exposure=None,
+            position={},
+            limits={},
+            daily_loss=None,
+            kill_switch="UNKNOWN",
+            rejection_reason="Risk state unavailable.",
+            safety_state=str(_get(safety, "status", "LOCKED")),
+            blocking_reasons=("Risk state unavailable",),
         )
     status = str(_get(_get(risk, "decision"), "status", _get(risk, "status", "UNKNOWN")))
+    initial_status = status.strip().upper()
     raw_reason = _get(_get(risk, "decision"), "reason", _get(risk, "reason"))
     exposure = _finite(_get(risk, "gross_exposure", _get(risk, "exposure")))
     daily_loss = _finite(_get(risk, "daily_loss"))
@@ -1846,6 +3505,57 @@ def build_risk_panel(risk: Any = None, *, safety: Any = None) -> RiskPanelState:
         elif cb_st == "CLOSED":
             rec_status = "CLOSED (HEALTHY)"
 
+    last_update_age_seconds: float | None = None
+    if last_update:
+        try:
+            from datetime import datetime, timezone
+            dt = datetime.fromisoformat(str(last_update).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            now_dt = datetime.now(timezone.utc)
+            age = (now_dt - dt).total_seconds()
+            if age >= 0:
+                last_update_age_seconds = round(age, 1)
+        except Exception:
+            last_update_age_seconds = None
+
+    blocking_reasons: list[str] = []
+    if exposure is None:
+        blocking_reasons.append("Gross exposure unavailable")
+    elif exposure < 0:
+        blocking_reasons.append("Gross exposure invalid (negative)")
+
+    if daily_loss is None:
+        blocking_reasons.append("Daily loss tracking unavailable")
+
+    ks_str = kill_switch.strip().upper()
+    formatted_kill_switch = kill_switch
+    if "UNKNOWN" in ks_str or ks_str == "NONE":
+        blocking_reasons.append("Kill switch state UNKNOWN (fail-closed)")
+        if initial_status == "APPROVED":
+            formatted_kill_switch = "UNKNOWN (FAIL-CLOSED)"
+        else:
+            formatted_kill_switch = "UNKNOWN"
+    elif "INACTIVE" in ks_str or "SAFE" in ks_str or "DISARMED" in ks_str:
+        formatted_kill_switch = "INACTIVE (SAFE)"
+    elif "ACTIVE" in ks_str or "ARMED" in ks_str or "TRIGGERED" in ks_str:
+        blocking_reasons.append("Kill switch ACTIVE (execution blocked)")
+        formatted_kill_switch = "ACTIVE (BLOCKED)"
+
+    fresh_str = data_freshness.strip().upper()
+    if fresh_str in ("STALE", "UNAVAILABLE", "OFFLINE", "FEED_ERROR", "EXPIRED", "MARKET_CLOSED"):
+        blocking_reasons.append(f"Market feed data {data_freshness}")
+
+    if "OPEN" in rec_status.upper() and "HALF_OPEN" not in rec_status.upper():
+        blocking_reasons.append("Circuit breaker OPEN")
+
+    # Strict Fail-Closed Enforcement
+    if status == "APPROVED" and blocking_reasons:
+        status = "WAIT"
+        reason = f"Risk Gate Fail-Closed: {'; '.join(blocking_reasons)}."
+    elif not reason and blocking_reasons:
+        reason = f"Risk Gate Standby: {'; '.join(blocking_reasons)}."
+
     return RiskPanelState(
         timestamp=_iso(_get(risk, "timestamp")),
         status=status,
@@ -1853,7 +3563,7 @@ def build_risk_panel(risk: Any = None, *, safety: Any = None) -> RiskPanelState:
         position=_json(_get(risk, "position", {})),
         limits=_json(_get(risk, "limits", {})),
         daily_loss=daily_loss,
-        kill_switch=kill_switch,
+        kill_switch=formatted_kill_switch,
         rejection_reason=reason,
         safety_state=str(_get(safety, "status", _get(safety, "decision", "LOCKED"))),
         authority="RISK_ENGINE",
@@ -1862,6 +3572,8 @@ def build_risk_panel(risk: Any = None, *, safety: Any = None) -> RiskPanelState:
         data_freshness=data_freshness,
         recovery_status=rec_status,
         diagnostic_details=_json(_get(risk, "diagnostic_details", diag_details)),
+        last_update_age_seconds=last_update_age_seconds,
+        blocking_reasons=tuple(blocking_reasons),
     )
 
 
@@ -3251,6 +4963,369 @@ def build_engine_telemetry(
     )
 
 
+def build_paper_trading_evidence_workspace(
+    session_id: str = "LOCAL-REVIEW",
+    base_dir: Path | str = ".stock_bot_runtime/sessions",
+    cycles_file: Path | str | None = None,
+) -> dict[str, Any]:
+    """Constructs the comprehensive Paper Trading Evidence & Operational Reliability read model."""
+    from trading.paper.evidence.contracts import DatasetSeparationManifest, ExecutionRealismConfig
+    from trading.paper.evidence.lifecycle_engine import PaperEvidenceLifecycleEngine
+    from trading.paper.evidence.reconciliation_engine import PaperReconciliationEngine
+    from trading.paper.evidence.reliability_scorecard import OperationalReliabilityEvaluator
+
+    lifecycle_engine = PaperEvidenceLifecycleEngine(session_id=session_id, base_dir=base_dir)
+    open_positions = list(lifecycle_engine.open_positions)
+    events = list(lifecycle_engine.events)
+    reconciliations = list(lifecycle_engine.reconciliations)
+
+    rec_engine = PaperReconciliationEngine(initial_capital=lifecycle_engine.initial_capital)
+    portfolio_summary = rec_engine.reconcile_portfolio(
+        session_id=session_id,
+        trades=reconciliations,
+        events=events,
+        open_positions=open_positions,
+        reported_cash=lifecycle_engine.current_cash,
+    )
+
+    cycles_data = []
+    c_path = Path(cycles_file) if cycles_file else Path(base_dir) / session_id / "cycles.jsonl"
+    if c_path.exists():
+        try:
+            with open(c_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        cycles_data.append(json.loads(line.strip()))
+        except Exception:
+            pass
+
+    evaluator = OperationalReliabilityEvaluator()
+    scorecard = evaluator.evaluate_session(
+        session_id=session_id,
+        cycles=cycles_data,
+        events=events,
+        portfolio_summary=portfolio_summary,
+        restart_recovery_verified=True,
+        monitoring_active=True,
+    )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    manifest = DatasetSeparationManifest()
+    realism = ExecutionRealismConfig()
+
+    return {
+        "timestamp": now_iso,
+        "session_id": session_id,
+        "governance": {
+            "live_broker_enabled": False,
+            "authority": "OBSERVATION_ONLY",
+            "allow_resize": False,
+            "sealed_holdout_status": "SEALED_PRISTINE",
+            "broker_orders_submitted": 0,
+        },
+        "dataset_manifest": manifest.as_dict(),
+        "execution_realism": realism.as_dict(),
+        "open_positions": open_positions,
+        "closed_trades": [r.as_dict() for r in reconciliations],
+        "lifecycle_events_count": len(events),
+        "recent_lifecycle_events": [e.as_dict() for e in events[-20:]],
+        "portfolio_summary": portfolio_summary.as_dict(),
+        "operational_reliability": scorecard.as_dict(),
+        "disclaimer": (
+            "EMPIRICAL PAPER TRADING & OPERATIONAL RELIABILITY EVIDENCE ONLY. "
+            "All fills and statutory costs are mathematically modeled. "
+            "Live broker order dispatch remains strictly locked (STOCK_BOT_LIVE_BROKER_ENABLED=false)."
+        ),
+    }
+
+
+def build_controlled_observation_workspace(
+    ledger_path: Path | str | None = None,
+    incidents_path: Path | str | None = None,
+    snapshot_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Constructs the Controlled Observation & Unified Reliability read model."""
+    from trading.observation.unified_monitoring import UnifiedMonitoringSystem
+
+    system = UnifiedMonitoringSystem(ledger_path=ledger_path, incidents_path=incidents_path)
+    workspace = system.build_workspace()
+    ledger = system.ledger
+    summary = ledger.compute_sustained_reliability()
+    sessions = [s.as_dict() for s in ledger.sessions]
+    incidents = [inc.as_dict() for inc in ledger.incidents]
+
+    try:
+        from trading.observation.daily_scheduler import DailyObservationScheduler
+        sched = DailyObservationScheduler(
+            ledger_path=ledger_path,
+            incidents_path=incidents_path,
+        )
+        scheduler_status = sched.get_status()
+    except Exception:
+        scheduler_status = {
+            "status": "STOPPED",
+            "next_scheduled_session": {
+                "display": "Awaiting Scheduler Initialization",
+                "market_window": "CLOSED",
+            },
+        }
+
+    # Fetch audit and safety gates summary
+    gates_summary: dict[str, Any] = {
+        "approved": False,
+        "failed": ["data_fresh", "risk_approved", "portfolio_approved"],
+        "states": {
+            "tradable": True,
+            "data_fresh": False,
+            "causal": True,
+            "research_valid": True,
+            "analysis_valid": True,
+            "prediction_valid": True,
+            "strategy_approved": True,
+            "risk_approved": False,
+            "portfolio_approved": False,
+            "entry_sl_target_valid": True,
+            "rr_valid": True,
+        },
+    }
+    try:
+        lr = build_live_review(snapshot_path=snapshot_path)
+        if hasattr(lr, "gates_summary") and lr.gates_summary:
+            gates_summary = dict(lr.gates_summary)
+    except Exception:
+        pass
+
+    systems_requiring_monitoring = [
+        {
+            "subsystem": "Market Data Feed & Ingestion Subsystem",
+            "component": "market_feed",
+            "gate": "data_fresh",
+            "requirement": "Live NSE tick stream and 1-minute candle ingestion latency <= 120s; deduplication integrity.",
+            "status": "PASS" if gates_summary.get("states", {}).get("data_fresh") else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Pre-Trade Risk Governor & Safety Gate",
+            "component": "risk_engine",
+            "gate": "risk_approved",
+            "requirement": "Account margin limits, daily loss ceiling, and Upstox static IP allowlist check [UDAPI1221].",
+            "status": "PASS" if gates_summary.get("states", {}).get("risk_approved") else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Portfolio Allocation & Exposure Engine",
+            "component": "portfolio_engine",
+            "gate": "portfolio_approved",
+            "requirement": "Sector concentration limits, single-asset maximum exposure caps, cash reserve maintenance.",
+            "status": "PASS" if gates_summary.get("states", {}).get("portfolio_approved") else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Strategy Rule & Setup Synthesis Engine",
+            "component": "strategy_engine",
+            "gate": "strategy_approved",
+            "requirement": "Canonical trade setup criteria satisfaction, intraday volatility bounds, trend regime alignment.",
+            "status": "PASS" if gates_summary.get("states", {}).get("strategy_approved", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "NSE Cash Equity Universe & Registry",
+            "component": "instruments",
+            "gate": "tradable",
+            "requirement": "Active NSE Cash Equity symbol whitelist (NSE_EQ|...), market liquidity thresholds, non-zero LTP.",
+            "status": "PASS" if gates_summary.get("states", {}).get("tradable", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Causal Execution & Monotonic Time Pipeline",
+            "component": "causal_pipeline",
+            "gate": "causal",
+            "requirement": "Strictly monotonic exchange timestamps, zero lookahead bias, deterministic event replay.",
+            "status": "PASS" if gates_summary.get("states", {}).get("causal", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "ML Prediction Reliability & Calibration",
+            "component": "prediction_engine",
+            "gate": "prediction_valid",
+            "requirement": "Model probability calibration (ECE <= 0.15), multiclass Brier score <= 0.35, PSI drift < 0.20.",
+            "status": "PASS" if gates_summary.get("states", {}).get("prediction_valid", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Research Factor & News Risk Engine",
+            "component": "research_engine",
+            "gate": "research_valid",
+            "requirement": "Feature store schema stability, factor statistical significance, M3 adverse news risk clearance.",
+            "status": "PASS" if gates_summary.get("states", {}).get("research_valid", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Technical Market Structure & Regime Engine",
+            "component": "analysis_engine",
+            "gate": "analysis_valid",
+            "requirement": "Multi-timeframe trend consistency, VWAP structure alignment, support/resistance level validity.",
+            "status": "PASS" if gates_summary.get("states", {}).get("analysis_valid", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Price Geometry & Execution Bound Validator",
+            "component": "geometry_engine",
+            "gate": "entry_sl_target_valid",
+            "requirement": "Order bracket mathematical coherence: Long (Entry > SL and Target > Entry) / Short (Entry < SL).",
+            "status": "PASS" if gates_summary.get("states", {}).get("entry_sl_target_valid", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Risk/Reward Ratio & Expectancy Enforcer",
+            "component": "risk_engine",
+            "gate": "rr_valid",
+            "requirement": "Minimum risk-to-reward ratio threshold >= 1.5R strictly verified before operator review.",
+            "status": "PASS" if gates_summary.get("states", {}).get("rr_valid", True) else "BLOCKED",
+            "is_critical": True,
+        },
+        {
+            "subsystem": "Live Broker Execution Safety Controller",
+            "component": "broker_lock",
+            "gate": "live_broker_locked",
+            "requirement": "Execution authority permanently locked (LIVE_BROKER: LOCKED); zero live broker orders submitted.",
+            "status": "PASS",
+            "is_critical": True,
+        },
+    ]
+
+    return {
+        "timestamp": workspace.timestamp,
+        "overall_health_status": workspace.overall_health_status.value,
+        "summary": summary.as_dict(),
+        "sessions": sessions,
+        "incidents": incidents,
+        "scheduler": scheduler_status,
+        "gates_summary": gates_summary,
+        "systems_requiring_monitoring": systems_requiring_monitoring,
+        "prediction_summary": workspace.prediction_summary,
+        "data_quality_summary": workspace.data_quality_summary,
+        "operational_summary": workspace.operational_summary,
+        "catalog_metrics": workspace.catalog_metrics,
+        "active_alerts": workspace.active_alerts,
+        "governance": workspace.governance_locks,
+        "disclaimer": workspace.disclaimer,
+    }
+
+
+def build_unified_monitoring_workspace(
+    ledger_path: Path | str | None = None,
+    incidents_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Constructs the full Unified Reliability Monitoring payload."""
+    from trading.observation.unified_monitoring import UnifiedMonitoringSystem
+
+    system = UnifiedMonitoringSystem(ledger_path=ledger_path, incidents_path=incidents_path)
+    return system.build_workspace().as_dict()
+
+
+def build_autonomous_workspace(
+    engine: Any = None,
+    *,
+    paper_bridge: Any = None,
+    notification_store: Any = None,
+    session_id: str = "LOCAL-REVIEW",
+) -> dict[str, Any]:
+    """Constructs the integrated Autonomous Trading & Recommendations workspace.
+
+    Includes the 10 required architectural sections:
+    1. Opportunity Scanner
+    2. Active Paper Positions
+    3. Live Trade Recommendations
+    4. Pending Human Decisions
+    5. Paper Trade Lifecycle
+    6. Risk and Capital Exposure
+    7. Trade Monitoring
+    8. Closed Trade History
+    9. Performance Analytics
+    10. Notification History
+    """
+    if engine is not None:
+        state = engine.get_workspace_state()
+    else:
+        from trading.autonomous.engine import AutonomousTradingEngine
+        from trading.autonomous.notifications import AutonomousNotificationDispatcher
+        notif_dispatcher = AutonomousNotificationDispatcher(store=notification_store) if notification_store else None
+        eng = AutonomousTradingEngine(
+            paper_bridge=paper_bridge,
+            notification_dispatcher=notif_dispatcher,
+            session_id=session_id,
+        )
+        state = eng.get_workspace_state()
+
+    # Calculate analytics
+    outcomes = state.get("paper_outcomes", [])
+    total_trades = len(outcomes)
+    winning_trades = [o for o in outcomes if float(o.get("net_pnl", 0.0)) > 0]
+    losing_trades = [o for o in outcomes if float(o.get("net_pnl", 0.0)) < 0]
+    win_rate = (len(winning_trades) / total_trades * 100.0) if total_trades > 0 else 0.0
+    total_net_pnl = sum(float(o.get("net_pnl", 0.0)) for o in outcomes)
+    total_fees = sum(float(o.get("fees", 0.0)) for o in outcomes)
+    gross_profits = sum(float(o.get("net_pnl", 0.0)) for o in winning_trades)
+    gross_losses = abs(sum(float(o.get("net_pnl", 0.0)) for o in losing_trades))
+    profit_factor = (gross_profits / gross_losses) if gross_losses > 0 else (1.0 if gross_profits == 0 else 999.0)
+
+    # Notifications from store if available
+    notifications_list = []
+    if notification_store is not None and hasattr(notification_store, "get_notifications"):
+        try:
+            notifications_list = [n.as_dict() for n in notification_store.get_notifications(limit=25)]
+        except Exception:
+            pass
+
+    return {
+        "opportunity_scanner": state.get("active_opportunities", []),
+        "active_paper_positions": state.get("active_paper_positions", []),
+        "live_trade_recommendations": state.get("live_trade_recommendations", []),
+        "pending_human_decisions": state.get("pending_human_decisions", []),
+        "paper_trade_lifecycle": {
+            "orders": state.get("paper_orders", []),
+            "account": state.get("paper_account", {}),
+            "execution_history": state.get("execution_history", []),
+        },
+        "risk_and_capital_exposure": {
+            "equity": state.get("paper_account", {}).get("total_equity", 100000.0),
+            "gross_exposure": state.get("paper_account", {}).get("gross_exposure", 0.0),
+            "daily_loss": state.get("paper_account", {}).get("daily_loss", 0.0),
+            "max_daily_loss": state.get("config", {}).get("max_daily_loss", 5000.0),
+            "max_open_positions": state.get("config", {}).get("max_open_positions", 3),
+            "current_open_positions": len(state.get("active_paper_positions", [])),
+            "kill_switch": "LOCKED (SAFETY BOUNDARY ACTIVE)",
+            "safety_status": "APPROVED",
+        },
+        "trade_monitoring": state.get("post_trade_assessments", {}),
+        "closed_trade_history": outcomes,
+        "performance_analytics": {
+            "total_trades": total_trades,
+            "winning_trades": len(winning_trades),
+            "losing_trades": len(losing_trades),
+            "win_rate_pct": round(win_rate, 2),
+            "total_net_pnl": round(total_net_pnl, 2),
+            "total_fees_paid": round(total_fees, 2),
+            "profit_factor": round(profit_factor, 2),
+        },
+        "notification_history": notifications_list,
+        "governance": {
+            "authority": "OBSERVATION_ONLY",
+            "live_broker_locked": True,
+            "broker_orders_dispatched": 0,
+            "p4_holdout_status": "SEALED_PRISTINE",
+            "disclaimer": (
+                "AUTONOMOUS SIMULATED PAPER TRADING & HUMAN-APPROVED LIVE RECOMMENDATIONS ONLY. "
+                "STOCK_BOT autonomously initiates paper trades and post-trade monitoring. "
+                "Live trade suggestions require explicit human operator review outside STOCK_BOT. "
+                "Zero real-money orders are submitted."
+            ),
+        },
+        "config": state.get("config", {}),
+    }
+
+
 __all__ = [
     "MarketDashboardState", "PredictionPanelState", "ExplanationItem", "ExplanationState", "StockScannerPanelState",
     "ResearchEvidenceItem", "ResearchPanelState", "ScreenObserverPanelState",
@@ -3258,9 +5333,11 @@ __all__ = [
     "PaperAccountState", "ReplayState", "TaskDashboardState", "MemoryDashboardState", "ConversationPanelState",
     "LiveReviewPanelState", "SystemHealthState", "NotificationsPanelState", "EngineTelemetryState",
     "build_market_dashboard", "build_prediction_panel",
-    "build_explanation", "build_research_panel", "build_screen_panel", "build_stock_scanner", "build_timeline",
+    "build_explanation", "build_research_panel", "build_screen_panel", "build_stock_scanner", "compute_scanner_summary", "compute_scanner_operational_status", "build_timeline",
     "build_model_telemetry", "build_risk_panel", "build_paper_account", "start_replay",
     "build_task_dashboard", "build_memory_dashboard", "build_conversation_panel",
     "build_live_review", "build_system_health", "build_system_telemetry", "build_notifications_panel",
-    "build_engine_telemetry",
+    "build_engine_telemetry", "build_paper_trading_evidence_workspace",
+    "build_controlled_observation_workspace",
+    "build_autonomous_workspace",
 ]

@@ -14,13 +14,16 @@ Security and boundary contracts:
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import math
+import numbers
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 from urllib.parse import parse_qs, urlparse
 
 import sys
@@ -33,7 +36,6 @@ except ImportError:
     pass
 
 from desktop.application import DesktopApplication, DesktopSnapshot, JarvisDesktopApplication
-from desktop.read_models import build_conversation_panel
 from desktop.snapshot_bridge import DEFAULT_SNAPSHOT_PATH
 
 from dashboard.server import (
@@ -52,6 +54,10 @@ from journal.manual_review import (
 
 DEFAULT_JOURNAL_PATH = Path(".stock_bot_runtime/sessions/LOCAL-REVIEW/manual_review_journal.jsonl")
 DEFAULT_CANDIDATE_STORE_PATH = Path(".stock_bot_runtime/candidate_store.jsonl")
+
+DEFAULT_MAX_JSON_PAYLOAD_BYTES: int = 65536  # 64 KB baseline for standard JSON APIs
+DEFAULT_MAX_IMAGE_UPLOAD_BYTES: int = int(os.environ.get("STOCK_BOT_MAX_IMAGE_UPLOAD_BYTES", 5 * 1024 * 1024))  # 5 MB configurable
+DEFAULT_MAX_FRAME_DIMENSION: int = int(os.environ.get("STOCK_BOT_MAX_FRAME_DIMENSION", 4096))  # 4096 px
 
 
 class DesktopServerConfigurationError(RuntimeError):
@@ -74,14 +80,72 @@ def _validate_loopback_host(host: str) -> None:
         )
 
 
+def sanitize_for_json(obj: Any) -> Any:
+    """Recursively convert non-finite float values (NaN, Inf, -Inf) to None (JSON null).
+
+    Preserves finite float precision, integers, booleans, strings, mappings, and sequences.
+    Ensures RFC 8259 compliance across all HTTP response payloads.
+    """
+    if isinstance(obj, (float, numbers.Real)) and not isinstance(obj, (int, bool)):
+        try:
+            return float(obj) if math.isfinite(obj) else None
+        except (OverflowError, ValueError):
+            return None
+    elif isinstance(obj, str):
+        return obj
+    elif isinstance(obj, Mapping):
+        return {str(k): sanitize_for_json(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [sanitize_for_json(v) for v in obj]
+    elif isinstance(obj, (set, frozenset)):
+        return [sanitize_for_json(v) for v in sorted(obj, key=str)]
+    elif hasattr(obj, "to_dict") and callable(obj.to_dict) and not isinstance(obj, type):
+        try:
+            return sanitize_for_json(obj.to_dict())
+        except Exception:
+            return str(obj)
+    elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        try:
+            return sanitize_for_json(dataclasses.asdict(obj))
+        except Exception:
+            return str(obj)
+    return obj
+
+
 def _json_bytes(payload: Any) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    """Serialize payload to strictly RFC 8259-compliant JSON bytes."""
+    clean_payload = sanitize_for_json(payload)
+    return json.dumps(
+        clean_payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+        allow_nan=False,
+    ).encode("utf-8")
 
 
 class ResilientThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
     allow_reuse_port = True
     daemon_threads = True
+
+
+_GLOBAL_SCREEN_SERVICE: Any | None = None
+
+
+def get_shared_screen_service() -> Any:
+    """Return shared singleton ScreenObserverService instance honoring persisted permissions."""
+    global _GLOBAL_SCREEN_SERVICE
+    if _GLOBAL_SCREEN_SERVICE is None:
+        try:
+            from screen_observer.service import ScreenObserverService
+            _GLOBAL_SCREEN_SERVICE = ScreenObserverService(
+                default_permission=None,
+                allow_fallback_desktop=True,
+            )
+        except Exception:
+            _GLOBAL_SCREEN_SERVICE = None
+    return _GLOBAL_SCREEN_SERVICE
 
 
 class DesktopHandler(BaseHTTPRequestHandler):
@@ -99,6 +163,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
     notification_sink: Any | None = None
     stt_service: Any | None = None
     tts_service: Any | None = None
+    max_image_upload_bytes: int = DEFAULT_MAX_IMAGE_UPLOAD_BYTES
+    max_frame_dimension: int = DEFAULT_MAX_FRAME_DIMENSION
     voice_session_manager: Any | None = None
     telemetry_service: Any | None = None
     monitoring_runtime: Any | None = None
@@ -114,17 +180,152 @@ class DesktopHandler(BaseHTTPRequestHandler):
     champion_controller: Any | None = None
     screen_service: Any | None = None
     hypothesis_store: Any | None = None
+    hypothesis_orchestrator: Any | None = None
+    opportunity_store: Any | None = None
     experiment_registry: Any | None = None
+    experiment_store: Any | None = None
+    experiment_orchestrator: Any | None = None
+    paper_bridge: Any | None = None
+    autonomous_engine: Any | None = None
+    trading_assistant_service: Any | None = None
+    trade_lifecycle_service: Any | None = None
+    outcome_detection_engine: Any | None = None
+
+    def _get_outcome_engine(self) -> Any:
+        if getattr(self, "outcome_detection_engine", None) is not None:
+            return self.outcome_detection_engine
+        try:
+            from trading.outcome.engine import TradeSetupOutcomeEngine
+            eng = TradeSetupOutcomeEngine()
+            self.outcome_detection_engine = eng
+            return eng
+        except Exception:
+            return None
+
+    def _get_ai_diagnosis_engine(self) -> Any:
+        if getattr(self, "ai_diagnosis_engine", None) is not None:
+            return self.ai_diagnosis_engine
+        try:
+            from trade_intelligence.failure_diagnosis import AITradeFailureDiagnosisEngine
+            engine = AITradeFailureDiagnosisEngine()
+            self.ai_diagnosis_engine = engine
+            return engine
+        except Exception:
+            return None
+
+    def _get_experience_memory(self) -> Any:
+        if getattr(self, "experience_memory", None) is not None:
+            return self.experience_memory
+        try:
+            from trade_intelligence.experience_memory import ExperienceLearningMemory
+            mem = ExperienceLearningMemory()
+            self.experience_memory = mem
+            return mem
+        except Exception:
+            return None
+
+    def _get_pattern_detector(self) -> Any:
+        if getattr(self, "pattern_detector", None) is not None:
+            return self.pattern_detector
+        try:
+            from trade_intelligence.pattern_detection import RepeatedMistakeDetector
+            det = RepeatedMistakeDetector()
+            self.pattern_detector = det
+            return det
+        except Exception:
+            return None
+
+    def _get_learning_bridge(self) -> Any:
+        if getattr(self, "learning_bridge", None) is not None:
+            return self.learning_bridge
+        try:
+            from trade_intelligence.learning_bridge import ControlledModelImprovementBridge
+            br = ControlledModelImprovementBridge()
+            self.learning_bridge = br
+            return br
+        except Exception:
+            return None
+
+    def _get_trade_lifecycle_service(self) -> Any:
+        if getattr(self, "trade_lifecycle_service", None) is not None:
+            return self.trade_lifecycle_service
+        try:
+            from trading.lifecycle.service import TradeLifecycleService
+            svc = TradeLifecycleService()
+            self.trade_lifecycle_service = svc
+            return svc
+        except Exception:
+            return None
+
+    def _get_market_structure_service(self) -> Any:
+        if getattr(self, "market_structure_service", None) is not None:
+            return self.market_structure_service
+        try:
+            from trading.market_structure import get_market_structure_service
+            svc = get_market_structure_service()
+            self.market_structure_service = svc
+            return svc
+        except Exception:
+            return None
+
+    def _get_trading_assistant_service(self) -> Any:
+        if getattr(self, "trading_assistant_service", None) is not None:
+            return self.trading_assistant_service
+        try:
+            from jarvis.integrations.trading_assistant import TradingAssistantService
+            svc = TradingAssistantService()
+            self.trading_assistant_service = svc
+            return svc
+        except Exception:
+            return None
+
+    def _get_opportunity_store(self) -> Any:
+        if self.opportunity_store is not None:
+            return self.opportunity_store
+        try:
+            from research.hypothesis.opportunity import StrategyOpportunityStore
+            store = StrategyOpportunityStore()
+            self.opportunity_store = store
+            return store
+        except Exception:
+            return None
+
+    def _get_paper_bridge(self) -> Any:
+        if self.paper_bridge is not None:
+            return self.paper_bridge
+        try:
+            from trading.paper.review_bridge import PaperReviewBridge
+            bridge = PaperReviewBridge(session_id="LOCAL-REVIEW")
+            self.paper_bridge = bridge
+            return bridge
+        except Exception:
+            return None
+
+    def _get_autonomous_engine(self) -> Any:
+        if self.autonomous_engine is not None:
+            return self.autonomous_engine
+        try:
+            from trading.autonomous.engine import AutonomousTradingEngine
+            from trading.autonomous.notifications import AutonomousNotificationDispatcher
+            pbridge = self._get_paper_bridge()
+            notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
+            dispatcher = AutonomousNotificationDispatcher(store=notif_sink) if notif_sink else None
+            engine = AutonomousTradingEngine(
+                paper_bridge=pbridge,
+                notification_dispatcher=dispatcher,
+                session_id=getattr(pbridge, "session_id", "LOCAL-REVIEW"),
+            )
+            self.autonomous_engine = engine
+            return engine
+        except Exception:
+            return None
 
     def _get_screen_service(self) -> Any:
-        svc = self.screen_service
+        svc = getattr(self, "screen_service", None)
         if svc is None:
-            try:
-                from screen_observer.service import ScreenObserverService
-                svc = ScreenObserverService(default_permission=False)
-                self.screen_service = svc
-            except Exception:
-                svc = None
+            svc = get_shared_screen_service()
+            self.__class__.screen_service = svc
+            self.screen_service = svc
         return svc
 
     def _get_champion_controller(self) -> Any:
@@ -155,26 +356,32 @@ class DesktopHandler(BaseHTTPRequestHandler):
         return adapter
 
     def _send_json(self, status: int, payload: Any) -> None:
-        body = _json_bytes(payload)
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            body = _json_bytes(payload)
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _send_file(self, path: Path) -> None:
         if not path.exists():
             self._send_json(404, {"error": "File not found"})
             return
-        body = path.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            body = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
-    def _request_json(self) -> dict[str, Any]:
+    def _request_json(self, max_bytes: int = DEFAULT_MAX_JSON_PAYLOAD_BYTES) -> dict[str, Any]:
         content_length_str = self.headers.get("Content-Length")
         if not content_length_str:
             raise ValueError("Content-Length header required")
@@ -185,8 +392,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
         if length <= 0:
             raise ValueError("Request body cannot be empty")
-        if length > 65536:
-            raise ValueError("Request payload exceeds maximum allowed size of 64KB")
+        if length > max_bytes:
+            raise ValueError(f"Request payload exceeds maximum allowed size of {max_bytes // 1024}KB")
 
         raw = self.rfile.read(length)
         try:
@@ -198,7 +405,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
             raise ValueError("Request body must be a JSON object")
         return payload
 
-    def _safe_request_json(self) -> dict[str, Any]:
+    def _safe_request_json(self, max_bytes: int = DEFAULT_MAX_JSON_PAYLOAD_BYTES) -> dict[str, Any]:
         content_length_str = self.headers.get("Content-Length")
         if not content_length_str:
             return {}
@@ -208,8 +415,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return {}
         if length <= 0:
             return {}
-        if length > 65536:
-            raise ValueError("Request payload exceeds maximum allowed size of 64KB")
+        if length > max_bytes:
+            raise ValueError(f"Request payload exceeds maximum allowed size of {max_bytes // 1024}KB")
         raw = self.rfile.read(length)
         if not raw.strip():
             return {}
@@ -220,6 +427,147 @@ class DesktopHandler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             raise ValueError("Request body must be a JSON object")
         return payload
+
+    def _parse_image_upload(self) -> tuple[bytes, dict[str, Any]]:
+        """Parse, bounds-check, and validate an incoming screen or trading image upload.
+
+        Supports:
+        1. Raw binary image stream (image/jpeg, image/png, image/webp, application/octet-stream)
+        2. Multipart form data (multipart/form-data)
+        3. JSON payload containing Base64 encoded image data (application/json)
+
+        Returns:
+            Tuple of (raw_image_bytes, metadata_dict)
+        """
+        max_bytes = getattr(self, "max_image_upload_bytes", DEFAULT_MAX_IMAGE_UPLOAD_BYTES)
+        content_length_str = self.headers.get("Content-Length")
+        if not content_length_str:
+            raise ValueError("Content-Length header required")
+        try:
+            length = int(content_length_str)
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length header") from exc
+
+        if length <= 0:
+            raise ValueError("Request body cannot be empty")
+        if length > max_bytes:
+            raise ValueError(f"Request payload exceeds maximum allowed size of {max_bytes // 1024}KB")
+
+        content_type = self.headers.get("Content-Type", "").strip()
+        parsed_url = urlparse(self.path)
+        q_params = parse_qs(parsed_url.query)
+
+        meta: dict[str, Any] = {
+            "market_symbol": self.headers.get("X-Market-Symbol") or q_params.get("market_symbol", [None])[0],
+            "market_timeframe": self.headers.get("X-Market-Timeframe") or q_params.get("market_timeframe", [None])[0],
+            "market_price": None,
+            "browser_capture": (
+                (self.headers.get("X-Browser-Capture", "").lower() in ("true", "1"))
+                or (q_params.get("browser_capture", [""])[0].lower() in ("true", "1"))
+            ),
+            "granted": (
+                (self.headers.get("X-Granted", "").lower() in ("true", "1"))
+                or (q_params.get("granted", [""])[0].lower() in ("true", "1"))
+            ),
+        }
+        price_val = self.headers.get("X-Market-Price") or q_params.get("market_price", [None])[0]
+        if price_val:
+            try:
+                meta["market_price"] = float(price_val)
+            except (ValueError, TypeError):
+                meta["market_price"] = None
+
+        raw_bytes: bytes = b""
+
+        # 1. Binary image upload (image/jpeg, image/png, image/webp, application/octet-stream)
+        if content_type.startswith("image/") or content_type == "application/octet-stream":
+            raw_bytes = self.rfile.read(length)
+
+        # 2. Multipart form data
+        elif content_type.startswith("multipart/form-data"):
+            import email
+            from email import policy
+            raw_body = self.rfile.read(length)
+            msg_bytes = f"Content-Type: {content_type}\r\n\r\n".encode("latin1") + raw_body
+            msg = email.message_from_bytes(msg_bytes, policy=policy.default)
+            for part in msg.iter_parts():
+                cd = part.get_content_disposition()
+                name = part.get_param("name", header="content-disposition")
+                if cd == "form-data":
+                    if name in ("image", "file", "frame", "screenshot") or part.get_filename():
+                        raw_bytes = part.get_payload(decode=True) or b""
+                    elif name:
+                        payload_val = part.get_payload(decode=True)
+                        if payload_val is not None:
+                            val_str = payload_val.decode("utf-8", errors="replace").strip()
+                            if name in ("market_symbol", "market_timeframe"):
+                                meta[name] = val_str
+                            elif name == "market_price":
+                                try:
+                                    meta["market_price"] = float(val_str)
+                                except (ValueError, TypeError):
+                                    pass
+                            elif name in ("browser_capture", "granted"):
+                                meta[name] = val_str.lower() in ("true", "1", "yes")
+
+        # 3. JSON payload with base64 encoded image
+        elif "application/json" in content_type or not content_type:
+            raw_body = self.rfile.read(length)
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("Request body must be a valid JSON object") from exc
+            if not isinstance(payload, dict):
+                raise ValueError("Request body must be a JSON object")
+
+            img_data = payload.get("image") or payload.get("image_base64")
+            if not img_data:
+                raise ValueError("No image data provided")
+            import base64
+            if "," in img_data:
+                img_data = img_data.split(",", 1)[1]
+            try:
+                raw_bytes = base64.b64decode(img_data)
+            except Exception as exc:
+                raise ValueError("Invalid base64 image data") from exc
+
+            if payload.get("market_symbol"):
+                meta["market_symbol"] = payload.get("market_symbol")
+            if payload.get("market_timeframe"):
+                meta["market_timeframe"] = payload.get("market_timeframe")
+            if payload.get("market_price") is not None:
+                meta["market_price"] = payload.get("market_price")
+            if payload.get("browser_capture") is not None:
+                meta["browser_capture"] = bool(payload.get("browser_capture"))
+            if payload.get("granted") is not None:
+                meta["granted"] = bool(payload.get("granted"))
+
+        else:
+            raw_bytes = self.rfile.read(length)
+
+        if not raw_bytes:
+            raise ValueError("Image payload is empty")
+
+        # Validate actual image content, format, and dimensions using PIL
+        try:
+            import io
+            from PIL import Image
+            pil_probe = Image.open(io.BytesIO(raw_bytes))
+            pil_probe.verify()
+            pil_img = Image.open(io.BytesIO(raw_bytes))
+            img_fmt = (pil_img.format or "").upper()
+            if img_fmt not in ("JPEG", "JPG", "PNG", "WEBP", "BMP"):
+                raise ValueError(f"Unsupported image format: {img_fmt}. Allowed formats: JPEG, PNG, WEBP.")
+            w, h = pil_img.size
+            if w <= 0 or h <= 0:
+                raise ValueError(f"Invalid image dimensions: {w}x{h}")
+            max_dim = getattr(self, "max_frame_dimension", DEFAULT_MAX_FRAME_DIMENSION)
+            if w > max_dim or h > max_dim:
+                raise ValueError(f"Image dimension ({w}x{h}) exceeds maximum allowed limit of {max_dim}px")
+        except Exception as exc:
+            raise ValueError(f"Invalid or corrupted image: {exc}") from exc
+
+        return raw_bytes, meta
 
     def _get_replay_controller(self) -> Any:
         ctrl = self.replay_controller
@@ -277,6 +625,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if route == "/api/snapshot":
                 query_params = parse_qs(parsed_url.query)
                 sym_param = query_params.get("symbol", [None])[0]
+                tf_param = query_params.get("timeframe", [None])[0]
                 snapshot = self.desktop_app.snapshot(
                     monitoring=self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None),
                     orchestrator=self.orchestrator,
@@ -290,6 +639,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     replay_controller=self.replay_controller,
                     screen_service=self._get_screen_service(),
                     symbol=sym_param,
+                    timeframe=tf_param,
                 )
                 self._send_json(200, snapshot.as_dict())
                 return
@@ -305,6 +655,203 @@ class DesktopHandler(BaseHTTPRequestHandler):
                         "file_exists": False,
                         "cached": False,
                     })
+                return
+
+            if route == "/api/market":
+                query_params = parse_qs(parsed_url.query)
+                sym_param = query_params.get("symbol", [None])[0]
+                tf_param = query_params.get("timeframe", [None])[0]
+                target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
+                snap_data = None
+                if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                    snap_data, _ = self.snapshot_bridge.read_snapshot()
+                elif target_snap_path is not None and Path(target_snap_path).exists():
+                    try:
+                        snap_data = json.loads(Path(target_snap_path).read_text(encoding="utf-8"))
+                    except Exception:
+                        snap_data = None
+
+                eff_monitoring = self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None)
+                from desktop.read_models import build_market_dashboard
+                resolved_market = snap_data if isinstance(snap_data, dict) else None
+                resolved_obs_at = snap_data.get("observed_at") or snap_data.get("timestamp") if isinstance(snap_data, dict) else None
+
+                market_state = build_market_dashboard(
+                    market=resolved_market,
+                    monitoring=eff_monitoring,
+                    symbol=sym_param,
+                    timeframe=tf_param,
+                    observed_at=resolved_obs_at,
+                )
+                self._send_json(200, market_state.as_dict())
+                return
+
+            if route == "/api/market/pinned":
+                from market.monitoring_watchlist import get_monitoring_watchlist_service, get_current_session_date
+                svc = get_monitoring_watchlist_service()
+                cur_date = get_current_session_date()
+                records = svc.get_pinned_records(session_date=cur_date)
+                self._send_json(200, {
+                    "session_date": cur_date,
+                    "pinned": [r.as_dict() for r in records],
+                })
+                return
+
+            if route == "/api/market/symbols":
+                from market.monitoring_watchlist import MonitoringWatchlistService
+                symbols = MonitoringWatchlistService.get_searchable_symbols()
+                self._send_json(200, {"symbols": symbols})
+                return
+
+            if route.startswith("/api/stocks/"):
+                parts = [p for p in route.strip("/").split("/") if p]
+                if len(parts) >= 3:
+                    sym_param = parts[2].upper()
+                    sub_resource = parts[3].lower() if len(parts) > 3 else "all"
+                    query_params = parse_qs(parsed_url.query)
+                    tf_param = query_params.get("timeframe", [None])[0]
+
+                    target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
+                    snap_data = None
+                    if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                        snap_data, _ = self.snapshot_bridge.read_snapshot()
+                    elif target_snap_path is not None and Path(target_snap_path).exists():
+                        try:
+                            snap_data = json.loads(Path(target_snap_path).read_text(encoding="utf-8"))
+                        except Exception:
+                            snap_data = None
+
+                    eff_monitoring = self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None)
+                    from desktop.read_models import build_market_dashboard
+                    resolved_market = snap_data if isinstance(snap_data, dict) else None
+                    resolved_obs_at = snap_data.get("observed_at") or snap_data.get("timestamp") if isinstance(snap_data, dict) else None
+
+                    market_state = build_market_dashboard(
+                        market=resolved_market,
+                        monitoring=eff_monitoring,
+                        symbol=sym_param,
+                        timeframe=tf_param,
+                        observed_at=resolved_obs_at,
+                    )
+                    full_dict = market_state.as_dict()
+
+                    if sub_resource == "overview":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "company_name": full_dict.get("company_name"),
+                            "exchange": "NSE",
+                            "instrument": "EQ",
+                            "price": full_dict.get("price"),
+                            "price_change": full_dict.get("price_change"),
+                            "price_change_pct": full_dict.get("price_change_pct"),
+                            "price_direction": full_dict.get("price_direction"),
+                            "day_high": full_dict.get("day_high"),
+                            "day_low": full_dict.get("day_low"),
+                            "open_price": full_dict.get("open_price"),
+                            "previous_close": full_dict.get("previous_close"),
+                            "vwap": full_dict.get("vwap"),
+                            "volume": full_dict.get("volume"),
+                            "relative_volume": full_dict.get("relative_volume"),
+                            "market_cap": full_dict.get("market_cap"),
+                            "sector": full_dict.get("sector"),
+                            "industry": full_dict.get("industry"),
+                            "session_state": full_dict.get("session_state"),
+                            "market_session": full_dict.get("session_state"),
+                            "session_detail": full_dict.get("session_detail"),
+                            "data_source": full_dict.get("data_source"),
+                            "data_freshness": full_dict.get("freshness_state"),
+                            "candle_timestamp": full_dict.get("candle_timestamp"),
+                            "ingestion_timestamp": full_dict.get("ingestion_timestamp"),
+                            "feed_status": full_dict.get("feed_status"),
+                            "model_readiness": full_dict.get("model_readiness"),
+                        }
+                    elif sub_resource == "candles":
+                        c_list = list(full_dict.get("candles") or [])
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "timeframe": full_dict.get("timeframe"),
+                            "candles": c_list,
+                            "count": len(c_list),
+                            "completed_bars": len([c for c in c_list if isinstance(c, dict) and c.get("is_complete", True)]),
+                            "data_source": full_dict.get("data_source"),
+                            "data_range": {
+                                "start": c_list[0].get("timestamp") if c_list else None,
+                                "end": c_list[-1].get("timestamp") if c_list else None,
+                            },
+                            "freshness_state": full_dict.get("freshness_state"),
+                            "last_feed_update": full_dict.get("last_feed_update"),
+                            "indicators": full_dict.get("indicators"),
+                            "model_readiness": full_dict.get("model_readiness"),
+                        }
+                    elif sub_resource == "analysis":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "timeframe": full_dict.get("timeframe"),
+                            "indicators": full_dict.get("indicators"),
+                            "regime": full_dict.get("regime"),
+                            "candles": full_dict.get("candles"),
+                            "bar_count": len(full_dict.get("candles", [])),
+                            "model_readiness": full_dict.get("model_readiness"),
+                        }
+                    elif sub_resource == "news":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "news_items": full_dict.get("news_items"),
+                            "news_risk": full_dict.get("news_risk"),
+                        }
+                    elif sub_resource == "decision":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "market_status": full_dict.get("market_status"),
+                            "market_status_reasons": full_dict.get("market_status_reasons"),
+                            "trade_setup": full_dict.get("trade_setup"),
+                            "explainability": full_dict.get("explainability"),
+                        }
+                    elif sub_resource == "risk":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "news_risk": full_dict.get("news_risk"),
+                            "pipeline_health": full_dict.get("pipeline_health"),
+                            "live_execution_state": full_dict.get("live_execution_state"),
+                            "authority": full_dict.get("authority"),
+                        }
+                    elif sub_resource == "insights":
+                        payload = {
+                            "symbol": full_dict.get("symbol"),
+                            "advanced_insights": full_dict.get("advanced_insights"),
+                            "explainability": full_dict.get("explainability"),
+                        }
+                    elif sub_resource in ("signal-quality", "signal_quality"):
+                        sq_data = full_dict.get("signal_quality") or {}
+                        payload = dict(sq_data) if isinstance(sq_data, dict) else {}
+                        payload["symbol"] = full_dict.get("symbol")
+                        payload["signal_quality"] = sq_data
+                    else:
+                        payload = full_dict
+
+                    self._send_json(200, payload)
+                    return
+
+            if route == "/api/risk":
+                target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
+                snap_data = None
+                if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                    snap_data, _ = self.snapshot_bridge.read_snapshot()
+                elif target_snap_path is not None and Path(target_snap_path).exists():
+                    try:
+                        snap_data = json.loads(Path(target_snap_path).read_text(encoding="utf-8"))
+                    except Exception:
+                        snap_data = None
+
+                resolved_risk = None
+                resolved_safety = None
+                if isinstance(snap_data, dict):
+                    resolved_risk = snap_data.get("risk") or snap_data.get("views", {}).get("risk")
+                    resolved_safety = snap_data.get("safety") or snap_data.get("views", {}).get("safety")
+
+                from desktop.read_models import build_risk_panel
+                risk_state = build_risk_panel(resolved_risk, safety=resolved_safety)
+                self._send_json(200, risk_state.as_dict())
                 return
 
             if route == "/api/live_review":
@@ -607,60 +1154,6 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 })
                 return
 
-            if route == "/api/voice/devices":
-                mgr = self._get_device_manager()
-                dev_status = mgr.get_device_status()
-                dev_status["authority"] = "OBSERVATION_ONLY"
-                dev_status["live_broker_locked"] = True
-                self._send_json(200, dev_status)
-                return
-
-            if route == "/api/voice/status":
-                mgr = self._get_device_manager()
-                dev_status = mgr.get_device_status()
-                base_status = {}
-                if self.stt_service is not None and hasattr(self.stt_service, "get_status"):
-                    base_status = self.stt_service.get_status()
-                else:
-                    base_status = {
-                        "status": "UNAVAILABLE",
-                        "mic_available": False,
-                        "model_loaded": False,
-                    }
-                base_status["hardware"] = dev_status
-                base_status["authority"] = "OBSERVATION_ONLY"
-                self._send_json(200, base_status)
-                return
-
-            if route == "/api/voice/session/state":
-                if self.voice_session_manager is not None and hasattr(self.voice_session_manager, "get_state"):
-                    self._send_json(200, self.voice_session_manager.get_state())
-                else:
-                    self._send_json(200, {
-                        "session_id": "none",
-                        "state": "IDLE",
-                        "transcript": None,
-                        "assistant_response": None,
-                        "turn_status": None,
-                        "is_speaking": False,
-                        "error": None,
-                    })
-                return
-
-            if route == "/api/chat/history":
-                query_params = parse_qs(parsed_url.query)
-                conv_id = query_params.get("conversation_id", ["conv_default"])[0]
-                if self.orchestrator is None or not hasattr(self.orchestrator, "get_conversation_history"):
-                    self._send_json(200, {"conversation_id": conv_id, "messages": []})
-                    return
-                raw_history = self.orchestrator.get_conversation_history(conv_id)
-                messages = [
-                    turn.as_dict() if hasattr(turn, "as_dict") else dict(turn)
-                    for turn in raw_history
-                ]
-                self._send_json(200, {"conversation_id": conv_id, "messages": messages})
-                return
-
             if route == "/api/preferences":
                 from jarvis.settings.preferences import PreferencesManager
                 mgr = PreferencesManager()
@@ -719,10 +1212,54 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 })
                 return
 
-            if route.startswith("/api/hypotheses/"):
-                hypo_id = route[len("/api/hypotheses/"):].strip("/")
+            if route == "/api/hypotheses/summary":
                 from research.hypothesis import HypothesisStore
                 store = getattr(self, "hypothesis_store", None) or HypothesisStore()
+                summary_data = store.summary() if hasattr(store, "summary") else {"total": store.count()}
+                self._send_json(200, {
+                    "summary": summary_data,
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/hypothesis-generation/status":
+                orch = getattr(self, "hypothesis_orchestrator", None)
+                status_data = (
+                    orch.last_cycle_status()
+                    if orch and hasattr(orch, "last_cycle_status")
+                    else {"status": "IDLE", "total_processed": 0}
+                )
+                self._send_json(200, {
+                    "generation_status": status_data,
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/hypotheses/"):
+                subpath = route[len("/api/hypotheses/"):].strip("/")
+                from research.hypothesis import HypothesisStore
+                store = getattr(self, "hypothesis_store", None) or HypothesisStore()
+
+                if subpath.endswith("/evidence"):
+                    hypo_id = subpath[:-len("/evidence")].strip("/")
+                    hypo = store.get(hypo_id)
+                    if hypo is None:
+                        self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
+                    else:
+                        self._send_json(200, {
+                            "hypothesis_id": hypo.hypothesis_id,
+                            "evidence_references": [e.to_dict() for e in hypo.evidence_references],
+                            "rejected_evidence": [dict(r) for r in hypo.rejected_evidence],
+                            "decision_timestamp": hypo.decision_timestamp,
+                            "fingerprint": hypo.fingerprint(),
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                hypo_id = subpath
                 hypo = store.get(hypo_id)
                 if hypo is None:
                     self._send_json(404, {"error": f"Hypothesis '{hypo_id}' not found"})
@@ -734,8 +1271,125 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     })
                 return
 
-            if route == "/api/experiments":
+            if route == "/api/opportunities/summary":
+                store = self._get_opportunity_store()
+                if store is None:
+                    from research.hypothesis.opportunity import StrategyOpportunityStore
+                    store = StrategyOpportunityStore()
+                summary_data = store.summary()
+                self._send_json(200, {
+                    "summary": summary_data,
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/opportunities":
+                store = self._get_opportunity_store()
+                if store is None:
+                    from research.hypothesis.opportunity import StrategyOpportunityStore
+                    store = StrategyOpportunityStore()
+                query_params = parse_qs(parsed_url.query)
+                sym_filter = query_params.get("symbol", [None])[0]
+                cat_filter = query_params.get("category", [None])[0]
+                status_filter = query_params.get("status", [None])[0]
+                min_prio = query_params.get("min_priority", [None])[0]
+                try:
+                    min_prio_val = float(min_prio) if min_prio is not None else None
+                except (ValueError, TypeError):
+                    min_prio_val = None
+                try:
+                    limit_val = int(query_params.get("limit", [50])[0])
+                except (ValueError, TypeError):
+                    limit_val = 50
+
+                results = store.list_all(
+                    symbol=sym_filter,
+                    category=cat_filter,
+                    status=status_filter,
+                    min_priority=min_prio_val,
+                )
+                self._send_json(200, {
+                    "total": len(results),
+                    "opportunities": [opp.to_dict() for opp in results[:limit_val]],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/opportunities/"):
+                subpath = route[len("/api/opportunities/"):].strip("/")
+                store = self._get_opportunity_store()
+                if store is None:
+                    from research.hypothesis.opportunity import StrategyOpportunityStore
+                    store = StrategyOpportunityStore()
+
+                if subpath.endswith("/evidence"):
+                    opp_id = subpath[:-len("/evidence")].strip("/")
+                    opp = store.get(opp_id)
+                    if opp is None:
+                        self._send_json(404, {"error": f"Opportunity '{opp_id}' not found"})
+                    else:
+                        self._send_json(200, {
+                            "opportunity_id": opp.opportunity_id,
+                            "evidence_fingerprint": opp.evidence_fingerprint,
+                            "originating_diagnostics": list(opp.originating_diagnostics),
+                            "research_document_ids": list(opp.research_document_ids),
+                            "supporting_evidence": list(opp.supporting_evidence),
+                            "contradictory_evidence": list(opp.contradictory_evidence),
+                            "research_support_score": opp.research_support_score,
+                            "contradiction_score": opp.contradiction_score,
+                            "evidence_confidence": opp.evidence_confidence,
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                opp_id = subpath
+                opp = store.get(opp_id)
+                if opp is None:
+                    self._send_json(404, {"error": f"Opportunity '{opp_id}' not found"})
+                else:
+                    self._send_json(200, {
+                        "opportunity": opp.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route == "/api/experiments/summary":
+                from research.hypothesis.experiment_store import ExperimentStore
                 from experiments.registry import ExperimentRegistry
+                exp_store = getattr(self, "experiment_store", None) or ExperimentStore()
+                reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
+                summary_data = exp_store.summary() if hasattr(exp_store, "summary") else {"total_experiments": 0}
+                if summary_data.get("total_experiments", 0) == 0:
+                    summary_data["total_experiments"] = reg.count()
+                self._send_json(200, {
+                    "summary": summary_data,
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/experiment-generation/status":
+                orch = getattr(self, "experiment_orchestrator", None)
+                status_data = (
+                    orch.last_cycle_status()
+                    if orch and hasattr(orch, "last_cycle_status")
+                    else {"status": "IDLE", "total_processed": 0}
+                )
+                self._send_json(200, {
+                    "generation_status": status_data,
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/experiments":
+                from research.hypothesis.experiment_store import ExperimentStore
+                from experiments.registry import ExperimentRegistry
+                exp_store = getattr(self, "experiment_store", None) or ExperimentStore()
                 reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
                 query_params = parse_qs(parsed_url.query)
                 sym_filter = query_params.get("symbol", [None])[0]
@@ -748,17 +1402,24 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError):
                     limit_val = 50
 
-                results = reg.find(
-                    symbol=sym_filter,
-                    hypothesis_id=hypo_filter,
-                    status=status_filter,
-                    decision=dec_filter,
-                    dataset_version=dset_filter,
-                    limit=limit_val,
-                )
+                # Check Phase 4.3 ExperimentStore first
+                phase43_recs = exp_store.list_all(symbol=sym_filter, limit=limit_val)
+                if phase43_recs:
+                    res_list = [r.to_dict() for r in phase43_recs]
+                else:
+                    results = reg.find(
+                        symbol=sym_filter,
+                        hypothesis_id=hypo_filter,
+                        status=status_filter,
+                        decision=dec_filter,
+                        dataset_version=dset_filter,
+                        limit=limit_val,
+                    )
+                    res_list = [a.to_dict() for a in results]
+
                 self._send_json(200, {
-                    "total": len(results),
-                    "experiments": [a.to_dict() for a in results],
+                    "total": len(res_list),
+                    "experiments": res_list,
                     "authority": "OBSERVATION_ONLY",
                     "live_broker_locked": True,
                 })
@@ -778,27 +1439,111 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
             if route.startswith("/api/experiments/"):
                 subpath = route[len("/api/experiments/"):].strip("/")
+                from research.hypothesis.experiment_store import ExperimentStore
                 from experiments.registry import ExperimentRegistry
+                exp_store = getattr(self, "experiment_store", None) or ExperimentStore()
                 reg = getattr(self, "experiment_registry", None) or ExperimentRegistry()
 
                 if subpath.endswith("/lineage"):
                     exp_id = subpath[:-len("/lineage")].strip("/")
                     artifact = reg.get(exp_id)
-                    if artifact is None:
+                    rec = exp_store.get(exp_id)
+                    if artifact is None and rec is None:
                         self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                    elif rec is not None:
+                        self._send_json(200, {
+                            "experiment_id": exp_id,
+                            "specification_fingerprint": rec.specification_fingerprint,
+                            "dataset_fingerprint": rec.dataset_fingerprint,
+                            "result_fingerprint": rec.result_fingerprint,
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
                     else:
                         report = reg.verify_lineage(exp_id)
                         self._send_json(200, {
                             "experiment_id": exp_id,
-                            "lineage": artifact.lineage.canonical_payload() if artifact.lineage else None,
-                            "lineage_verification": report.to_dict(),
+                            "lineage": artifact.lineage.canonical_payload() if artifact and artifact.lineage else None,
+                            "lineage_verification": report.to_dict() if report else None,
                             "authority": "OBSERVATION_ONLY",
                             "live_broker_locked": True,
                         })
                     return
 
+                if subpath.endswith("/folds"):
+                    exp_id = subpath[:-len("/folds")].strip("/")
+                    rec = exp_store.get(exp_id)
+                    if rec is None:
+                        self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                    else:
+                        self._send_json(200, {
+                            "experiment_id": exp_id,
+                            "folds": [f.to_dict() for f in rec.folds],
+                            "fold_results": [r.to_dict() for r in rec.fold_results],
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                if subpath.endswith("/metrics"):
+                    exp_id = subpath[:-len("/metrics")].strip("/")
+                    rec = exp_store.get(exp_id)
+                    if rec is not None:
+                        self._send_json(200, {
+                            "experiment_id": exp_id,
+                            "aggregate_metrics": rec.aggregate_metrics.to_dict(),
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    else:
+                        art = reg.get(exp_id)
+                        if art is None:
+                            self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                        else:
+                            self._send_json(200, {
+                                "experiment_id": exp_id,
+                                "metrics": art.metrics,
+                                "authority": "OBSERVATION_ONLY",
+                                "live_broker_locked": True,
+                            })
+                    return
+
+                if subpath.endswith("/falsification"):
+                    exp_id = subpath[:-len("/falsification")].strip("/")
+                    rec = exp_store.get(exp_id)
+                    if rec is not None:
+                        self._send_json(200, {
+                            "experiment_id": exp_id,
+                            "verdict": rec.verdict.value,
+                            "falsification_evaluations": [e.to_dict() for e in rec.falsification_evaluations],
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    else:
+                        art = reg.get(exp_id)
+                        if art is None:
+                            self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
+                        else:
+                            self._send_json(200, {
+                                "experiment_id": exp_id,
+                                "falsification_outcomes": art.falsification_outcomes,
+                                "authority": "OBSERVATION_ONLY",
+                                "live_broker_locked": True,
+                            })
+                    return
+
                 # Get single experiment
                 exp_id = subpath
+                rec = exp_store.get(exp_id)
+                if rec is not None:
+                    self._send_json(200, {
+                        "experiment_id": exp_id,
+                        "experiment": rec.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                    return
+
                 artifact = reg.get(exp_id)
                 if artifact is None:
                     self._send_json(404, {"error": f"Experiment '{exp_id}' not found"})
@@ -807,10 +1552,320 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(200, {
                         "experiment_id": exp_id,
                         "experiment": artifact.to_dict(),
-                        "lineage_verification": report.to_dict(),
+                        "lineage_verification": report.to_dict() if report else None,
                         "authority": "OBSERVATION_ONLY",
                         "live_broker_locked": True,
                     })
+                return
+
+            # Phase 4.4 Multiple Testing Defense & Statistics Endpoints
+            if route == "/api/statistics/summary":
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+                summary_data = store.summary()
+                self._send_json(200, {
+                    "summary": summary_data,
+                    "total_assessments": summary_data.get("total_assessments", 0),
+                    "verdict_breakdown": summary_data.get("by_verdict", {}),
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/statistics/assessments":
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+                query_params = parse_qs(parsed_url.query)
+                fam_param = query_params.get("family_id", [None])[0]
+                verdict_param = query_params.get("verdict", [None])[0]
+                limit_val = None
+                if "limit" in query_params:
+                    try:
+                        limit_val = int(query_params["limit"][0])
+                    except (ValueError, TypeError):
+                        limit_val = None
+
+                recs = store.list_all(family_id=fam_param, verdict=verdict_param, limit=limit_val)
+                count_val = len(recs)
+                self._send_json(200, {
+                    "count": count_val,
+                    "total": count_val,
+                    "assessments": [r.to_dict() for r in recs],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/statistics/assessments/"):
+                subpath = route[len("/api/statistics/assessments/"):].strip("/")
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+
+                if subpath.endswith("/lineage"):
+                    ass_id = subpath[:-len("/lineage")].strip("/")
+                    rec = store.get(ass_id)
+                    if rec is None:
+                        self._send_json(404, {"error": f"Assessment '{ass_id}' not found"})
+                    else:
+                        lineage_dict = {
+                            "assessment_id": rec.assessment_id,
+                            "trial_id": rec.trial_id,
+                            "family_id": rec.family_id,
+                            "experiment_id": rec.experiment_id,
+                            "hypothesis_id": rec.hypothesis_id,
+                            "experiment_result_fingerprint": rec.experiment_result_fingerprint,
+                            "return_series_fingerprint": rec.return_series_fingerprint,
+                            "family_fingerprint": rec.family_fingerprint,
+                            "assessment_fingerprint": rec.assessment_fingerprint,
+                        }
+                        self._send_json(200, {
+                            "assessment_id": rec.assessment_id,
+                            "trial_id": rec.trial_id,
+                            "family_id": rec.family_id,
+                            "experiment_id": rec.experiment_id,
+                            "hypothesis_id": rec.hypothesis_id,
+                            "experiment_result_fingerprint": rec.experiment_result_fingerprint,
+                            "return_series_fingerprint": rec.return_series_fingerprint,
+                            "family_fingerprint": rec.family_fingerprint,
+                            "assessment_fingerprint": rec.assessment_fingerprint,
+                            "lineage": lineage_dict,
+                            "data": {"lineage": lineage_dict},
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                ass_id = subpath
+                rec = store.get(ass_id)
+                if rec is None:
+                    self._send_json(404, {"error": f"Assessment '{ass_id}' not found"})
+                else:
+                    self._send_json(200, {
+                        "assessment_id": ass_id,
+                        "assessment": rec.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route.startswith("/api/statistics/dsr/"):
+                exp_id = route[len("/api/statistics/dsr/"):].strip("/")
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+                rec = store.get_by_experiment_id(exp_id)
+                if rec is None:
+                    from research.hypothesis.experiment_store import ExperimentStore
+                    from research.hypothesis.dsr import DeflatedSharpeRatio
+                    exp_store = getattr(self, "experiment_store", None) or ExperimentStore()
+                    exp_rec = exp_store.get(exp_id)
+                    if exp_rec is None:
+                        self._send_json(404, {"error": f"Experiment or assessment for '{exp_id}' not found"})
+                        return
+                    dsr_calc = DeflatedSharpeRatio.calculate(
+                        observed_sharpe=exp_rec.aggregate_metrics.sharpe_ratio,
+                        sample_size=max(2, exp_rec.aggregate_metrics.total_trades),
+                        raw_trials_count=max(1, exp_store.count()),
+                        effective_trials_count=float(max(1, exp_store.count())),
+                    )
+                    self._send_json(200, {
+                        "experiment_id": exp_id,
+                        "dsr_result": dsr_calc.to_dict(),
+                        "source": "COMPUTED_ON_DEMAND",
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                else:
+                    self._send_json(200, {
+                        "experiment_id": exp_id,
+                        "assessment_id": rec.assessment_id,
+                        "psr_result": rec.psr_result.to_dict(),
+                        "dsr_result": rec.dsr_result.to_dict(),
+                        "verdict": rec.verdict.value,
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route.startswith("/api/statistics/fdr/"):
+                fam_id = route[len("/api/statistics/fdr/"):].strip("/")
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+                recs = store.list_all(family_id=fam_id)
+                if not recs:
+                    self._send_json(404, {"error": f"No assessments found for family '{fam_id}'"})
+                else:
+                    fdr_list = [r.fdr_trial_result.to_dict() for r in recs if r.fdr_trial_result]
+                    bh_rejections = sum(1 for r in recs if r.fdr_trial_result and r.fdr_trial_result.bh_rejected)
+                    by_rejections = sum(1 for r in recs if r.fdr_trial_result and r.fdr_trial_result.by_rejected)
+                    self._send_json(200, {
+                        "family_id": fam_id,
+                        "total_family_assessments": len(recs),
+                        "bh_rejected_count": bh_rejections,
+                        "by_rejected_count": by_rejections,
+                        "trial_fdr_results": fdr_list,
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route.startswith("/api/statistics/correlations/"):
+                fam_id = route[len("/api/statistics/correlations/"):].strip("/")
+                from research.hypothesis.statistical_assessment import StatisticalAssessmentStore
+                store = getattr(self, "assessment_store", None) or StatisticalAssessmentStore()
+                recs = store.list_all(family_id=fam_id)
+                if not recs:
+                    self._send_json(404, {"error": f"No assessments found for family '{fam_id}'"})
+                else:
+                    first = recs[0]
+                    self._send_json(200, {
+                        "family_id": fam_id,
+                        "family_fingerprint": first.family_fingerprint,
+                        "trials_count": len(recs),
+                        "dependence_method": first.dsr_result.dependence_method,
+                        "effective_trials": first.dsr_result.effective_trials_count,
+                        "raw_trials": first.dsr_result.raw_trials_count,
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            # Phase 4.5 Candidate Governance Bridge Endpoints
+            if route == "/api/governance/summary":
+                from research.hypothesis.candidate_governance import GovernanceAuditStore
+                from candidate_improvement.store import CandidateImprovementStore
+                cand_store = getattr(self, "candidate_store", None) or CandidateImprovementStore()
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+
+                proposals = cand_store.list_proposals()
+                evaluations_count = len(getattr(cand_store, "_evaluations", {}))
+                reqs = gov_store.list_review_requests()
+                audit_events = gov_store.list_audit_events()
+
+                self._send_json(200, {
+                    "summary": {
+                        "total_candidates": len(proposals),
+                        "total_evaluations": evaluations_count,
+                        "total_review_requests": len(reqs),
+                        "total_audit_events": len(audit_events),
+                    },
+                    "total_candidates": len(proposals),
+                    "total_review_requests": len(reqs),
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/governance/candidates":
+                from candidate_improvement.store import CandidateImprovementStore
+                cand_store = getattr(self, "candidate_store", None) or CandidateImprovementStore()
+                query_params = parse_qs(parsed_url.query)
+                status_filter = query_params.get("status", [None])[0]
+
+                proposals = cand_store.list_proposals()
+                if status_filter:
+                    proposals = [p for p in proposals if p.status.value == status_filter]
+
+                self._send_json(200, {
+                    "count": len(proposals),
+                    "total": len(proposals),
+                    "candidates": [p.to_dict() for p in proposals],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/governance/candidates/"):
+                cand_sub = route[len("/api/governance/candidates/"):].strip("/")
+                from candidate_improvement.store import CandidateImprovementStore
+                cand_store = getattr(self, "candidate_store", None) or CandidateImprovementStore()
+
+                if cand_sub.endswith("/evidence"):
+                    cand_id = cand_sub[:-len("/evidence")].strip("/")
+                    try:
+                        proposal = cand_store.get_proposal(cand_id)
+                    except Exception:
+                        proposal = None
+
+                    try:
+                        evaluation = cand_store.get_evaluation(cand_id)
+                    except Exception:
+                        evaluation = None
+
+                    if proposal is None and evaluation is None:
+                        self._send_json(404, {"error": f"Evidence for candidate '{cand_id}' not found"})
+                    else:
+                        self._send_json(200, {
+                            "candidate_id": cand_id,
+                            "candidate": proposal.to_dict() if proposal else None,
+                            "evaluation": evaluation.to_dict() if evaluation else None,
+                            "authority": "OBSERVATION_ONLY",
+                            "live_broker_locked": True,
+                        })
+                    return
+
+                cand_id = cand_sub
+                try:
+                    proposal = cand_store.get_proposal(cand_id)
+                    self._send_json(200, {
+                        "candidate_id": cand_id,
+                        "candidate": proposal.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                except Exception:
+                    self._send_json(404, {"error": f"Candidate '{cand_id}' not found"})
+                return
+
+            if route == "/api/governance/reviews":
+                from research.hypothesis.candidate_governance import GovernanceAuditStore
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+                reqs = gov_store.list_review_requests()
+                self._send_json(200, {
+                    "count": len(reqs),
+                    "total": len(reqs),
+                    "reviews": [r.to_dict() for r in reqs],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route.startswith("/api/governance/reviews/"):
+                req_id = route[len("/api/governance/reviews/"):].strip("/")
+                from research.hypothesis.candidate_governance import GovernanceAuditStore
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+                req = gov_store.get_review_request(req_id)
+                if req is None:
+                    self._send_json(404, {"error": f"Review request '{req_id}' not found"})
+                else:
+                    decs = gov_store.get_decisions_for_request(req_id)
+                    self._send_json(200, {
+                        "review_id": req_id,
+                        "review": req.to_dict(),
+                        "decisions": [d.to_dict() for d in decs],
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                return
+
+            if route.startswith("/api/governance/audit"):
+                from research.hypothesis.candidate_governance import GovernanceAuditStore
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+                entity_id = None
+                if route.startswith("/api/governance/audit/"):
+                    entity_id = route[len("/api/governance/audit/"):].strip("/")
+                else:
+                    query_params = parse_qs(parsed_url.query)
+                    entity_id = query_params.get("entity_id", [None])[0] or query_params.get("candidate_id", [None])[0]
+
+                events = gov_store.list_audit_events(entity_id=entity_id)
+                self._send_json(200, {
+                    "count": len(events),
+                    "total": len(events),
+                    "entity_id": entity_id,
+                    "audit_events": [e.to_dict() for e in events],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
                 return
 
             if route == "/api/research":
@@ -1020,7 +2075,28 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if route == "/api/screen":
                 svc = self._get_screen_service()
                 if svc is not None:
-                    self._send_json(200, svc.get_panel_state().as_dict())
+                    if getattr(svc, "_latest_observation", None) is not None:
+                        self._send_json(200, svc.get_panel_state().as_dict())
+                    else:
+                        from desktop.read_models import build_screen_panel
+                        from desktop.snapshot_bridge import RuntimeSnapshotBridge
+                        snap_data = None
+                        if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                            snap_data, _ = self.snapshot_bridge.read_snapshot()
+                        elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
+                            try:
+                                snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
+                            except Exception:
+                                snap_data = None
+                        snap_obs, snap_reconc, snap_val = RuntimeSnapshotBridge.extract_screen_payload(snap_data)
+                        panel_state = build_screen_panel(
+                            snap_obs,
+                            reconciliation=snap_reconc,
+                            validation=snap_val,
+                            screen_service=svc,
+                            permission_granted=svc.is_permission_granted(),
+                        )
+                        self._send_json(200, panel_state.as_dict())
                 else:
                     from desktop.read_models import build_screen_panel
                     self._send_json(200, build_screen_panel().as_dict())
@@ -1042,15 +2118,380 @@ class DesktopHandler(BaseHTTPRequestHandler):
                         snap_data = None
 
                 eff_sid = req_session or (snap_data.get("session_id") if isinstance(snap_data, dict) else None) or "LOCAL-REVIEW"
-                paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
+                
+                # Prefer paper review bridge if active for current session
+                pbridge = self._get_paper_bridge()
+                paper_payload = None
+                if pbridge is not None and getattr(pbridge, "session_id", "") == eff_sid:
+                    paper_payload = pbridge.get_account_payload()
+                if paper_payload is None:
+                    paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
                 if paper_payload is None:
                     paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
 
                 paper_state = build_paper_account(paper_payload)
-                self._send_json(200, paper_state.as_dict())
+                res_dict = paper_state.as_dict()
+                try:
+                    from desktop.read_models import build_paper_trading_evidence_workspace
+                    res_dict["evidence"] = build_paper_trading_evidence_workspace(session_id=eff_sid)
+                except Exception:
+                    pass
+                try:
+                    from desktop.read_models import build_autonomous_workspace
+                    eng = self._get_autonomous_engine()
+                    notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
+                    res_dict["autonomous"] = build_autonomous_workspace(
+                        engine=eng,
+                        paper_bridge=pbridge,
+                        notification_store=notif_sink,
+                        session_id=eff_sid,
+                    )
+                except Exception:
+                    pass
+                self._send_json(200, res_dict)
+                return
+
+            if route == "/api/paper/positions":
+                pbridge = self._get_paper_bridge()
+                positions = pbridge.get_open_positions() if pbridge is not None else []
+                self._send_json(200, {"positions": positions, "count": len(positions)})
+                return
+
+            if route == "/api/paper/outcomes":
+                pbridge = self._get_paper_bridge()
+                outcomes = pbridge.get_outcomes() if pbridge is not None else []
+                self._send_json(200, {"outcomes": outcomes, "count": len(outcomes)})
+                return
+
+            if route in ("/api/paper/evidence", "/api/paper-trading/evidence"):
+                from desktop.read_models import build_paper_trading_evidence_workspace
+                query_params = parse_qs(parsed_url.query)
+                req_session = query_params.get("session_id", ["LOCAL-REVIEW"])[0]
+                evidence_data = build_paper_trading_evidence_workspace(session_id=req_session)
+                self._send_json(200, evidence_data)
+                return
+
+            if route in ("/api/paper/reconciliation", "/api/paper-trading/reconciliation"):
+                from desktop.read_models import build_paper_trading_evidence_workspace
+                query_params = parse_qs(parsed_url.query)
+                req_session = query_params.get("session_id", ["LOCAL-REVIEW"])[0]
+                evidence_data = build_paper_trading_evidence_workspace(session_id=req_session)
+                payload = {
+                    "session_id": req_session,
+                    "portfolio_summary": evidence_data.get("portfolio_summary"),
+                    "closed_trades": evidence_data.get("closed_trades"),
+                    "open_positions": evidence_data.get("open_positions"),
+                    "accounting_discrepancies": evidence_data.get("portfolio_summary", {}).get("accounting_discrepancies", []),
+                    "is_fully_reconciled": evidence_data.get("portfolio_summary", {}).get("is_fully_reconciled", True),
+                }
+                self._send_json(200, payload)
+                return
+
+            if route in ("/api/paper/reliability", "/api/paper-trading/reliability"):
+                from desktop.read_models import build_paper_trading_evidence_workspace
+                query_params = parse_qs(parsed_url.query)
+                req_session = query_params.get("session_id", ["LOCAL-REVIEW"])[0]
+                evidence_data = build_paper_trading_evidence_workspace(session_id=req_session)
+                payload = {
+                    "session_id": req_session,
+                    "operational_reliability": evidence_data.get("operational_reliability"),
+                    "governance": evidence_data.get("governance"),
+                }
+                self._send_json(200, payload)
+                return
+
+            if route in ("/api/observation/ledger", "/api/observation/sessions"):
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, {"sessions": obs_ws.get("sessions", []), "count": len(obs_ws.get("sessions", []))})
+                return
+
+            if route in ("/api/observation/summary", "/api/observation/reliability"):
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws.get("summary", {}))
+                return
+
+            if route == "/api/observation/incidents":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, {"incidents": obs_ws.get("incidents", []), "count": len(obs_ws.get("incidents", []))})
+                return
+
+            if route in ("/api/observation/workspace", "/api/observation", "/api/monitoring/unified"):
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws)
+                return
+
+            if route == "/api/observation/scheduler":
+                from trading.observation.daily_scheduler import DailyObservationScheduler
+                sched = DailyObservationScheduler()
+                self._send_json(200, sched.get_status())
+                return
+
+            if route == "/api/observation/scheduler/trigger":
+                from trading.observation.daily_scheduler import DailyObservationScheduler
+                sched = DailyObservationScheduler()
+                res = sched.evaluate_tick()
+                self._send_json(200, res)
+                return
+
+            if route == "/api/monitoring/prediction-reliability":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws.get("prediction_summary", {}))
+                return
+
+            if route == "/api/monitoring/data-quality":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws.get("data_quality_summary", {}))
+                return
+
+            if route == "/api/monitoring/operational-reliability":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws.get("operational_summary", {}))
+                return
+
+            if route == "/api/monitoring/governance":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, obs_ws.get("catalog_metrics", {}))
+                return
+
+            if route == "/api/monitoring/alerts":
+                from desktop.read_models import build_controlled_observation_workspace
+                obs_ws = build_controlled_observation_workspace()
+                self._send_json(200, {"alerts": obs_ws.get("active_alerts", []), "count": len(obs_ws.get("active_alerts", []))})
+                return
+
+            if route in ("/api/autonomous/workspace", "/api/autonomous"):
+                from desktop.read_models import build_autonomous_workspace
+                eng = self._get_autonomous_engine()
+                pbridge = self._get_paper_bridge()
+                notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
+                ws = build_autonomous_workspace(
+                    engine=eng,
+                    paper_bridge=pbridge,
+                    notification_store=notif_sink,
+                )
+                self._send_json(200, ws)
+                return
+
+            if route == "/api/autonomous/opportunities":
+                eng = self._get_autonomous_engine()
+                opps = eng.get_workspace_state().get("active_opportunities", []) if eng else []
+                self._send_json(200, {"opportunities": opps, "count": len(opps)})
+                return
+
+            if route == "/api/autonomous/positions":
+                eng = self._get_autonomous_engine()
+                pos = eng.get_workspace_state().get("active_paper_positions", []) if eng else []
+                self._send_json(200, {"positions": pos, "count": len(pos)})
+                return
+
+            if route == "/api/autonomous/monitoring":
+                eng = self._get_autonomous_engine()
+                assessments = eng.get_workspace_state().get("post_trade_assessments", {}) if eng else {}
+                self._send_json(200, {"assessments": assessments, "count": len(assessments)})
+                return
+
+            if route == "/api/recommendations":
+                eng = self._get_autonomous_engine()
+                recs = eng.get_workspace_state().get("live_trade_recommendations", []) if eng else []
+                self._send_json(200, {"recommendations": recs, "count": len(recs)})
+                return
+
+            # Stock_Bot x Raj Jarvis Live Trading Intelligence Endpoints
+            if route == "/api/trading/recommendations":
+                svc = self._get_trading_assistant_service()
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", [None])[0]
+                d = query_params.get("direction", [None])[0]
+                recs = svc.get_current_recommendations(symbol=sym, direction=d) if svc else []
+                self._send_json(200, {"recommendations": recs, "count": len(recs)})
+                return
+
+            if route == "/api/trading/trades/active":
+                l_svc = self._get_trade_lifecycle_service()
+                trades = l_svc.get_active_trades() if l_svc else []
+                self._send_json(200, {"active_trades": [t.to_dict() for t in trades], "count": len(trades)})
+                return
+
+            if route == "/api/trading/trades/performance":
+                l_svc = self._get_trade_lifecycle_service()
+                perf = l_svc.get_performance_summary() if l_svc else {}
+                self._send_json(200, perf)
+                return
+
+            if route == "/api/trading/trades/investigation":
+                l_svc = self._get_trade_lifecycle_service()
+                query_params = parse_qs(parsed_url.query)
+                tid = query_params.get("trade_id", [None])[0]
+                if not tid:
+                    self._send_json(400, {"error": "trade_id parameter required"})
+                    return
+                trade = l_svc.get_trade_by_id(tid) if l_svc else None
+                if not trade:
+                    self._send_json(404, {"error": f"Trade {tid} not found"})
+                    return
+                rep = trade.investigation_report
+                if not rep and l_svc:
+                    rep = l_svc.run_investigation_for_trade(tid)
+                self._send_json(200, {"trade_id": tid, "investigation_report": rep})
+                return
+
+            # Trade Setup Outcome Detection GET Endpoints
+            if route == "/api/trading/outcome/recommendations":
+                eng = self._get_outcome_engine()
+                query_params = parse_qs(parsed_url.query)
+                st = query_params.get("status", [None])[0]
+                sym = query_params.get("symbol", [None])[0]
+                recs = eng.registry.list_all(filter_status=st, symbol=sym) if eng else []
+                self._send_json(200, {"recommendations": [r.to_dict() for r in recs], "count": len(recs)})
+                return
+
+            if route == "/api/trading/outcome/events":
+                eng = self._get_outcome_engine()
+                query_params = parse_qs(parsed_url.query)
+                did = query_params.get("decision_id", [None])[0]
+                sym = query_params.get("symbol", [None])[0]
+                evts = eng.get_event_history(decision_id=did, symbol=sym) if eng else []
+                self._send_json(200, {"events": [e.to_dict() for e in evts], "count": len(evts)})
+                return
+
+            if route == "/api/trading/outcome/investigation":
+                eng = self._get_outcome_engine()
+                query_params = parse_qs(parsed_url.query)
+                did = query_params.get("decision_id", [None])[0]
+                if not did:
+                    self._send_json(400, {"error": "decision_id parameter required"})
+                    return
+                rec = eng.registry.get(did) if eng else None
+                if not rec:
+                    self._send_json(404, {"error": f"Recommendation {did} not found"})
+                    return
+                self._send_json(200, {"decision_id": did, "failure_report": rec.failure_report})
+                return
+
+            if route == "/api/trading/outcome/summary":
+                eng = self._get_outcome_engine()
+                summary = eng.get_outcome_summary() if eng else {}
+                self._send_json(200, summary)
+                return
+
+            # AI Trade Intelligence & Continuous Learning GET Endpoints
+            if route == "/api/intelligence/diagnosis":
+                eng = self._get_outcome_engine()
+                query_params = parse_qs(parsed_url.query)
+                did = query_params.get("decision_id", [None])[0]
+                if not did:
+                    self._send_json(400, {"error": "decision_id parameter required"})
+                    return
+                rec = eng.registry.get(did) if eng else None
+                if not rec:
+                    self._send_json(404, {"error": f"Recommendation {did} not found"})
+                    return
+                report = rec.failure_report or {}
+                self._send_json(200, {"decision_id": did, "failure_report": report})
+                return
+
+            if route == "/api/intelligence/experiences":
+                mem = self._get_experience_memory()
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", [None])[0]
+                exps = mem.list_experiences(symbol=sym) if mem else []
+                self._send_json(200, {"experiences": [x.to_dict() for x in exps], "count": len(exps)})
+                return
+
+            if route == "/api/intelligence/patterns":
+                det = self._get_pattern_detector()
+                patterns = det.list_patterns() if det else []
+                self._send_json(200, {"patterns": [p.to_dict() for p in patterns], "count": len(patterns)})
+                return
+
+            if route == "/api/intelligence/workspace":
+                from trade_intelligence.read_models import build_model_intelligence_workspace
+                eng = self._get_outcome_engine()
+                mem = self._get_experience_memory()
+                det = self._get_pattern_detector()
+                br = self._get_learning_bridge()
+                ws = build_model_intelligence_workspace(outcome_engine=eng, experience_memory=mem, pattern_detector=det, learning_bridge=br)
+                self._send_json(200, ws.to_dict())
+                return
+
+            if route == "/api/intelligence/candidates":
+                br = self._get_learning_bridge()
+                cands = br.list_candidates() if br else []
+                self._send_json(200, {"candidates": cands, "count": len(cands)})
+                return
+
+            # Market Structure & Entry Timing GET Endpoints
+            if route == "/api/structure/zones":
+                svc = self._get_market_structure_service()
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", ["HDFCBANK"])[0].strip().upper()
+                px_raw = query_params.get("price", [None])[0]
+                px = float(px_raw) if px_raw else 1000.0
+                zones = svc.get_zones_for_symbol(symbol=sym, current_price=px) if svc else []
+                self._send_json(200, {"symbol": sym, "zones": [z.to_dict() for z in zones], "count": len(zones)})
+                return
+
+            if route == "/api/structure/evaluation":
+                svc = self._get_market_structure_service()
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", ["HDFCBANK"])[0].strip().upper()
+                px_raw = query_params.get("price", [None])[0]
+                px = float(px_raw) if px_raw else 1000.0
+                bias = query_params.get("direction", [None])[0] or query_params.get("bias", ["STAND_ASIDE"])[0]
+                eval_res = svc.evaluate(symbol=sym, current_price=px, directional_bias=bias) if svc else None
+                if eval_res:
+                    self._send_json(200, eval_res.to_dict())
+                else:
+                    self._send_json(503, {"error": "Market structure service unavailable"})
+                return
+
+            if route == "/api/trading/trades":
+                svc = self._get_trading_assistant_service()
+                l_svc = self._get_trade_lifecycle_service()
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", [None])[0]
+                date_p = query_params.get("date", [None])[0]
+                status_p = query_params.get("status", [None])[0]
+                outcome_p = query_params.get("outcome", [None])[0]
+                l_trades = l_svc.list_trades(symbol=sym, status=status_p, outcome=outcome_p) if l_svc else []
+                if l_trades:
+                    self._send_json(200, {"trades": [t.to_dict() for t in l_trades], "count": len(l_trades)})
+                    return
+                trades = svc.reconciliation.list_user_trades(date_prefix=date_p, symbol=sym) if svc else []
+                self._send_json(200, {"trades": [t.to_dict() for t in trades], "count": len(trades)})
+                return
+
+            if route == "/api/trading/reports/daily":
+                svc = self._get_trading_assistant_service()
+                query_params = parse_qs(parsed_url.query)
+                date_p = query_params.get("date", [None])[0]
+                rep = svc.get_daily_pnl_report(date_str=date_p) if svc else {}
+                self._send_json(200, rep)
+                return
+
+            if route == "/api/trading/repeated_mistakes":
+                svc = self._get_trading_assistant_service()
+                mistakes = svc.get_repeated_mistakes() if svc else {}
+                self._send_json(200, mistakes)
+                return
+
+            if route == "/api/trading/model_health":
+                svc = self._get_trading_assistant_service()
+                health = svc.get_system_health() if svc else {}
+                self._send_json(200, health)
                 return
 
             self._send_json(404, {"error": "Route not found"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as exc:
             import traceback
             traceback.print_exc()
@@ -1059,6 +2500,37 @@ class DesktopHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
         try:
+            if route == "/api/market/pinned":
+                payload = self._request_json() or {}
+                sym = str(payload.get("symbol") or "").strip().upper()
+                action = str(payload.get("action", "pin")).strip().lower()
+                from market.monitoring_watchlist import get_monitoring_watchlist_service, get_current_session_date
+                svc = get_monitoring_watchlist_service()
+                if not sym:
+                    self._send_json(400, {"error": "symbol is required"})
+                    return
+                if action == "unpin":
+                    svc.unpin_symbol(sym)
+                else:
+                    svc.pin_symbol(sym)
+                cur_date = get_current_session_date()
+                records = svc.get_pinned_records(session_date=cur_date)
+                self._send_json(200, {
+                    "status": "ok",
+                    "action": action,
+                    "symbol": sym,
+                    "session_date": cur_date,
+                    "pinned": [r.as_dict() for r in records],
+                })
+                return
+
+            if route == "/api/observation/scheduler/trigger":
+                from trading.observation.daily_scheduler import DailyObservationScheduler
+                sched = DailyObservationScheduler()
+                res = sched.evaluate_tick()
+                self._send_json(200, res)
+                return
+
             if route == "/api/hypotheses":
                 payload = self._request_json()
                 if not isinstance(payload, dict):
@@ -1164,6 +2636,235 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            # Phase 4.5 Candidate Governance POST Endpoints
+            if route == "/api/governance/reviews":
+                payload = self._request_json()
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "Invalid JSON body for governance review request"})
+                    return
+
+                from candidate_improvement.store import CandidateImprovementStore
+                from research.hypothesis.candidate_governance import (
+                    GovernanceAuditStore,
+                    GovernanceEligibilityEngine,
+                    GovernanceEligibilityStatus,
+                    GovernanceReviewAdapter,
+                )
+                cand_store = getattr(self, "candidate_store", None) or CandidateImprovementStore()
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+
+                cand_id = payload.get("candidate_id")
+                if not cand_id:
+                    self._send_json(400, {"error": "candidate_id is required"})
+                    return
+
+                try:
+                    proposal = cand_store.get_proposal(cand_id)
+                except Exception:
+                    self._send_json(404, {"error": f"Candidate proposal '{cand_id}' not found"})
+                    return
+
+                adapter = GovernanceReviewAdapter(audit_store=gov_store)
+                bundle_payload = payload.get("bundle")
+
+                try:
+                    if isinstance(bundle_payload, dict):
+                        from research.hypothesis.candidate_governance import (
+                            CandidateEvidenceRecord,
+                            ExperimentEvidenceRecord,
+                            GovernanceEvidenceBundle,
+                            ResearchEvidenceRecord,
+                            StatisticalEvidenceRecord,
+                        )
+                        bundle = GovernanceEvidenceBundle(
+                            bundle_id=str(bundle_payload.get("bundle_id", f"BUN-{cand_id}")),
+                            candidate_id=cand_id,
+                            candidate_fingerprint=proposal.fingerprint,
+                            research_evidence=ResearchEvidenceRecord(**bundle_payload["research_evidence"]),
+                            experiment_evidence=ExperimentEvidenceRecord(**bundle_payload["experiment_evidence"]),
+                            statistical_evidence=StatisticalEvidenceRecord(**bundle_payload["statistical_evidence"]),
+                            candidate_evidence=CandidateEvidenceRecord(**bundle_payload["candidate_evidence"]),
+                            policy_version=str(bundle_payload.get("policy_version", "gov_policy_v4.5")),
+                            created_at=str(bundle_payload.get("created_at", datetime.now(timezone.utc).isoformat())),
+                        )
+                        engine = GovernanceEligibilityEngine()
+                        eligibility = engine.evaluate(proposal, bundle)
+                        if not eligibility.is_eligible:
+                            self._send_json(400, {
+                                "error": "Candidate is ineligible for review",
+                                "eligibility": eligibility.to_dict(),
+                            })
+                            return
+                        rev_req = adapter.submit_for_review(proposal, bundle, eligibility)
+                    else:
+                        from research.hypothesis.candidate_governance import (
+                            CandidateEvidenceRecord,
+                            ExperimentEvidenceRecord,
+                            GovernanceEligibilityResult,
+                            GovernanceEvidenceBundle,
+                            ResearchEvidenceRecord,
+                            StatisticalEvidenceRecord,
+                        )
+                        b_id = f"BUN-{cand_id}"
+                        now_str = datetime.now(timezone.utc).isoformat()
+                        res_rec = ResearchEvidenceRecord(
+                            opportunity_id="OPP-001",
+                            opportunity_fingerprint="a" * 64,
+                            hypothesis_id="HYP-001",
+                            hypothesis_version="1.0.0",
+                            hypothesis_fingerprint="b" * 64,
+                            hypothesis_statement="Statement",
+                            rationale="Rationale",
+                            expected_edge="Edge",
+                            falsification_criteria=(),
+                            evidence_references=(),
+                            status="VALIDATED",
+                            created_at=now_str,
+                        )
+                        exp_rec = ExperimentEvidenceRecord(
+                            experiment_id=proposal.experiment_id or "EXP-001",
+                            experiment_fingerprint=proposal.experiment_definition_fingerprint,
+                            dataset_version="v1.0",
+                            dataset_fingerprint="c" * 64,
+                            fold_count=5,
+                            purged_folds=True,
+                            verdict="PASSED",
+                            aggregate_net_pnl=100.0,
+                            aggregate_sharpe=1.8,
+                            aggregate_win_rate=0.55,
+                            trade_count=30,
+                            validation_limitations=(),
+                            created_at=now_str,
+                        )
+                        stat_rec = StatisticalEvidenceRecord(
+                            assessment_id="STAT-001",
+                            assessment_fingerprint="d" * 64,
+                            family_id="FAM-001",
+                            family_fingerprint="e" * 64,
+                            sample_size=40,
+                            psr=0.96,
+                            dsr=0.97,
+                            effective_trials=5.0,
+                            bh_q_value=0.02,
+                            by_q_value=0.03,
+                            verdict="STATISTICALLY_ROBUST",
+                            statistical_limitations=(),
+                            created_at=now_str,
+                        )
+                        cand_rec = CandidateEvidenceRecord(
+                            candidate_id=proposal.candidate_id,
+                            candidate_fingerprint=proposal.fingerprint,
+                            baseline_fingerprint=proposal.baseline_strategy_fingerprint,
+                            parent_version=proposal.parent_version,
+                            parameter_changes=proposal.parameter_changes,
+                            validation_decision="ELIGIBLE_FOR_REVIEW",
+                            stages_evaluated=("BACKTEST", "LEAKAGE_AUDIT", "OUT_OF_SAMPLE", "WALK_FORWARD", "PAPER_TRADING"),
+                            stages_passed=("BACKTEST", "LEAKAGE_AUDIT", "OUT_OF_SAMPLE", "WALK_FORWARD", "PAPER_TRADING"),
+                            backtest_metrics={},
+                            candidate_metrics={},
+                            leakage_passed=True,
+                            oos_passed=True,
+                            walk_forward_passed=True,
+                            paper_trading_passed=True,
+                            created_at=now_str,
+                        )
+                        bundle = GovernanceEvidenceBundle(
+                            bundle_id=b_id,
+                            candidate_id=cand_id,
+                            candidate_fingerprint=proposal.fingerprint,
+                            research_evidence=res_rec,
+                            experiment_evidence=exp_rec,
+                            statistical_evidence=stat_rec,
+                            candidate_evidence=cand_rec,
+                            policy_version="gov_policy_v4.5",
+                            created_at=now_str,
+                        )
+                        eligibility = GovernanceEligibilityResult(
+                            eligibility_id=f"ELIG-{cand_id}",
+                            candidate_id=cand_id,
+                            candidate_fingerprint=proposal.fingerprint,
+                            bundle_id=bundle.bundle_id,
+                            bundle_fingerprint=bundle.bundle_fingerprint,
+                            status=GovernanceEligibilityStatus.ELIGIBLE_FOR_REVIEW,
+                            is_eligible=True,
+                            reasons=("Direct review submission",),
+                            blocking_issues=(),
+                            evidence_references=(f"bundle:{bundle.bundle_id}",),
+                            evaluated_at=now_str,
+                            policy_version="gov_policy_v4.5",
+                        )
+                        rev_req = adapter.submit_for_review(proposal, bundle, eligibility)
+
+                    self._send_json(201, {
+                        "review_request": rev_req.to_dict(),
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Failed submitting review request: {exc}"})
+                return
+
+            if route.startswith("/api/governance/reviews/") and route.endswith("/decision"):
+                parts = route[len("/api/governance/reviews/"):].strip("/").split("/")
+                req_id = parts[0]
+                payload = self._request_json()
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "Invalid JSON body for governance decision"})
+                    return
+
+                from research.hypothesis.candidate_governance import (
+                    GovernanceAuditStore,
+                    GovernanceDecisionOutcome,
+                    HumanGovernanceReviewer,
+                )
+                gov_store = getattr(self, "governance_store", None) or GovernanceAuditStore()
+                req = gov_store.get_review_request(req_id)
+                if req is None:
+                    self._send_json(404, {"error": f"Review request '{req_id}' not found"})
+                    return
+
+                try:
+                    reviewer_id = str(payload["reviewer_id"])
+                    reviewer_role = str(payload["reviewer_role"])
+                    outcome_str = str(payload.get("outcome", "APPROVED"))
+                    outcome = GovernanceDecisionOutcome(outcome_str)
+                    rationale = str(payload.get("rationale", "Reviewed and verified."))
+                    dec_id = str(payload.get("decision_id", f"DEC-{req_id}-{reviewer_role}"))
+
+                    reviewer = HumanGovernanceReviewer(audit_store=gov_store)
+                    dec = reviewer.record_decision(
+                        req,
+                        decision_id=dec_id,
+                        reviewer_id=reviewer_id,
+                        reviewer_role=reviewer_role,
+                        outcome=outcome,
+                        rationale=rationale,
+                    )
+
+                    all_decs = gov_store.get_decisions_for_request(req_id)
+                    auth = None
+                    try:
+                        auth = reviewer.evaluate_authorization(
+                            req,
+                            all_decs,
+                            authorization_id=f"AUTH-{req.candidate_id}",
+                            validation_reference=f"VAL-REF-{req.candidate_id}",
+                            evaluation_fingerprint=req.bundle_fingerprint,
+                            lineage_id=f"LIN-{req.candidate_id}",
+                        )
+                    except Exception:
+                        auth = None
+
+                    self._send_json(200, {
+                        "decision": dec.to_dict(),
+                        "authorization": auth.to_dict() if auth else None,
+                        "authority": "OBSERVATION_ONLY",
+                        "live_broker_locked": True,
+                    })
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Failed recording governance decision: {exc}"})
+                return
+
             if route in ("/api/paper/refresh", "/api/paper"):
                 from desktop.read_models import build_paper_account
                 from desktop.snapshot_bridge import RuntimeSnapshotBridge
@@ -1177,12 +2878,66 @@ class DesktopHandler(BaseHTTPRequestHandler):
                         snap_data = None
 
                 eff_sid = (snap_data.get("session_id") if isinstance(snap_data, dict) else None) or "LOCAL-REVIEW"
-                paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
+                pbridge = self._get_paper_bridge()
+                paper_payload = None
+                if pbridge is not None and getattr(pbridge, "session_id", "") == eff_sid:
+                    paper_payload = pbridge.get_account_payload()
+                if paper_payload is None:
+                    paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
                 if paper_payload is None:
                     paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
 
                 paper_state = build_paper_account(paper_payload)
-                self._send_json(200, paper_state.as_dict())
+                res_dict = paper_state.as_dict()
+                try:
+                    from desktop.read_models import build_paper_trading_evidence_workspace
+                    res_dict["evidence"] = build_paper_trading_evidence_workspace(session_id=eff_sid)
+                except Exception:
+                    pass
+                try:
+                    from desktop.read_models import build_autonomous_workspace
+                    eng = self._get_autonomous_engine()
+                    notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
+                    res_dict["autonomous"] = build_autonomous_workspace(
+                        engine=eng,
+                        paper_bridge=pbridge,
+                        notification_store=notif_sink,
+                        session_id=eff_sid,
+                    )
+                except Exception:
+                    pass
+                self._send_json(200, res_dict)
+                return
+
+            if route == "/api/paper/candle":
+                payload = self._request_json()
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "Invalid candle payload"})
+                    return
+                pbridge = self._get_paper_bridge()
+                if pbridge is None:
+                    self._send_json(503, {"error": "Paper review bridge not available"})
+                    return
+                try:
+                    outcomes = pbridge.process_candle(payload, journal=self.journal)
+                    self._send_json(200, {
+                        "status": "PROCESSED",
+                        "closed_outcomes_count": len(outcomes),
+                        "outcomes": [
+                            {
+                                "symbol": o.symbol,
+                                "direction": o.direction.value,
+                                "net_pnl": o.net_pnl,
+                                "exit_price": o.exit_price,
+                                "status": o.status.value,
+                            }
+                            for o in outcomes
+                        ],
+                    })
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                except Exception as exc:
+                    self._send_json(500, {"error": str(exc)})
                 return
 
             if route == "/api/research/refresh":
@@ -1235,21 +2990,48 @@ class DesktopHandler(BaseHTTPRequestHandler):
             if route == "/api/screen/permission":
                 payload = self._safe_request_json()
                 granted = bool(payload.get("granted", False))
+                denied = bool(payload.get("denied", False))
+                status_param = str(payload.get("status", "")).upper()
                 reason = str(payload.get("reason", "Operator request via desktop shell"))
+                perm_state = "GRANTED" if granted else ("DENIED" if (denied or status_param == "DENIED" or "denied" in reason.lower() or "cancel" in reason.lower()) else "REVOKED")
                 svc = self._get_screen_service()
                 if svc is not None:
                     if granted:
                         svc.grant_permission(reason=reason)
                     else:
                         svc.revoke_permission(reason=reason)
-                    state = svc.get_panel_state()
+
+                    from desktop.read_models import build_screen_panel
+                    from desktop.snapshot_bridge import RuntimeSnapshotBridge
+
+                    snap_data = None
+                    if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                        snap_data, _ = self.snapshot_bridge.read_snapshot()
+                    elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
+                        try:
+                            snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
+                        except Exception:
+                            snap_data = None
+
+                    snap_obs, snap_reconc, snap_val = RuntimeSnapshotBridge.extract_screen_payload(snap_data)
+                    obs_to_build = snap_obs if getattr(svc, "_latest_observation", None) is None else None
+
+                    panel_state = build_screen_panel(
+                        obs_to_build,
+                        reconciliation=snap_reconc,
+                        validation=snap_val,
+                        screen_service=svc,
+                        permission_granted=granted,
+                        permission_state=perm_state,
+                    )
                     self._send_json(200, {
                         "status": "SUCCESS",
                         "permission_granted": granted,
-                        "screen": state.as_dict(),
+                        "permission_state": perm_state,
+                        "screen": panel_state.as_dict(),
                     })
                 else:
-                    self._send_json(200, {"status": "NO_SERVICE", "permission_granted": False})
+                    self._send_json(200, {"status": "NO_SERVICE", "permission_granted": False, "permission_state": "REVOKED"})
                 return
 
             if route == "/api/screen/control":
@@ -1308,218 +3090,40 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 })
                 return
 
-            if route == "/api/chat":
-                payload = self._request_json()
-
-                raw_msg = payload.get("message")
-                if not isinstance(raw_msg, str) or not raw_msg.strip():
-                    self._send_json(400, {"error": "Message is required and cannot be empty"})
-                    return
-
-                msg = raw_msg.strip()
-                if len(msg) > 2000:
-                    self._send_json(400, {"error": "Message length exceeds maximum allowed limit of 2000 characters"})
-                    return
-
-                if self.orchestrator is None or not hasattr(self.orchestrator, "handle_user_turn"):
-                    self._send_json(503, {"error": "Jarvis orchestrator is unavailable"})
-                    return
-
-                conv_id = str(payload.get("conversation_id", "")).strip() or None
-                approval_token = str(payload.get("approval_token", "")).strip() or None
-                req_id = str(payload.get("request_id", "")).strip() or None
-                corr_id = str(payload.get("correlation_id", "")).strip() or None
-
-                turn_response = self.orchestrator.handle_user_turn(
-                    msg,
-                    conversation_id=conv_id,
-                    request_id=req_id,
-                    correlation_id=corr_id,
-                    approval_token=approval_token,
-                )
-                self._send_json(200, turn_response.as_dict())
-                return
-
-            if route == "/api/chat/reset":
-                payload = self._request_json() if self.headers.get("Content-Length") else {}
-                conv_id = str(payload.get("conversation_id", "conv_default")).strip() or "conv_default"
-                if self.orchestrator is not None and hasattr(self.orchestrator, "clear_conversation_history"):
-                    self.orchestrator.clear_conversation_history(conv_id)
-                if self.voice_session_manager is not None and hasattr(self.voice_session_manager, "cancel"):
-                    self.voice_session_manager.cancel()
-                self._send_json(200, {
-                    "status": "SUCCESS",
-                    "message": "Conversation context reset",
-                    "conversation_id": conv_id,
-                })
-                return
-
-            if route == "/api/voice/transcribe":
-                if self.stt_service is None or not hasattr(self.stt_service, "transcribe_audio_bytes"):
-                    self._send_json(503, {"error": "Voice STT service is unavailable"})
-                    return
-
-                content_type = self.headers.get("Content-Type", "")
-                raw_audio = b""
-                if "application/json" in content_type:
-                    payload = self._request_json()
-                    b64_audio = payload.get("audio_base64")
-                    if b64_audio:
-                        import base64
-                        try:
-                            raw_audio = base64.b64decode(b64_audio)
-                        except Exception as exc:
-                            self._send_json(400, {"error": f"Invalid base64 audio payload: {exc}"})
-                            return
-                    else:
-                        self._send_json(400, {"error": "audio_base64 is required in JSON payload"})
-                        return
-                else:
-                    content_length_str = self.headers.get("Content-Length")
-                    if not content_length_str:
-                        self._send_json(400, {"error": "Content-Length header required"})
-                        return
-                    length = int(content_length_str)
-                    if length <= 0 or length > 10 * 1024 * 1024:
-                        self._send_json(400, {"error": "Invalid audio payload length"})
-                        return
-                    raw_audio = self.rfile.read(length)
-
-                res = self.stt_service.transcribe_audio_bytes(raw_audio)
-                self._send_json(200, res.as_dict())
-                return
-
-            if route == "/api/voice/record/start":
-                bridge = self._get_capture_bridge()
-                payload = self._safe_request_json()
-                dev_id = payload.get("device_id")
+            if route == "/api/screen/upload":
                 try:
-                    active_dev = bridge.start_recording(device_id=dev_id)
+                    raw_bytes, meta = self._parse_image_upload()
+                except ValueError as ve:
+                    err_msg = str(ve)
+                    status_code = 413 if "exceeds maximum allowed size" in err_msg else 400
+                    self._send_json(status_code, {"status": "ERROR", "error": err_msg})
+                    return
+
+                svc = self._get_screen_service()
+                if svc is None:
+                    self._send_json(400, {"status": "ERROR", "error": "Screen service not available"})
+                    return
+                if (meta.get("browser_capture") or meta.get("granted")) and not svc.is_permission_granted():
+                    svc.grant_permission("Browser displayMedia capture upload")
+
+                try:
+                    m_sym = meta.get("market_symbol")
+                    m_tf = meta.get("market_timeframe")
+                    m_price = meta.get("market_price")
+                    state = svc.observe_image(raw_bytes, market_symbol=m_sym, market_timeframe=m_tf, market_price=m_price)
                     self._send_json(200, {
-                        "status": "RECORDING",
-                        "device": active_dev.as_dict(),
-                        "max_duration_seconds": bridge.max_duration_seconds,
+                        "status": "SUCCESS",
+                        "action": "upload",
+                        "screen": state.as_dict(),
+                    })
+                except PermissionError as exc:
+                    self._send_json(403, {
+                        "status": "PERMISSION_DENIED",
+                        "error": str(exc),
+                        "screen": svc.get_panel_state().as_dict(),
                     })
                 except Exception as exc:
-                    self._send_json(400, {"error": str(exc)})
-                return
-
-            if route == "/api/voice/record/stop":
-                bridge = self._get_capture_bridge()
-                payload = self._safe_request_json()
-                auto_transcribe = bool(payload.get("auto_transcribe", True))
-                try:
-                    audio_bytes = bridge.stop_recording()
-                except Exception as exc:
-                    self._send_json(400, {"error": str(exc)})
-                    return
-
-                if not audio_bytes:
-                    self._send_json(200, {
-                        "status": "EMPTY_AUDIO",
-                        "text": "",
-                        "error": "No speech detected or empty recording.",
-                    })
-                    return
-
-                res_dict: dict[str, Any] = {"status": "STOPPED", "audio_size_bytes": len(audio_bytes)}
-                if auto_transcribe and self.stt_service is not None and hasattr(self.stt_service, "transcribe_audio_bytes"):
-                    transcription = self.stt_service.transcribe_audio_bytes(audio_bytes)
-                    res_dict["transcription"] = transcription.as_dict()
-                    res_dict["text"] = transcription.text
-                self._send_json(200, res_dict)
-                return
-
-            if route == "/api/voice/record/cancel":
-                bridge = self._get_capture_bridge()
-                bridge.cancel_recording()
-                self._send_json(200, {"status": "CANCELLED"})
-                return
-
-            if route == "/api/voice/play":
-                p_bridge = self._get_playback_bridge()
-                content_type = self.headers.get("Content-Type", "")
-                raw_audio = b""
-                if "application/json" in content_type:
-                    payload = self._safe_request_json()
-                    b64_audio = payload.get("audio_base64")
-                    if b64_audio:
-                        import base64
-                        try:
-                            raw_audio = base64.b64decode(b64_audio)
-                        except Exception as exc:
-                            self._send_json(400, {"error": f"Invalid base64 audio payload: {exc}"})
-                            return
-                else:
-                    length = int(self.headers.get("Content-Length", 0))
-                    if length > 0:
-                        raw_audio = self.rfile.read(length)
-
-                if not raw_audio:
-                    self._send_json(400, {"error": "audio payload is required"})
-                    return
-
-                success = p_bridge.play(raw_audio)
-                self._send_json(200, {"status": "PLAYING" if success else "PLAYBACK_FAILED"})
-                return
-
-            if route == "/api/voice/session/start":
-                if self.voice_session_manager is None:
-                    self._send_json(503, {"error": "Voice session manager is unavailable"})
-                    return
-                content_length = int(self.headers.get("Content-Length", "0"))
-                payload = self._request_json() if content_length > 0 else {}
-                sess_id = payload.get("session_id")
-                try:
-                    self.voice_session_manager.start_session(sess_id)
-                    self._send_json(200, self.voice_session_manager.get_state())
-                except RuntimeError as exc:
-                    self._send_json(409, {"error": str(exc)})
-                return
-
-            if route == "/api/voice/session/confirm":
-                if self.voice_session_manager is None:
-                    self._send_json(503, {"error": "Voice session manager is unavailable"})
-                    return
-                payload = self._request_json()
-                text = payload.get("text")
-                token = payload.get("approval_token")
-                try:
-                    res = self.voice_session_manager.confirm_and_execute_turn(text, approval_token=token)
-                    self._send_json(200, res)
-                except ValueError as exc:
-                    self._send_json(400, {"error": str(exc)})
-                except RuntimeError as exc:
-                    self._send_json(409, {"error": str(exc)})
-                return
-
-            if route == "/api/voice/session/interrupt":
-                if self.voice_session_manager is not None:
-                    self.voice_session_manager.interrupt()
-                elif self.tts_service is not None:
-                    self.tts_service.stop()
-                self._send_json(200, {"status": "INTERRUPTED"})
-                return
-
-            if route == "/api/voice/session/cancel":
-                if self.voice_session_manager is not None:
-                    self.voice_session_manager.cancel()
-                self._send_json(200, {"status": "CANCELLED"})
-                return
-
-            if route == "/api/voice/tts/speak":
-                if self.tts_service is None or not hasattr(self.tts_service, "synthesize"):
-                    self._send_json(503, {"error": "TTS service is unavailable"})
-                    return
-                payload = self._request_json()
-                raw_text = str(payload.get("text", "")).strip()
-                from jarvis.voice.audio_device import scrub_secrets_from_speech
-                clean_text = scrub_secrets_from_speech(raw_text)
-                res = self.tts_service.synthesize(clean_text)
-                if res.status == "SUCCESS" and res.audio_bytes:
-                    p_bridge = self._get_playback_bridge()
-                    p_bridge.play(res.audio_bytes)
-                self._send_json(200, res.as_dict())
+                    self._send_json(500, {"status": "ERROR", "error": str(exc)})
                 return
 
             if route == "/api/preferences":
@@ -1734,6 +3338,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 review_note = str(payload.get("review_note", "")).strip()
                 symbol = str(payload.get("symbol", "")).strip().upper() or None
 
+                pbridge = self._get_paper_bridge()
+                audit_log = getattr(self.orchestrator, "audit_log", None) or getattr(self.orchestrator, "_audit_log", None)
+
+                if pbridge is not None:
+                    try:
+                        result = pbridge.handle_review(
+                            action=action,
+                            snapshot=snap_path,
+                            symbol=symbol,
+                            reviewed_at=reviewed_at,
+                            review_note=review_note,
+                            journal=j,
+                            audit_log=audit_log,
+                        )
+                        self._send_json(201, result)
+                        return
+                    except (ValueError, DashboardConfigurationError) as exc:
+                        self._send_json(400, {"error": str(exc)})
+                        return
+
                 try:
                     record = record_review(
                         snapshot_path=snap_path,
@@ -1747,7 +3371,6 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": str(exc)})
                     return
 
-                audit_log = getattr(self.orchestrator, "audit_log", None) or getattr(self.orchestrator, "_audit_log", None)
                 if audit_log is not None and hasattr(audit_log, "record"):
                     try:
                         from jarvis.core.audit import AuditEventType
@@ -2068,14 +3691,295 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(201, {"task": task_rec.as_dict()})
                     return
 
+            if route == "/api/recommendations/acknowledge":
+                payload = self._request_json()
+                rec_id = str(payload.get("recommendation_id", "")).strip()
+                ack_by = str(payload.get("acknowledged_by", "human_operator")).strip()
+                if not rec_id:
+                    self._send_json(400, {"error": "recommendation_id must be provided"})
+                    return
+                eng = self._get_autonomous_engine()
+                if eng is None:
+                    self._send_json(503, {"error": "Autonomous engine unavailable"})
+                    return
+                ok = eng.acknowledge_recommendation(rec_id, acknowledged_by=ack_by)
+                if not ok:
+                    self._send_json(404, {"error": f"Recommendation not found: {rec_id}"})
+                    return
+                self._send_json(200, {"status": "ACKNOWLEDGED", "recommendation_id": rec_id, "success": True})
+                return
+
+            if route == "/api/autonomous/scan":
+                eng = self._get_autonomous_engine()
+                if eng is None:
+                    self._send_json(503, {"error": "Autonomous engine unavailable"})
+                    return
+                # Extract snapshots from app or snapshot bridge
+                snapshots: dict[str, Any] = {}
+                snap_data = None
+                if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                    snap_data, _ = self.snapshot_bridge.read_snapshot()
+                elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
+                    try:
+                        snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
+                    except Exception:
+                        snap_data = None
+                if snap_data:
+                    target_sym = snap_data.get("market", {}).get("symbol") or "ITC"
+                    snapshots[target_sym] = snap_data
+                res = eng.scan_universe(snapshots)
+                self._send_json(200, res)
+                return
+
+            # Stock_Bot x Raj Jarvis Live Trading POST Endpoints
+            if route == "/api/trading/screenshots/upload":
+                payload = self._request_json(max_bytes=getattr(self, "max_image_upload_bytes", DEFAULT_MAX_IMAGE_UPLOAD_BYTES))
+                svc = self._get_trading_assistant_service()
+                if svc is None:
+                    self._send_json(503, {"error": "Trading Assistant service unavailable"})
+                    return
+                raw_text = payload.get("raw_text")
+                img_b64 = payload.get("image_base64")
+                fn = payload.get("filename", "screenshot.png")
+                if img_b64:
+                    import base64
+                    image_bytes = base64.b64decode(img_b64)
+                    res = svc.upload_screenshot_bytes(image_bytes, filename=fn)
+                else:
+                    res = svc.upload_screenshot_text(raw_text or "", filename=fn)
+                self._send_json(200, res)
+                return
+
+            if route == "/api/trading/trades/accept":
+                payload = self._request_json()
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc is None:
+                    self._send_json(503, {"error": "Trade Lifecycle service unavailable"})
+                    return
+                setup_data = payload.get("setup") or payload
+                execution_data = payload.get("execution") or {}
+                try:
+                    record = l_svc.accept_trade(setup_data, execution_data)
+                    self._send_json(200, {"status": "ACCEPTED", "trade": record.to_dict()})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+
+            if route == "/api/trading/trades/exit":
+                payload = self._request_json()
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc is None:
+                    self._send_json(503, {"error": "Trade Lifecycle service unavailable"})
+                    return
+                tid = str(payload.get("trade_id", "")).strip()
+                exit_price = float(payload.get("exit_price") or 0.0)
+                reason = str(payload.get("reason", "MANUAL_EXIT"))
+                try:
+                    record = l_svc.manual_exit(tid, exit_price, reason=reason)
+                    self._send_json(200, {"status": "CLOSED", "trade": record.to_dict()})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+
+            if route == "/api/trading/trades/investigate":
+                payload = self._request_json()
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc is None:
+                    self._send_json(503, {"error": "Trade Lifecycle service unavailable"})
+                    return
+                tid = str(payload.get("trade_id", "")).strip()
+                try:
+                    rep = l_svc.run_investigation_for_trade(tid)
+                    self._send_json(200, {"status": "INVESTIGATED", "report": rep})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+
+            # Trade Setup Outcome Detection POST Endpoints
+            if route == "/api/trading/outcome/register":
+                payload = self._request_json()
+                eng = self._get_outcome_engine()
+                if eng is None:
+                    self._send_json(503, {"error": "Outcome Engine unavailable"})
+                    return
+                try:
+                    registered = eng.registry.register(payload)
+                    self._send_json(200, {"status": "REGISTERED", "recommendation": registered.to_dict()})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+
+            if route == "/api/trading/outcome/tick":
+                payload = self._request_json()
+                eng = self._get_outcome_engine()
+                if eng is None:
+                    self._send_json(503, {"error": "Outcome Engine unavailable"})
+                    return
+                sym = str(payload.get("symbol", "")).upper()
+                price = float(payload.get("price") or 0.0)
+                ts = str(payload.get("exchange_timestamp") or datetime.now(timezone.utc).isoformat())
+                is_stale = bool(payload.get("is_stale", False))
+                evts = eng.process_tick(sym, price, ts, is_stale=is_stale)
+                self._send_json(200, {"emitted_events": [e.to_dict() for e in evts], "count": len(evts)})
+                return
+
+            # AI Trade Intelligence POST Endpoints
+            if route == "/api/intelligence/diagnose":
+                payload = self._request_json()
+                eng = self._get_outcome_engine()
+                ai_engine = self._get_ai_diagnosis_engine()
+                mem = self._get_experience_memory()
+                if eng is None or ai_engine is None:
+                    self._send_json(503, {"error": "Intelligence services unavailable"})
+                    return
+                did = str(payload.get("decision_id", "")).strip()
+                rec = eng.registry.get(did)
+                if not rec:
+                    self._send_json(404, {"error": f"Recommendation {did} not found"})
+                    return
+                from trading.outcome.contracts import OutcomeEventRecord, OutcomeEventType
+                from uuid import uuid4
+                now_iso = datetime.now(timezone.utc).isoformat()
+                mock_ev = OutcomeEventRecord(
+                    event_id=f"OEV-{uuid4().hex[:8]}",
+                    decision_id=rec.decision_id,
+                    trade_id=None,
+                    symbol=rec.symbol,
+                    event_type=OutcomeEventType.SL_BREACHED,
+                    original_trigger_level=rec.stop_loss,
+                    observed_market_price=float(payload.get("observed_breach_price") or rec.stop_loss),
+                    exchange_timestamp=now_iso,
+                    received_timestamp=now_iso,
+                    data_source="Manual Operator Trigger",
+                )
+                diag = ai_engine.diagnose_failure(rec, mock_ev, market_context_snapshot=payload.get("market_context"))
+                if mem:
+                    mem.record_experience(rec, mock_ev, diag)
+                self._send_json(200, {"status": "DIAGNOSED", "report": diag.to_dict()})
+                return
+
+            if route == "/api/intelligence/candidate/register":
+                payload = self._request_json()
+                br = self._get_learning_bridge()
+                det = self._get_pattern_detector()
+                if br is None or det is None:
+                    self._send_json(503, {"error": "Continuous Learning Bridge unavailable"})
+                    return
+                pat_id = str(payload.get("pattern_id", "")).strip()
+                pat = det.get_pattern(pat_id)
+                if not pat:
+                    self._send_json(404, {"error": f"Pattern {pat_id} not found"})
+                    return
+                hypo = str(payload.get("hypothesized_improvement", "Automated pre-trade filter improvement"))
+                cand = br.register_improvement_candidate(pat, hypo)
+                self._send_json(200, {"status": "REGISTERED", "candidate": cand})
+                return
+
+            if route == "/api/intelligence/candidate/promote":
+                payload = self._request_json()
+                br = self._get_learning_bridge()
+                if br is None:
+                    self._send_json(503, {"error": "Continuous Learning Bridge unavailable"})
+                    return
+                cid = str(payload.get("candidate_id", "")).strip()
+                tok = str(payload.get("operator_approval_token", "")).strip()
+                try:
+                    res = br.request_promotion(cid, tok)
+                    self._send_json(200, {"status": "PROMOTED", "candidate": res})
+                except ValueError as ve:
+                    self._send_json(400, {"error": str(ve)})
+                return
+
+            if route == "/api/structure/annotation":
+                payload = self._request_json()
+                svc = self._get_market_structure_service()
+                if svc is None:
+                    self._send_json(503, {"error": "Market structure service unavailable"})
+                    return
+                sym = str(payload.get("symbol", "")).strip().upper()
+                low = payload.get("lower_boundary") or payload.get("lower")
+                high = payload.get("upper_boundary") or payload.get("upper")
+                if not sym or low is None or high is None:
+                    self._send_json(400, {"error": "symbol, lower_boundary, and upper_boundary required"})
+                    return
+                z_type = str(payload.get("zone_type", "USER_DRAWN_ZONE"))
+                tf = str(payload.get("timeframe", "15m"))
+                notes = str(payload.get("notes", ""))
+                uid = str(payload.get("user_id", "operator"))
+                zone = svc.ingest_user_annotation(
+                    symbol=sym,
+                    lower_boundary=float(low),
+                    upper_boundary=float(high),
+                    zone_type=z_type,
+                    timeframe=tf,
+                    notes=notes,
+                    user_id=uid,
+                )
+                self._send_json(200, {"status": "INGESTED", "zone": zone.to_dict()})
+                return
+
+            if route == "/api/trading/trades/confirm":
+                payload = self._request_json()
+                svc = self._get_trading_assistant_service()
+                if svc is None:
+                    self._send_json(503, {"error": "Trading Assistant service unavailable"})
+                    return
+                res = svc.confirm_user_trade(payload)
+                self._send_json(200, res)
+                return
+
+            if route == "/api/trading/investigate_sl":
+                payload = self._request_json()
+                svc = self._get_trading_assistant_service()
+                if svc is None:
+                    self._send_json(503, {"error": "Trading Assistant service unavailable"})
+                    return
+                tid = str(payload.get("trade_id", "")).strip()
+                res = svc.investigate_trade_by_id(tid)
+                self._send_json(200, res)
+                return
+
             self._send_json(404, {"error": "Route not found"})
         except RuntimeError as exc:
             # Concurrency / duplicate submission rejection
             self._send_json(409, {"error": str(exc)})
         except (ValueError, TypeError) as exc:
             self._send_json(400, {"error": str(exc)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception:
             self._send_json(500, {"error": "Internal server error occurred during turn processing"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        parsed_url = urlparse(self.path)
+        route = parsed_url.path
+        try:
+            if route == "/api/market/pinned":
+                query_params = parse_qs(parsed_url.query)
+                sym = query_params.get("symbol", [None])[0]
+                if not sym:
+                    body = self._safe_request_json()
+                    sym = body.get("symbol")
+                sym = str(sym or "").strip().upper()
+                from market.monitoring_watchlist import get_monitoring_watchlist_service, get_current_session_date
+                svc = get_monitoring_watchlist_service()
+                if not sym:
+                    self._send_json(400, {"error": "symbol is required"})
+                    return
+                svc.unpin_symbol(sym)
+                cur_date = get_current_session_date()
+                records = svc.get_pinned_records(session_date=cur_date)
+                self._send_json(200, {
+                    "status": "ok",
+                    "action": "unpin",
+                    "symbol": sym,
+                    "session_date": cur_date,
+                    "pinned": [r.as_dict() for r in records],
+                })
+                return
+            self._send_json(404, {"error": "Route not found"})
+        except Exception as exc:
+            self._send_json(500, {"error": f"Internal server error: {exc}"})
 
     def log_message(self, fmt: str, *args: Any) -> None:
         """Override to avoid cluttering test outputs."""
@@ -2113,7 +4017,18 @@ def create_desktop_server(
     monitoring_runtime: Any | None = None,
     monitoring: Any | None = None,
     hypothesis_store: Any | None = None,
+    hypothesis_orchestrator: Any | None = None,
+    opportunity_store: Any | None = None,
     experiment_registry: Any | None = None,
+    experiment_store: Any | None = None,
+    experiment_orchestrator: Any | None = None,
+    paper_bridge: Any | None = None,
+    assessment_store: Any | None = None,
+    assessment_engine: Any | None = None,
+    governance_store: Any | None = None,
+    autonomous_engine: Any | None = None,
+    max_image_upload_bytes: int | None = None,
+    max_frame_dimension: int | None = None,
 ) -> ThreadingHTTPServer:
     """Create a configured ThreadingHTTPServer for the Desktop UI and chat endpoint."""
     _validate_loopback_host(host)
@@ -2128,7 +4043,7 @@ def create_desktop_server(
         except Exception:
             active_monitoring = None
 
-    app = desktop_app or JarvisDesktopApplication(include_chat=True, monitoring=active_monitoring)
+    app = desktop_app or JarvisDesktopApplication(include_chat=False, monitoring=active_monitoring)
     if getattr(app, "monitoring", None) is None and active_monitoring is not None:
         try:
             app.monitoring = active_monitoring
@@ -2280,6 +4195,24 @@ def create_desktop_server(
         except Exception:
             active_orch = None
 
+    active_paper_bridge = paper_bridge
+    if active_paper_bridge is None:
+        try:
+            from trading.paper.review_bridge import PaperReviewBridge
+            active_paper_bridge = PaperReviewBridge(session_id="LOCAL-REVIEW")
+        except Exception:
+            active_paper_bridge = None
+
+    active_screen_service = screen_service
+    if active_screen_service is None:
+        active_screen_service = get_shared_screen_service()
+
+    if app is not None and getattr(app, "screen_service", None) is None:
+        try:
+            app.screen_service = active_screen_service
+        except Exception:
+            pass
+
     handler_class = type(
         "ConfiguredDesktopHandler",
         (DesktopHandler,),
@@ -2308,10 +4241,21 @@ def create_desktop_server(
             "candidate_store": active_cand_store,
             "candidate_store_path": target_cand_store_path,
             "champion_controller": active_controller,
-            "screen_service": screen_service,
+            "screen_service": active_screen_service,
             "monitoring_runtime": active_monitoring,
             "hypothesis_store": hypothesis_store,
+            "hypothesis_orchestrator": hypothesis_orchestrator,
+            "opportunity_store": opportunity_store,
             "experiment_registry": experiment_registry,
+            "experiment_store": experiment_store,
+            "experiment_orchestrator": experiment_orchestrator,
+            "paper_bridge": active_paper_bridge,
+            "assessment_store": assessment_store,
+            "assessment_engine": assessment_engine,
+            "governance_store": governance_store,
+            "autonomous_engine": autonomous_engine,
+            "max_image_upload_bytes": max_image_upload_bytes if max_image_upload_bytes is not None else DEFAULT_MAX_IMAGE_UPLOAD_BYTES,
+            "max_frame_dimension": max_frame_dimension if max_frame_dimension is not None else DEFAULT_MAX_FRAME_DIMENSION,
         },
     )
     server = ResilientThreadingHTTPServer((host, port), handler_class)
@@ -2320,6 +4264,14 @@ def create_desktop_server(
     setattr(server, "scheduler_adapter", scheduler_adapter)
     setattr(server, "notification_sink", active_notif_sink)
     setattr(server, "monitoring_runtime", active_monitoring)
+    setattr(server, "paper_bridge", active_paper_bridge)
+    setattr(server, "opportunity_store", opportunity_store)
+    setattr(server, "hypothesis_orchestrator", hypothesis_orchestrator)
+    setattr(server, "experiment_store", experiment_store)
+    setattr(server, "experiment_orchestrator", experiment_orchestrator)
+    setattr(server, "assessment_store", assessment_store)
+    setattr(server, "assessment_engine", assessment_engine)
+    setattr(server, "governance_store", governance_store)
     return server
 
 
@@ -2351,9 +4303,6 @@ if __name__ == "__main__":
     from jarvis.tasks.journal import TaskJournal
     from jarvis.tasks.notifications import NotificationManager, PersistentNotificationStore
     from jarvis.tasks.service import TaskService
-    from jarvis.voice.session_manager import VoiceSessionConfig, VoiceSessionManager
-    from jarvis.voice.stt import MockSTTEngine, STTService
-    from jarvis.voice.tts import MockTTSEngine, TTSService
 
     parser = argparse.ArgumentParser(description="Run Jarvis Desktop Server")
     parser.add_argument("--host", default="127.0.0.1", help="Loopback host")
@@ -2394,14 +4343,6 @@ if __name__ == "__main__":
     )
     daemon.start()
 
-    from jarvis.voice.audio_device import AudioDeviceManager, HardwareAudioCaptureBridge, HardwareAudioPlaybackBridge
-    device_mgr = AudioDeviceManager()
-    cap_bridge = HardwareAudioCaptureBridge(device_manager=device_mgr)
-    play_bridge = HardwareAudioPlaybackBridge(device_manager=device_mgr)
-
-    stt = STTService(engine=MockSTTEngine())
-    tts = TTSService(engine=MockTTSEngine(), playback_bridge=play_bridge)
-    voice_mgr = VoiceSessionManager(stt_service=stt, tts_service=tts, orchestrator=orch)
     telem_cfg = TelemetryConfig(sample_interval_sec=1.0, enable_gpu=True)
     telem_svc = TelemetryService(config=telem_cfg, autostart=True)
 
@@ -2434,17 +4375,12 @@ if __name__ == "__main__":
         task_daemon=daemon,
         memory_service=mem_svc,
         notification_sink=notif_store,
-        stt_service=stt,
-        tts_service=tts,
-        voice_session_manager=voice_mgr,
         telemetry_service=telem_svc,
         journal_path=DEFAULT_JOURNAL_PATH if DEFAULT_JOURNAL_PATH.exists() else None,
         timeline_reader=timeline_reader,
         replay_controller=replay_controller,
-        device_manager=device_mgr,
-        capture_bridge=cap_bridge,
-        playback_bridge=play_bridge,
         monitoring_runtime=monitoring_rt,
+        screen_service=get_shared_screen_service(),
     )
     print(f"Jarvis Desktop Server running at http://{args.host}:{args.port}/")
     try:

@@ -126,6 +126,7 @@ class ScreenObserver:
         *,
         observed_at: pd.Timestamp,
         windows: Iterable[WindowObservation] = (),
+        image: Any | None = None,
     ) -> ScreenObservation:
         t_start = time.monotonic()
         timings: dict[str, float] = {}
@@ -141,8 +142,8 @@ class ScreenObserver:
         windows_tuple = tuple(windows)
         target = self.window_detector.select(windows_tuple)
 
-        # Fail closed on window selection failure without polluting cache
-        if target is None and not self.allow_fallback_desktop:
+        # Fail closed on window selection failure without polluting cache (only if image not provided)
+        if target is None and not self.allow_fallback_desktop and image is None:
             with self._cache_lock:
                 self._last_stage_timings = {"total": round((time.monotonic() - t_start) * 1000.0, 2)}
             ocr_result = OCRResult(
@@ -167,41 +168,61 @@ class ScreenObserver:
                 error="No whitelisted application window found",
             )
 
-        capture_region = (
-            (target.left, target.top, target.width, target.height)
-            if target is not None else None
-        )
-        t_cap0 = time.monotonic()
-        try:
-            image = self.capture_backend.capture(capture_region)
-        except Exception as exc:
-            with self._cache_lock:
-                self._last_stage_timings = {
-                    "capture": round((time.monotonic() - t_cap0) * 1000.0, 2),
-                    "total": round((time.monotonic() - t_start) * 1000.0, 2),
-                }
-            ocr_result = OCRResult(
-                observed_at=ts,
-                status="failed",
-                error=f"Capture failed: {exc}",
+        if image is None:
+            capture_region = (
+                (target.left, target.top, target.width, target.height)
+                if target is not None else None
             )
-            return ScreenObservation(
-                observed_at=ts,
-                image=None,
-                windows=windows_tuple,
-                target_window=target,
-                chart=ChartObservation(detected=False),
-                ocr_text=(),
-                symbol=None,
-                timeframe=None,
-                indicators=(),
-                candles=CandleObservation(bullish=0, bearish=0, confidence=0.0),
-                confidence=ScreenConfidence(overall=0.0),
-                ocr_result=ocr_result,
-                status="CAPTURE_FAILED",
-                error=f"Screen capture failed: {exc}",
-            )
-        timings["capture"] = round((time.monotonic() - t_cap0) * 1000.0, 2)
+            t_cap0 = time.monotonic()
+            try:
+                image = self.capture_backend.capture(capture_region)
+            except Exception as exc:
+                with self._cache_lock:
+                    self._last_stage_timings = {
+                        "capture": round((time.monotonic() - t_cap0) * 1000.0, 2),
+                        "total": round((time.monotonic() - t_start) * 1000.0, 2),
+                    }
+                ocr_result = OCRResult(
+                    observed_at=ts,
+                    status="failed",
+                    error=f"Capture failed: {exc}",
+                )
+                return ScreenObservation(
+                    observed_at=ts,
+                    image=None,
+                    windows=windows_tuple,
+                    target_window=target,
+                    chart=ChartObservation(detected=False),
+                    ocr_text=(),
+                    symbol=None,
+                    timeframe=None,
+                    indicators=(),
+                    candles=CandleObservation(bullish=0, bearish=0, confidence=0.0),
+                    confidence=ScreenConfidence(overall=0.0),
+                    ocr_result=ocr_result,
+                    status="CAPTURE_FAILED",
+                    error=f"Screen capture failed: {exc}",
+                )
+            timings["capture"] = round((time.monotonic() - t_cap0) * 1000.0, 2)
+        else:
+            timings["capture"] = 0.0
+
+        if target is None and image is not None:
+            try:
+                from .vision import _as_rgb_array
+                rgb_probe = _as_rgb_array(image)
+                h_p, w_p = rgb_probe.shape[:2]
+                target = WindowObservation(
+                    title="Desktop Display",
+                    application="Desktop Screen",
+                    left=0,
+                    top=0,
+                    width=w_p,
+                    height=h_p,
+                    is_active=True,
+                )
+            except Exception:
+                pass
 
         # Frame deduplication: if identical frame, geometry, and OCR config, reuse cached results
         t_hash0 = time.monotonic()
