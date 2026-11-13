@@ -137,6 +137,10 @@ def run_pytest_gate(gate_name: str, test_paths: list[str]) -> GateResult:
     status = "PASS" if proc.returncode == 0 else "FAIL"
     output_lines = [line.strip() for line in (proc.stdout + proc.stderr).splitlines() if line.strip()]
     summary_line = output_lines[-1] if output_lines else "No output"
+    if status != "PASS":
+        print("\n--- GATE FAILURE OUTPUT ---")
+        print("\n".join(output_lines[-25:]))
+        print("---------------------------\n")
 
     return GateResult(
         gate_name=gate_name,

@@ -60,7 +60,7 @@ def check_sqlite_integrity(db_path: Path) -> tuple[bool, str]:
         return False, f"INTEGRITY_CHECK_FAILED: {exc}"
 
 
-def evaluate_readiness(repo_root: Path) -> dict[str, Any]:
+def evaluate_readiness(repo_root: Path, allow_observation: bool = False) -> dict[str, Any]:
     """Execute all preflight checks and return structured diagnostic results."""
     now_utc = datetime.now(timezone.utc)
     now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -76,6 +76,7 @@ def evaluate_readiness(repo_root: Path) -> dict[str, Any]:
         "feed_diagnostics": {},
         "overall_verdict": "UNKNOWN",
         "blockers": [],
+        "warnings": [],
     }
 
     # -------------------------------------------------------------
@@ -212,6 +213,15 @@ def evaluate_readiness(repo_root: Path) -> dict[str, Any]:
     report["environment_config"]["upstox_token_redacted"] = (
         f"{upstox_token[:4]}...{upstox_token[-4:]}" if len(upstox_token) > 8 else ("PRESENT" if upstox_token else "NOT_CONFIGURED")
     )
+    from trading.live.upstox_risk_context import (
+        discover_outbound_ip,
+        probe_upstox_connectivity,
+        classify_upstox_error,
+        UpstoxConnectivityStatus,
+    )
+    outbound_ip = os.getenv("HOST_PUBLIC_IP", "").strip() or discover_outbound_ip()
+    report["environment_config"]["outbound_public_ip"] = outbound_ip
+    report["environment_config"]["upstox_developer_console"] = "https://account.upstox.com/developer/apps"
 
     # -------------------------------------------------------------
     # 6. Feed Diagnostics & Circuit Breaker
@@ -232,10 +242,99 @@ def evaluate_readiness(repo_root: Path) -> dict[str, Any]:
         report["feed_diagnostics"] = {"market_feed_initialized": False, "error": str(exc)}
 
     # -------------------------------------------------------------
+    # 7. Live Risk Context & Account Access Diagnostics
+    # -------------------------------------------------------------
+    report["risk_context_diagnostics"] = {}
+    if upstox_token:
+        try:
+            from trading.paper.live_market_runtime import _load_live_risk_context_provider
+            risk_prov = _load_live_risk_context_provider()
+            # Non-mutating read-only probe
+            funds_resp = risk_prov.client.get(
+                "/v3/user/get-funds-and-margin",
+                headers={"Api-Version": "3.0"},
+            )
+            report["risk_context_diagnostics"] = {
+                "account_accessible": True,
+                "endpoint": "/v3/user/get-funds-and-margin",
+                "status": "PASS",
+                "classification": UpstoxConnectivityStatus.HTTP_200_OK.value,
+                "outbound_ip": outbound_ip,
+                "message": "Upstox read-only API access verified successfully",
+                "developer_portal_url": "https://account.upstox.com/developer/apps",
+            }
+        except Exception as exc:
+            cls_status, code, err_code, msg = classify_upstox_error(exc)
+            diag_info: dict[str, Any] = {
+                "account_accessible": False,
+                "endpoint": "/v3/user/get-funds-and-margin",
+                "status": "FAIL",
+                "classification": cls_status.value,
+                "http_code": code,
+                "error_code": err_code,
+                "error": str(exc),
+                "message": msg,
+                "outbound_ip": outbound_ip,
+                "developer_portal_url": "https://account.upstox.com/developer/apps",
+            }
+            if cls_status == UpstoxConnectivityStatus.HTTP_401_UDAPI1221_STATIC_IP or "UDAPI1221" in str(exc):
+                diag_info["error_code"] = "UDAPI1221"
+                diag_info["diagnostic"] = "Upstox static-IP restriction active on account endpoints"
+                diag_info["operator_action"] = (
+                    "Update Developer App static IP allowlist at https://account.upstox.com/developer/apps "
+                    f"with the host's current public egress IP ({outbound_ip})"
+                )
+            elif cls_status == UpstoxConnectivityStatus.HTTP_403_CLOUDFLARE_WAF:
+                diag_info["diagnostic"] = "Cloudflare WAF blocked API request"
+                diag_info["operator_action"] = "Verify User-Agent header (Stock-Bot/1.0) and network route"
+            elif cls_status == UpstoxConnectivityStatus.HTTP_401_AUTH_EXPIRED:
+                diag_info["diagnostic"] = "Upstox OAuth2 access token expired or invalid"
+                diag_info["operator_action"] = "Regenerate Upstox OAuth2 token via authorized flow"
+            elif cls_status == UpstoxConnectivityStatus.HTTP_429_RATE_LIMITED:
+                diag_info["diagnostic"] = "Upstox API rate limit exceeded"
+                diag_info["operator_action"] = "Back off requests to Upstox API"
+            elif cls_status == UpstoxConnectivityStatus.HTTP_5XX_SERVICE_OUTAGE:
+                diag_info["diagnostic"] = "Upstox upstream service outage or degradation (5xx)"
+                diag_info["operator_action"] = "Wait for Upstox service recovery and check status.upstox.com"
+            elif cls_status == UpstoxConnectivityStatus.NETWORK_OR_DNS_TIMEOUT:
+                diag_info["diagnostic"] = "Network connectivity or DNS resolution failure"
+                diag_info["operator_action"] = "Check host internet connectivity and DNS configuration"
+            else:
+                diag_info["diagnostic"] = f"Account access probe failed: {msg}"
+                diag_info["operator_action"] = "Inspect Upstox API status and credentials"
+
+            report["risk_context_diagnostics"] = diag_info
+            if allow_observation and broker_locked and sizing_frozen and p4_sealed:
+                report["warnings"].append(
+                    f"Live risk-context account check unavailable ({exc}); running in observation/paper mode with live broker locked."
+                )
+            else:
+                report["blockers"].append(f"Live risk-context account check failed: {exc}")
+    else:
+        report["risk_context_diagnostics"] = {
+            "account_accessible": False,
+            "status": "SKIPPED",
+            "reason": "UPSTOX_ACCESS_TOKEN not present",
+            "outbound_ip": outbound_ip,
+            "developer_portal_url": "https://account.upstox.com/developer/apps",
+        }
+        if allow_observation and broker_locked and sizing_frozen and p4_sealed:
+            report["warnings"].append(
+                "UPSTOX_ACCESS_TOKEN not present; running in observation/paper mode with live broker locked."
+            )
+        else:
+            report["blockers"].append("UPSTOX_ACCESS_TOKEN not present in environment")
+
+    # -------------------------------------------------------------
     # Final Verdict Determination
     # -------------------------------------------------------------
     if report["blockers"]:
         report["overall_verdict"] = "BLOCKED"
+    elif report["warnings"] and allow_observation:
+        if not report["exchange_calendar"].get("is_today_trading_day"):
+            report["overall_verdict"] = "READY_STANDBY (OBSERVATION / MARKET CLOSED)"
+        else:
+            report["overall_verdict"] = "READY FOR CONTROLLED OBSERVATION (PAPER FALLBACK)"
     elif not report["exchange_calendar"].get("is_today_trading_day"):
         report["overall_verdict"] = "READY_STANDBY (WEEKEND / MARKET CLOSED)"
     else:
@@ -248,9 +347,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="Output raw JSON diagnostic report")
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Repository root path")
+    parser.add_argument(
+        "--allow-observation",
+        action="store_true",
+        help="Allow launch in observation/paper mode even if live account risk probe fails (requires live broker locked)",
+    )
     args = parser.parse_args()
 
-    report = evaluate_readiness(args.repo_root)
+    report = evaluate_readiness(args.repo_root, allow_observation=args.allow_observation)
 
     if args.json:
         print(json.dumps(report, indent=2))
@@ -290,7 +394,17 @@ def main() -> int:
     print("6. FEED & CIRCUIT BREAKER:")
     for k, v in report["feed_diagnostics"].items():
         print(f"  - {k:<25}: {v}")
+    print("------------------------------------------------------------------")
+    print("7. RISK CONTEXT & ACCOUNT ACCESS:")
+    for k, v in report.get("risk_context_diagnostics", {}).items():
+        print(f"  - {k:<25}: {v}")
     print("==================================================================")
+
+    if report.get("warnings"):
+        print("NON-BLOCKING OBSERVATION NOTICES:")
+        for w in report["warnings"]:
+            print(f"  [!] {w}")
+        print("------------------------------------------------------------------")
 
     if report["blockers"]:
         print("CRITICAL BLOCKERS DETECTED:")

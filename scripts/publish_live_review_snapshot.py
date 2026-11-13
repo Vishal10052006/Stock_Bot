@@ -21,11 +21,18 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 try:
     from core.environment import load_environment
     load_environment(override=True)
 except ImportError:
     pass
+
+from trading.risk.kill_switch import AuthoritativeKillSwitch, KillSwitchStatus
+from multi_stock.top_selection import _parse_ts
 
 
 def make_signal_id(symbol: str, entry: float | None, target: float | None, stop: float | None) -> str:
@@ -1049,8 +1056,11 @@ def _build_authoritative_screen_intelligence(
 
     explanation = explain_screen_decision(ctx, alerts=alerts)
 
+    from screen_observer.service import load_screen_permission
+    perm_granted = load_screen_permission()
+
     screen_obs_meta = {
-        "status": "OBSERVED",
+        "status": "OBSERVED" if perm_granted else "PERMISSION_DENIED",
         "authority": "OBSERVATION_ONLY",
         "source": "OBSERVED_SCREEN",
         "screen_symbol": symbol,
@@ -1062,11 +1072,12 @@ def _build_authoritative_screen_intelligence(
         "order_status": "NONE",
         "confidence": float(ctx.visual_context.confidence.overall),
         "observed_at": ts.isoformat(),
+        "permission_granted": perm_granted,
     }
 
     screen_intel_full = {
         "name": "Screen Observer (OCR)",
-        "status": "READY" if ctx.usable else "DEGRADED",
+        "status": ("READY" if ctx.usable else "DEGRADED") if perm_granted else "PERMISSION_DENIED",
         "active_window": "TradingView / Upstox Desktop",
         "confidence": float(ctx.visual_context.confidence.overall),
         "is_reconciled": ctx.reconciliation.usable,
@@ -1077,6 +1088,8 @@ def _build_authoritative_screen_intelligence(
         "explanation": explanation.as_dict(),
         "alerts": [a.as_dict() for a in alerts],
         "timeline": _SCREEN_TIMELINE.to_dict_list(limit=20),
+        "permission_granted": perm_granted,
+        "lifecycle_state": "READY" if perm_granted else "PERMISSION_DENIED",
     }
 
     return screen_obs_meta, screen_intel_full
@@ -1653,6 +1666,9 @@ def publish_snapshot(
         )
         chart_freshness_results[chart_symbol] = f_res
         c_provider, c_prov = _resolve_data_provider_and_provenance(latest, is_open)
+        chart_sym_key = instrument_map.get(chart_symbol)
+        quote_item = (quotes_data.get(chart_sym_key) or quotes_data.get(f"NSE_EQ:{chart_symbol}") or {}) if chart_sym_key else {}
+        quote_vol = quote_item.get("volume")
         chart_metadata[chart_symbol] = {
             "freshness_state": f_res.state.value,
             "freshness_reason": f_res.reason,
@@ -1664,6 +1680,16 @@ def publish_snapshot(
             "data_provider": c_provider,
             "data_provenance": c_prov,
             "bar_count": len(series),
+            "session_state": {
+                "is_trading_day": session_state.is_trading_day,
+                "is_open": session_state.is_open,
+                "status": session_state.session_status,
+                "session_date": str(session_state.session_date),
+            },
+            "provider_health": market_feed.health_report(),
+            "source_event_time": latest.get("source_event_time") if latest else None,
+            "ingestion_time": latest.get("ingestion_time") if latest else None,
+            "volume": quote_vol,
         }
 
     vwap_map = {sym: _extract_vwap(symbol_candles[sym]) for sym in chart_symbols}
@@ -1776,6 +1802,23 @@ def publish_snapshot(
             failed_gates.append("strategy_approved")
             failure_reasons["strategy_approved"] = "; ".join(strategy_fail_reasons)
 
+        auth_ks = AuthoritativeKillSwitch.instance()
+        ks_safe = (auth_ks.status == KillSwitchStatus.INACTIVE)
+
+        # Fail-closed risk gate check
+        risk_approved = sym_fresh and ks_safe
+        portfolio_approved = sym_fresh and ks_safe
+        if not risk_approved:
+            failed_gates.append("risk_approved")
+            failure_reasons["risk_approved"] = (
+                f"Kill switch state {auth_ks.status.value}"
+                if not ks_safe
+                else "Risk data freshness lost"
+            )
+        if not portfolio_approved:
+            failed_gates.append("portfolio_approved")
+            failure_reasons["portfolio_approved"] = "Portfolio state unverified."
+
         if is_open and sym_fresh and strategy_approved and not failed_gates:
             final_signal = raw_signal_type
         else:
@@ -1792,8 +1835,8 @@ def publish_snapshot(
                 "analysis_valid": True,
                 "prediction_valid": True,
                 "strategy_approved": strategy_approved,
-                "risk_approved": True,
-                "portfolio_approved": True,
+                "risk_approved": risk_approved,
+                "portfolio_approved": portfolio_approved,
                 "entry_sl_target_valid": True,
                 "rr_valid": True,
             },
@@ -2064,22 +2107,36 @@ def publish_snapshot(
             except Exception:
                 active_setup = None
 
-        if is_open and sym_fresh:
-            decision_time = now_iso
-            valid_until = (now_dt + validity_delta).isoformat()
+        # Resolve authentic source observation time (strictly non-fabricated)
+        from multi_stock.top_selection import _parse_ts
+        s_key = instrument_map.get(symbol)
+        s_item = (quotes_data.get(s_key) or quotes_data.get(f"NSE_EQ:{symbol}") or {}) if s_key else {}
+        raw_trade_ts = (
+            s_item.get("last_trade_time")
+            or s_item.get("last_price_timestamp")
+            or s_item.get("trade_time")
+        )
+        latest_c = candles[-1] if candles else None
+        raw_candle_ts = (
+            latest_c.get("source_event_time")
+            or latest_c.get("timestamp")
+            or latest_c.get("end_time")
+        ) if latest_c else None
+
+        source_obs_dt = None
+        if raw_trade_ts is not None:
+            source_obs_dt = _parse_ts(raw_trade_ts)
+        if source_obs_dt is None and raw_candle_ts is not None:
+            source_obs_dt = _parse_ts(raw_candle_ts)
+        if source_obs_dt is None and s_item.get("timestamp"):
+            source_obs_dt = _parse_ts(s_item.get("timestamp"))
+
+        if source_obs_dt is not None:
+            decision_time = source_obs_dt.isoformat()
+            valid_until = (source_obs_dt + validity_delta).isoformat()
         else:
-            latest_c = candles[-1] if candles else None
-            c_end = (
-                latest_c.get("end_time")
-                if latest_c
-                else (meta.get("candle_time") or now_iso)
-            )
-            try:
-                c_dt = datetime.fromisoformat(str(c_end).replace("Z", "+00:00"))
-            except Exception:
-                c_dt = now_dt
-            decision_time = c_dt.isoformat()
-            valid_until = (c_dt + validity_delta).isoformat()
+            decision_time = None
+            valid_until = None
 
         contradicting = list(vetos)
         if in_midday_chop:
@@ -2444,7 +2501,15 @@ def publish_snapshot(
     except Exception:
         pass
 
-    # Build views structures
+    try:
+        from multi_stock.top_selection import SessionTimingRules
+        scanner_timing = SessionTimingRules().evaluate_session_time(now_dt)
+        scanner_session_timing_dict = scanner_timing.as_dict()
+        scanner_status = scanner_timing.operational_status
+    except Exception:
+        scanner_session_timing_dict = None
+        scanner_status = "READY"
+
     views_nse_top_rows = []
     for idx, s_name in enumerate(chart_symbols):
         c = cand_by_symbol[s_name]
@@ -2467,11 +2532,97 @@ def publish_snapshot(
         s_sig = c["signal"]
         s_gates = c["gates"]
         s_prob = s_sig["prediction_evidence"]["probabilities"]
+        s_meta = c.get("meta") or {}
+        s_candles = c.get("candles") or []
+        s_last_candle = s_candles[-1] if s_candles else {}
+
+        s_key = instrument_map.get(s_name)
+        s_quote = (quotes_data.get(s_key) or quotes_data.get(f"NSE_EQ:{s_name}") or {}) if s_key else {}
+
+        # 1. Authoritative Per-Symbol Source Observation Timestamp (Strict No-Fabrication)
+        raw_trade_ts = (
+            s_quote.get("last_trade_time")
+            or s_quote.get("last_price_timestamp")
+            or s_quote.get("trade_time")
+        )
+        raw_candle_ts = (
+            s_last_candle.get("source_event_time")
+            or s_last_candle.get("timestamp")
+            or s_meta.get("candle_time")
+        )
+        raw_resp_ts = s_quote.get("timestamp") or s_quote.get("response_timestamp")
+
+        row_source_dt = None
+        row_ts_source = "NONE"
+        row_data_source = "NONE"
+
+        if raw_trade_ts is not None:
+            row_source_dt = _parse_ts(raw_trade_ts)
+            if row_source_dt is not None:
+                row_ts_source = "UPSTOX_EXCHANGE_TRADE"
+                row_data_source = "UPSTOX_LIVE_FEED"
+
+        if row_source_dt is None and raw_candle_ts is not None:
+            row_source_dt = _parse_ts(raw_candle_ts)
+            if row_source_dt is not None:
+                row_ts_source = "UPSTOX_CANDLE"
+                row_data_source = "UPSTOX_LIVE_SESSION" if is_open else "UPSTOX_HISTORICAL"
+
+        if row_source_dt is None and raw_resp_ts is not None:
+            row_source_dt = _parse_ts(raw_resp_ts)
+            if row_source_dt is not None:
+                row_ts_source = "UPSTOX_RESPONSE_ENVELOPE"
+                row_data_source = "UPSTOX_API"
+
+        if row_source_dt is None and c.get("decision_time"):
+            row_source_dt = _parse_ts(c["decision_time"])
+            if row_source_dt is not None:
+                row_ts_source = "DECISION_PIPELINE"
+                row_data_source = "MARKET_PIPELINE"
+
+        # Explicitly DO NOT substitute now_dt or now_iso for a missing source observation timestamp!
+        row_ts = row_source_dt.isoformat() if row_source_dt is not None else None
+        row_source_ts = row_source_dt.isoformat() if row_source_dt is not None else None
+        row_ingestion_ts = s_last_candle.get("ingestion_time") or s_meta.get("ingestion_time")
+
+        if row_source_dt is None:
+            row_freshness_state = "MISSING"
+        elif (row_source_dt - now_dt).total_seconds() > 2.0:
+            row_freshness_state = "INVALID_LOOKAHEAD"
+        elif (now_dt - row_source_dt).total_seconds() > 300.0:
+            row_freshness_state = "STALE"
+        else:
+            row_freshness_state = "LIVE" if (is_open and is_feed_healthy) else "FRESH"
+
+        row_strategy = (
+            "SHORT"
+            if c.get("is_short")
+            else (
+                "LONG"
+                if s_sig.get("signal") == "BUY"
+                else s_sig.get("signal", "NO_TRADE")
+            )
+        )
         views_scanner_rows.append({
             "symbol": s_name,
+            "timestamp": row_ts,
+            "source_timestamp": row_source_ts,
+            "ingestion_timestamp": row_ingestion_ts,
+            "timestamp_source": row_ts_source,
+            "data_source": row_data_source,
+            "freshness_state": row_freshness_state,
             "price": c["ltp"],
+            "strategy": row_strategy,
+            "direction": "SHORT" if c.get("is_short") else "LONG",
             "display_signal": s_sig["signal"],
             "confidence": s_sig["confidence"],
+            "entry_reference": s_sig.get("entry"),
+            "entry_price": s_sig.get("entry"),
+            "stop_reference": s_sig.get("stop_loss"),
+            "stop_loss": s_sig.get("stop_loss"),
+            "target_reference": s_sig.get("target"),
+            "target_price": s_sig.get("target"),
+            "risk_reward": s_sig.get("risk_reward"),
             "risk_status": "APPROVED" if s_gates["approved"] else "WAIT",
             "risk_reason": (
                 f"Risk limits satisfied ({s_sig['risk_reward']:.2f}R target)."
@@ -2482,7 +2633,39 @@ def publish_snapshot(
             "long_success": s_prob["LONG_SUCCESS"],
             "short_success": s_prob["SHORT_SUCCESS"],
             "no_edge": s_prob["NO_EDGE"],
+            "provenance": {
+                "source_timestamp": row_source_ts,
+                "ingestion_timestamp": row_ingestion_ts,
+                "timestamp_source": row_ts_source,
+                "data_source": row_data_source,
+                "freshness_state": row_freshness_state,
+                "source_event_time": s_meta.get("source_event_time") or row_source_ts,
+                "candle_time": s_meta.get("candle_time") or s_last_candle.get("timestamp"),
+                "ingestion_time": row_ingestion_ts,
+                "decision_time": c.get("decision_time"),
+            },
         })
+
+    # Derive authoritative summary & operational status using backend integrity rules
+    from desktop.read_models import compute_scanner_summary, compute_scanner_operational_status
+    scanner_summary_dict = compute_scanner_summary(views_scanner_rows, as_of=now_dt)
+
+    feed_err = None
+    if hasattr(market_feed, "last_error") and market_feed.last_error:
+        feed_err = str(market_feed.last_error)
+
+    scanner_status = compute_scanner_operational_status(
+        total_scanned=len(views_scanner_rows),
+        valid_opportunities=scanner_summary_dict["valid_opportunities"],
+        no_edge_symbols=scanner_summary_dict["no_edge_symbols"],
+        risk_blocked_symbols=scanner_summary_dict["risk_blocked_symbols"],
+        stale_data_symbols=scanner_summary_dict["stale_data_symbols"],
+        invalid_data_symbols=scanner_summary_dict["invalid_data_symbols"],
+        feed_healthy=is_feed_healthy,
+        feed_error=feed_err,
+        session_timing=scanner_session_timing_dict,
+        explicit_status=scanner_status,
+    )
 
     views_v1_signals = {
         s_name: cand_by_symbol[s_name]["signal"]
@@ -2655,10 +2838,12 @@ def publish_snapshot(
                 "rows": views_nse_top_rows,
             },
             "scanner": {
-                "status": "READY",
+                "status": scanner_status,
                 "timestamp": now,
                 "authority": "OBSERVATION_ONLY",
                 "rows": views_scanner_rows,
+                "summary": scanner_summary_dict,
+                "session_timing": scanner_session_timing_dict,
             },
             "v1_signal": top_signal,
             "v1_signals": views_v1_signals,
@@ -2726,8 +2911,19 @@ def publish_snapshot(
             "screen_intelligence": screen_intel_full,
             "risk": {
                 "timestamp": now_iso,
-                "status": "APPROVED" if (top_candidate and top_candidate["gates"]["approved"]) else "WAIT",
+                "status": (
+                    "APPROVED"
+                    if (
+                        top_candidate
+                        and top_candidate["gates"]["approved"]
+                        and AuthoritativeKillSwitch.instance().status == KillSwitchStatus.INACTIVE
+                        and top_freshness_state in ("LIVE", "FRESH", "CURRENT_FORMING")
+                        and cb_val == "CLOSED"
+                    )
+                    else "WAIT"
+                ),
                 "exposure": None,
+                "gross_exposure": None,
                 "position": {},
                 "limits": {
                     "max_risk_per_trade_pct": 0.5,
@@ -2735,18 +2931,34 @@ def publish_snapshot(
                     "live_broker_execution": "LOCKED",
                 },
                 "daily_loss": None,
-                "kill_switch": "UNKNOWN",
+                "kill_switch": AuthoritativeKillSwitch.instance().status.value,
                 "rejection_reason": (
                     (
                         f"Trade risk within 0.5% portfolio limit. R:R {top_candidate['signal']['risk_reward']:.2f}R meets >= 1.5R target threshold."
                         if top_candidate["signal"].get("risk_reward") is not None
                         else f"Trade risk evaluated: {top_candidate['symbol']} candidate setup pending."
                     )
-                    if top_candidate and top_candidate["gates"]["approved"]
+                    if (
+                        top_candidate
+                        and top_candidate["gates"]["approved"]
+                        and AuthoritativeKillSwitch.instance().status == KillSwitchStatus.INACTIVE
+                        and top_freshness_state in ("LIVE", "FRESH", "CURRENT_FORMING")
+                        and cb_val == "CLOSED"
+                    )
                     else (
-                        top_candidate["gates"]["failure_reasons"].get("strategy_approved")
-                        or top_candidate["gates"]["failure_reasons"].get("data_fresh")
-                        or "Standby: Execution waiting for validated candidate."
+                        "Risk Gate Fail-Closed: Gross exposure unavailable; Daily loss unavailable; Kill switch state "
+                        + AuthoritativeKillSwitch.instance().status.value
+                        + "."
+                        if (
+                            AuthoritativeKillSwitch.instance().status != KillSwitchStatus.INACTIVE
+                            or top_freshness_state not in ("LIVE", "FRESH", "CURRENT_FORMING")
+                            or cb_val != "CLOSED"
+                        )
+                        else (
+                            top_candidate["gates"]["failure_reasons"].get("strategy_approved")
+                            or top_candidate["gates"]["failure_reasons"].get("data_fresh")
+                            or "Risk Gate Fail-Closed: Gross exposure unavailable; Daily loss unavailable."
+                        )
                     )
                 ),
                 "safety_state": "LOCKED",
@@ -2760,24 +2972,50 @@ def publish_snapshot(
         "confirmation_profile": top_conf.to_dict(),
         "gates": top_gates,
         "risk": {
-            "status": "APPROVED" if (top_candidate and top_candidate["gates"]["approved"]) else "WAIT",
+            "status": (
+                "APPROVED"
+                if (
+                    top_candidate
+                    and top_candidate["gates"]["approved"]
+                    and AuthoritativeKillSwitch.instance().status == KillSwitchStatus.INACTIVE
+                    and top_freshness_state in ("LIVE", "FRESH", "CURRENT_FORMING")
+                    and cb_val == "CLOSED"
+                )
+                else "WAIT"
+            ),
             "reason": (
                 (
                     f"Trade risk within 0.5% portfolio limit. R:R {top_candidate['signal']['risk_reward']:.2f}R meets >= 1.5R target threshold."
                     if top_candidate["signal"].get("risk_reward") is not None
                     else f"Trade risk evaluated: {top_candidate['symbol']} candidate setup pending."
                 )
-                if top_candidate and top_candidate["gates"]["approved"]
+                if (
+                    top_candidate
+                    and top_candidate["gates"]["approved"]
+                    and AuthoritativeKillSwitch.instance().status == KillSwitchStatus.INACTIVE
+                    and top_freshness_state in ("LIVE", "FRESH", "CURRENT_FORMING")
+                    and cb_val == "CLOSED"
+                )
                 else (
-                    top_candidate["gates"]["failure_reasons"].get("strategy_approved")
-                    or top_candidate["gates"]["failure_reasons"].get("data_fresh")
-                    or "Standby: Execution waiting for validated candidate."
+                    "Risk Gate Fail-Closed: Gross exposure unavailable; Daily loss unavailable; Kill switch state "
+                    + AuthoritativeKillSwitch.instance().status.value
+                    + "."
+                    if (
+                        AuthoritativeKillSwitch.instance().status != KillSwitchStatus.INACTIVE
+                        or top_freshness_state not in ("LIVE", "FRESH", "CURRENT_FORMING")
+                        or cb_val != "CLOSED"
+                    )
+                    else (
+                        top_candidate["gates"]["failure_reasons"].get("strategy_approved")
+                        or top_candidate["gates"]["failure_reasons"].get("data_fresh")
+                        or "Risk Gate Fail-Closed: Gross exposure unavailable; Daily loss unavailable."
+                    )
                 )
             ),
             "exposure": None,
             "gross_exposure": None,
             "daily_loss": None,
-            "kill_switch": "UNKNOWN",
+            "kill_switch": AuthoritativeKillSwitch.instance().status.value,
             "position": {},
             "limits": {
                 "max_risk_per_trade_pct": 0.5,

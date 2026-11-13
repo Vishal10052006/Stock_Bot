@@ -203,7 +203,7 @@ def main() -> int:
         assert "STOCK_BOT Desktop" in html_text
         assert "LIVE BROKER: LOCKED" in html_text
         assert "Stock Scanner" in html_text
-        assert "Live Market Review" in html_text
+        assert "Controlled Observation" in html_text
         assert "Jarvis Assistant" in html_text
         assert "System Health" in html_text
         assert "Tasks & Scheduler" in html_text
