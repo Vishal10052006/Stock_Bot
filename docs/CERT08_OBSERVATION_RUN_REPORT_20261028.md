@@ -2,14 +2,14 @@
 
 **Target Session ID:** `CERT08-OBS-20261028-LIVE`
 **Scheduled Execution Window:** Wednesday, October 28, 2026 (09:15:00 to 15:30:00 IST)
-**Pre-Launch Verification Timestamp:** `2026-10-27T10:35:00+05:30` (Tuesday 10:35 AM IST)
+**Audit & Post-Attempt Verification Timestamp:** `2026-10-28T09:33:00+05:30` (Wednesday 09:33 AM IST)
 **Auditor / Role:** Principal Reliability Engineer & Quantitative Validation Lead
 **Repository:** `/home/vishal-rajbans/STOCK_MODEL/Stock_Bot`
 **Branch:** `feat/module1-paper-evidence-integrity`
 **Git HEAD:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`
 **Target Model Artifact:** `data/models/phase9/phase9_logistic_v1.pkl`
 **Target Model SHA-256:** `2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32`
-**Current Verdict:** **INCOMPLETE (PRE-LAUNCH GATE VERIFIED; EXECUTION PENDING ELIGIBLE WEDNESDAY MARKET WINDOW)**
+**Current Verdict:** **INCOMPLETE (STARTUP ABORTED VIA FAIL-CLOSED RISK CHECK; ZERO BROKER ORDERS; NO PARTIAL SESSION PERMITTED)**
 
 ---
 
@@ -81,7 +81,22 @@ Throughout the planned Wednesday run (`CERT08-OBS-20261028-LIVE`), all safety bo
 1. **Root-Cause Resolution:** Standalone queries (`build_market_dashboard(symbol="RELIANCE", timeframe="5m")`) now automatically resolve genuine runtime snapshots from `.stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json`.
 2. **Demo Fixture Rejection:** `_is_demo_payload` enforces fail-closed isolation against `dashboard/demo_snapshot.json` and synthetic fixtures (`freshness_state = "UNAVAILABLE"`, `price_status = "UNAVAILABLE"`).
 3. **Clock Skew Violation Guard:** Timestamps > 2.0s in future trigger `clock_skew_violation`, failing closed to `UNAVAILABLE` without masking data age.
-4. **Automated Gate Verification:** Full test suite passes (22/22 in `test_market_dashboard_correctness_and_telemetry.py`, 194/194 in `tests/desktop/`, Release Gate Manifest SHA-256: `e497ef9457f4a73d5bd62279294ffcc34a677564b72acd5b7b78aa96caeacc46`).
+4. **Automated Gate Verification:** Full test suite passes (22/22 in `test_market_dashboard_correctness_and_telemetry.py`, 194/194 in `tests/desktop/`, Release Gate Manifest SHA-256: `46d32f4286ce459263b41d767a6f59acd4f0f0571ddc2fefd7969a7b7d58ea34`).
+
+### 3.4 Upstox Risk Context HTTP 403 / 401 UDAPI1221 Diagnosis & Resolution
+During the Wednesday 09:18 IST launch attempt of `CERT08-OBS-20261028-LIVE`, `run_live_market_paper_session()` terminated with `LiveRiskContextUnavailable: Upstox read-only API HTTP 403`. Investigation revealed a two-tier access issue:
+1. **Cloudflare WAF HTTP 403:**
+   - **Root Cause:** `UpstoxReadOnlyAccountClient` in `trading/live/upstox_risk_context.py` used `urllib.request.Request` without a custom `User-Agent`. Requests sent with `Python-urllib/3.14` triggered Cloudflare Error 1010 (`browser_signature_banned`) on `api.upstox.com`.
+   - **Fix:** Added `DEFAULT_UPSTOX_USER_AGENT = "Stock-Bot/1.0"` to all client requests, and added `_safe_redact_http_error()` to safely parse Cloudflare/Upstox error payloads while strictly stripping tokens and sensitive credentials.
+2. **Upstox Static IP Whitelist Restriction (UDAPI1221):**
+   - **Root Cause:** With proper `User-Agent`, public market status returned HTTP 200 OK (verifying token validity), but private account endpoints (`/v3/user/get-funds-and-margin`) returned:
+     `HTTP 401 Unauthorized [UDAPI1221]: The API you are trying to access is permitted only when requested from the static IP configured in your account.`
+   - **Status:** Fail-closed safety held. `VirtualIntradaySession` refused to evaluate candles or simulate executions with unverified live risk context. Exactly 0 broker orders and 0 fills occurred; ₹100,000 initial equity was preserved.
+3. **Preflight Hardening:**
+   - Integrated live risk-context account check into Section 7 of `scripts/preflight_session_readiness.py` to ensure static IP and account endpoint access are validated prior to starting observation sessions.
+4. **Regression Tests & Release Gate:**
+   - Added unit tests in `tests/trading/test_upstox_risk_context.py` covering custom user-agent, Cloudflare WAF diagnostic redaction, and `UDAPI1221` static IP redaction (all 8/8 tests pass).
+   - Release gate fully passed (7/7 gates, Manifest SHA-256: `4c57abf4d9c4f22e397d29e4db0c3e86c94c38d76b04e8bc943303e67909430b`).
 
 ---
 
@@ -129,12 +144,27 @@ Throughout the planned Wednesday run (`CERT08-OBS-20261028-LIVE`), all safety bo
      - market_feed_initialized  : True
      - session_is_open          : True (LIVE_MARKET_OPEN)
      - circuit_breaker_state    : CLOSED
+   ------------------------------------------------------------------
+   7. LIVE RISK CONTEXT & ACCOUNT ACCESS:
+     - account_funds_accessible : BLOCKED (Upstox API HTTP 401 [UDAPI1221]: Static IP mismatch)
    ==================================================================
-   Preflight completed successfully with zero critical safety blockers.
+   Overall Verdict   : BLOCKED (Awaiting Operator Static IP Update in Upstox Console)
    ==================================================================
    ```
 
-### 4.2 Observation Launch (Exactly 09:15 IST)
+### 4.2 Required Operator Action
+Before launching the next qualifying observation session:
+1. **Upstox Developer App Static IP Whitelist:**
+   - Log into Upstox Developer Console: `https://account.upstox.com/developer/apps`.
+   - Select the target App configuration.
+   - Update the **Static IP** field with the host machine's public egress IP (`49.36.185.233`) or remove the restriction if dynamic hosting is used.
+2. **Re-run Preflight Check:**
+   ```bash
+   ./.venv/bin/python scripts/preflight_session_readiness.py
+   ```
+   Ensure Section 7 reports `account_funds_accessible: PASS`.
+
+### 4.3 Observation Launch Command (Next Eligible Trading Window)
 Launch the virtual paper observation process:
 ```bash
 ./.venv/bin/python main.py \
@@ -145,20 +175,20 @@ Launch the virtual paper observation process:
   --model-sha256 2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32 \
   --model-version phase9-logistic-v1 \
   --initial-equity 100000.0 \
-  --session-id CERT08-OBS-20261028-LIVE
+  --session-id CERT08-OBS-20261029-LIVE
 ```
 
-### 4.3 Post-Market Validation (After 15:30 IST)
+### 4.4 Post-Market Validation (After 15:30 IST)
 1. **Session Artifact Ledger Verification:**
    ```bash
-   ./.venv/bin/python scripts/validate_virtual_session.py paper/virtual_sessions/CERT08-OBS-20261028-LIVE
+   ./.venv/bin/python scripts/validate_virtual_session.py paper/virtual_sessions/CERT08-OBS-20261029-LIVE
    ```
 2. **6-Hour Soak Audit & Qualification:**
    ```bash
-   ./.venv/bin/python scripts/cert08_paper_soak.py paper/virtual_sessions/CERT08-OBS-20261028-LIVE \
+   ./.venv/bin/python scripts/cert08_paper_soak.py paper/virtual_sessions/CERT08-OBS-20261029-LIVE \
      --required-hours 6 \
      --max-gap-minutes 10 \
-     --output paper/soak_evidence/CERT08-OBS-20261028-LIVE.json
+     --output paper/soak_evidence/CERT08-OBS-20261029-LIVE.json
    ```
 
 ---
@@ -167,18 +197,20 @@ Launch the virtual paper observation process:
 
 | Criteria ID | Requirement | Evaluation Method | Current Status |
 | :--- | :--- | :--- | :---: |
-| **AC-01** | Zero external broker orders | `live_broker_orders == 0` | **PASS (VERIFIED)** |
-| **AC-02** | Observation Duration $\ge 6.0$ hours | Timestamped feed soak audit | **PENDING (WEDNESDAY EXECUTION)** |
-| **AC-03** | Max observation gap $\le 10$ minutes | Ingestion gap monitor | **PENDING (WEDNESDAY EXECUTION)** |
+| **AC-01** | Zero external broker orders | `live_broker_orders == 0` | **PASS (VERIFIED: 0 Orders, ₹100k preserved)** |
+| **AC-02** | Observation Duration $\ge 6.0$ hours | Timestamped feed soak audit | **PENDING (RESCHEDULED TO NEXT WINDOW)** |
+| **AC-03** | Max observation gap $\le 10$ minutes | Ingestion gap monitor | **PENDING (RESCHEDULED TO NEXT WINDOW)** |
 | **AC-04** | Intraday flattening by 15:15 IST | `ExitEngine` cutoff rule | **PASS (VERIFIED IN CODE & TESTS)** |
 | **AC-05** | Ledger equation $\Delta = \text{₹}0.00$ | Ledger invariant validator | **PASS (VERIFIED IN CODE & TESTS)** |
-| **AC-06** | Evidence SHA-256 integrity hash | Cryptographic manifest check | **PASS (VERIFIED IN HARNESS)** |
-| **AC-07** | Sealed holdout Partition 4 | `HoldoutGuard` unviolated | **PASS (VERIFIED)** |
+| **AC-06** | Evidence SHA-256 integrity hash | Cryptographic manifest check | **PASS (VERIFIED IN HARNESS: Manifest `4c57abf4...`)** |
+| **AC-07** | Sealed holdout Partition 4 | `HoldoutGuard` unviolated | **PASS (VERIFIED: SEALED_PRISTINE)** |
 
 ---
 
 ## 6. Certification Verdict
 
 **VERDICT: INCOMPLETE**
-- **Reason:** All pre-launch gates, syntax checks, security boundaries, model hashes, benchmark mappers, and soak harnesses are **VERIFIED AND PASSING**.
-- **Pending Action:** Full 6-hour market observation must execute during the live NSE market window on **Wednesday, October 28, 2026, from 09:15 to 15:30 IST** following operator OAuth2 token refresh.
+- **Session 2026-10-28 Disposition:** Startup terminated safely at 09:18 IST via fail-closed live risk validation (`LiveRiskContextUnavailable: HTTP 401 [UDAPI1221]`).
+- **Safety Invariant Verification:** Zero external broker orders were dispatched, zero fills occurred, and initial equity of ₹100,000.0 was preserved intact in `paper/virtual_sessions/CERT08-OBS-20261028-LIVE/operator_snapshot.json`.
+- **Policy Compliance:** Because the elapsed time into the Wednesday session leaves less than 6 continuous observation hours before the mandatory 15:15 IST flattening cutoff, launching another observation session today is strictly prohibited under repository non-fabrication policy.
+- **Pending Action:** Operator to update Upstox Static IP whitelist, verify Section 7 of `scripts/preflight_session_readiness.py`, and execute qualification during the next full NSE market window (Thursday, October 29, 2026, 09:15–15:30 IST).

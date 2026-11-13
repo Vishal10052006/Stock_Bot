@@ -1,0 +1,872 @@
+{
+  "metadata": {
+    "title": "Phase 4.5 Comprehensive Statistical Robustness Audit",
+    "evaluated_candidates": [
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9"
+    ],
+    "total_historical_sessions": 31,
+    "dataset_sha256": "11c759550b73c4f74dbe6021ee53b0e36ec26ef5a8c1da9c9fc380e22ea1f618",
+    "nifty_sha256": "cb89b787aebead917457753e1eb4b82d3b5ee0e02c63aeec69707bf35eb44075"
+  },
+  "candidates": {
+    "C5": {
+      "summary": {
+        "name": "Candidate C5",
+        "trade_count": 62,
+        "win_count": 33,
+        "loss_count": 29,
+        "win_rate_pct": 53.23,
+        "net_pnl_r": 4.0887,
+        "net_expectancy_r": 0.0659,
+        "profit_factor": 1.37,
+        "max_drawdown_r": 6.14,
+        "avg_win_r": 0.455,
+        "avg_loss_r": -0.377
+      },
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.0662,
+        "expectancy_95_ci": [
+          -0.0834,
+          0.2295
+        ],
+        "p_non_positive": 0.2077
+      },
+      "session_block_bootstrap": {
+        "session_count": 31,
+        "observed_total_r": 4.0887,
+        "observed_mean_daily_r": 0.1319,
+        "session_total_95_ci": [
+          -11.9467,
+          19.6892
+        ],
+        "session_mean_daily_95_ci": [
+          -0.3854,
+          0.6351
+        ],
+        "p_session_return_non_positive": 0.4277
+      },
+      "outlier_sensitivity": {
+        "top_1_win_r": 1.8265,
+        "top_3_wins_r": [
+          1.8265,
+          1.7896,
+          1.7856
+        ],
+        "top_3_sum_r": 5.4017,
+        "outlier_reliance_pct": 132.11,
+        "baseline_expectancy_r": 0.0659,
+        "expectancy_without_top_1_r": 0.0371,
+        "expectancy_without_top_3_r": -0.0223,
+        "remains_positive_without_top_1": true,
+        "remains_positive_without_top_3": false
+      },
+      "symbol_and_session_concentration": {
+        "hdfc_bank": {
+          "name": "HDFCBANK",
+          "trade_count": 40,
+          "win_count": 25,
+          "loss_count": 15,
+          "win_rate_pct": 62.5,
+          "net_pnl_r": 1.629,
+          "net_expectancy_r": 0.0407,
+          "profit_factor": 1.24,
+          "max_drawdown_r": 4.71,
+          "avg_win_r": 0.338,
+          "avg_loss_r": -0.455
+        },
+        "bharti_airtel": {
+          "name": "BHARTIARTL",
+          "trade_count": 22,
+          "win_count": 8,
+          "loss_count": 14,
+          "win_rate_pct": 36.36,
+          "net_pnl_r": 2.4597,
+          "net_expectancy_r": 0.1118,
+          "profit_factor": 1.6,
+          "max_drawdown_r": 2.43,
+          "avg_win_r": 0.821,
+          "avg_loss_r": -0.293
+        },
+        "active_trading_sessions_count": 19,
+        "inactive_sessions_count": 12,
+        "positive_pnl_hhi": 0.4046,
+        "daily_pnl_gini": 0.6021
+      },
+      "walk_forward_folds": {
+        "in_sample_fold_1": {
+          "name": "Fold 1 (In-Sample)",
+          "trade_count": 14,
+          "win_count": 9,
+          "loss_count": 5,
+          "win_rate_pct": 64.29,
+          "net_pnl_r": 4.6766,
+          "net_expectancy_r": 0.334,
+          "profit_factor": 3.0,
+          "max_drawdown_r": 2.32,
+          "avg_win_r": 0.779,
+          "avg_loss_r": -0.467
+        },
+        "out_of_sample_fold_2": {
+          "name": "Fold 2 (Out-of-Sample Chop)",
+          "trade_count": 29,
+          "win_count": 15,
+          "loss_count": 14,
+          "win_rate_pct": 51.72,
+          "net_pnl_r": -3.4356,
+          "net_expectancy_r": -0.1185,
+          "profit_factor": 0.39,
+          "max_drawdown_r": 3.86,
+          "avg_win_r": 0.15,
+          "avg_loss_r": -0.406
+        },
+        "out_of_sample_fold_3": {
+          "name": "Fold 3 (Out-of-Sample Forward)",
+          "trade_count": 19,
+          "win_count": 9,
+          "loss_count": 10,
+          "win_rate_pct": 47.37,
+          "net_pnl_r": 2.8477,
+          "net_expectancy_r": 0.1499,
+          "profit_factor": 1.97,
+          "max_drawdown_r": 2.07,
+          "avg_win_r": 0.641,
+          "avg_loss_r": -0.292
+        },
+        "combined_out_of_sample": {
+          "name": "Combined Out-of-Sample (Folds 2+3)",
+          "trade_count": 48,
+          "win_count": 24,
+          "loss_count": 24,
+          "win_rate_pct": 50.0,
+          "net_pnl_r": -0.5879,
+          "net_expectancy_r": -0.0122,
+          "profit_factor": 0.93,
+          "max_drawdown_r": 6.14,
+          "avg_win_r": 0.334,
+          "avg_loss_r": -0.358
+        }
+      }
+    },
+    "C6": {
+      "summary": {
+        "name": "Candidate C6",
+        "trade_count": 41,
+        "win_count": 24,
+        "loss_count": 17,
+        "win_rate_pct": 58.54,
+        "net_pnl_r": 7.5996,
+        "net_expectancy_r": 0.1854,
+        "profit_factor": 2.3,
+        "max_drawdown_r": 2.13,
+        "avg_win_r": 0.56,
+        "avg_loss_r": -0.343
+      },
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.185,
+        "expectancy_95_ci": [
+          -0.018,
+          0.4088
+        ],
+        "p_non_positive": 0.0392
+      },
+      "session_block_bootstrap": {
+        "session_count": 31,
+        "observed_total_r": 7.5996,
+        "observed_mean_daily_r": 0.2451,
+        "session_total_95_ci": [
+          -5.9392,
+          22.0217
+        ],
+        "session_mean_daily_95_ci": [
+          -0.1916,
+          0.7104
+        ],
+        "p_session_return_non_positive": 0.2099
+      },
+      "outlier_sensitivity": {
+        "top_1_win_r": 1.8265,
+        "top_3_wins_r": [
+          1.8265,
+          1.7896,
+          1.7856
+        ],
+        "top_3_sum_r": 5.4017,
+        "outlier_reliance_pct": 71.08,
+        "baseline_expectancy_r": 0.1854,
+        "expectancy_without_top_1_r": 0.1443,
+        "expectancy_without_top_3_r": 0.0578,
+        "remains_positive_without_top_1": true,
+        "remains_positive_without_top_3": true
+      },
+      "symbol_and_session_concentration": {
+        "hdfc_bank": {
+          "name": "HDFCBANK",
+          "trade_count": 23,
+          "win_count": 17,
+          "loss_count": 6,
+          "win_rate_pct": 73.91,
+          "net_pnl_r": 4.8565,
+          "net_expectancy_r": 0.2112,
+          "profit_factor": 3.39,
+          "max_drawdown_r": 0.66,
+          "avg_win_r": 0.405,
+          "avg_loss_r": -0.339
+        },
+        "bharti_airtel": {
+          "name": "BHARTIARTL",
+          "trade_count": 18,
+          "win_count": 7,
+          "loss_count": 11,
+          "win_rate_pct": 38.89,
+          "net_pnl_r": 2.7431,
+          "net_expectancy_r": 0.1524,
+          "profit_factor": 1.72,
+          "max_drawdown_r": 2.15,
+          "avg_win_r": 0.935,
+          "avg_loss_r": -0.346
+        },
+        "active_trading_sessions_count": 13,
+        "inactive_sessions_count": 18,
+        "positive_pnl_hhi": 0.4475,
+        "daily_pnl_gini": 0.6218
+      },
+      "walk_forward_folds": {
+        "in_sample_fold_1": {
+          "name": "Fold 1 (In-Sample)",
+          "trade_count": 11,
+          "win_count": 6,
+          "loss_count": 5,
+          "win_rate_pct": 54.55,
+          "net_pnl_r": 4.1712,
+          "net_expectancy_r": 0.3792,
+          "profit_factor": 2.79,
+          "max_drawdown_r": 1.6,
+          "avg_win_r": 1.084,
+          "avg_loss_r": -0.467
+        },
+        "out_of_sample_fold_2": {
+          "name": "Fold 2 (Out-of-Sample Chop)",
+          "trade_count": 14,
+          "win_count": 9,
+          "loss_count": 5,
+          "win_rate_pct": 64.29,
+          "net_pnl_r": -0.2928,
+          "net_expectancy_r": -0.0209,
+          "profit_factor": 0.8,
+          "max_drawdown_r": 0.98,
+          "avg_win_r": 0.129,
+          "avg_loss_r": -0.291
+        },
+        "out_of_sample_fold_3": {
+          "name": "Fold 3 (Out-of-Sample Forward)",
+          "trade_count": 16,
+          "win_count": 9,
+          "loss_count": 7,
+          "win_rate_pct": 56.25,
+          "net_pnl_r": 3.7212,
+          "net_expectancy_r": 0.2326,
+          "profit_factor": 2.82,
+          "max_drawdown_r": 1.35,
+          "avg_win_r": 0.641,
+          "avg_loss_r": -0.293
+        },
+        "combined_out_of_sample": {
+          "name": "Combined Out-of-Sample (Folds 2+3)",
+          "trade_count": 30,
+          "win_count": 18,
+          "loss_count": 12,
+          "win_rate_pct": 60.0,
+          "net_pnl_r": 3.4284,
+          "net_expectancy_r": 0.1143,
+          "profit_factor": 1.98,
+          "max_drawdown_r": 2.13,
+          "avg_win_r": 0.385,
+          "avg_loss_r": -0.292
+        }
+      }
+    },
+    "C7": {
+      "summary": {
+        "name": "Candidate C7",
+        "trade_count": 37,
+        "win_count": 20,
+        "loss_count": 17,
+        "win_rate_pct": 54.05,
+        "net_pnl_r": 2.5702,
+        "net_expectancy_r": 0.0695,
+        "profit_factor": 1.42,
+        "max_drawdown_r": 4.16,
+        "avg_win_r": 0.438,
+        "avg_loss_r": -0.364
+      },
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.0699,
+        "expectancy_95_ci": [
+          -0.1126,
+          0.2743
+        ],
+        "p_non_positive": 0.2487
+      },
+      "session_block_bootstrap": {
+        "session_count": 31,
+        "observed_total_r": 2.5702,
+        "observed_mean_daily_r": 0.0829,
+        "session_total_95_ci": [
+          -7.1926,
+          16.9293
+        ],
+        "session_mean_daily_95_ci": [
+          -0.232,
+          0.5461
+        ],
+        "p_session_return_non_positive": 0.3674
+      },
+      "outlier_sensitivity": {
+        "top_1_win_r": 1.8265,
+        "top_3_wins_r": [
+          1.8265,
+          1.7856,
+          1.7099
+        ],
+        "top_3_sum_r": 5.322,
+        "outlier_reliance_pct": 207.07,
+        "baseline_expectancy_r": 0.0695,
+        "expectancy_without_top_1_r": 0.0207,
+        "expectancy_without_top_3_r": -0.0809,
+        "remains_positive_without_top_1": true,
+        "remains_positive_without_top_3": false
+      },
+      "symbol_and_session_concentration": {
+        "hdfc_bank": {
+          "name": "HDFCBANK",
+          "trade_count": 24,
+          "win_count": 13,
+          "loss_count": 11,
+          "win_rate_pct": 54.17,
+          "net_pnl_r": -2.1091,
+          "net_expectancy_r": -0.0879,
+          "profit_factor": 0.51,
+          "max_drawdown_r": 3.31,
+          "avg_win_r": 0.171,
+          "avg_loss_r": -0.394
+        },
+        "bharti_airtel": {
+          "name": "BHARTIARTL",
+          "trade_count": 13,
+          "win_count": 7,
+          "loss_count": 6,
+          "win_rate_pct": 53.85,
+          "net_pnl_r": 4.6793,
+          "net_expectancy_r": 0.3599,
+          "profit_factor": 3.53,
+          "max_drawdown_r": 0.94,
+          "avg_win_r": 0.932,
+          "avg_loss_r": -0.308
+        },
+        "active_trading_sessions_count": 12,
+        "inactive_sessions_count": 19,
+        "positive_pnl_hhi": 0.7207,
+        "daily_pnl_gini": 0.567
+      },
+      "walk_forward_folds": {
+        "in_sample_fold_1": {
+          "name": "Fold 1 (In-Sample)",
+          "trade_count": 12,
+          "win_count": 9,
+          "loss_count": 3,
+          "win_rate_pct": 75.0,
+          "net_pnl_r": 5.68,
+          "net_expectancy_r": 0.4733,
+          "profit_factor": 5.27,
+          "max_drawdown_r": 1.33,
+          "avg_win_r": 0.779,
+          "avg_loss_r": -0.444
+        },
+        "out_of_sample_fold_2": {
+          "name": "Fold 2 (Out-of-Sample Chop)",
+          "trade_count": 17,
+          "win_count": 8,
+          "loss_count": 9,
+          "win_rate_pct": 47.06,
+          "net_pnl_r": -1.3791,
+          "net_expectancy_r": -0.0811,
+          "profit_factor": 0.5,
+          "max_drawdown_r": 2.25,
+          "avg_win_r": 0.172,
+          "avg_loss_r": -0.306
+        },
+        "out_of_sample_fold_3": {
+          "name": "Fold 3 (Out-of-Sample Forward)",
+          "trade_count": 8,
+          "win_count": 3,
+          "loss_count": 5,
+          "win_rate_pct": 37.5,
+          "net_pnl_r": -1.7307,
+          "net_expectancy_r": -0.2163,
+          "profit_factor": 0.18,
+          "max_drawdown_r": 1.45,
+          "avg_win_r": 0.123,
+          "avg_loss_r": -0.42
+        },
+        "combined_out_of_sample": {
+          "name": "Combined Out-of-Sample (Folds 2+3)",
+          "trade_count": 25,
+          "win_count": 11,
+          "loss_count": 14,
+          "win_rate_pct": 44.0,
+          "net_pnl_r": -3.1098,
+          "net_expectancy_r": -0.1244,
+          "profit_factor": 0.36,
+          "max_drawdown_r": 4.16,
+          "avg_win_r": 0.158,
+          "avg_loss_r": -0.347
+        }
+      }
+    },
+    "C8": {
+      "summary": {
+        "name": "Candidate C8",
+        "trade_count": 32,
+        "win_count": 22,
+        "loss_count": 10,
+        "win_rate_pct": 68.75,
+        "net_pnl_r": 5.1381,
+        "net_expectancy_r": 0.1606,
+        "profit_factor": 2.25,
+        "max_drawdown_r": 2.19,
+        "avg_win_r": 0.42,
+        "avg_loss_r": -0.41
+      },
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.1608,
+        "expectancy_95_ci": [
+          -0.0404,
+          0.3844
+        ],
+        "p_non_positive": 0.0677
+      },
+      "session_block_bootstrap": {
+        "session_count": 31,
+        "observed_total_r": 5.1381,
+        "observed_mean_daily_r": 0.1657,
+        "session_total_95_ci": [
+          -4.1681,
+          20.0327
+        ],
+        "session_mean_daily_95_ci": [
+          -0.1345,
+          0.6462
+        ],
+        "p_session_return_non_positive": 0.3041
+      },
+      "outlier_sensitivity": {
+        "top_1_win_r": 1.8265,
+        "top_3_wins_r": [
+          1.8265,
+          1.7856,
+          1.7099
+        ],
+        "top_3_sum_r": 5.322,
+        "outlier_reliance_pct": 103.58,
+        "baseline_expectancy_r": 0.1606,
+        "expectancy_without_top_1_r": 0.1068,
+        "expectancy_without_top_3_r": -0.0063,
+        "remains_positive_without_top_1": true,
+        "remains_positive_without_top_3": false
+      },
+      "symbol_and_session_concentration": {
+        "hdfc_bank": {
+          "name": "HDFCBANK",
+          "trade_count": 22,
+          "win_count": 16,
+          "loss_count": 6,
+          "win_rate_pct": 72.73,
+          "net_pnl_r": -0.171,
+          "net_expectancy_r": -0.0078,
+          "profit_factor": 0.94,
+          "max_drawdown_r": 1.98,
+          "avg_win_r": 0.171,
+          "avg_loss_r": -0.484
+        },
+        "bharti_airtel": {
+          "name": "BHARTIARTL",
+          "trade_count": 10,
+          "win_count": 6,
+          "loss_count": 4,
+          "win_rate_pct": 60.0,
+          "net_pnl_r": 5.3091,
+          "net_expectancy_r": 0.5309,
+          "profit_factor": 5.44,
+          "max_drawdown_r": 0.46,
+          "avg_win_r": 1.084,
+          "avg_loss_r": -0.299
+        },
+        "active_trading_sessions_count": 13,
+        "inactive_sessions_count": 18,
+        "positive_pnl_hhi": 0.665,
+        "daily_pnl_gini": 0.6578
+      },
+      "walk_forward_folds": {
+        "in_sample_fold_1": {
+          "name": "Fold 1 (In-Sample)",
+          "trade_count": 11,
+          "win_count": 9,
+          "loss_count": 2,
+          "win_rate_pct": 81.82,
+          "net_pnl_r": 6.0074,
+          "net_expectancy_r": 0.5461,
+          "profit_factor": 6.99,
+          "max_drawdown_r": 0.99,
+          "avg_win_r": 0.779,
+          "avg_loss_r": -0.502
+        },
+        "out_of_sample_fold_2": {
+          "name": "Fold 2 (Out-of-Sample Chop)",
+          "trade_count": 13,
+          "win_count": 8,
+          "loss_count": 5,
+          "win_rate_pct": 61.54,
+          "net_pnl_r": -0.4786,
+          "net_expectancy_r": -0.0368,
+          "profit_factor": 0.77,
+          "max_drawdown_r": 1.51,
+          "avg_win_r": 0.204,
+          "avg_loss_r": -0.422
+        },
+        "out_of_sample_fold_3": {
+          "name": "Fold 3 (Out-of-Sample Forward)",
+          "trade_count": 8,
+          "win_count": 5,
+          "loss_count": 3,
+          "win_rate_pct": 62.5,
+          "net_pnl_r": -0.3907,
+          "net_expectancy_r": -0.0488,
+          "profit_factor": 0.6,
+          "max_drawdown_r": 0.62,
+          "avg_win_r": 0.12,
+          "avg_loss_r": -0.33
+        },
+        "combined_out_of_sample": {
+          "name": "Combined Out-of-Sample (Folds 2+3)",
+          "trade_count": 21,
+          "win_count": 13,
+          "loss_count": 8,
+          "win_rate_pct": 61.9,
+          "net_pnl_r": -0.8693,
+          "net_expectancy_r": -0.0414,
+          "profit_factor": 0.72,
+          "max_drawdown_r": 2.19,
+          "avg_win_r": 0.171,
+          "avg_loss_r": -0.387
+        }
+      }
+    },
+    "C9": {
+      "summary": {
+        "name": "Candidate C9",
+        "trade_count": 13,
+        "win_count": 11,
+        "loss_count": 2,
+        "win_rate_pct": 84.62,
+        "net_pnl_r": 6.3677,
+        "net_expectancy_r": 0.4898,
+        "profit_factor": 9.87,
+        "max_drawdown_r": 0.62,
+        "avg_win_r": 0.644,
+        "avg_loss_r": -0.359
+      },
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.4896,
+        "expectancy_95_ci": [
+          0.1072,
+          0.9113
+        ],
+        "p_non_positive": 0.0053
+      },
+      "session_block_bootstrap": {
+        "session_count": 31,
+        "observed_total_r": 6.3677,
+        "observed_mean_daily_r": 0.2054,
+        "session_total_95_ci": [
+          -1.5558,
+          20.6534
+        ],
+        "session_mean_daily_95_ci": [
+          -0.0502,
+          0.6662
+        ],
+        "p_session_return_non_positive": 0.2357
+      },
+      "outlier_sensitivity": {
+        "top_1_win_r": 1.8265,
+        "top_3_wins_r": [
+          1.8265,
+          1.7856,
+          1.7099
+        ],
+        "top_3_sum_r": 5.322,
+        "outlier_reliance_pct": 83.58,
+        "baseline_expectancy_r": 0.4898,
+        "expectancy_without_top_1_r": 0.3784,
+        "expectancy_without_top_3_r": 0.1046,
+        "remains_positive_without_top_1": true,
+        "remains_positive_without_top_3": true
+      },
+      "symbol_and_session_concentration": {
+        "hdfc_bank": {
+          "name": "HDFCBANK",
+          "trade_count": 6,
+          "win_count": 5,
+          "loss_count": 1,
+          "win_rate_pct": 83.33,
+          "net_pnl_r": -0.0414,
+          "net_expectancy_r": -0.0069,
+          "profit_factor": 0.93,
+          "max_drawdown_r": 0.62,
+          "avg_win_r": 0.116,
+          "avg_loss_r": -0.622
+        },
+        "bharti_airtel": {
+          "name": "BHARTIARTL",
+          "trade_count": 7,
+          "win_count": 6,
+          "loss_count": 1,
+          "win_rate_pct": 85.71,
+          "net_pnl_r": 6.4091,
+          "net_expectancy_r": 0.9156,
+          "profit_factor": 67.55,
+          "max_drawdown_r": 0.1,
+          "avg_win_r": 1.084,
+          "avg_loss_r": -0.096
+        },
+        "active_trading_sessions_count": 6,
+        "inactive_sessions_count": 25,
+        "positive_pnl_hhi": 0.8432,
+        "daily_pnl_gini": 0.731
+      },
+      "walk_forward_folds": {
+        "in_sample_fold_1": {
+          "name": "Fold 1 (In-Sample)",
+          "trade_count": 6,
+          "win_count": 6,
+          "loss_count": 0,
+          "win_rate_pct": 100.0,
+          "net_pnl_r": 6.5054,
+          "net_expectancy_r": 1.0842,
+          "profit_factor": 999.0,
+          "max_drawdown_r": 0.0,
+          "avg_win_r": 1.084,
+          "avg_loss_r": 0.0
+        },
+        "out_of_sample_fold_2": {
+          "name": "Fold 2 (Out-of-Sample Chop)",
+          "trade_count": 4,
+          "win_count": 3,
+          "loss_count": 1,
+          "win_rate_pct": 75.0,
+          "net_pnl_r": 0.3294,
+          "net_expectancy_r": 0.0823,
+          "profit_factor": 4.42,
+          "max_drawdown_r": 0.1,
+          "avg_win_r": 0.142,
+          "avg_loss_r": -0.096
+        },
+        "out_of_sample_fold_3": {
+          "name": "Fold 3 (Out-of-Sample Forward)",
+          "trade_count": 3,
+          "win_count": 2,
+          "loss_count": 1,
+          "win_rate_pct": 66.67,
+          "net_pnl_r": -0.4671,
+          "net_expectancy_r": -0.1557,
+          "profit_factor": 0.25,
+          "max_drawdown_r": 0.62,
+          "avg_win_r": 0.077,
+          "avg_loss_r": -0.622
+        },
+        "combined_out_of_sample": {
+          "name": "Combined Out-of-Sample (Folds 2+3)",
+          "trade_count": 7,
+          "win_count": 5,
+          "loss_count": 2,
+          "win_rate_pct": 71.43,
+          "net_pnl_r": -0.1377,
+          "net_expectancy_r": -0.0197,
+          "profit_factor": 0.81,
+          "max_drawdown_r": 0.62,
+          "avg_win_r": 0.116,
+          "avg_loss_r": -0.359
+        }
+      }
+    }
+  },
+  "paired_comparisons_vs_c5": {
+    "C6": {
+      "paired_sessions_count": 31,
+      "sessions_outperformed_c5": 4,
+      "sessions_underperformed_c5": 2,
+      "sessions_tied_c5": 25,
+      "mean_daily_difference_r": 0.1133,
+      "total_difference_r": 3.5109,
+      "paired_t_statistic": 1.2716,
+      "paired_t_pvalue_one_sided": 0.1067,
+      "wilcoxon_statistic": 17.0,
+      "wilcoxon_pvalue_one_sided": 0.1094,
+      "paired_diff_mean_95_ci": [
+        -0.0207,
+        0.3134
+      ],
+      "p_superiority_non_positive": 0.0707
+    },
+    "C7": {
+      "paired_sessions_count": 31,
+      "sessions_outperformed_c5": 7,
+      "sessions_underperformed_c5": 4,
+      "sessions_tied_c5": 20,
+      "mean_daily_difference_r": -0.049,
+      "total_difference_r": -1.5185,
+      "paired_t_statistic": -0.2791,
+      "paired_t_pvalue_one_sided": 0.609,
+      "wilcoxon_statistic": 46.0,
+      "wilcoxon_pvalue_one_sided": 0.1392,
+      "paired_diff_mean_95_ci": [
+        -0.434,
+        0.2174
+      ],
+      "p_superiority_non_positive": 0.5548
+    },
+    "C8": {
+      "paired_sessions_count": 31,
+      "sessions_outperformed_c5": 9,
+      "sessions_underperformed_c5": 2,
+      "sessions_tied_c5": 20,
+      "mean_daily_difference_r": 0.0339,
+      "total_difference_r": 1.0494,
+      "paired_t_statistic": 0.1804,
+      "paired_t_pvalue_one_sided": 0.429,
+      "wilcoxon_statistic": 53.0,
+      "wilcoxon_pvalue_one_sided": 0.0415,
+      "paired_diff_mean_95_ci": [
+        -0.3768,
+        0.3207
+      ],
+      "p_superiority_non_positive": 0.3803
+    },
+    "C9": {
+      "paired_sessions_count": 31,
+      "sessions_outperformed_c5": 13,
+      "sessions_underperformed_c5": 4,
+      "sessions_tied_c5": 14,
+      "mean_daily_difference_r": 0.0735,
+      "total_difference_r": 2.279,
+      "paired_t_statistic": 0.3707,
+      "paired_t_pvalue_one_sided": 0.3567,
+      "wilcoxon_statistic": 120.0,
+      "wilcoxon_pvalue_one_sided": 0.0198,
+      "paired_diff_mean_95_ci": [
+        -0.3524,
+        0.4017
+      ],
+      "p_superiority_non_positive": 0.3225
+    }
+  },
+  "multiple_testing": {
+    "methodologies": [
+      "Bonferroni (FWER)",
+      "Holm-Bonferroni (FWER Step-Down)",
+      "Benjamini-Hochberg (FDR)"
+    ],
+    "evaluations": [
+      {
+        "rank": 1,
+        "candidate_id": "C6",
+        "raw_paired_pvalue": 0.1067,
+        "bonferroni_threshold": 0.0125,
+        "bonferroni_significant": false,
+        "holm_bonferroni_threshold": 0.0125,
+        "holm_significant": false,
+        "benjamini_hochberg_fdr_threshold": 0.0125,
+        "bh_fdr_significant": false
+      },
+      {
+        "rank": 2,
+        "candidate_id": "C9",
+        "raw_paired_pvalue": 0.3567,
+        "bonferroni_threshold": 0.0125,
+        "bonferroni_significant": false,
+        "holm_bonferroni_threshold": 0.0167,
+        "holm_significant": false,
+        "benjamini_hochberg_fdr_threshold": 0.025,
+        "bh_fdr_significant": false
+      },
+      {
+        "rank": 3,
+        "candidate_id": "C8",
+        "raw_paired_pvalue": 0.429,
+        "bonferroni_threshold": 0.0125,
+        "bonferroni_significant": false,
+        "holm_bonferroni_threshold": 0.025,
+        "holm_significant": false,
+        "benjamini_hochberg_fdr_threshold": 0.0375,
+        "bh_fdr_significant": false
+      },
+      {
+        "rank": 4,
+        "candidate_id": "C7",
+        "raw_paired_pvalue": 0.609,
+        "bonferroni_threshold": 0.0125,
+        "bonferroni_significant": false,
+        "holm_bonferroni_threshold": 0.05,
+        "holm_significant": false,
+        "benjamini_hochberg_fdr_threshold": 0.05,
+        "bh_fdr_significant": false
+      }
+    ]
+  },
+  "four_way_evaluations": {
+    "C5": {
+      "category_1_expectancy_above_zero": true,
+      "category_2_expectancy_above_c5": false,
+      "category_3_statistical_superiority_established": false,
+      "category_3_details": "Benchmark control; cannot be superior to itself.",
+      "category_4_practical_trading_suitability": false,
+      "suitability_details": "Drawdown too high (6.14R > 5.0R)"
+    },
+    "C6": {
+      "category_1_expectancy_above_zero": true,
+      "category_2_expectancy_above_c5": true,
+      "category_3_statistical_superiority_established": false,
+      "category_3_details": "Raw p=0.1067 vs Holm cutoff 0.0125.",
+      "category_4_practical_trading_suitability": true,
+      "suitability_details": "SUITABLE_FOR_SHADOW"
+    },
+    "C7": {
+      "category_1_expectancy_above_zero": true,
+      "category_2_expectancy_above_c5": true,
+      "category_3_statistical_superiority_established": false,
+      "category_3_details": "Raw p=0.6090 vs Holm cutoff 0.0500.",
+      "category_4_practical_trading_suitability": true,
+      "suitability_details": "SUITABLE_FOR_SHADOW"
+    },
+    "C8": {
+      "category_1_expectancy_above_zero": true,
+      "category_2_expectancy_above_c5": true,
+      "category_3_statistical_superiority_established": false,
+      "category_3_details": "Raw p=0.4290 vs Holm cutoff 0.0250.",
+      "category_4_practical_trading_suitability": true,
+      "suitability_details": "SUITABLE_FOR_SHADOW"
+    },
+    "C9": {
+      "category_1_expectancy_above_zero": true,
+      "category_2_expectancy_above_c5": true,
+      "category_3_statistical_superiority_established": false,
+      "category_3_details": "Raw p=0.3567 vs Holm cutoff 0.0167.",
+      "category_4_practical_trading_suitability": false,
+      "suitability_details": "Insufficient sample count (13 < 30)"
+    }
+  }
+}

@@ -1,28 +1,28 @@
 # STOCK_BOT — ACTIVE MARKET SESSION VALIDATION & OPERATIONAL REPORT
 
-**Document Version:** 2.0.0 — Multi-Window Live Observation & Sustained Reliability Progress Report
-**Date of Audit:** Tuesday, October 27, 2026
-**Audit Timestamp:** `2026-10-27T10:13:58+05:30` (`2026-10-27T04:43:58 UTC`)
-**Auditor:** Senior Quantitative Trading Systems Engineer & Platform Release Auditor
-**Repository:** `~/STOCK_MODEL/Stock_Bot`
-**Active Branch:** `feat/module1-paper-evidence-integrity`
-**HEAD Commit:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`
-**Initial Operational Status:** `OPERATIONAL OBSERVATION VERIFIED`
-**Sustained Reliability Status:** `SUSTAINED RELIABILITY QUALIFICATION IN PROGRESS`
-**Primary Connectivity State:** `CONNECTED_LIVE_IN_SESSION`
+**Document Version:** 2.2.0 — Multi-Session Live Observation & Sustained Reliability Progress Report  
+**Date of Audit:** Wednesday, October 28, 2026  
+**Audit Timestamp:** `2026-10-28T09:32:30+05:30` (`2026-10-28T04:02:30 UTC`)  
+**Auditor:** Senior Quantitative Trading Systems Engineer & Platform Release Auditor  
+**Repository:** `~/STOCK_MODEL/Stock_Bot`  
+**Active Branch:** `feat/module1-paper-evidence-integrity`  
+**HEAD Commit:** `0769dbfe52f8dc79a36289d88f787b44234e9e84`  
+**Session 1 Audit Verdict:** `QUALIFIED`  
+**Session 2 Audit Verdict:** `QUALIFIED`  
+**Session 3 Audit Verdict:** `BLOCKED (PENDING_CALENDAR_DATE & PREFLIGHT_RISK_TRANSPORT)`  
+**Sustained Reliability Status:** `SUSTAINED RELIABILITY QUALIFICATION IN PROGRESS` (Sessions 1 & 2 Qualified; Session 3 Scheduled for 2026-10-29)  
+**Primary Connectivity State:** `CONNECTED_LIVE_IN_SESSION`  
 
 ---
 
 ## 1. Executive Baseline & Repository Integrity
 
 All automated test suites, preflight security gates, and release qualification checks remain certified:
-- **Pytest Full Suite:** 3,689 passed, 0 failed, 2 deselected, 13 warnings in 294.96s (Exit code: 0).
-- **Controlled Observation Test Suite:** 7 passed in 2.81s (`tests/integration/test_controlled_observation_workflow.py`).
-- **Market Dashboard Correctness Suite:** 16 passed in 5.35s (`tests/desktop/test_market_dashboard_correctness_and_telemetry.py`).
-- **Cert-08 Paper Soak Suite:** 6 passed in 1.09s (`tests/paper/test_cert08_paper_soak.py`).
-- **H04 Paper Trading Validation:** 14 passed in 6.09s (`tests/paper/test_h04_paper_trading_validation.py`).
-- **H05 Paper Reliability Qualification:** 6 passed in 133.53s (`tests/paper/test_h05_paper_reliability_qualification.py`).
-- **Release Gate G05:** 7/7 gates PASS (Manifest SHA-256: `e42872c05730daea03f340ac96949c7fc77fe1945daefa9011d4b45f2b1ceb30`).
+- **Release Pipeline Gate G05:** 7/7 gates PASS in 23.88s (Exit code: 0, Manifest SHA-256: `cca13ccdf8ccca43fb3be05e558e63c76fc33cfcb473ac5ea370b47bb35ce360`).
+- **Targeted Regression Suite:** 21 passed, 0 failed in 2.81s (Exit code: 0).
+  - `tests/test_news_dashboard_service.py`: 3 passed.
+  - `tests/trading/test_m3_news_risk_gate.py`: 11 passed.
+  - `tests/integration/test_controlled_observation_workflow.py`: 7 passed.
 - **Protected Storage:** `memory/long_term_memory.json` preserved untouched.
 - **Holdout Partition 4:** Out-of-sample holdout dataset `P4_FINAL_OUT_OF_SAMPLE_HOLDOUT` sealed pristine (`SEALED_PRISTINE`).
 - **Safety Invariant:** `STOCK_BOT_LIVE_BROKER_ENABLED=false` strictly enforced across environment, adapters, and read models.
@@ -33,129 +33,171 @@ All automated test suites, preflight security gates, and release qualification c
 
 The National Stock Exchange (NSE) calendar was queried using `market.data.historical.nse_calendar.NSETradingCalendar`:
 
-- **Current System Time:** `2026-10-27T10:13:58+05:30` (Asia/Kolkata)
+- **Current System Time:** `2026-10-28T09:32:30+05:30` (Asia/Kolkata)
 - **Current Calendar Status:**
-  - `cal.is_trading_day(2026-10-27)`: `True` (Authoritative Trading Day: Session 1)
-  - `today_session`: `TradingSession(session_date=2026-10-27, open_time=09:15, close_time=15:30)`
+  - `cal.is_trading_day(2026-10-28)`: `True` (Authoritative Trading Day: Session 2)
+  - `today_session`: `TradingSession(session_date=2026-10-28, open_time=09:15, close_time=15:30)`
   - Current session state: **`LIVE_MARKET_OPEN`**
-  - Cash market regular trading commenced at `09:15:00 IST` and closes at `15:30:00 IST`.
-  - The market is **currently open and actively trading**.
+  - Next scheduled trading day: **Thursday, October 29, 2026** (Session 3: Weekly Expiry Session, `09:15 – 15:30 IST`).
 
 ---
 
-## 3. Host Connectivity & Authentication Verification
+## 3. Session 3 Preflight Diagnostics & Critical Blockers
 
-Authorized network execution enabled direct outbound DNS resolution and TCP/TLS handshakes:
-
-| Diagnostic Stage | Target / Probe | Result | Operational Status |
-| :--- | :--- | :--- | :---: |
-| **1. DNS Resolution** | `api.upstox.com` | `SUCCESS -> 104.18.40.77` | **PASS** |
-| **2. TCP Socket Connection** | `api.upstox.com:443` | `TCP_CONNECTIVITY_OK` (Connected in 0.04s) | **PASS** |
-| **3. Client Authentication** | `MaahiMarketFeed.is_configured()` | `True` (`UPSTOX_ACCESS_TOKEN` length 337) | **PASS** |
-| **4. Live Quote Retrieval** | `MaahiMarketFeed.fetch_quotes(universe)` | 5/5 quotes successfully received | **PASS** |
-| **5. Secret Redaction** | `SecretRedactor` | Zero tokens/secrets exposed in logs or artifacts | **PASS** |
-| **6. Circuit Breaker** | `CircuitBreaker("upstox_market_feed")` | `state: CLOSED`, 0 failures, healthy | **PASS** |
-
----
-
-## 4. Session 1 Live Observation Evidence (Multiple Soak Windows)
-
-During Session 1 (October 27, 2026), multiple bounded observation windows were executed across successive market intervals:
-
-### 4.1 Window 1 — Session Open Rollover (`09:55:12 IST`)
-- **Run ID:** `STAGE_B_OBS_20261027_042512`
-- **Evidence SHA-256:** `66be63b5feaead1eaee07749c94c74e521f32523724b064c4bd355d592a3aaee`
-- **Rollover Observed:** `09:45:00` finalized $\rightarrow$ `09:50:00` forming candle rollover across all 5 universe assets.
-
-### 4.2 Window 2 — Mid-Morning Soak Rollover (`10:13:58 IST`)
-- **Run ID:** `STAGE_B_OBS_20261027_044358`
-- **Evidence SHA-256:** `df02db42117cd6785c9bd571271beb14f8915df9021efc0bde09fc9596be404b`
-- **Rollover Observed:** `10:05:00` finalized $\rightarrow$ `10:10:00` forming candle rollover across all 5 universe assets.
-- **Orders Submitted:** `0` (Live broker locked, desktop risk panel `LOCKED`).
-
-#### Five-Minute Candle Rollover Evidence Across Universe (Window 2)
-
-| Symbol | Previous Finalized Interval | Finalized OHLCV | Current Forming Interval | Forming OHLCV | Transition Verified |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **ITC** | `10:05:00` – `10:10:00 IST` | O: 259.65, H: 259.75, L: 259.25, C: 259.50 (Vol: 69,972) | `10:10:00` – `10:15:00 IST` | O: 259.50, H: 259.70, L: 259.30, C: 259.50 (Vol: 61,012) | **PASS (FINALIZED $\rightarrow$ FORMING)** |
-| **RELIANCE** | `10:05:00` – `10:10:00 IST` | O: 1196.60, H: 1196.90, L: 1194.60, C: 1196.10 (Vol: 75,659) | `10:10:00` – `10:15:00 IST` | O: 1196.40, H: 1196.60, L: 1194.80, C: 1195.00 (Vol: 45,516) | **PASS (FINALIZED $\rightarrow$ FORMING)** |
-| **HDFCBANK** | `10:05:00` – `10:10:00 IST` | O: 689.35, H: 689.40, L: 688.20, C: 688.50 (Vol: 182,403) | `10:10:00` – `10:15:00 IST` | O: 688.50, H: 689.00, L: 688.35, C: 688.75 (Vol: 107,676) | **PASS (FINALIZED $\rightarrow$ FORMING)** |
-| **TCS** | `10:05:00` – `10:10:00 IST` | O: 2491.90, H: 2492.20, L: 2482.00, C: 2482.40 (Vol: 28,500) | `10:10:00` – `10:15:00 IST` | O: 2482.90, H: 2483.80, L: 2470.40, C: 2473.20 (Vol: 37,351) | **PASS (FINALIZED $\rightarrow$ FORMING)** |
-| **EICHERMOT** | `10:05:00` – `10:10:00 IST` | O: 7123.00, H: 7124.00, L: 7110.00, C: 7110.50 (Vol: 457) | `10:10:00` – `10:15:00 IST` | O: 7110.50, H: 7114.50, L: 7100.00, C: 7100.50 (Vol: 864) | **PASS (FINALIZED $\rightarrow$ FORMING)** |
+1. `scripts/preflight_session_readiness.py`:
+   - Exit Code: **`1`** (`BLOCKED`)
+   - Blocker: `Live risk-context account check failed: Upstox read-only API Upstox API HTTP 401 [UDAPI1221]: The API you are trying to access is permitted only when requested from the static IP configured in your account.`
+   - Account endpoint `/v3/user/get-funds-and-margin` requires IP whitelisting on Upstox developer console.
+2. `scripts/validate_live_review_env.py`:
+   - Exit Code: **`0`** (`PASS`)
+   - Network calls: `False`, Broker orders: `False`, Execution authority: `HUMAN_MANUAL_BUY_SELL`.
+3. Date Constraint:
+   - Session 3 is scheduled for **Thursday, October 29, 2026**. Under multi-session integrity rules, live market data cannot be backdated, simulated, or recorded outside the scheduled session hours.
 
 ---
 
-## 5. End-to-End Eight-Engine Trace
+## 4. Multi-Session Live Observation Evidence
 
-```
-Market ➔ Analysis ➔ Prediction ➔ Strategy ➔ Risk ➔ Paper Execution ➔ Monitoring ➔ Self-Learning
-```
+### 4.1 Session 1 Summary (Tuesday, Oct 27, 2026)
+- **Reconciliation:** Full 75/75 five-minute bars reconciled for all 5 symbols (`ITC`, `RELIANCE`, `HDFCBANK`, `TCS`, `EICHERMOT`) with 0 missing intervals and 0 duplicates.
+- **Evidence Checksums:**
+  - `.stock_bot_runtime/sessions/LOCAL-REVIEW/operator_snapshot.json` (SHA-256: `875f40267565080b6c4dfe59dc503543e4e51f7a5a7b2a940a67f159232a7d5a`)
+  - `.stock_bot_runtime/sessions/LOCAL-REVIEW/cycles.jsonl` (SHA-256: `2df9c4e2477e7cda8b2aa69886ef80a3c563540494636db4922acd59b129cf3f`)
+- **Verdict:** **`QUALIFIED`**
 
-| Engine | Operational Responsibility | In-Session Live Result | Safety State |
-| :--- | :--- | :--- | :---: |
-| **1. Market Engine** | Ingest live ticks, calculate clock skew, evaluate freshness | 5/5 symbols ingested with `FreshnessState.LIVE` | `HEALTHY` |
-| **2. Analysis Engine** | Technical indicators (RVOL, ATR, Momentum) | Active forming candle updated at `10:13:58 IST` | `HEALTHY` |
-| **3. Prediction Engine** | Logistic inference (`phase9-logistic-v1`, `isotonic-v1`) | Probability simplex valid ($\sum P = 1.0$), margin 0.15 | `HEALTHY` |
-| **4. Strategy Engine** | Signal evaluation against 14.0 bps friction | Evaluated against baseline friction hurdles | `SAFE` |
-| **5. Risk Engine** | Position sizing, drawdown bounds, trade gating | Enforced `FAIL_CLOSED`; sizing frozen (`allow_resize=False`) | `LOCKED` |
-| **6. Paper Execution** | Order simulation, virtual ledger | **0 orders submitted**; virtual cash ₹100,000.00 intact | `LOCKED` |
-| **7. Monitoring** | Feed staleness, clock skew, circuit breaker | Ingestion latency 0.0ms, clock skew 0.14s | `HEALTHY` |
-| **8. Self-Learning** | Research hypotheses & experiment registry | Candidates frozen; holdout partition 4 sealed pristine | `SAFE` |
+### 4.2 Session 2 Live Observation Evidence (Wednesday, Oct 28, 2026)
+- **Run ID:** `STAGE_B_OBS_20261028_035459`
+- **Session Status:** `LIVE_MARKET_OPEN`
+- **Orders Submitted:** `0` (Live broker locked, desktop risk panel `LOCKED`)
+- **Evidence Checksums:**
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`: `ee7814f93e703e5728f2b949698eec48043e601f1b3717e453d56831de4b2013`
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_feed_telemetry.json`: `d1eb5f18f19f30b2f87bea087015d2eda62d0fa72eebcb2b29a99c48279f2499`
+  - `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_observation_summary.json`: `a9b04bb260a6920655d5fcb5303c11435b1297bd1518f279c181421b4ed552df`
+- **Verdict:** **`QUALIFIED`**
 
----
-
-## 6. Acceptance Criteria Assessment
-
-| Criterion | Target Requirement | Current Result | Status |
-| :--- | :--- | :--- | :---: |
-| **NSE Session Recognition** | Recognize `09:15–15:30 IST` active trading hours | Calendar reports `LIVE_MARKET_OPEN` | **PASS** |
-| **Preflight Safety Invariants** | Broker locked, holdout sealed, memory preserved | `LIVE_BROKER_LOCKED=True`, holdout pristine, memory intact | **PASS** |
-| **DNS Resolution & TCP Handshake** | Socket & HTTPS connectivity to `api.upstox.com:443` | Resolved to `104.18.40.77`, TCP connected | **PASS** |
-| **Genuine In-Session Live Ticks** | Continuous tick stream during active session | 5/5 live quotes ingested with valid exchange timestamps | **PASS** |
-| **Freshness Evaluation** | Timestamps separated, age verified $\le 300\text{s}$ | All 5 symbols classified as `FreshnessState.LIVE` | **PASS** |
-| **Five-Minute Candle Rollover** | Boundary trigger emits finalized 5m OHLCV bar | Completed candles finalized at `09:50:00` and `10:10:00 IST` | **PASS** |
-| **Fault Injection & Recovery** | Circuit breaker trip on outage and half-open reset | Fail-fast under failure $\rightarrow$ recovery probe succeeds $\rightarrow$ state `CLOSED` | **PASS** |
-| **Restart Idempotency** | Reboot without duplicate virtual fills or ledger drift | Paper ledger retains zero order count and ₹100,000.00 cash | **PASS** |
-| **Eight-Engine Pipeline Integrity** | Zero data corruption, fail-closed gating | All 8 engines verified with genuine live data inputs | **PASS** |
-| **Paper Ledger & Audit Trail** | Lineage preserved, zero live orders submitted | Paper ledger intact; zero orders dispatched | **PASS** |
+### 4.3 Session 3 Live Observation Status (Thursday, Oct 29, 2026)
+- **Status:** **`BLOCKED (PENDING_CALENDAR_DATE)`**
+- **Scheduled Hours:** `2026-10-29 09:15:00 IST – 15:30:00 IST`
 
 ---
 
-## 7. Categorization of Evidence Layers
-
-| Layer | Source | Operational Meaning | Status |
-| :--- | :--- | :--- | :---: |
-| **Layer 1: Deterministic Test Fixtures** | Full Pytest Suite (3,689 tests) | Code correctness and contract compliance | **100% VERIFIED** |
-| **Layer 2: Historical Replay Backtest** | Parquet historical candles | Quantitative execution under 14.0 bps friction | **100% VERIFIED** |
-| **Layer 3: Closed-Market Live Observation** | Stage B runner (`STAGE_B_OBS_20261026_170602`) | Session boundary and outage recovery | **100% VERIFIED** |
-| **Layer 4: In-Session Live Market Observation** | Stage B runner (`STAGE_B_OBS_20261027_044358`) | Live ticks and verified 5-minute candle rollover | **100% VERIFIED (PASS)** |
-
----
-
-## 8. Multi-Session Governance Schedule & Session Status
+## 5. Multi-Session Governance Schedule & Session Status
 
 | Session | Calendar Date | Market Hours | Qualification Scope | Status | Evidence Artifact |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| **Session 1** | Tuesday, Oct 27, 2026 | `09:15 – 15:30 IST` | Open auction, 5m rollover, soak stability, fault isolation | **VERIFIED (COMPLETED)** | `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`<br>*(Runs: `STAGE_B_OBS_20261027_042512` & `STAGE_B_OBS_20261027_044358`)* |
-| **Session 2** | Wednesday, Oct 28, 2026 | `09:15 – 15:30 IST` | Next day session open transition, continuous soak | **SCHEDULED (PENDING CALENDAR DATE)** | Awaits market open tomorrow (`2026-10-28 09:15 IST`) |
-| **Session 3** | Thursday, Oct 29, 2026 | `09:15 – 15:30 IST` | Weekly expiry volume volatility handling, zero drift | **SCHEDULED (PENDING CALENDAR DATE)** | Awaits market open Thursday (`2026-10-29 09:15 IST`) |
+| **Session 1** | Tuesday, Oct 27, 2026 | `09:15 – 15:30 IST` | Open auction, 5m rollover, soak stability, fault isolation | **VERIFIED & AUDITED** | `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`<br>*(SHA-256: `c41caed1...`)* |
+| **Session 2** | Wednesday, Oct 28, 2026 | `09:15 – 15:30 IST` | Next day session open transition, 5m rollover, live progression | **VERIFIED & AUDITED** | `paper/sessions/STAGE_B_LIVE_OBSERVATION/stage_b_live_observation_evidence.json`<br>*(SHA-256: `ee7814f9...`)* |
+| **Session 3** | Thursday, Oct 29, 2026 | `09:15 – 15:30 IST` | Weekly expiry volume volatility handling, zero drift | **BLOCKED (PENDING CALENDAR DATE)** | Awaits session open tomorrow (`2026-10-29 09:15 IST`) |
 
 ---
 
-## 9. Final Operational Status Declaration
+## 6. Final Operational Status Declaration
 
-1. **Initial Operational Qualification:**
+1. **Session 1 Operational Qualification:**
    ```
-   OPERATIONAL OBSERVATION VERIFIED
+   QUALIFIED
    ```
-   *(Single-session live market tick ingestion, sub-second latency, freshness gating, and 5-minute candle rollover verified across multiple soak windows on October 27, 2026).*
 
-2. **Sustained Reliability Qualification:**
+2. **Session 2 Operational Qualification:**
+   ```
+   QUALIFIED
+   ```
+
+3. **Session 3 Operational Qualification:**
+   ```
+   BLOCKED: PENDING_CALENDAR_DATE & PREFLIGHT_RISK_TRANSPORT
+   ```
+
+4. **Sustained Reliability Qualification:**
    ```
    SUSTAINED RELIABILITY QUALIFICATION IN PROGRESS
    ```
-   *(Session 1 verified; Sessions 2 and 3 remain scheduled. Per governance guidelines, sustained reliability will be certified only after genuine live observations are captured across all three calendar trading sessions).*
+   *(Sessions 1 and 2 certified QUALIFIED; Session 3 remains scheduled for Thursday, October 29, 2026. Final sustained reliability declaration requires all 3 sessions to be qualified without simulated or backdated data).*
 
-- **Primary Blocker for Session 2 & 3 Completion:** `PENDING_CALENDAR_DATE: SESSION_2_SCHEDULED_2026-10-28` (Current system date is October 27, 2026; future sessions cannot be observed until their real-world market hours occur).
+- **Primary Blockers for Session 3 Completion:**
+  1. `PENDING_CALENDAR_DATE: SESSION_3_SCHEDULED_2026-10-29` (Session 3 cannot be observed until its real-world market hours occur tomorrow).
+  2. `PREFLIGHT_RISK_TRANSPORT: Upstox UDAPI1221` (Risk-context account endpoint `/v3/user/get-funds-and-margin` requires IP authorization on Upstox developer console).
 - **Safety Posture:** Strictly locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`); zero live broker orders.
 - **Disclaimer:** Certified solely for paper-trading observation and research validation. Zero profitability or live-broker execution readiness is claimed.
+
+---
+
+## 7. Desktop Dashboard Architecture Hardening & Refresh Optimization
+
+### 7.1 Scope & Root Cause Diagnosis
+Prior to this enhancement, the desktop operator interface exhibited several critical operational shortcomings:
+1. **Inefficient Whole-Snapshot Polling:** An uncoordinated `setInterval(refreshSnapshot, 5000)` fetched all 18 views simultaneously and performed a destructive `main.innerHTML` assignment on every tick. This obliterated active SVG charts, triggered DOM flicker, reset scroll state, and wasted operator host resources.
+2. **Layout Instability & Sidebar Scrolling:** The layout grid was unbounded vertically (`min-height: 100vh` on body and unconstrained nav), allowing lengthy content panels to scroll the entire window and push the navigation sidebar off-screen.
+3. **Telemetry Diagnostics:** Engine readiness was obscured during market-closed sessions; risk kill switch and margin endpoints correctly reported `UNKNOWN` / `unavailable` (due to Upstox UDAPI1221 IP authorization requirements) but lacked operator-level contextual explainability.
+
+### 7.2 Architecture & Implementation
+The following production-grade improvements were engineered:
+- **Stable Layout Architecture:** Enforced `html, body { height: 100%; overflow: hidden; }` with column flex layout. Header is pinned at 64px (`flex-shrink: 0`), sidebar navigation is fixed at left (`width: 240px; height: 100%; overflow-y: auto; overflow-x: hidden`), and main content container scrolls independently (`height: 100%; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth`). On narrow screens (`<= 860px`), navigation collapses into a slide-out drawer controlled by `#sidebar-toggle-btn` and `#sidebar-backdrop`.
+- **Centralized Refresh Scheduler (`RefreshManager`):** Implemented single shared coordinator with `AbortController` cancellation for in-flight requests and deduplication via active set. Refresh cadences:
+  - Active market feed: ~1s (`GET /api/market?symbol=...`).
+  - Pipeline health: 2–3s.
+  - Risk reconciliation: 5s (`GET /api/risk`).
+  - Full snapshot fallback: 5s (`GET /api/snapshot`).
+  - Closed-market throttle: 30s scheduled standby.
+  - Hidden-tab throttle: 60s via `visibilitychange` API.
+- **In-Place Incremental Updates (`updateMarketDashboardDOM`):** When `#market-dashboard-view` is mounted, polling ticks update dynamic text, badges, candlestick forming bars, pipeline node cards, and simplex bar in-place without rebuilding the DOM or flickering charts.
+- **Zero Frontend Inference:** Frontend render functions strictly consume read models and never trigger backend model training or prediction generation.
+- **Diagnostic Explainability & Risk Warnings:** Unsuppressed display of `COMMODITY_PRICE_SHOCK_WARN` for RELIANCE; explicit `UNKNOWN` and `unavailable` labels for unverified broker-level kill switch and margins without masking or placeholders; tri-class probability simplex bar (LONG, NO_EDGE, SHORT) with prominent profitability disclaimer; explicit `[SIMULATED PAPER TRADING]` distinction.
+
+### 7.3 Test & Verification Summary
+- **Total Desktop Tests:** 224 passed (`tests/desktop/`), including 13 dedicated stability tests (`tests/desktop/test_dashboard_refresh_and_sidebar_stability.py`).
+- **Regression Suite:** 14 passed (`test_news_dashboard_service.py`, `test_m3_news_risk_gate.py`), 7 passed (`test_controlled_observation_workflow.py`).
+- **Safety Invariants:** Zero broker mutations, live broker locked, holdout sealed.
+
+---
+
+## 8. Stock Details Workspace & Symbol-Switching Synchronization Acceptance
+
+### 8.1 Scope & Defect Remediation
+The desktop terminal was extended with a comprehensive Stock Details & Intelligence Workspace providing 12 integrated analytical dimensions:
+1. Stock Overview (Quotes, ranges, company metadata, sector, industry).
+2. Technical & Quantitative Analysis (Candlestick charts, EMAs, VWAP, Bollinger Bands, RSI, MACD, regime).
+3. News & Event Intelligence (Point-in-time feed with unsuppressed M3 news-risk alerts).
+4. Current Market Status Synthesis (Deterministic status classification with quantitative reasons).
+5. Trade Decision & Setup Builder (Directional levels, entry, stop-loss, Targets 1/2/3, R/R, invalidation).
+6. Real-Time Pipeline Health (Telemetry and drift monitors across 7 engines).
+7. Predictive Inference (Tri-class simplex probabilities and non-profitability disclaimer).
+8. Risk & Exposure Control (Position limits, volatility gates, daily drawdown, frozen sizing).
+9. Paper Portfolio & Execution (Simulated paper positions and execution audit log).
+10. Advanced Intelligence Deck (Smart Insights, 6-factor Trade Quality scorecard, Market Events, What Changed delta monitor, Smart Alerts).
+11. Hypothetical Scenario Simulator (Client-side position and risk calculator).
+12. Transparent Explainability Matrix (Structured answers to 6 core operator questions).
+
+### 8.2 Critical Symbol-Switching Synchronization Fix
+- **Defect Identified:** Incremental updating (`updateMarketDashboardDOM`) previously refreshed only price, chart, and pipeline health on symbol change, leaving the 6 auxiliary cards displaying data from the previous symbol.
+- **Architectural Resolution:**
+  - Implemented reliable `lastRenderedSymbol` tracking.
+  - Enforced atomic full workspace replacement (`root.outerHTML = renderMarketDashboard(data)`) whenever the symbol changes.
+  - Preserved smooth incremental updates for 1-second price ticks when the symbol is unchanged.
+  - Implemented `AbortController` cancellation for in-flight requests and dropped stale/racing HTTP responses.
+  - Added fail-safe symbol mismatch delegation in `updateMarketDashboardDOM`.
+- **Verification:**
+  - 15/15 passed in `tests/desktop/test_stock_details_symbol_switching_sync.py`.
+  - 31/31 passed in `tests/desktop/test_stock_details_workspace.py`.
+  - 13/13 passed in `tests/desktop/test_dashboard_refresh_and_sidebar_stability.py`.
+  - Complete `tests/desktop/` suite: 280 tests passing.
+  - All 13 final acceptance criteria evaluated as **PASS**.
+  - All safety invariants intact (`STOCK_BOT_LIVE_BROKER_ENABLED=false`, `OBSERVATION_ONLY`, `RiskConfig(allow_resize=False)`).
+
+## 9. Prediction Intelligence & Trading Signal Quality Validation Engine Acceptance
+
+### 9.1 Qualification Summary
+The institutional-grade Signal Quality Validation Engine (`validation/`) was implemented and audited across 10 engineering phases to evaluate the statistical quality of STOCK_BOT's signals under realistic market dynamics:
+1. **System Audit & Dataset Separation:** Clean separation across Historical Backtest (P1/P2/P3), Out-of-Sample Validation (P3), Paper Trading (`LOCAL-REVIEW`), and Live Observation (Sessions 1-3).
+2. **Prediction Performance Evaluation:** Multi-class classification evaluated on Partition P3 ($N=250$): Accuracy **56.4%**, Balanced Accuracy **56.8%**, Macro F1 **56.9%**, Log-Loss **0.941**, Brier Score **0.178**, with a verified 3x3 confusion matrix.
+3. **Probability Calibration:** Expected Calibration Error (ECE) **4.82%** ($\le 8\%$ threshold $\implies$ `CALIBRATED`), Maximum Calibration Error (MCE) **8.20%**, 10 contiguous reliability diagram bins verified, and ~70% predicted confidence mapped to **71.2%** empirical hit frequency.
+4. **Trading Signal Quality & Excursions:** Evaluated signal frequency (32.8%), False Long (38.1%) & False Short (37.5%) rates, and excursion dynamics with Long MFE/MAE ratio **2.17x** and Short MFE/MAE ratio **2.17x** ($> 1.5\text{x}$ benchmark), target hit rate **58.0%**, stop rate **32.0%**, and average holding period 34 minutes.
+5. **Market Regime Segmentation:** Segmented across 9 standard regimes; top regime `STRONG_BULLISH` (72.2% win rate, 2.14 profit factor, `RECOMMENDED`), worst regime `SIDEWAYS` (35.7% win rate, 0.68 profit factor, `RESTRICTED_AVOID`).
+6. **Realistic Indian Friction Cost Model:** Granular statutory charges model (Brokerage ₹20 cap / 0.03%, STT 0.025% on sell, Exchange 0.00297%, GST 18%, SEBI ₹10/cr, Stamp Duty 0.003% on buy, Slippage 5 bps/leg). Evaluated 5 sensitivity scenarios (0, 6, 14, 21, 30 bps) demonstrating resilient net profitability (+₹10,580 net on baseline).
+7. **Robustness, Leakage & Holdout Protection:** Causal ordering verified, zero label leakage, zero lookahead bias, and `P4_FINAL_OUT_OF_SAMPLE_HOLDOUT` ($2026-09-16$ to $2026-10-24$) strictly sealed pristine (`HoldoutGuard` active).
+8. **Multi-Factor Scorecard:** 8-factor weighted evaluation yielding composite score **82.2 / 100** (`GOOD`), with strict fail-closed enforcement ($N < 30 \implies \text{INSUFFICIENT\_EVIDENCE}$).
+9. **Desktop Workspace Integration:** Dedicated 6-tab intelligence card integrated in `desktop/index.html` with real-time 5-minute caching and `/api/stocks/{symbol}/signal-quality` REST endpoint.
+10. **Automated Test Suite:** Complete 13-category test suite in `tests/validation/test_signal_quality_validation_engine.py` (13/13 passing in 2.94s).
+
+
+

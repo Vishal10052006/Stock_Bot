@@ -47,7 +47,7 @@ Every module is classified under one of five strict statuses:
 | **B05** | Persistent Memory & Knowledge Store | `VERIFIED EXISTING` | `jarvis/memory/models.py`<br>`jarvis/memory/store.py`<br>`jarvis/memory/policy.py`<br>`jarvis/memory/service.py` | 38/38 passing (`tests/jarvis/test_memory_*.py`, `test_task_daemon_and_persistence.py`) | SQLite / JSON store | Phase 04 durable SQLite store (`.stock_bot_runtime/memory.db`) with WAL mode, pragmas, user_version tracking, restart survival, and privacy policy redaction. |
 | **B06** | Task Journal, Scheduler & Notifications | `VERIFIED EXISTING` | `jarvis/tasks/models.py`<br>`jarvis/tasks/journal.py`<br>`jarvis/tasks/service.py`<br>`jarvis/tasks/daemon.py`<br>`jarvis/tasks/notifications.py`<br>`jarvis/config.py` | 42/42 passing (`tests/jarvis/test_task_*.py`, `test_task_daemon_and_persistence.py`, `test_persistent_notifications.py`) | SQLite, Automation Engine | Phase 04 durable SQLite journal (`.stock_bot_runtime/tasks.db`) and `BackgroundTaskDaemon`. Production-grade durable SQLite notifications engine (`PersistentNotificationStore` backed by `.stock_bot_runtime/notifications.db`) with WAL mode, busy timeout resilience, secret scrubbing (`sanitize_text`), storm deduplication, unread/acknowledgement tracking (`mark_read`, `mark_all_read`, `acknowledge` with operator attribution), and desktop integration (`/api/notifications`, `/api/notifications/acknowledge`, `/api/notifications/read-all`). |
 | **C01** | Research Workbench & Notebooks | `COMPLETE` | `research/`<br>`research/corpus/`<br>`desktop/read_models.py`<br>`desktop/snapshot_bridge.py`<br>`desktop/application.py`<br>`desktop/server.py`<br>`desktop/index.html` | 35/35 passing (`tests/research/test_research_and_experiment_lineage.py`: 23, `tests/desktop/test_research_news_workbench.py`: 12) | Pandas, Polars | Connects research capabilities, market sources, company data, and research context with evidence quality tracking. Audited and fully resolved data-flow defect where `NO_EVIDENCE` was displayed due to missing bridge extractor and snapshot hydration. Implemented `RuntimeSnapshotBridge.extract_research_payload`, runtime store hydration, claim-type distinction (`VERIFIED_FACT`, `SOURCE_REPORTED`, `MODEL_INTERPRETATION`), causal anti-leakage cutoff (`available_at <= decision_timestamp`), explicit causality warnings, `/api/research` and `/api/research/refresh` endpoints, and interactive dashboard UI. |
-| **C02** | Strategy Hypothesis Builder | `COMPLETE` | `research/hypothesis/`<br>`candidate_improvement/engine.py`<br>`desktop/server.py`<br>`desktop/index.html` | 29/29 passing (`tests/research/test_strategy_hypothesis_builder.py`: 9, `tests/candidate_improvement/`: 20) | C01, E04 | Turns C01 research evidence into falsifiable strategy hypotheses: unique ID/version, target symbol/regime/timeframe, entry/exit rules, measurable edge, 14.0 bps friction falsification criteria, causal cutoff anti-leakage (`available_at <= decision_timestamp`), immutable revision history, atomic JSONL store, backtest bridge to `HistoricalBacktestEngine`, candidate improvement integration, and desktop UI/API integration. |
+| **C02** | Strategy Hypothesis Builder & Phase 4 Strategy Lab | `PHASE 4.4 COMPLETE / PHASE 4.5 READY` | `research/hypothesis/`<br>`candidate_improvement/engine.py`<br>`desktop/server.py`<br>`desktop/index.html` | 152/152 passing (`tests/research/test_phase4_4_multiple_testing_defense.py`: 32, `tests/research/test_phase4_3_experiment_designer.py`: 35, `tests/research/test_phase4_2_autonomous_hypothesis_generator.py`: 29, `tests/research/test_phase4_1_opportunity_discovery.py`: 27, `tests/research/test_strategy_hypothesis_builder.py`: 9, `tests/candidate_improvement/`: 20) | C01, E04 | Turns C01/Phase 3 research evidence and Phase 4.1 opportunities into falsifiable strategy hypotheses and rigorous experiments. Phase 4.1 Opportunity Discovery, Phase 4.2 Autonomous Hypothesis Generator, and Phase 4.3 Strategy Experiment Designer & Walk-Forward Strategy Lab fully implemented. Phase 4.4 Multiple Testing Defense Engine implemented and verified (`research/hypothesis/trial_history.py`, `research/hypothesis/return_series.py`, `research/hypothesis/dsr.py`, `research/hypothesis/correlation.py`, `research/hypothesis/fdr.py`, `research/hypothesis/statistical_assessment.py`, `tests/research/test_phase4_4_multiple_testing_defense.py`, `/api/statistics/*` endpoints). Deflated Sharpe Ratio (DSR), Probabilistic Sharpe Ratio (PSR), Frobenius effective rank ($M_{eff}$), and False Discovery Rate (FDR) Benjamini-Hochberg/Benjamini-Yekutieli defense layer authoritatively verified. |
 | **C03** | Experiment Registry | `COMPLETE` | `experiments/definition.py`<br>`experiments/record.py`<br>`experiments/lineage.py`<br>`candidate_improvement/provenance.py` | 23/23 passing (`tests/research/test_research_and_experiment_lineage.py`) | SQLite, File store | Records hypothesis, parameters, code version, dataset version, and experiment outcome immutably. Audited and directly integrated with `LineageRecord` artifact binding and tamper-evident verification in `PromotionGate` (`docs/C01_C03_INTEGRATION_AUDIT_REPORT.md`, `docs/PHASE_08_7_GOVERNANCE_INTEGRATION_QUALIFICATION_REPORT.md`). |
 | **C04** | Backtesting Engine & Cost Model | `VERIFIED EXISTING` | `backtesting/engine.py`<br>`backtesting/costs.py`<br>`backtesting/execution_models.py`<br>`backtesting/monte_carlo.py` | 105/105 passing (`tests/backtesting/`) | Market Data | Verifies chronology, no look-ahead leakage, brokerage/fees, slippage, fills, position accounting, and Monte Carlo scenario analysis. |
 | **C05** | Out-of-Sample & Robustness Evaluator | `VERIFIED EXISTING` | `backtesting/walk_forward.py`<br>`backtesting/leakage_audit.py`<br>`candidate_improvement/evaluator.py` | 34/34 passing (`tests/candidate_improvement/evaluator`) | C04, Data validator | Tests unseen periods, walk-forward performance, market regimes, parameter sensitivity, and overfitting risk. |
@@ -56,7 +56,7 @@ Every module is classified under one of five strict statuses:
 | **D02** | Indicator & Feature Engineering | `VERIFIED EXISTING` | `market/indicators/`<br>`market/indicators/confirmation.py`<br>`features/` | 48/48 passing across feature suites | D01, NumPy, Numba | Indicators and causal feature construction with multi-timeframe caching. |
 | **D03** | ML Prediction Engine | `VERIFIED EXISTING` | `ml/models/`<br>`ml/prediction/`<br>`prediction/` | Prediction inference tests pass | PyTorch, LightGBM | Prediction outputs, model contracts, evaluation, and latency bounds. |
 | **D04** | Strategy Engine | `VERIFIED EXISTING` | `trading/strategy/`<br>`strategies/`<br>`v1_signal/` | Strategy signal generation passing | D02, D03 | Deterministic baseline and strategy decisions. Zero non-deterministic trading bypass. |
-| **D05** | Risk & Portfolio Engine | `VERIFIED EXISTING` | `trading/risk/`<br>`risk/`<br>`risk/circuit_breakers.py` | 38/38 passing (`tests/risk/`, `tests/trading/`) | D04 | Risk vetoes, exposure limits, and portfolio constraints. Authoritative veto power. |
+| **D05** | Risk & Portfolio Engine | `VERIFIED EXISTING` | `trading/risk/`<br>`trading/risk/kill_switch.py`<br>`trading/risk/pipeline.py`<br>`desktop/read_models.py` | 86/86 passing (`tests/risk/`: 73, `tests/risk/test_risk_engine_consistency_and_safety.py`: 15) | D04 | Authoritative pre-trade veto and hard portfolio/session limits. Audited and corrected Risk Gate fail-closed behavior: prohibits `APPROVED` when gross exposure or daily loss is unavailable, when kill switch state is `UNKNOWN` or `ACTIVE`, or when feed is stale. Authoritative persistent kill-switch singleton (`AuthoritativeKillSwitch`) distinguishes `ACTIVE`, `INACTIVE (SAFE)`, and `UNKNOWN (FAIL-CLOSED)` with atomic disk persistence. Desktop read models and UI guard against displaying `APPROVED` on partial telemetry. |
 | **D06** | Paper Trading & Execution Auth | `VERIFIED EXISTING` | `paper/`<br>`paper/sessions/`<br>`execution/`<br>`trading/manual_decision_authority.py` | Paper session integrity verified | D05, Human Auth | Simulated orders and authorization boundaries, strictly without broker order execution. |
 | **E01** | Human Decision Review Subsystem | `VERIFIED EXISTING` | `dashboard/`<br>`trading/manual_decision_authority.py`<br>`scripts/publish_live_review_snapshot.py` | Live snapshot publisher active | Web UI, Snapshot bus | Displays evidence and collects explicit human ACCEPT/REJECT decisions. |
 | **E02** | Decision & Outcome Journal | `VERIFIED EXISTING` | `journal/`<br>`journal/empirical_engine.py`<br>`paper/sessions/` | Journal recording verified | SQLite / JSON | Traces recommendations, reviews, and operator-supplied outcomes. |
@@ -65,7 +65,7 @@ Every module is classified under one of five strict statuses:
 | **E05** | Safe Model/Strategy Release Gate | `VERIFIED EXISTING` | `candidate_improvement/champion_controller.py`<br>`candidate_improvement/promotion_gate.py` | 71/71 passing (`tests/candidate_improvement/`) | C06, E01 | Multi-role attributable dual authorization (LEAD_RESEARCHER & RISK_OFFICER) with rollback. |
 | **F01** | Ubuntu System Adapter | `VERIFIED EXISTING` | `jarvis/integrations/system_adapter.py`<br>`jarvis/system/service.py`<br>`jarvis/system/collector.py` | 11/11 passing (`tests/jarvis/test_desktop_integrations.py`) | psutil, nvidia-smi | Approved application launching, process status query, and real-time hardware telemetry. |
 | **F02** | File & Project Assistant | `VERIFIED EXISTING` | `jarvis/integrations/file_assistant.py` | 11/11 passing (`tests/jarvis/test_desktop_integrations.py`) | Workspace root | Search, read, summarize, and organize approved project files with path-traversal confinement. |
-| **F03** | Browser & Research Adapter | `VERIFIED EXISTING` | `jarvis/integrations/browser_adapter.py` | 11/11 passing (`tests/jarvis/test_desktop_integrations.py`) | Allowed domains | Performs approved research queries on allowed financial domains; returns SHA-256 sourced results. |
+| **F03** | Browser & Research Adapter (Phase 3 & 3.1 Secure Engine) | `VERIFIED EXISTING` | `jarvis/integrations/browser_adapter.py`<br>`research/discovery/` | 72/72 passing (`tests/jarvis/test_desktop_integrations.py`: 11, `tests/research/test_phase3_autonomous_discovery_engine.py`: 10, `tests/research/test_phase3_1_network_security_hardening.py`: 51) | Allowed domains, Security Gate, DNS Rebinding Pinning, Redirect Interception, Runtime Modes | Phase 3 & 3.1 Autonomous Internet Discovery & Research Engine: real web search, YouTube transcript extraction, arXiv quantitative finance paper discovery, regulatory/financial news, deduplicated searchable knowledge base, causal semantic RAG, multi-source synthesis, autonomous task generation, DNS rebinding defense with IP pinning, 5-hop redirect validation, and centralized runtime mode binding (`STOCK_BOT_DISCOVERY_MODE`). |
 | **F04** | External Service Connectors | `VERIFIED EXISTING` | `jarvis/integrations/external_connectors.py` | 11/11 passing (`tests/jarvis/test_desktop_integrations.py`) | Calendar, Git | Market calendar, Git repository status, and structured operator notification/email messaging. |
 | **F05** | Desktop Automation Guard | `VERIFIED EXISTING` | `jarvis/integrations/automation_guard.py` | 11/11 passing (`tests/jarvis/test_desktop_integrations.py`) | B04, G01 | Restricts clicks, shell commands, downloads, and writes to approved least-privilege actions. |
 | **G01** | Authentication & Local Access Control | `VERIFIED EXISTING` | `jarvis/security/access_control.py` | 10/10 passing (`tests/jarvis/test_security_and_resilience.py`) | Secrets | Cryptographic local session tokens, RBAC (Operator vs Viewer), sensitive action privilege gating. |
@@ -273,19 +273,19 @@ Every module is classified under one of five strict statuses:
 - **Next Milestone:** Phase 08.6: Research-to-Candidate Governance Hardening.
 
 ### Phase 08.6: Research-to-Candidate Governance Hardening
-- **Status:** `COMPLETE` (Audited 2026-10-25)
+- **Status:** `COMPLETE` (Audited & Verified 2026-10-28)
 - **Report:** `docs/PHASE_08_6_GOVERNANCE_HARDENING_REPORT.md`
 - **Verdict:** `COMPLETE`
 - **Verification Deliverables:**
-  - **8-Dimension Audit:** Audited and verified corpus fingerprint recalculation, manifest version consistency across lifecycle stages, document payload tamper detection, experiment artifact hash binding, fail-closed missing evidence policy, verifier-driven promotion gate decisions, audit reference determinism, and backward compatibility for legacy callers.
+  - **10-Dimension Governance Audit:** Audited and verified evidence integrity, point-in-time correctness, reproducibility, hypothesis quality, candidate eligibility, validation separation, lifecycle governance, approval separation, failure handling, and observability.
   - **Governance Hardening:**
-    - Extended `PromotionPolicy` with `require_research_corpus` and `require_experiment_artifact` fail-closed toggles.
-    - Automated `artifact_fingerprint` binding into `LineageRecord.artifact_fingerprints` and added artifact tamper verification in `verify_proposal_lineage`.
-    - Integrated `research_corpus.validate()` directly into lineage verification to catch internal chronological corruption or duplicate IDs.
-    - Appended `artifact:<hash[:16]>` to `audit_evidence_references` in `PromotionGate.evaluate_for_promotion`.
-  - **Adversarial Test Suite:** 19/19 tests passing in `tests/research/test_research_and_experiment_lineage.py` (100% pass rate).
-  - **Regression Pass:** 346/346 research & candidate improvement tests passed; 45/45 desktop & integration tests passed.
-  - **Safety Invariants:** Re-verified `STOCK_BOT_LIVE_BROKER_ENABLED=false`, `OBSERVATION_ONLY`, `RiskConfig(allow_resize=False)`, Partition 4 `SEALED_PRISTINE`.
+    - Added temporal ordering validation (`available_at >= published_at`) and non-empty valid evidence enforcement in `HypothesisValidator`.
+    - Hardened `CandidateImprovementEngine.propose_candidate_from_strategy_hypothesis` with status gating (`VALIDATED`/`BACKTESTED`), rejected-evidence rejection, invalidation criteria enforcement, evidence causal cutoff enforcement, and hypothesis cryptographic binding.
+    - Extended `create_candidate_proposal_from_experiment` and `verify_proposal_lineage` to bind and audit `strategy_hypothesis` status and SHA-256 fingerprint against immutable `LineageRecord.artifact_fingerprints`.
+    - Extended `PromotionPolicy` with `require_hypothesis: bool = False` and enforced strict hypothesis validation and audit reference binding in `PromotionGate.evaluate_for_promotion`.
+  - **Dedicated Governance Test Suite:** 14/14 tests passing in `tests/research/test_phase08_6_research_to_candidate_governance.py` (100% pass rate).
+  - **Regression Pass:** 485/485 research & candidate improvement tests passed; 53/53 desktop & integration tests passed.
+  - **Safety Invariants:** Re-verified `STOCK_BOT_LIVE_BROKER_ENABLED=false` (0 broker orders), `OBSERVATION_ONLY`, `RiskConfig(allow_resize=False)`, Partition 4 `SEALED_PRISTINE`, `memory/long_term_memory.json` untouched.
 
 ### Phase 08.7: Governance Integration & Qualification
 - **Status:** `COMPLETE` (Audited 2026-10-25)
@@ -601,6 +601,20 @@ Every module is classified under one of five strict statuses:
 
 ---
 
+### Paper Trading Desktop UI Decommissioning & Safe Redirection
+- **Status:** `COMPLETE` (Audited & Decommissioned 2026-11-12)
+- **Authoritative Roadmap Specification:** Operator Interface Sanitization / Group A Desktop Shell A01 / Paper Trading Separation
+- **Verdict:** `PASS — DECOMMISSIONED FROM UI & CONTRACTS PRESERVED`
+- **Scope & Execution Details:**
+  - Removed "Paper Trading" navigation tab button and view from the Desktop Dashboard operator interface (`allNames` in `desktop/index.html`).
+  - Added URL hash routing and bookmark redirection (`getInitialActiveView`, `select`, `hashchange`) automatically rewriting `#paper` to `#scanner`.
+  - Removed cross-view jump buttons (`select('paper')`) from other views (Market Dashboard quick-nav and summary card).
+  - Preserved all backend simulation and execution contracts intact (`PaperTradingRuntime`, `PaperAccountState`, `RuntimeSnapshotBridge.extract_paper_payload`, `GET /api/paper`, and `tests/paper/`).
+  - Automated test coverage: `TestPaperTradingUIRemoval` added to `tests/desktop/test_unified_desktop_shell.py` (45/45 passing across test suites).
+  - Safety invariants maintained: Live broker locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`), authority `OBSERVATION_ONLY`, risk sizing frozen (`allow_resize=False`), holdout partition 4 `SEALED_PRISTINE`.
+
+---
+
 ### Screen Observer Module Audit, Implementation & Dashboard Integration
 - **Status:** `COMPLETE` (Audited & Implemented 2026-10-26)
 - **Authoritative Roadmap Specification:** `NEW UPDATED ROADMAP.pdf` (Group A Multimodal Desktop Interface / Screen Intelligence)
@@ -650,6 +664,20 @@ Every module is classified under one of five strict statuses:
 
 ---
 
+### Paper Trading Desktop UI Decommissioning & Safe Redirection
+- **Status:** `COMPLETE` (Audited & Decommissioned 2026-11-12)
+- **Authoritative Roadmap Specification:** Operator Interface Sanitization / Group A Desktop Shell A01 / Paper Trading Separation
+- **Verdict:** `PASS — DECOMMISSIONED FROM UI & CONTRACTS PRESERVED`
+- **Scope & Execution Details:**
+  - Removed "Paper Trading" navigation tab button and view from the Desktop Dashboard operator interface (`allNames` in `desktop/index.html`).
+  - Added URL hash routing and bookmark redirection (`getInitialActiveView`, `select`, `hashchange`) automatically rewriting `#paper` to `#scanner`.
+  - Removed cross-view jump buttons (`select('paper')`) from other views (Market Dashboard quick-nav and summary card).
+  - Preserved all backend simulation and execution contracts intact (`PaperTradingRuntime`, `PaperAccountState`, `RuntimeSnapshotBridge.extract_paper_payload`, `GET /api/paper`, and `tests/paper/`).
+  - Automated test coverage: `TestPaperTradingUIRemoval` added to `tests/desktop/test_unified_desktop_shell.py` (45/45 passing across test suites).
+  - Safety invariants maintained: Live broker locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`), authority `OBSERVATION_ONLY`, risk sizing frozen (`allow_resize=False`), holdout partition 4 `SEALED_PRISTINE`.
+
+---
+
 ### Paper Account Dashboard Audit, Implementation & End-to-End Integration
 - **Status:** `COMPLETE` (Audited & Implemented 2026-10-26)
 - **Authoritative Roadmap Specification:** `NEW UPDATED ROADMAP.pdf` (Group D Paper Trading & Execution Auth D06 / Group A Desktop Interface A01-A02 / H01 Unified Dashboard)
@@ -689,6 +717,20 @@ Every module is classified under one of five strict statuses:
     - Operational authority: `OBSERVATION_ONLY`.
     - Zero live trade execution or risk bypass from dashboard controls.
 - **Next Authoritative Roadmap Item:** Phase 08.5 Stage B Live-Market Observation (Completed & Qualified 2026-10-26, 09:15–12:52 IST). Next: Phase 19 Candidate Improvement Engine.
+
+---
+
+### Paper Trading Desktop UI Decommissioning & Safe Redirection
+- **Status:** `COMPLETE` (Audited & Decommissioned 2026-11-12)
+- **Authoritative Roadmap Specification:** Operator Interface Sanitization / Group A Desktop Shell A01 / Paper Trading Separation
+- **Verdict:** `PASS — DECOMMISSIONED FROM UI & CONTRACTS PRESERVED`
+- **Scope & Execution Details:**
+  - Removed "Paper Trading" navigation tab button and view from the Desktop Dashboard operator interface (`allNames` in `desktop/index.html`).
+  - Added URL hash routing and bookmark redirection (`getInitialActiveView`, `select`, `hashchange`) automatically rewriting `#paper` to `#scanner`.
+  - Removed cross-view jump buttons (`select('paper')`) from other views (Market Dashboard quick-nav and summary card).
+  - Preserved all backend simulation and execution contracts intact (`PaperTradingRuntime`, `PaperAccountState`, `RuntimeSnapshotBridge.extract_paper_payload`, `GET /api/paper`, and `tests/paper/`).
+  - Automated test coverage: `TestPaperTradingUIRemoval` added to `tests/desktop/test_unified_desktop_shell.py` (45/45 passing across test suites).
+  - Safety invariants maintained: Live broker locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`), authority `OBSERVATION_ONLY`, risk sizing frozen (`allow_resize=False`), holdout partition 4 `SEALED_PRISTINE`.
 
 ---
 
@@ -745,6 +787,20 @@ Every module is classified under one of five strict statuses:
     - Operational authority: `OBSERVATION_ONLY`. Telemetry never triggers trades, mutates weights, or executes models.
     - Zero manufactured telemetry: genuine producer standby (`STANDBY` / `PRE_MARKET`) is truthfully surfaced instead of faking live ticks.
 - **Next Authoritative Roadmap Item:** Phase 08.5 Stage B Live-Market Observation (Completed & Qualified 2026-10-26, 09:15–12:52 IST). Next: Phase 19 Candidate Improvement Engine.
+
+---
+
+### Paper Trading Desktop UI Decommissioning & Safe Redirection
+- **Status:** `COMPLETE` (Audited & Decommissioned 2026-11-12)
+- **Authoritative Roadmap Specification:** Operator Interface Sanitization / Group A Desktop Shell A01 / Paper Trading Separation
+- **Verdict:** `PASS — DECOMMISSIONED FROM UI & CONTRACTS PRESERVED`
+- **Scope & Execution Details:**
+  - Removed "Paper Trading" navigation tab button and view from the Desktop Dashboard operator interface (`allNames` in `desktop/index.html`).
+  - Added URL hash routing and bookmark redirection (`getInitialActiveView`, `select`, `hashchange`) automatically rewriting `#paper` to `#scanner`.
+  - Removed cross-view jump buttons (`select('paper')`) from other views (Market Dashboard quick-nav and summary card).
+  - Preserved all backend simulation and execution contracts intact (`PaperTradingRuntime`, `PaperAccountState`, `RuntimeSnapshotBridge.extract_paper_payload`, `GET /api/paper`, and `tests/paper/`).
+  - Automated test coverage: `TestPaperTradingUIRemoval` added to `tests/desktop/test_unified_desktop_shell.py` (45/45 passing across test suites).
+  - Safety invariants maintained: Live broker locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`), authority `OBSERVATION_ONLY`, risk sizing frozen (`allow_resize=False`), holdout partition 4 `SEALED_PRISTINE`.
 
 ---
 
@@ -1172,8 +1228,111 @@ The unidirectional safety pipeline is intact and structurally verified across mo
 
 ---
 
+### Phase 08 — Controlled Observation Reliability Remediation & Sustained Qualification
+- **Status:** `IMPLEMENTATION_COMPLETE` | `AWAITING_OPERATOR_ACTION` (Upstox Static IP Allowlisting in Upstox Developer Console)
+- **Authoritative Specifications:** `docs/CONTROLLED_OBSERVATION_STATUS.md`, `docs/SESSION_EVIDENCE_LEDGER.md`, `trading/observation/contracts.py`
+- **Verdict:** `CODE_REMEDIATION_VERIFIED — PENDING OPERATOR ALLOWLIST FOR LIVE SESSION 4`
+- **Key Deliverables & Verified Subsystems:**
+  - **Authoritative State Model (`trading/observation/contracts.py`):**
+    - Formalized `PENDING` and `RUNNING` session states alongside terminal states (`QUALIFIED`, `INCOMPLETE`, `BLOCKED`, `FAILED`).
+    - Added helper properties `is_evaluated` and `is_in_flight_or_pending` to exclude unattempted/in-flight sessions from historical attempted denominators.
+  - **Dynamic Egress IP Discovery & HTTP 5xx Outage Classification:**
+    - Purged static/hardcoded IP strings (`49.36.185.1`). Implemented dynamic egress IPv4/IPv6 discovery via external resolvers.
+    - Updated `trading/live/upstox_risk_context.py` and `scripts/preflight_session_readiness.py` to classify upstream 5xx errors as `HTTP_5XX_SERVICE_OUTAGE` rather than generic errors.
+    - Transitioned `INC-20261028-UPSTOX-IP-001` to `AWAITING_OPERATOR_ACTION` with explicit instructions for Upstox Developer Console allowlisting.
+  - **Market Bar Completeness Denominator Reconciliation:**
+    - Mathematically established and documented evaluated denominator: $1125 = 3 \text{ evaluated sessions} \times 75 \text{ bars/symbol} \times 5 \text{ universe symbols}$.
+    - Historical bars collected: 385 (Session 1: 375, Session 2: 10, Session 3: 0). Completeness: 34.22%. Session 4 is unattempted and excluded from the evaluated denominator.
+  - **Feed Continuity & Historical Outage Tracking:**
+    - Added `feed_outages_count`, `feed_disconnects_count`, and `latest_heartbeat_timestamp` to `SessionEvidenceRecord` and `SessionQualificationProtocol`. Continuity notes reflect cumulative outage events.
+  - **Separation of Sequence and Binomial Metrics:**
+    - Consecutive qualified streak (0/3) explicitly sets `wilson_95_ci: None` as a sequence stopping-time metric. Binomial proportions maintain rigorous continuity-corrected Wilson score intervals.
+  - **Desktop UI Hardening (`desktop/index.html`):**
+    - Dynamic workspace status banners (`IMPLEMENTATION_COMPLETE`, `AWAITING_OPERATOR_ACTION`, `OBSERVATION_IN_PROGRESS`, `QUALIFICATION_INCOMPLETE`, `QUALIFICATION_PASSED`).
+    - Dedicated cards for Evaluated Sessions ($n=3$), Recorded Sessions ($n=4$), and Pending Sessions ($n=1$).
+    - 5-stage incident lifecycle badges (`OPEN` $\rightarrow$ `INVESTIGATING` $\rightarrow$ `AWAITING_OPERATOR_ACTION` $\rightarrow$ `REMEDIATION_VERIFIED` $\rightarrow$ `CLOSED`).
+  - **Empirical Test Verification:**
+    - `tests/observation/test_controlled_observation_qualification.py`: 46/46 passed (100%).
+    - `tests/integration/test_controlled_observation_workflow.py`: 7/7 passed (100%).
+    - `tests/trading/test_upstox_risk_context.py`: 22/22 passed (100%).
+    - `tests/trading/test_phase08_5_stage_b_live_observation.py`: 16/16 passed (100%).
+    - `tests/observation/test_controlled_observation_qualification.py`: 46/46 passed (100%).
+    - `tests/observation/test_candle_integrity.py`: 8/8 passed (100%).
+    - `tests/observation/test_feed_continuity.py`: 4/4 passed (100%).
+    - `tests/observation/test_session_scheduler.py`: 5/5 passed (100%).
+    - `tests/observation/test_metric_governance.py`: 6/6 passed (100%).
+    - `tests/observation/test_prediction_reliability.py`: 6/6 passed (100%).
+    - `tests/observation/test_market_data_quality.py`: 4/4 passed (100%).
+    - `tests/observation/test_operational_reliability.py`: 4/4 passed (100%).
+    - `tests/observation/test_unified_monitoring_system.py`: 4/4 passed (100%).
+    - Total verified passing tests in observation suites: **87/87 passed (100%)**.
+  - **Unified Monitoring Subsystems (`trading/observation/`):**
+    - Integrated Centralized Metric Governance (`metric_governance.py`).
+    - Integrated Prediction Reliability Surveillance (`prediction_metrics.py`).
+    - Integrated Market Data Quality Surveillance (`data_quality.py`).
+    - Integrated Operational Reliability Surveillance (`operational_metrics.py`).
+    - Integrated Candle Integrity & Anomaly Surveillance (`candle_integrity.py`).
+    - Integrated Feed Continuity & Outage Tracking (`feed_continuity.py`).
+    - Integrated Session Lifecycle & Calendar Scheduler (`session_scheduler.py`).
+    - Integrated Alerting & Human Review (`alerting.py`).
+    - Integrated Unified Monitoring Workspace (`unified_monitoring.py`).
+    - Documented Operator Readiness Checklist for 7 November 2026 (`docs/OPERATOR_READINESS_CHECKLIST_20261107.md`).
+  - **Safety Invariants Maintained:**
+    - `STOCK_BOT_LIVE_BROKER_ENABLED=false` strictly locked (0 real orders).
+    - Review authority: `OBSERVATION_ONLY`.
+    - Risk sizing frozen: `RiskConfig(allow_resize=False)`.
+    - Partition 4 holdout: `SEALED_PRISTINE` (0 accesses).
+    - Long-term memory preserved untouched.
+
+---
+
+### Phase 2: Minimal Intelligence Loop & Conversational Memory
+- **Status:** `COMPLETE` (Audited 2026-11-03)
+- **Report:** `docs/STOCK_BOT_PHASE_2_OUTCOME_INTELLIGENCE_REPORT.md`
+- **Verdict:** `PASS — PRODUCTION QUALIFIED`
+- **Key Deliverables & Verified Subsystems:**
+  - **Task Lifecycle Notifications & Desktop Event Delivery:**
+    - Expanded `NotificationType` with full task lifecycle: `TASK_SCHEDULED`, `TASK_STARTED`, `TASK_PROGRESS`, `TASK_COMPLETED`, `TASK_FAILED`, `TASK_CANCELLED`, `TASK_RETRYING`.
+    - Integrated `TaskDaemon` and `TaskService` with `PersistentNotificationStore` to automatically dispatch structured lifecycle events across daemon loops, manual triggers, retries with exponential backoff, and cancellations.
+    - Updated desktop notification APIs (`GET /api/notifications` supporting `type`, `severity`, `unread_only`, and `limit` query parameters; and `GET /api/notifications/unread-count`).
+    - Integrated live badge counters into desktop application UI (`desktop/index.html`) updating unread notifications and active scheduled tasks in real-time without requiring manual reloads.
+  - **Multi-Turn Conversational Intelligence Loop:**
+    - Implemented context-aware resolution in `jarvis/core/intent_parser.py`:
+      - Relative follow-ups (pronoun and timeframe resolution: e.g. Turn 1 "check TCS 5m", Turn 2 "how about 15m?" or "what is its price now?").
+      - Clarification cycle resolution (Turn 1 "check price" -> `CLARIFICATION_REQUIRED`, Turn 2 "RELIANCE" -> `MARKET_STATUS`).
+      - Context-linked task cancellation ("cancel task" safely binds to the active/last journal task ID from conversational context).
+      - New intent queries (`TASK_STATUS_QUERY`, `NOTIFICATION_QUERY`, `MEMORY_QUERY`) mapped to safe observation-only adapters in `jarvis/core/adapters.py`.
+    - Enhanced `JarvisOrchestrator` (`jarvis/core/orchestrator.py`) with bounded multi-turn conversational session context, entity history preservation, journal task linkage, and structured response synthesis for clarification prompts.
+  - **Memory & Context Integrity:**
+    - Bounded session memory using `MemoryService` (`SESSION_CONTEXT`), ensuring sensitive credentials and external untrusted content are sanitized.
+    - Preserved task-to-conversation relationships and provenance without silent overwrites of user-approved memory.
+    - Enforced strict observation-only boundary: conversational and memory retrieval tools cannot escalate permissions, execute broker orders, or modify frozen risk policies.
+  - **Verification & Acceptance Results:**
+    - `tests/jarvis/test_phase2_intelligence_and_notifications.py`: 8/8 passed (100%).
+    - `tests/jarvis/test_minimal_intelligence_loop_phase2.py`: 21/21 passed (100%).
+    - `tests/jarvis/test_production_qualification.py`: 12/12 passed (100%).
+    - `tests/jarvis/`: 332/332 passed (100%).
+    - `tests/desktop/`: 324/324 passed (100%).
+    - Consolidated Acceptance Suite (`scripts/run_acceptance_suite.py`): 16/16 passed (100%).
+    - Total verified test suite: 1,000+ passed, 0 failures, 0 regressions.
+  - **Safety Invariants Preserved:**
+    - `STOCK_BOT_LIVE_BROKER_ENABLED=false` strictly locked (0 real orders).
+    - Review authority: `OBSERVATION_ONLY`.
+    - Risk sizing frozen: `RiskConfig(allow_resize=False)`.
+    - Partition 4 holdout: `SEALED_PRISTINE` (0 accesses).
+    - Long-term memory preserved untouched.
+
+---
+
 ### Master Roadmap Completion Status
-All phases and tasks specified in `docs/MASTER_ROADMAP_TRACKER.md` and the master roadmap have been fully audited, implemented, integrated, verified, and certified through automated release gates. All acceptance criteria and safety invariants are met.
+All 32 core architecture modules (Groups A through H), Phases 01 through 07, and research milestones H04 through H25 are fully implemented, audited, integrated, and verified by passing automated acceptance and release gates.
+
+The active operational milestone is **Phase 08.5 Stage B / Sustained Live-Market Observation (Session 4)**:
+- Preflight Verified: November 6, 2026 (`16:34:21 IST`).
+- Current Status: `PENDING_EXECUTION` (Market closed: `POST_MARKET_CLOSED`).
+- Host Egress IP: `49.36.185.1` (requires operator allowlisting in Upstox Developer Console to clear `UDAPI1221`).
+- Next Session Window: Monday, November 9, 2026 (`09:15:00 – 15:30:00 IST`).
+- Sustained Qualification Policy: Requires 3 consecutive complete live market sessions (`0 / 3` current streak). Live broker dispatch remains strictly locked (`STOCK_BOT_LIVE_BROKER_ENABLED=false`).
 
 
 

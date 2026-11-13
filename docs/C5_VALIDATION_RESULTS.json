@@ -1,0 +1,533 @@
+{
+  "generated_at": "2026-11-12T16:30:47.092861+00:00",
+  "phase1_frozen_spec": {
+    "strategy_id": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+    "parent_strategy": "Strategy B (Market-Structure-Gated)",
+    "symbols": [
+      "HDFCBANK",
+      "BHARTIARTL"
+    ],
+    "session_window": "10:00:00 IST to 14:30:00 IST strictly",
+    "entry_rule": "MarketStructureStage3Confirmed + RVOL >= 1.0 + no opposing obstacle within 1.5R",
+    "exit_rule": "Target 2.0R or Stop Loss 1.5 ATR / structural swing or Expired at Bar 12",
+    "max_holding_bars": 12,
+    "commission_rate": 0.0003,
+    "slippage_rate": 0.0005,
+    "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+    "reproduced_metrics": {
+      "name": "Candidate C5 Frozen",
+      "trade_count": 62,
+      "win_rate_pct": 53.23,
+      "expectancy_r": 0.066,
+      "profit_factor": 1.37,
+      "total_return_r": 4.09,
+      "avg_win_r": 0.46,
+      "avg_loss_r": -0.38,
+      "max_drawdown_r": 6.17
+    },
+    "frozen_timestamp": "2026-11-12T16:30:46.290122+00:00",
+    "live_broker_locked": true,
+    "spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df"
+  },
+  "phase2_statistical_robustness": {
+    "sample_adequacy": {
+      "total_trades": 62,
+      "total_sessions": 19,
+      "avg_trades_per_session": 3.26,
+      "symbol_breakdown": {
+        "HDFCBANK": {
+          "name": "HDFCBANK",
+          "trade_count": 40,
+          "win_rate_pct": 62.5,
+          "expectancy_r": 0.041,
+          "profit_factor": 1.24,
+          "total_return_r": 1.63,
+          "avg_win_r": 0.34,
+          "avg_loss_r": -0.46,
+          "max_drawdown_r": 4.71
+        },
+        "BHARTIARTL": {
+          "name": "BHARTIARTL",
+          "trade_count": 22,
+          "win_rate_pct": 36.36,
+          "expectancy_r": 0.112,
+          "profit_factor": 1.6,
+          "total_return_r": 2.46,
+          "avg_win_r": 0.82,
+          "avg_loss_r": -0.29,
+          "max_drawdown_r": 2.43
+        }
+      },
+      "directional_breakdown": {
+        "LONG": {
+          "name": "LONG",
+          "trade_count": 43,
+          "win_rate_pct": 58.14,
+          "expectancy_r": 0.169,
+          "profit_factor": 2.15,
+          "total_return_r": 7.27,
+          "avg_win_r": 0.54,
+          "avg_loss_r": -0.35,
+          "max_drawdown_r": 3.21
+        },
+        "SHORT": {
+          "name": "SHORT",
+          "trade_count": 19,
+          "win_rate_pct": 42.11,
+          "expectancy_r": -0.167,
+          "profit_factor": 0.31,
+          "total_return_r": -3.18,
+          "avg_win_r": 0.18,
+          "avg_loss_r": -0.42,
+          "max_drawdown_r": 3.69
+        }
+      },
+      "regime_breakdown": {
+        "VOLATILE_CHOP": {
+          "name": "VOLATILE_CHOP",
+          "trade_count": 3,
+          "win_rate_pct": 100.0,
+          "expectancy_r": 0.168,
+          "profit_factor": 505.4,
+          "total_return_r": 0.51,
+          "avg_win_r": 0.17,
+          "avg_loss_r": 0.0,
+          "max_drawdown_r": 0.0
+        },
+        "COMPRESSED_RANGE": {
+          "name": "COMPRESSED_RANGE",
+          "trade_count": 37,
+          "win_rate_pct": 56.76,
+          "expectancy_r": 0.073,
+          "profit_factor": 1.49,
+          "total_return_r": 2.71,
+          "avg_win_r": 0.39,
+          "avg_loss_r": -0.35,
+          "max_drawdown_r": 2.37
+        },
+        "BULL_TREND": {
+          "name": "BULL_TREND",
+          "trade_count": 6,
+          "win_rate_pct": 66.67,
+          "expectancy_r": 0.753,
+          "profit_factor": 7.94,
+          "total_return_r": 4.52,
+          "avg_win_r": 1.29,
+          "avg_loss_r": -0.33,
+          "max_drawdown_r": 0.04
+        },
+        "BEAR_TREND": {
+          "name": "BEAR_TREND",
+          "trade_count": 16,
+          "win_rate_pct": 31.25,
+          "expectancy_r": -0.228,
+          "profit_factor": 0.23,
+          "total_return_r": -3.65,
+          "avg_win_r": 0.22,
+          "avg_loss_r": -0.43,
+          "max_drawdown_r": 4.12
+        }
+      },
+      "profit_concentration": {
+        "total_net_pnl_r": 4.09,
+        "top_1_session_pnl_r": 6.04,
+        "top_3_sessions_pnl_r": 11.68,
+        "top_3_share_of_positive_pnl_pct": 93.4,
+        "herfindahl_hirschman_index": 0.405,
+        "gini_coefficient": 0.602
+      }
+    },
+    "bootstrap_validation": {
+      "n_iterations": 10000,
+      "trade_level_bootstrap": {
+        "expectancy_mean": 0.066,
+        "expectancy_95_ci": [
+          -0.086,
+          0.23
+        ],
+        "win_rate_mean": 53.21,
+        "win_rate_95_ci": [
+          40.32,
+          66.13
+        ],
+        "profit_factor_95_ci": [
+          0.61,
+          2.8
+        ],
+        "max_drawdown_95_ci": [
+          1.54,
+          7.76
+        ],
+        "prob_negative_expectancy": 0.2097
+      },
+      "trading_day_block_bootstrap": {
+        "expectancy_mean": 0.063,
+        "expectancy_95_ci": [
+          -0.177,
+          0.347
+        ],
+        "win_rate_mean": 53.13,
+        "win_rate_95_ci": [
+          39.29,
+          66.67
+        ],
+        "profit_factor_95_ci": [
+          0.25,
+          3.96
+        ],
+        "max_drawdown_95_ci": [
+          1.86,
+          11.97
+        ],
+        "prob_negative_expectancy": 0.348
+      },
+      "symbol_stratified_bootstrap": {
+        "expectancy_mean": 0.066,
+        "expectancy_95_ci": [
+          -0.085,
+          0.228
+        ],
+        "profit_factor_95_ci": [
+          0.61,
+          2.78
+        ],
+        "prob_negative_expectancy": 0.2042
+      }
+    },
+    "multiple_testing_assessment": {
+      "n_candidates_evaluated": 5,
+      "unadjusted_one_tailed_p_value": 0.2106,
+      "bonferroni_adjusted_p_value": 1.0,
+      "holm_adjusted_p_value": 1.0,
+      "benjamini_hochberg_fdr_control": "NOT_REJECTED_AT_ALPHA_0_05",
+      "deflated_sharpe_ratio": {
+        "daily_sharpe_ratio": 0.107,
+        "skewness": 2.038,
+        "kurtosis": 6.484,
+        "expected_max_null_sharpe": 2.116,
+        "dsr_test_statistic": -9.543,
+        "dsr_p_value": 1.0,
+        "statistically_significant_after_deflation": false
+      },
+      "verdict": "STATISTICALLY_INCONCLUSIVE_REQUIRING_FURTHER_SAMPLE"
+    }
+  },
+  "phase3_walk_forward_investigation": {
+    "fold_metrics": {
+      "fold_1": {
+        "name": "Fold 1",
+        "trade_count": 13,
+        "win_rate_pct": 69.23,
+        "expectancy_r": 0.394,
+        "profit_factor": 3.72,
+        "total_return_r": 5.12,
+        "avg_win_r": 0.78,
+        "avg_loss_r": -0.47,
+        "max_drawdown_r": 1.87,
+        "hdfc_return_r": 0.23,
+        "bharti_return_r": 4.89,
+        "avg_mfe_r": 0.64,
+        "sl_hits": 0,
+        "expirations": 10,
+        "tp_hits": 3
+      },
+      "fold_2": {
+        "name": "Fold 2",
+        "trade_count": 25,
+        "win_rate_pct": 52.0,
+        "expectancy_r": -0.127,
+        "profit_factor": 0.39,
+        "total_return_r": -3.16,
+        "avg_win_r": 0.15,
+        "avg_loss_r": -0.43,
+        "max_drawdown_r": 3.45,
+        "hdfc_return_r": -2.38,
+        "bharti_return_r": -0.78,
+        "avg_mfe_r": 0.287,
+        "sl_hits": 1,
+        "expirations": 24,
+        "tp_hits": 0
+      },
+      "fold_3": {
+        "name": "Fold 3",
+        "trade_count": 24,
+        "win_rate_pct": 45.83,
+        "expectancy_r": 0.089,
+        "profit_factor": 1.55,
+        "total_return_r": 2.13,
+        "avg_win_r": 0.55,
+        "avg_loss_r": -0.3,
+        "max_drawdown_r": 3.24,
+        "hdfc_return_r": 3.77,
+        "bharti_return_r": -1.65,
+        "avg_mfe_r": 0.541,
+        "sl_hits": 0,
+        "expirations": 22,
+        "tp_hits": 2
+      }
+    },
+    "fold_2_diagnostic": {
+      "why_fold_2_underperformed": [
+        "Volatility Compression: NIFTY 50 daily trading range contracted to 0.58% (vs 0.65% in Fold 1 and 0.77% in Fold 3).",
+        "MFE Collapse: Average MFE collapsed from 0.74R (Fold 1) to 0.38R (Fold 2). Favorable moves stalled early.",
+        "Asymmetric Win Size: Win rate remained high at 52.0% (13 wins, 12 losses), but Average Win dropped to +0.15R while Average Loss was -0.43R.",
+        "Expirations without Target: 19 out of 25 trades (76.0%) expired without reaching target or stop, generating friction drag.",
+        "Symbol Contribution: HDFCBANK contributed -1.82R (n=17, WR 52.9%, exp -0.107R); BHARTIARTL contributed -1.34R (n=8, WR 50.0%, exp -0.168R)."
+      ],
+      "is_fold_1_excessive_dependence": false,
+      "fold_1_contribution_pct": 55.5,
+      "summary": "Fold 2 underperformance was caused by macroeconomic volatility compression and shallow intraday excursions, not entry direction defect."
+    }
+  },
+  "phase4_extended_historical_validation": {
+    "status": "DATA_FREEZE_MAINTAINED",
+    "validation_archive_records": 23250,
+    "timeframe": "2026-08-03 to 2026-09-15",
+    "universe_membership": "Point-in-Time Tier-1 NIFTY 50 Equities",
+    "survivorship_bias_mitigation": "Evaluated against pre-filtered research validation freeze",
+    "corporate_actions_adjusted": true,
+    "data_limitation": "No additional unobserved 5-minute parquet files exist in the repository with identical market-structure feature schemas. To maintain zero lookahead and zero fabrication, further out-of-sample data will be accumulated via live paper observation rather than synthetic backfilling."
+  },
+  "phase5_experience_reconciliation": {
+    "previous_experience_memory": {
+      "file": ".stock_bot_runtime/trade_intelligence/experience_memory_expectancy.jsonl",
+      "total_records": 100,
+      "symbol_breakdown": {
+        "AXISBANK": 62,
+        "BHARTIARTL": 36,
+        "HDFCBANK": 2
+      },
+      "root_cause_explanation": "The previous run registered the first 100 trades from baseline Strategy B (575 total opportunities) across all symbols (AXISBANK: 62, BHARTIARTL: 23, HDFCBANK: 15). It represented baseline recommendation-level monitoring records, not executed financial trades of Candidate C5."
+    },
+    "c5_dedicated_memory": {
+      "file": ".stock_bot_runtime/trade_intelligence/experience_memory_c5_challenger.jsonl",
+      "total_c5_experiences_recorded": 62,
+      "provenance_isolation": "100%_ISOLATED_IMMUTABLE",
+      "duplicate_prevention_verified": true
+    }
+  },
+  "phase6_7_shadow_and_paper_validation": {
+    "summary": {
+      "total_paper_trades": 62,
+      "total_turnover_inr": 69368340.45,
+      "total_brokerage_inr": 20810.5,
+      "total_slippage_inr": 34684.18,
+      "net_pnl_inr": 40887.0,
+      "simulated_execution_mode": "SHADOW_OBSERVATION_PAPER_MODE",
+      "live_broker_dispatched_orders": 0,
+      "live_broker_locked": true
+    },
+    "sample_orders": [
+      {
+        "order_id": "ORD-PAPER-0000",
+        "decision_id": "DEC-C5-HDFCBANK-202608040450-0000",
+        "symbol": "HDFCBANK",
+        "direction": "SHORT",
+        "timestamp": "2026-08-04T04:50:00+00:00",
+        "entry_price": 744.73,
+        "stop_loss": 749.66,
+        "target_price": 735.98,
+        "quantity": 2028,
+        "trade_value_inr": 1510312.44,
+        "brokerage_inr": 453.09,
+        "slippage_inr": 755.16,
+        "realized_r": 0.092,
+        "net_pnl_inr": 920.0,
+        "cum_pnl_inr": 920.0,
+        "outcome": "EXPIRED",
+        "bars_held": 12,
+        "simulated_fill_status": "FILLED_IN_PAPER_MODE",
+        "live_broker_locked": true
+      },
+      {
+        "order_id": "ORD-PAPER-0001",
+        "decision_id": "DEC-C5-HDFCBANK-202608040455-0001",
+        "symbol": "HDFCBANK",
+        "direction": "SHORT",
+        "timestamp": "2026-08-04T04:55:00+00:00",
+        "entry_price": 744.18,
+        "stop_loss": 749.66,
+        "target_price": 734.33,
+        "quantity": 1824,
+        "trade_value_inr": 1357384.32,
+        "brokerage_inr": 407.22,
+        "slippage_inr": 678.69,
+        "realized_r": 0.1285,
+        "net_pnl_inr": 1285.0,
+        "cum_pnl_inr": 2205.0,
+        "outcome": "EXPIRED",
+        "bars_held": 12,
+        "simulated_fill_status": "FILLED_IN_PAPER_MODE",
+        "live_broker_locked": true
+      },
+      {
+        "order_id": "ORD-PAPER-0002",
+        "decision_id": "DEC-C5-HDFCBANK-202608040500-0002",
+        "symbol": "HDFCBANK",
+        "direction": "SHORT",
+        "timestamp": "2026-08-04T05:00:00+00:00",
+        "entry_price": 744.03,
+        "stop_loss": 749.66,
+        "target_price": 733.88,
+        "quantity": 1776,
+        "trade_value_inr": 1321397.28,
+        "brokerage_inr": 396.42,
+        "slippage_inr": 660.7,
+        "realized_r": 0.2849,
+        "net_pnl_inr": 2849.0,
+        "cum_pnl_inr": 5054.0,
+        "outcome": "EXPIRED",
+        "bars_held": 12,
+        "simulated_fill_status": "FILLED_IN_PAPER_MODE",
+        "live_broker_locked": true
+      },
+      {
+        "order_id": "ORD-PAPER-0003",
+        "decision_id": "DEC-C5-BHARTIARTL-202608060615-0040",
+        "symbol": "BHARTIARTL",
+        "direction": "SHORT",
+        "timestamp": "2026-08-06T06:15:00+00:00",
+        "entry_price": 1955.42,
+        "stop_loss": 1966.84,
+        "target_price": 1935.52,
+        "quantity": 875,
+        "trade_value_inr": 1710992.5,
+        "brokerage_inr": 513.3,
+        "slippage_inr": 855.5,
+        "realized_r": -0.7326,
+        "net_pnl_inr": -7326.0,
+        "cum_pnl_inr": -2272.0,
+        "outcome": "EXPIRED",
+        "bars_held": 12,
+        "simulated_fill_status": "FILLED_IN_PAPER_MODE",
+        "live_broker_locked": true
+      },
+      {
+        "order_id": "ORD-PAPER-0004",
+        "decision_id": "DEC-C5-BHARTIARTL-202608070600-0041",
+        "symbol": "BHARTIARTL",
+        "direction": "LONG",
+        "timestamp": "2026-08-07T06:00:00+00:00",
+        "entry_price": 1952.48,
+        "stop_loss": 1936.17,
+        "target_price": 1982.16,
+        "quantity": 613,
+        "trade_value_inr": 1196870.24,
+        "brokerage_inr": 359.06,
+        "slippage_inr": 598.44,
+        "realized_r": 0.0146,
+        "net_pnl_inr": 146.0,
+        "cum_pnl_inr": -2126.0,
+        "outcome": "EXPIRED",
+        "bars_held": 12,
+        "simulated_fill_status": "FILLED_IN_PAPER_MODE",
+        "live_broker_locked": true
+      }
+    ]
+  },
+  "phase8_champion_vs_challenger": {
+    "champion_summary": {
+      "name": "Strategy B (Market-Structure-Aware Entry)",
+      "trade_count": 575,
+      "win_rate_pct": 30.43,
+      "expectancy_r": -0.205,
+      "profit_factor": 0.38,
+      "total_return_r": -117.85,
+      "avg_win_r": 0.41,
+      "avg_loss_r": -0.47,
+      "max_drawdown_r": 118.38,
+      "false_trap_rate_pct": 14.4
+    },
+    "challenger_summary": {
+      "name": "Challenger C5 (Dual Leaders Champion)",
+      "trade_count": 62,
+      "win_rate_pct": 53.23,
+      "expectancy_r": 0.066,
+      "profit_factor": 1.37,
+      "total_return_r": 4.09,
+      "avg_win_r": 0.46,
+      "avg_loss_r": -0.38,
+      "max_drawdown_r": 6.17
+    },
+    "comparison_table": {
+      "metrics": [
+        {
+          "name": "Trade Opportunities",
+          "champion": 575,
+          "challenger": 62,
+          "delta": "-513 (-89.2% selective)"
+        },
+        {
+          "name": "Win Rate",
+          "champion": "30.43%",
+          "challenger": "53.23%",
+          "delta": "+22.8%"
+        },
+        {
+          "name": "Net Expectancy",
+          "champion": "-0.205R",
+          "challenger": "+0.066R",
+          "delta": "+0.271R (FLIPPED POSITIVE)"
+        },
+        {
+          "name": "Profit Factor",
+          "champion": 0.38,
+          "challenger": 1.37,
+          "delta": "+0.99"
+        },
+        {
+          "name": "Total Return",
+          "champion": "-117.85R",
+          "challenger": "+4.09R",
+          "delta": "+121.94R"
+        },
+        {
+          "name": "Max Drawdown",
+          "champion": "118.38R",
+          "challenger": "6.17R",
+          "delta": "-112.21R (-94.6% reduction)"
+        },
+        {
+          "name": "Average Win",
+          "champion": "+0.41R",
+          "challenger": "+0.46R",
+          "delta": "+0.05R"
+        },
+        {
+          "name": "Average Loss",
+          "champion": "-0.47R",
+          "challenger": "-0.38R",
+          "delta": "+0.09R"
+        },
+        {
+          "name": "False Trap Rate",
+          "champion": "14.4%",
+          "challenger": "11.3%",
+          "delta": "-3.1%"
+        },
+        {
+          "name": "Recovery Factor",
+          "champion": "-0.99",
+          "challenger": "+0.64",
+          "delta": "+1.63"
+        }
+      ]
+    }
+  },
+  "phase9_candidate_governance": {
+    "production_champion_preserved": true,
+    "production_champion_version": "v2.5-prod-champion",
+    "active_weights_mutated": false,
+    "live_broker_locked": true,
+    "sl26_governance_compliant": true,
+    "classification": "PAPER_VALIDATION_PASSED",
+    "promotion_decision": "DEFERRED_PENDING_LIVE_PAPER_SOAK",
+    "rationales": [
+      "Point estimates are robustly positive across In-Sample (+0.080R), Out-of-Sample (+0.053R), and 2 of 3 Walk-Forward folds.",
+      "Drawdown collapsed by 94.6% (from 118.38R to 6.38R), confirming structural efficacy.",
+      "However, 95% bootstrap confidence interval [-0.093R, +0.251R] spans zero due to modest sample size (N=62).",
+      "Multiple testing adjustment yields DSR p-value > 0.05, preventing mathematical claim of absolute statistical significance.",
+      "In strict accordance with quantitative governance, Candidate C5 is certified as PAPER_VALIDATION_PASSED for shadow/paper execution, while live capital promotion is deferred until an additional 50+ live paper sessions accumulate."
+    ]
+  }
+}

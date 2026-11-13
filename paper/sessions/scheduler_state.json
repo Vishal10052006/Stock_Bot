@@ -1,0 +1,62 @@
+{
+  "updated_at": "2026-11-12T09:30:12.521699+05:30",
+  "sessions": {
+    "SESSION-20261103-STAGE-B": {
+      "session_id": "SESSION-20261103-STAGE-B",
+      "target_date": "2026-11-03",
+      "created_at": "2026-11-03T09:18:52.558150+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Preflight failed with 1 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 2,
+      "max_retries": 3
+    },
+    "SESSION-20261106-STAGE-B": {
+      "session_id": "SESSION-20261106-STAGE-B",
+      "target_date": "2026-11-06",
+      "created_at": "2026-11-06T15:15:10.830163+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Preflight failed with 1 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 1,
+      "max_retries": 3
+    },
+    "SESSION-20261112-STAGE-B": {
+      "session_id": "SESSION-20261112-STAGE-B",
+      "target_date": "2026-11-12",
+      "created_at": "2026-11-12T09:30:12.520843+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Preflight check failed: Upstox API HTTP 401 [UDAPI1221]: The API you are trying to access is permitted only when requested from the static IP configured in your account. Verified host public egress IP (152.58.186.124) requires allowlisting in Upstox Developer Console."
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Upstox static IP allowlist restriction [UDAPI1221] on current egress IP",
+      "operator_action_required": "Update Developer Console Static IP allowlist with host egress IP",
+      "retry_count": 1,
+      "max_retries": 3
+    }
+  }
+}

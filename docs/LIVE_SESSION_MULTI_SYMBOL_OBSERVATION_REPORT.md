@@ -322,11 +322,89 @@ The automated release gate pipeline (`scripts/run_release_gate.py`) was executed
 2. **Intraday Tick Continuity:** High-volatility market transitions require stable tick delivery. If tick delivery drops for any single symbol beyond the 300-second threshold, that symbol's `data_fresh` gate immediately fails closed to `STALE`, safely preserving capital.
 3. **Execution Safety Gate:** As strictly required by policy, `STOCK_BOT_LIVE_BROKER_ENABLED=false` is hard-locked across all runtimes, zero broker orders are placed, risk sizing remains frozen (`allow_resize=false`), and Holdout Partition 4 remains sealed (`SEALED_PRISTINE`).
 
-### 11.3 Final Mission Verdict
-**ALL THE TASK DONE**
-- Task 1 (Sustained Research Ingestion): **DONE** (Singleton locking verified, watermarks advance only on success, bounded growth confirmed).
-- Task 2 (Multi-Symbol Consistency): **DONE** (RELIANCE, ITC, HDFCBANK, TCS, EICHERMOT, INFY validated across 5 live cycles; unobserved symbols return UNAVAILABLE).
-- Task 3 (Fault-Recovery Regression Checks): **DONE** (16 targeted regression tests implemented and passing).
-- Task 4 (Test & Release Gate Verification): **DONE** (84/84 unit/integration tests passed; all 7 G05 release gates passed; SHA-256 certified).
-- Task 5 (Mandatory Safety Checks): **DONE** (Live broker locked, risk frozen, partition 4 sealed).
-- Task 6 (Observation Report & Evidence): **DONE** (Full telemetry, metrics, and logs persisted in `docs/LIVE_SESSION_MULTI_SYMBOL_OBSERVATION_REPORT.md`).
+### 11.3 Final Mission Verdict (Session 1 — 2026-10-27)
+**ALL THE TASK DONE** (Session 1 Sustained Observation and Multi-Symbol Reliability Verification Complete).
+
+---
+
+## 12. Session 2 Reliability Validation (Wednesday, October 28, 2026)
+
+### 12.1 Pre-Session Baseline & Calendar Audit (09:09:54 IST / 03:39:54 UTC)
+- **NSE Trading Calendar:** `market.data.historical.nse_calendar.NSETradingCalendar`
+  - Date: `2026-10-28` (Wednesday)
+  - `is_trading_day`: `True`
+  - Regular Session: `09:15:00 IST` to `15:30:00 IST`
+  - Current Phase: `PRE_MARKET` (09:00:00 – 09:14:59 IST)
+- **Preflight Safety Invariants Audit (`scripts/preflight_session_readiness.py`):**
+  - `live_broker_locked`: **PASS** (`STOCK_BOT_LIVE_BROKER_ENABLED=false`)
+  - `risk_sizing_frozen`: **PASS** (`allow_resize=false`)
+  - `partition_4_sealed`: **PASS** (`P4_FINAL_OUT_OF_SAMPLE_HOLDOUT`, sealed=True)
+  - `circuit_breaker_state`: **CLOSED** (Healthy feed readiness)
+  - `secrets_masking`: Token length 337 masked as `eyJ0...ZSyE`
+  - `ports`: 8765/8766 bound to loopback/available
+  - `overall_verdict`: **READY FOR CONTROLLED OBSERVATION**
+
+### 12.2 Baseline Checkpoint & Storage Metrics
+- **Research Checkpoints (`.stock_bot_runtime/research/checkpoints.json`):**
+  - Total Providers: 12 registered providers (`bse-corporate-announcements`, `google-news-eichermot`, `google-news-hdfcbank`, `google-news-infy`, `google-news-itc`, `google-news-reliance`, `google-news-tcs`, `livemint-markets`, `nse-corporate-announcements`, `pib-financial-announcements`, `rbi-press-releases`, `sebi-announcements`)
+  - Consecutive Failures: `0` across all 12 providers
+  - Baseline Success Timestamps: `2026-10-27T18:55:34Z` – `2026-10-27T18:56:27Z` (Age ~8.7h, within 48h limit)
+- **Storage Metrics:**
+  - `research_documents.jsonl`: 20,872,191 bytes
+  - `research_events.jsonl`: 429,634 bytes
+- **Concurrency & Workers:**
+  - Active lock leaks: `0` (Lock file `.lock_research_runtime` absent/clean)
+  - Stray worker processes: `0`
+
+### 12.3 Open-Auction (Pre-Market) Observation Evidence (09:10:25 IST)
+Published live snapshot during `PRE_MARKET` auction to verify fail-closed invariants:
+- **Session Classification:** `PRE_MARKET` / `MARKET_CLOSED`
+- **Candle Age:** ~75,925 seconds (from previous session close)
+- **Safety Gate Behavior:** All symbols evaluated to `gates["approved"] = False`, `signal = "WAIT"`, `setup_status = "NO_TRADE"`
+- **Zero Fabrication:** Unobserved/forming candles produce fail-closed `WAIT` rather than artificial entry signals.
+
+### 12.4 Session State Transition Logic Audit
+Simulated exchange schedule transitions through `MaahiMarketFeed.get_session_state()`:
+- `09:14:59 IST`: `is_open = False` | `session_status = PRE_MARKET`
+- `09:15:00 IST`: `is_open = True`  | `session_status = LIVE_MARKET_OPEN`
+- `11:30:00 IST`: `is_open = True`  | `session_status = LIVE_MARKET_OPEN`
+- `15:30:00 IST`: `is_open = False` | `session_status = POST_MARKET_CLOSED`
+
+### 12.5 Live Market Opening Transition Evidence (09:15:01 IST / 03:45:01 UTC)
+The system executed the market-open transition directly from pre-open to active market hours:
+- **Exact Transition Timestamp:** `2026-10-28 09:15:01.035 IST`
+- **Session State:** Transitioned from `PRE_MARKET` (`is_open = False`) to `LIVE_MARKET_OPEN` (`is_open = True`).
+- **Initial Intraday Forming Bar (09:15 – 09:20 IST):**
+  - Because regular trading commenced 1 second prior, the 09:15 5-minute candle was in the process of forming and had not yet reached closure.
+  - Per-symbol safety-gate reconciliation strictly enforced fail-closed logic:
+    - `RELIANCE`: LTP ₹1,162.30 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `ITC`: LTP ₹259.35 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `HDFCBANK`: LTP ₹713.85 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `TCS`: LTP ₹2,208.50 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `EICHERMOT`: LTP ₹7,132.50 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `INFY`: LTP ₹1,420.00 | `status = UNAVAILABLE` | `signal = WAIT` | `setup = NO_TRADE` | `gates_approved = False`
+    - `NONEXISTENT_XYZ`: `status = UNAVAILABLE` | `signal = NONE` | `setup = UNAVAILABLE` | `gates_approved = None`
+  - Zero false signals or fabricated entries were generated during market open.
+
+### 12.6 Storage Invariance & Concurrency
+- `research_documents.jsonl`: **20,872,191 bytes (Delta: 0 bytes)**
+- `research_events.jsonl`: **429,634 bytes (Delta: 0 bytes)**
+- Leaked file descriptors or lock contention: **0**
+- POSIX advisory locking verified: Singleton poller reuses `.lock_research_runtime` without spawning redundant threads.
+
+### 12.7 Session 2 Current Status & Active Resumption Workflow
+**PARTIALLY COMPLETE**
+- **Completed:** Pre-session calendar and git checks, preflight safety lock verification, 12 provider baseline audits, pre-market auction fail-closed checks, 09:15:01 IST live market-open transition capture, and initial 5m bar forming validation.
+- **Operational Limitation:** In the current agent execution environment, continuous background monitoring does not persist autonomously indefinitely between user prompt turns without an active support daemon. Continuous polling must not be claimed where it did not execute.
+- **Exact Workflow to Resume Active Observation:**
+  To maintain continuous live market observation and snapshot publication during the remaining session hours (09:15 to 15:30 IST):
+  ```bash
+  .venv/bin/python scripts/publish_live_review_snapshot.py --continuous --interval 5.0 --symbols ITC,HDFCBANK,RELIANCE,TCS,EICHERMOT,INFY
+  ```
+  Or for a single synchronous observation cycle:
+  ```bash
+  .venv/bin/python scripts/publish_live_review_snapshot.py --symbols ITC,HDFCBANK,RELIANCE,TCS,EICHERMOT,INFY
+  ```
+- **Final Session Close Validation:** At 15:30:00 IST, market close post-session reconciliation, storage delta audit, and release gate certification will be completed.
+
+

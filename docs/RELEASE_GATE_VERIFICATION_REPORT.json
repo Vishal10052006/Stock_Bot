@@ -1,13 +1,13 @@
 {
   "pipeline_version": "1.0.0",
-  "timestamp": "2026-10-27T17:27:52.783390+00:00",
+  "timestamp": "2026-11-12T07:34:20.058633+00:00",
   "python_version": "3.14.4",
   "platform": "linux",
   "gates": [
     {
       "gate_name": "Static Syntax & Compilation Check",
       "status": "PASS",
-      "duration_seconds": 2.21,
+      "duration_seconds": 4.087,
       "command": [
         "python",
         "-m",
@@ -15,14 +15,14 @@
         "..."
       ],
       "details": {
-        "files_checked": 838,
+        "files_checked": 974,
         "syntax_errors": []
       }
     },
     {
       "gate_name": "Foundation Security & Tool Contracts",
       "status": "PASS",
-      "duration_seconds": 2.877,
+      "duration_seconds": 4.348,
       "command": [
         "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python",
         "-m",
@@ -35,7 +35,7 @@
       ],
       "details": {
         "returncode": 0,
-        "summary": "40 passed in 1.92s",
+        "summary": "40 passed in 2.87s",
         "target_paths": [
           "tests/jarvis/test_security_and_resilience.py",
           "tests/jarvis/test_tools.py",
@@ -47,7 +47,7 @@
     {
       "gate_name": "Persistent Task Journal & Worker Runtime",
       "status": "PASS",
-      "duration_seconds": 6.374,
+      "duration_seconds": 12.582,
       "command": [
         "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python",
         "-m",
@@ -58,7 +58,7 @@
       ],
       "details": {
         "returncode": 0,
-        "summary": "16 passed in 4.50s",
+        "summary": "16 passed in 9.64s",
         "target_paths": [
           "tests/jarvis/test_task_daemon_and_persistence.py",
           "tests/jarvis/test_persistent_notifications.py"
@@ -68,7 +68,7 @@
     {
       "gate_name": "Candidate Improvement & Strategy Lab",
       "status": "PASS",
-      "duration_seconds": 4.039,
+      "duration_seconds": 6.984,
       "command": [
         "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python",
         "-m",
@@ -81,7 +81,7 @@
       ],
       "details": {
         "returncode": 0,
-        "summary": "92 passed in 2.93s",
+        "summary": "92 passed in 5.25s",
         "target_paths": [
           "tests/candidate_improvement/test_phase19_candidate_engine_p19_spec.py",
           "tests/candidate_improvement/test_phase20_promotion_governance.py",
@@ -93,7 +93,7 @@
     {
       "gate_name": "Full-Pipeline Acceptance Workflows",
       "status": "PASS",
-      "duration_seconds": 12.167,
+      "duration_seconds": 25.398,
       "command": [
         "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python",
         "-m",
@@ -103,7 +103,7 @@
       ],
       "details": {
         "returncode": 0,
-        "summary": "16 passed in 10.68s",
+        "summary": "16 passed in 23.08s",
         "target_paths": [
           "tests/integration/test_full_pipeline_acceptance.py"
         ]
@@ -112,7 +112,7 @@
     {
       "gate_name": "Roadmap End-to-End Acceptance",
       "status": "PASS",
-      "duration_seconds": 4.784,
+      "duration_seconds": 12.257,
       "command": [
         "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python",
         "-m",
@@ -122,7 +122,7 @@
       ],
       "details": {
         "returncode": 0,
-        "summary": "7 passed in 3.32s",
+        "summary": "7 passed in 9.14s",
         "target_paths": [
           "tests/integration/test_roadmap_e2e_acceptance.py"
         ]
@@ -134,6 +134,6 @@
     "message": "All preflight safety locks verified: LIVE_BROKER_LOCKED, Risk frozen, Partition 4 SEALED, Secrets masked."
   },
   "overall_status": "ALL_GATES_PASSED",
-  "total_duration_seconds": 34.558,
-  "manifest_sha256": "5ad41f1bc1d7e7aff4f152199750e6948bd6c0b1a10e74c87f1d0f4a4f0e81e8"
+  "total_duration_seconds": 70.545,
+  "manifest_sha256": "1e553dfa08c8b11bc24265a45fddc8a8587e56219cd5cd8e5da7dbd3ab2b6ad4"
 }
