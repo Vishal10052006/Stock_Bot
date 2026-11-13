@@ -244,9 +244,8 @@ class TestDesktopConversationReadModel:
 
         assert isinstance(snapshot, DesktopSnapshot)
         assert snapshot.authority == "OBSERVATION_ONLY"
-        assert "chat" in snapshot.views
-        assert snapshot.views["chat"]["conversation_id"] == "conv_app_test"
-        assert len(snapshot.views) == 14  # 11 base + tasks + memory + chat
+        assert "chat" not in snapshot.views
+        assert len(snapshot.views) == 13  # 11 base + tasks + memory (chat removed)
 
 
 # ============================================================================
@@ -258,7 +257,7 @@ class TestDesktopServerHttpEndpoints:
     @pytest.fixture
     def test_server(self, orchestrator_bundle):
         orchestrator, _, _, _, task_svc, mem_svc = orchestrator_bundle
-        app = JarvisDesktopApplication(include_chat=True)
+        app = JarvisDesktopApplication(include_chat=False)
         server = create_desktop_server(
             host="127.0.0.1",
             port=0,  # OS assigns ephemeral port
@@ -283,7 +282,8 @@ class TestDesktopServerHttpEndpoints:
             body = resp.read().decode("utf-8")
             assert "STOCK_BOT Desktop" in body
             assert "LIVE BROKER: LOCKED" in body
-            assert "renderChat" in body
+            assert "renderChat" not in body
+            assert '["chat","Jarvis Assistant"]' not in body
 
     def test_get_snapshot_json(self, test_server) -> None:
         base_url, _, _ = test_server
@@ -292,10 +292,10 @@ class TestDesktopServerHttpEndpoints:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert "views" in data
-            assert "chat" in data["views"]
+            assert "chat" not in data["views"]
             assert data["authority"] == "OBSERVATION_ONLY"
 
-    def test_post_chat_turn_success(self, test_server) -> None:
+    def test_post_chat_turn_removed_returns_404(self, test_server) -> None:
         base_url, _, _ = test_server
         payload = json.dumps({
             "message": "what is the market status for INFY 15m",
@@ -307,107 +307,16 @@ class TestDesktopServerHttpEndpoints:
             headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
             method="POST",
         )
-        with urlopen(req) as resp:
-            assert resp.status == 200
-            data = json.loads(resp.read().decode("utf-8"))
-            assert data["status"] == "SUCCESS"
-            assert data["intent_type"] == "MARKET_STATUS"
-            assert "INFY" in data["response_text"]
-            assert "LOCKED" in data["response_text"]
-            assert data["conversation_id"] == "conv_http_1"
-
-    def test_get_chat_history(self, test_server) -> None:
-        base_url, _, _ = test_server
-        # Post turn first
-        payload = json.dumps({
-            "message": "check system health",
-            "conversation_id": "conv_http_hist",
-        }).encode("utf-8")
-        req_post = Request(
-            f"{base_url}/api/chat",
-            data=payload,
-            headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
-            method="POST",
-        )
-        with urlopen(req_post):
-            pass
-
-        # Fetch history
-        req_get = Request(f"{base_url}/api/chat/history?conversation_id=conv_http_hist")
-        with urlopen(req_get) as resp:
-            assert resp.status == 200
-            data = json.loads(resp.read().decode("utf-8"))
-            assert data["conversation_id"] == "conv_http_hist"
-            assert len(data["messages"]) == 1
-            assert data["messages"][0]["intent_type"] == "SYSTEM_HEALTH"
-
-    def test_post_chat_rejects_empty_message(self, test_server) -> None:
-        base_url, _, _ = test_server
-        payload = json.dumps({"message": "   "}).encode("utf-8")
-        req = Request(
-            f"{base_url}/api/chat",
-            data=payload,
-            headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
-            method="POST",
-        )
         with pytest.raises(HTTPError) as exc_info:
             urlopen(req)
-        assert exc_info.value.code == 400
-        data = json.loads(exc_info.value.read().decode("utf-8"))
-        assert "cannot be empty" in data["error"]
+        assert exc_info.value.code == 404
 
-    def test_post_chat_rejects_oversized_message(self, test_server) -> None:
+    def test_get_chat_history_removed_returns_404(self, test_server) -> None:
         base_url, _, _ = test_server
-        payload = json.dumps({"message": "x" * 2005}).encode("utf-8")
-        req = Request(
-            f"{base_url}/api/chat",
-            data=payload,
-            headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
-            method="POST",
-        )
+        req = Request(f"{base_url}/api/chat/history?conversation_id=conv_http_hist")
         with pytest.raises(HTTPError) as exc_info:
             urlopen(req)
-        assert exc_info.value.code == 400
-        data = json.loads(exc_info.value.read().decode("utf-8"))
-        assert "exceeds maximum allowed limit" in data["error"]
-
-    def test_post_chat_rejects_malformed_json(self, test_server) -> None:
-        base_url, _, _ = test_server
-        bad_payload = b"this is not json {{"
-        req = Request(
-            f"{base_url}/api/chat",
-            data=bad_payload,
-            headers={"Content-Type": "application/json", "Content-Length": str(len(bad_payload))},
-            method="POST",
-        )
-        with pytest.raises(HTTPError) as exc_info:
-            urlopen(req)
-        assert exc_info.value.code == 400
-        data = json.loads(exc_info.value.read().decode("utf-8"))
-        assert "valid JSON" in data["error"]
-
-    def test_post_chat_duplicate_submission_returns_conflict(self, test_server) -> None:
-        base_url, orchestrator, _ = test_server
-        # Simulate active lock on conversation
-        orchestrator._pending_conversations.add("conv_dup_test")
-        try:
-            payload = json.dumps({
-                "message": "check system health",
-                "conversation_id": "conv_dup_test",
-            }).encode("utf-8")
-            req = Request(
-                f"{base_url}/api/chat",
-                data=payload,
-                headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
-                method="POST",
-            )
-            with pytest.raises(HTTPError) as exc_info:
-                urlopen(req)
-            assert exc_info.value.code == 409
-            data = json.loads(exc_info.value.read().decode("utf-8"))
-            assert "already in progress" in data["error"]
-        finally:
-            orchestrator._pending_conversations.discard("conv_dup_test")
+        assert exc_info.value.code == 404
 
     def test_memory_api_endpoints_and_persistence(self, test_server) -> None:
         base_url, _, mem_svc = test_server
@@ -458,7 +367,7 @@ class TestDesktopServerHttpEndpoints:
 
 
 class TestHtmlTemplateSanitization:
-    def test_html_contains_chat_components_and_escaping(self) -> None:
+    def test_html_chat_components_removed_safely(self) -> None:
         html_path = Path(__file__).resolve().parents[2] / "desktop" / "index.html"
         assert html_path.exists()
         content = html_path.read_text(encoding="utf-8")
@@ -466,16 +375,15 @@ class TestHtmlTemplateSanitization:
         # Escaping utility
         assert "function esc(v)" in content
 
-        # Chat view in allNames and DEFAULT
-        assert '["chat","Jarvis Assistant"]' in content
-        assert "renderChat(v)" in content
+        # Chat view removed from allNames and DEFAULT
+        assert '["chat","Jarvis Assistant"]' not in content
+        assert "renderChat(v)" not in content
 
-        # Input and action buttons
-        assert 'id="chat-input"' in content
-        assert 'id="chat-send-btn"' in content
-        assert "chatSend()" in content
-        assert "chatClear()" in content
+        # Input and action buttons removed
+        assert "id=\"chat-input\"" not in content
+        assert "id=\"chat-send-btn\"" not in content
+        assert "chatSend()" not in content
+        assert "chatClear()" not in content
 
-        # Safety & status indicators
+        # Safety & status indicators remain
         assert "LIVE BROKER: LOCKED" in content
-        assert 'maxlength="2000"' in content

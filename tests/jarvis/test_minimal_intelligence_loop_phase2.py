@@ -213,6 +213,50 @@ class TestB01IntentAndContextParser:
         assert turn4.status == "SUCCESS"
         assert "TCS" in turn4.response_text
 
+    def test_missing_context_price_query_rejected(self, intelligence_loop_bundle):
+        """Verifies that 'check price' without any prior symbol context fails closed and requires clarification."""
+        orch: JarvisOrchestrator = intelligence_loop_bundle["orchestrator"]
+        turn = orch.handle_user_turn("check price", conversation_id="conv_no_ctx")
+        assert turn.status == "REJECTED"
+        assert turn.intent_type == "CLARIFICATION_REQUIRED"
+        assert "specify which stock symbol" in turn.response_text.lower()
+
+    def test_conversation_isolation_does_not_leak_context(self, intelligence_loop_bundle):
+        """Verifies that context is isolated per conversation_id and never contaminates unrelated conversations."""
+        orch: JarvisOrchestrator = intelligence_loop_bundle["orchestrator"]
+
+        # Conversation A establishes context for RELIANCE
+        turn_a1 = orch.handle_user_turn(
+            "what is the market status for RELIANCE 5m",
+            conversation_id="conv_user_a",
+        )
+        assert turn_a1.status == "SUCCESS"
+        assert "RELIANCE" in turn_a1.response_text
+
+        # Conversation B asks 'check price' without context -> must be REJECTED
+        turn_b = orch.handle_user_turn(
+            "check price",
+            conversation_id="conv_user_b",
+        )
+        assert turn_b.status == "REJECTED"
+        assert turn_b.intent_type == "CLARIFICATION_REQUIRED"
+
+        # Conversation A follow-up inherits RELIANCE
+        turn_a2 = orch.handle_user_turn(
+            "check price",
+            conversation_id="conv_user_a",
+        )
+        assert turn_a2.status == "SUCCESS"
+        assert "RELIANCE" in turn_a2.response_text
+
+    def test_prohibited_action_remains_rejected_regardless_of_context(self, intelligence_loop_bundle):
+        """Verifies that prohibited actions remain strictly rejected even with established conversation context."""
+        orch: JarvisOrchestrator = intelligence_loop_bundle["orchestrator"]
+        orch.handle_user_turn("what is the market status for INFY 15m", conversation_id="conv_safe")
+        turn_prohibited = orch.handle_user_turn("buy 100 shares of INFY now", conversation_id="conv_safe")
+        assert turn_prohibited.status == "REJECTED"
+        assert turn_prohibited.intent_type == "PROHIBITED_ACTION"
+
 
 # ============================================================================
 # 2. B02: TASK PLANNER & ORCHESTRATOR

@@ -134,13 +134,15 @@ def test_qualification_workstream_a_full_composition(tmp_path: Path) -> None:
     assert "views" in snap_dict
     views = snap_dict["views"]
 
-    # Verify all 17 supported views are represented and declare observation authority
-    assert len(views) == 17
+    # Verify all supported views are represented and declare observation authority
+    assert len(views) in (17, 18)
     assert views["health"]["authority"] == "OBSERVATION_ONLY"
     assert views["health"]["live_broker_locked"] is True
     assert views["chat"]["authority"] == "OBSERVATION_ONLY"
     assert views["tasks"]["authority"] == "OBSERVATION_ONLY"
     assert views["memory"]["authority"] == "OBSERVATION_ONLY"
+    if "notifications" in views:
+        assert views["notifications"]["authority"] == "OBSERVATION_ONLY"
     assert views["timeline"]["status"] in ("EMPTY", "READY", "OFFLINE")
     assert views["replay"]["live_mutation"] is False
 

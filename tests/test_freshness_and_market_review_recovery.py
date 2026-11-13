@@ -369,6 +369,57 @@ def test_publish_snapshot_recovers_from_offline_market_feed(tmp_path: Path) -> N
     assert snap["authority"] == "OBSERVATION_ONLY"
 
 
+def test_publish_snapshot_distinguishes_ordinary_historical_session_from_fallback(
+    tmp_path: Path, monkeypatch
+) -> None:
+    snap_path = tmp_path / "hist_session_snap.json"
+    setup_store = pub.SetupStore(tmp_path / "setups.jsonl")
+    cycles_store = pub.ShadowCycleStore(tmp_path / "cycles.jsonl")
+
+    # Sunday Oct 25, 2026 pre-market test clock
+    test_now = datetime(2026, 10, 25, 4, 30, tzinfo=UTC)
+    friday_stamp = "2026-10-23T15:25:00+05:30"
+
+    def mock_fetch_candles(self, symbol, **kw):
+        return [
+            {
+                "timestamp": friday_stamp,
+                "start_time": friday_stamp,
+                "end_time": "2026-10-23T15:30:00+05:30",
+                "source_event_time": friday_stamp,
+                "ingestion_time": friday_stamp,
+                "open": 250.0,
+                "high": 252.0,
+                "low": 249.0,
+                "close": 251.0,
+                "volume": 50000,
+                "provenance": "UPSTOX_HISTORICAL_SESSION",
+            }
+        ] * 10
+
+    monkeypatch.setattr(pub.MaahiMarketFeed, "fetch_candles", mock_fetch_candles)
+    monkeypatch.setattr(pub, "fetch_live_quotes", lambda *a, **k: {})
+    feed = pub.MaahiMarketFeed(access_token="valid_test_token")
+    feed.healthy = True
+
+    snap = pub.publish_snapshot(
+        output_path=snap_path,
+        market_feed=feed,
+        now_dt=test_now,
+        setup_store=setup_store,
+        cycles_store=cycles_store,
+    )
+
+    market = snap["market"]
+    metadata = snap["metadata"]
+
+    assert market["freshness_state"] == "MARKET_CLOSED"
+    assert market["is_live"] is False
+    # Preserves ordinary historical session distinction
+    assert metadata["data_provenance"] == "UPSTOX_HISTORICAL_SESSION"
+    assert "Historical fallback" in market["data_provider"]
+
+
 def test_data_fresh_and_news_risk_gates_fail_independently(tmp_path: Path, monkeypatch) -> None:
     snap_path = tmp_path / "snapshot_gates.json"
     cycles_path = tmp_path / "cycles_gates.jsonl"

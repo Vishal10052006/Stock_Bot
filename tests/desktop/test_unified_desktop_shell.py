@@ -147,11 +147,13 @@ class TestUnifiedDesktopApplication:
             "health",
             "tasks",
             "memory",
-            "chat",
             "notifications",
         )
         for view_name in expected_views:
             assert view_name in snapshot.views, f"Missing view: {view_name}"
+
+        # Chat view must be removed from unified views
+        assert "chat" not in snapshot.views
 
         # First view should be live_review for immediate operator visibility
         assert tuple(snapshot.views)[0] == "live_review"
@@ -169,10 +171,10 @@ class TestUnifiedDesktopApplication:
         assert "memory" in jarvis_app.snapshot().views
         assert "chat" not in jarvis_app.snapshot().views
 
-        # 3. JarvisDesktopApplication with chat retains exactly 14 views
-        jarvis_chat_app = JarvisDesktopApplication(include_chat=True)
-        assert len(jarvis_chat_app.snapshot().views) == 14
-        assert "chat" in jarvis_chat_app.snapshot().views
+        # 3. JarvisDesktopApplication with chat removed retains exactly 13 views
+        jarvis_chat_app = JarvisDesktopApplication(include_chat=False)
+        assert len(jarvis_chat_app.snapshot().views) == 13
+        assert "chat" not in jarvis_chat_app.snapshot().views
 
 
 # ============================================================================
@@ -475,7 +477,7 @@ class TestDesktopServerUnifiedEndpoints:
             body = resp.read().decode("utf-8")
             assert "STOCK_BOT Desktop" in body
             assert "LIVE BROKER: LOCKED" in body
-            assert "Live Market Review" in body
+            assert "Controlled Observation" in body
             assert "System Health" in body
 
     def test_get_snapshot_includes_unified_views(self, running_server: str) -> None:
@@ -532,9 +534,9 @@ class TestHtmlTemplateSafetyAndEscaping:
         assert "function esc(v)" in content
 
         # Unified view entries in allNames and DEFAULT
-        assert '["live_review","Live Market Review"]' in content
+        assert '["live_review","Live Market Review"]' not in content
         assert '["health","System Health"]' in content
-        assert '["notifications","Notifications"]' in content
+        assert '["notifications","Notification & News"]' in content
 
         # Render functions
         assert "function renderLiveReview(v)" in content
@@ -545,3 +547,173 @@ class TestHtmlTemplateSafetyAndEscaping:
         assert "LIVE BROKER: LOCKED" in content
         assert "refreshSnapshot()" in content
         assert "setInterval(refreshSnapshot,5000)" in content
+
+
+class TestConfigurationModuleRemoval:
+    """Verifies complete removal of Configuration module from Desktop and safe redirection."""
+
+    def test_configuration_module_removed_from_ui(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Configuration must not be in sidebar navigation names
+        assert '["config"' not in content
+        assert "⚙️ Configuration" not in content
+
+        # Configuration cards and renderers must be completely removed
+        assert "renderConfig" not in content
+        assert "saveWorkstationConfig" not in content
+        assert "resetWorkstationConfig" not in content
+        assert "exportWorkstationConfig" not in content
+        assert "stock_bot_operator_config" not in content
+
+        # Direct navigation / bookmark redirection: #config redirects safely to scanner
+        assert 'rawHash === "config"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+        # Safety indicators remain intact
+        assert "LIVE BROKER: LOCKED" in content
+
+
+class TestExplanationModuleRemoval:
+    """Verifies complete removal of Explanation module from Desktop UI and safe redirection."""
+
+    def test_explanation_module_removed_from_ui(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Explanation must not be in sidebar navigation names
+        assert '["explanation","Explanation"]' not in content
+
+        # Explanation renderer must be removed
+        assert 'if(id==="explanation")' not in content
+
+        # Direct navigation / bookmark redirection: #explanation redirects safely to scanner
+        assert 'rawHash === "explanation"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+
+class TestPaperTradingUIRemoval:
+    """Verifies complete removal of Paper Trading navigation tab and view from Desktop UI with safe redirection."""
+
+    def test_paper_trading_removed_from_sidebar_and_redirects(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Paper Trading must not be in sidebar navigation names
+        assert '["paper","Paper Trading"]' not in content
+        assert '["paper","Paper Account"]' not in content
+
+        # Direct navigation / bookmark redirection: #paper redirects safely to scanner
+        assert 'rawHash === "paper"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+        # Safety indicators remain intact
+        assert "LIVE BROKER: LOCKED" in content
+
+
+class TestSessionReplayRemoval:
+    """Verifies complete removal of Session Replay navigation tab from Desktop UI with safe redirection."""
+
+    def test_session_replay_removed_from_sidebar_and_redirects(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Session Replay must not be in sidebar navigation names
+        assert '["replay","Session Replay"]' not in content
+
+        # Direct navigation / bookmark redirection: #replay redirects safely to scanner
+        assert 'rawHash === "replay"' in content or 'hash === "replay"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+        # Safety indicators remain intact
+        assert "LIVE BROKER: LOCKED" in content
+
+
+class TestTasksSchedulerRemoval:
+    """Verifies complete removal of Tasks & Scheduler navigation tab and view from Desktop UI with safe redirection."""
+
+    def test_tasks_scheduler_removed_from_sidebar_and_redirects(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Tasks & Scheduler must not be in sidebar navigation names
+        assert '["tasks","Tasks & Scheduler"]' not in content
+
+        # Renderer must be removed
+        assert 'if(id==="tasks")' not in content
+        assert "renderTasks" not in content
+
+        # Direct navigation / bookmark redirection: #tasks redirects safely to scanner
+        assert 'rawHash === "tasks"' in content or 'hash === "tasks"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+        # Safety indicators remain intact
+        assert "LIVE BROKER: LOCKED" in content
+
+
+class TestAuditSafetyGateControlledObservationRelocation:
+    """Verifies relocation of Audit & Safety Gate Verification to Controlled Observation with monitored systems."""
+
+    def test_audit_safety_gates_moved_to_controlled_observation(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Must NOT render gatesCard in renderLiveReview
+        assert "renderLiveReview(v)" in content
+        # renderLiveReview return statement must not contain gatesCard
+        assert "geometryCard+gatesCard+reviewCard" not in content
+        assert "geometryCard+reviewCard" in content
+
+        # Controlled Observation must render Audit & Safety Gate Verification and Monitored Systems
+        assert "renderObservation(v)" in content
+        assert "auditGatesCard" in content
+        assert "Audit &amp; Safety Gate Verification</h2>" in content or "Audit & Safety Gate Verification</h2>" in content
+        assert "Subsystem Requiring Monitoring" in content
+        assert "Operational Monitoring Requirement" in content
+        assert "Verification Status" in content
+
+        # Monitored systems must be present
+        assert "Market Data Feed & Ingestion Subsystem" in content
+        assert "Pre-Trade Risk Governor & Safety Gate" in content
+        assert "Portfolio Allocation & Exposure Engine" in content
+        assert "Trading Rule & Setup Synthesis Engine" in content
+        assert "NSE Cash Equity Universe & Registry" in content
+        assert "Causal Execution & Monotonic Time Pipeline" in content
+        assert "ML Prediction Reliability & Calibration" in content
+        assert "Live Broker Execution Safety Controller" in content
+
+        # Backend read model exposes gates_summary and systems_requiring_monitoring in observation workspace
+        from desktop.read_models import build_controlled_observation_workspace
+        obs = build_controlled_observation_workspace()
+        assert "gates_summary" in obs
+        assert "systems_requiring_monitoring" in obs
+        assert len(obs["systems_requiring_monitoring"]) >= 10
+
+
+class TestLiveReviewPageRemoval:
+    """Verifies complete removal of Live Market Review navigation tab and view from Desktop UI with safe redirection."""
+
+    def test_live_review_page_removed_from_sidebar_and_redirects(self):
+        index_path = Path(__file__).parent.parent.parent / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        # Live Market Review must not be in sidebar navigation names
+        assert '["live_review","Live Market Review"]' not in content
+
+        # Live review renderer must not be hooked into render dispatcher
+        assert 'if(id==="live_review") return renderLiveReview(v);' not in content
+
+        # Direct navigation / bookmark redirection: #live_review redirects safely to scanner
+        assert 'rawHash === "live_review"' in content or 'hash === "live_review"' in content
+        assert 'history.replaceState(null, "", "#scanner")' in content
+
+        # Safety indicators remain intact
+        assert "LIVE BROKER: LOCKED" in content
+
+
+
+
+
+
+

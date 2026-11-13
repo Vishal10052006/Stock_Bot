@@ -390,6 +390,46 @@ def test_pipeline_health_stages_in_market_dashboard() -> None:
     assert stages["execution"]["status"] == "LOCKED"
     assert stages["execution"]["details"] == "Live broker strictly locked; paper-trading only"
 
+    # Verify deterministic causal metadata across all 7 stages
+    for required_stage in ("market", "analysis", "prediction", "strategy", "risk", "execution", "monitoring"):
+        st = stages[required_stage]
+        assert "causal_input" in st, f"Missing causal_input in {required_stage}"
+        assert "causal_output" in st, f"Missing causal_output in {required_stage}"
+        assert "role" in st, f"Missing role in {required_stage}"
+        assert "num" in st, f"Missing num in {required_stage}"
+
+    # Verify causal_flow summary
+    assert "causal_flow" in p_health
+    assert p_health["causal_flow"]["deterministic_status"] == "INTACT"
+    assert p_health["causal_flow"]["live_broker_locked"] is True
+
+
+def test_monitoring_readiness_clean_status_no_dataclass_dump() -> None:
+    """Monitoring stage status must never leak raw python dataclass representation."""
+    from monitoring.runtime import MonitoringRuntime
+
+    m_rt = MonitoringRuntime()
+    now_closed = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)  # Sunday (Market Closed)
+    state_closed = build_market_dashboard(symbol="ITC", monitoring=m_rt, now=now_closed)
+
+    mon_closed = state_closed.pipeline_health["stages"]["monitoring"]
+    assert mon_closed["status"] == "STANDBY"
+    assert "MonitoringReadiness" not in mon_closed["status"]
+    assert "ReadinessStatus" not in mon_closed["status"]
+    assert "MonitoringReadiness" not in str(mon_closed["reason"])
+    assert mon_closed["error"] is None
+
+    # Test open market session
+    now_open = datetime(2026, 10, 28, 5, 0, tzinfo=UTC)  # Wednesday 10:30 IST
+    market_open = {"symbol": "ITC", "price": 250.0, "timeframe": "5m", "freshness_state": "LIVE"}
+    state_open = build_market_dashboard(market=market_open, monitoring=m_rt, now=now_open)
+
+    mon_open = state_open.pipeline_health["stages"]["monitoring"]
+    assert "MonitoringReadiness" not in mon_open["status"]
+    assert "ReadinessStatus" not in mon_open["status"]
+    assert mon_open["status"] in ("READY", "HEALTHY", "DEGRADED", "BLOCKED")
+    assert "MonitoringReadiness" not in str(mon_open["reason"])
+
 
 # ============================================================================
 # Phase 4 & 5: Server HTTP Endpoints & UI Safety Verification
@@ -446,8 +486,15 @@ def test_html_contains_market_dashboard_improvements() -> None:
     # Operational Sections
     assert "Market Session Closed" in content
     assert "Market Feed Error / Circuit Breaker Active" in content
-    assert "Candlestick &amp; Volume Chart" in content or "Candlestick & Volume Chart" in content
-    assert "Technical Indicators &amp; Market Regime" in content or "Technical Indicators & Market Regime" in content
+    # Candlestick & Volume Chart removed per operator UX specification (dependency-safe removal)
+    assert "Candlestick &amp; Volume Chart" not in content
+    assert "Candlestick & Volume Chart" not in content
+    assert "market-chart-card" not in content
+    assert "market-candlestick-container" not in content
+    # Technical Indicators & Regime card removed per operator live UX specification
+    assert "Technical Indicators &amp; Market Regime" not in content
+    assert "Technical Indicators & Market Regime" not in content
+    assert "market-indicators-card" not in content
     assert "Real-Time Pipeline Health" in content
     assert "Prediction Inference &amp; Strategy Decision" in content or "Prediction Inference & Strategy Decision" in content
     assert "Risk Management &amp; Exposure Control" in content or "Risk Management & Exposure Control" in content

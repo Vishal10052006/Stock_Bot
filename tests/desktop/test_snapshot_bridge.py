@@ -21,6 +21,7 @@ import threading
 import time
 from typing import Any
 import urllib.request
+import urllib.error
 
 import pytest
 
@@ -448,19 +449,16 @@ def test_09_existing_chat_and_health_endpoints_continue_to_work(tmp_path: Path):
             assert lr_payload["symbol"] == "ITC"
             assert lr_payload["last_price"] == 259.35
 
-        # Check /api/chat with "hi"
+        # Check /api/chat is removed (404 Not Found)
         chat_body = json.dumps({"message": "hi", "conversation_id": "conv_test"}).encode("utf-8")
         req_chat = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/chat",
             data=chat_body,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req_chat, timeout=3) as resp:
-            assert resp.status == 200
-            chat_payload = json.loads(resp.read().decode())
-            assert chat_payload["status"] == "SUCCESS"
-            assert chat_payload["intent_type"] == "GREETING"
-            assert "Hello! I am Jarvis" in chat_payload["response_text"]
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(req_chat, timeout=3)
+        assert exc_info.value.code == 404
 
     finally:
         server.shutdown()

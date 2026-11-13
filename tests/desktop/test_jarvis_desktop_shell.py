@@ -199,12 +199,15 @@ class TestDesktopHtmlTemplate:
         # Must contain escaping function
         assert "function esc(v)" in content
 
-        # Must mention tasks and memory in default/allNames
-        assert '["tasks","Tasks & Scheduler"]' in content
+        # Tasks & Scheduler removed from sidebar navigation and renderer
+        assert '["tasks","Tasks & Scheduler"]' not in content
+        assert 'if(id==="tasks")' not in content
+        assert "renderTasks" not in content
+
+        # Must mention memory in default/allNames
         assert '["memory","Memory & Context"]' in content
 
         # Must contain renderer branches
-        assert 'if(id==="tasks")' in content
         assert 'if(id==="memory")' in content
         assert 'function renderMemory(v)' in content
         assert 'Recent Memory Records' in content
