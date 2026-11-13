@@ -119,6 +119,27 @@ class HypothesisValidator:
                 })
                 continue
 
+            # Temporal ordering check (available_at cannot precede published_at)
+            if ev.published_at:
+                try:
+                    pub_dt = _parse_iso_aware(ev.published_at)
+                    if avail_dt < pub_dt:
+                        errors.append(
+                            f"evidence [{ev_id}] available_at ({ev.available_at}) precedes published_at ({ev.published_at}) (invalid temporal ordering)"
+                        )
+                        rejected_ev.append({
+                            "evidence_id": ev_id,
+                            "reason": "INVALID_TEMPORAL_ORDERING",
+                        })
+                        continue
+                except Exception:
+                    errors.append(f"evidence [{ev_id}] published_at timestamp is malformed: {ev.published_at}")
+                    rejected_ev.append({
+                        "evidence_id": ev_id,
+                        "reason": "MALFORMED_TIMESTAMP",
+                    })
+                    continue
+
             if eff_decision_dt is not None and avail_dt > eff_decision_dt:
                 # Anti-leakage rejection
                 rejected_ev.append({
@@ -131,6 +152,10 @@ class HypothesisValidator:
                 continue
 
             valid_ev.append(ev)
+
+        # Non-empty valid evidence check: if evidence was provided but all was rejected
+        if hypothesis.evidence_references and len(valid_ev) == 0:
+            errors.append("hypothesis has zero valid point-in-time evidence references")
 
         # 4. Input Data Contracts
         valid_features = {
