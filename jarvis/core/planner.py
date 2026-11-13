@@ -262,7 +262,158 @@ class Planner:
                     required_tier=tool.tier,
                     is_idempotent=tool.is_idempotent,
                     timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.RECOMMENDATIONS_QUERY:
+            tool = self._get_tool_or_reject("trading_get_recommendations")
+            params = {}
+            if intent.entities.get("symbol"):
+                params["symbol"] = intent.entities["symbol"]
+            if intent.entities.get("direction"):
+                params["direction"] = intent.entities["direction"]
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_recommendations",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.DAILY_PNL_QUERY:
+            tool = self._get_tool_or_reject("trading_get_daily_pnl")
+            params = {}
+            if intent.entities.get("date"):
+                params["date"] = intent.entities["date"]
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_daily_pnl",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.SL_TRADES_QUERY:
+            tool = self._get_tool_or_reject("trading_get_sl_trades")
+            params = {}
+            if intent.entities.get("date"):
+                params["date"] = intent.entities["date"]
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_sl_trades",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.SL_INVESTIGATION_QUERY:
+            tool = self._get_tool_or_reject("trading_investigate_sl")
+            trade_id = intent.entities.get("trade_id") or "TRD-001"
+            clean_params = self._tool_registry.validate_parameters(tool, {"trade_id": trade_id})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_investigate_sl",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
                     max_retries=1,
+                )
+            )
+
+        elif intent.intent_type == IntentType.PREDICTION_VS_ACTUAL_QUERY:
+            tool = self._get_tool_or_reject("trading_compare_predictions")
+            params = {}
+            if intent.entities.get("date"):
+                params["date"] = intent.entities["date"]
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_compare_predictions",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.STRATEGY_PERFORMANCE_QUERY:
+            tool = self._get_tool_or_reject("trading_get_strategy_performance")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_strategy_performance",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.HISTORICAL_PERFORMANCE_QUERY:
+            tool = self._get_tool_or_reject("trading_get_historical_performance")
+            days = intent.entities.get("days", 7)
+            clean_params = self._tool_registry.validate_parameters(tool, {"days": days})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_historical_performance",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.REPEATED_MISTAKES_QUERY:
+            tool = self._get_tool_or_reject("trading_get_repeated_mistakes")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_repeated_mistakes",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
+        elif intent.intent_type == IntentType.IMPROVEMENTS_INVESTIGATION_QUERY:
+            tool = self._get_tool_or_reject("trading_get_repeated_mistakes")
+            clean_params = self._tool_registry.validate_parameters(tool, {})
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_improvements_investigation",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
                 )
             )
 

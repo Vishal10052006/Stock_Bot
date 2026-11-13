@@ -408,6 +408,10 @@ class Orchestrator:
                 for k, v in intent.entities.items():
                     if v:
                         new_ctx[k] = v
+                if intent.entities.get("symbol"):
+                    new_ctx["last_symbol"] = intent.entities["symbol"]
+                if intent.entities.get("timeframe"):
+                    new_ctx["last_timeframe"] = intent.entities["timeframe"]
                 new_ctx["last_intent"] = intent.intent_type.value
                 if intent.intent_type == IntentType.CLARIFICATION_REQUIRED:
                     new_ctx["waiting_for"] = "symbol"
@@ -775,6 +779,119 @@ class Orchestrator:
             status = first_tool_data.get("overall_status", "HEALTHY")
             cpu = first_tool_data.get("cpu_percent", 0.0)
             return f"System Health: Overall status is {status} (CPU: {cpu}%)."
+
+        # Stock_Bot x Raj Jarvis Trading Assistant Intent Responses
+        if intent_type == IntentType.RECOMMENDATIONS_QUERY and first_tool_data:
+            recs = first_tool_data.get("recommendations", [])
+            if not recs:
+                return (
+                    "Stock Recommendations (Manual Execution Only — No Automated Orders):\n"
+                    "Currently NO_TRADE recommendations active across the monitored universe. "
+                    "Market conditions or model edges did not meet the required confidence hurdles."
+                )
+            lines = ["Stock Recommendations (Manual Execution Only — No Automated Orders):"]
+            for r in recs[:5]:
+                sym = r.get("symbol")
+                d = r.get("recommended_direction")
+                entry = r.get("entry_price")
+                sl = r.get("stop_loss_price")
+                t1 = r.get("target_1")
+                rr = r.get("expected_risk_reward", 1.5)
+                prob = r.get("directional_probability")
+                prob_str = f", Prob: {prob:.1%}" if prob else ""
+                lines.append(f"• {sym} ({d}): Entry ₹{entry:.2f}, SL ₹{sl:.2f}, Target ₹{t1:.2f}, R:R {rr:.2f}{prob_str}")
+            return "\n".join(lines)
+
+        if intent_type == IntentType.DAILY_PNL_QUERY and first_tool_data:
+            net_pnl = first_tool_data.get("net_pnl", 0.0)
+            gross = first_tool_data.get("gross_profit", 0.0) + first_tool_data.get("gross_loss", 0.0)
+            charges = first_tool_data.get("total_charges", 0.0)
+            trades_count = first_tool_data.get("trades_executed_by_user", 0)
+            wins = first_tool_data.get("winning_trades", 0)
+            losses = first_tool_data.get("losing_trades", 0)
+            wr = first_tool_data.get("win_rate", 0.0)
+            return (
+                f"Today's Trading Performance:\n"
+                f"• Net Realized P&L: ₹{net_pnl:+,.2f} (Gross: ₹{gross:+,.2f}, Charges: ₹{charges:,.2f})\n"
+                f"• Executed Trades: {trades_count} ({wins} Wins, {losses} Losses, Win Rate: {wr:.1%})\n"
+                f"• Target Hits: {first_tool_data.get('target_hits', 0)} | SL Hits: {first_tool_data.get('sl_hits', 0)}"
+            )
+
+        if intent_type == IntentType.SL_TRADES_QUERY and first_tool_data:
+            sl_list = first_tool_data.get("sl_trades", [])
+            if not sl_list:
+                return "Stop Loss Trades: Zero trades hit stop loss today. All positions remained disciplined."
+            lines = [f"Stop Loss Trades: {len(sl_list)} trade(s) hit stop loss:"]
+            for t in sl_list:
+                lines.append(f"• {t.get('symbol')} ({t.get('direction')}): Loss ₹{t.get('net_pnl', 0.0):+,.2f} at exit ₹{t.get('actual_exit_price')}")
+            return "\n".join(lines)
+
+        if intent_type == IntentType.SL_INVESTIGATION_QUERY and first_tool_data:
+            tid = first_tool_data.get("trade_id", "Trade")
+            sym = first_tool_data.get("symbol", "Asset")
+            cls_name = first_tool_data.get("classification", "UNKNOWN")
+            conf = first_tool_data.get("confidence", 0.0)
+            finding = first_tool_data.get("finding_summary", "No diagnostic summary available.")
+            imp = first_tool_data.get("proposed_improvement", "Review entry criteria.")
+            return (
+                f"Stop Loss Root Cause Investigation for {sym} [{tid}]:\n"
+                f"• Classification: {cls_name} (Confidence: {conf:.1%})\n"
+                f"• Diagnosis: {finding}\n"
+                f"• Proposed Improvement: {imp}\n"
+                f"• Governance Note: Single-loss modifications are prohibited without out-of-sample validation."
+            )
+
+        if intent_type == IntentType.PREDICTION_VS_ACTUAL_QUERY and first_tool_data:
+            comps = first_tool_data.get("comparisons", [])
+            total_recs = first_tool_data.get("total_recommendations", 0)
+            executed = first_tool_data.get("trades_executed_by_user", 0)
+            user_pnl = first_tool_data.get("user_executed_pnl", 0.0)
+            rec_pnl = first_tool_data.get("recommendation_pnl_est", 0.0)
+            return (
+                f"Prediction vs Actual Trade Comparison:\n"
+                f"• Model Recommendations: {total_recs} | User Executed Trades: {executed}\n"
+                f"• Recommendation Model Estimated P&L: ₹{rec_pnl:+,.2f}\n"
+                f"• User Actual Realized P&L: ₹{user_pnl:+,.2f}\n"
+                f"• Compared Pairs: {len(comps)} linked trade(s) evaluated for entry slippage and discipline."
+            )
+
+        if intent_type == IntentType.STRATEGY_PERFORMANCE_QUERY and first_tool_data:
+            best_strat = first_tool_data.get("best_performing_strategy", "TrendBreakoutStrategy")
+            best_wr = first_tool_data.get("best_win_rate", 0.0)
+            return f"Strategy Evaluation: Best performing strategy is '{best_strat}' with {best_wr:.1%} win rate."
+
+        if intent_type == IntentType.HISTORICAL_PERFORMANCE_QUERY and first_tool_data:
+            days = first_tool_data.get("timeframe_days", 7)
+            net = first_tool_data.get("net_pnl", 0.0)
+            tot = first_tool_data.get("total_trades", 0)
+            wins = first_tool_data.get("winning_trades", 0)
+            wr = first_tool_data.get("overall_win_rate", 0.0)
+            return (
+                f"Last {days} Days' Performance Summary:\n"
+                f"• Total Net Realized P&L: ₹{net:+,.2f}\n"
+                f"• Total Executed Trades: {tot} ({wins} Wins, Win Rate: {wr:.1%})"
+            )
+
+        if intent_type == IntentType.REPEATED_MISTAKES_QUERY and first_tool_data:
+            primary = first_tool_data.get("primary_mistake", "NONE_DETECTED")
+            tot_losses = first_tool_data.get("total_losses_analyzed", 0)
+            dist = first_tool_data.get("defect_distribution", {})
+            return (
+                f"Repeated Error Analysis ({tot_losses} losses analyzed):\n"
+                f"• Primary Recurring Failure: {primary}\n"
+                f"• Distribution: {dist}\n"
+                f"• Recommendation: Review entry timing and ATR stop distances before live execution."
+            )
+
+        if intent_type == IntentType.IMPROVEMENTS_INVESTIGATION_QUERY and first_tool_data:
+            primary = first_tool_data.get("primary_mistake", "NONE_DETECTED")
+            return (
+                f"Candidate Improvements for STOCK_BOT Investigation:\n"
+                f"1. Regime-adaptive stop loss buffer (Addressing: {primary})\n"
+                f"2. Calibrated probability hurdles for high volatility regimes\n"
+                f"3. Strict spread and transaction cost filters on small-cap candidates\n\n"
+                f"All candidates require backtesting, leakage audit, and dual governance approval before deployment."
+            )
 
         return f"Successfully executed {len(exec_result.task_executions)} task(s) for {intent_type.value}."
 

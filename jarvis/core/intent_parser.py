@@ -90,6 +90,50 @@ _SESSION_STATUS_PATTERN = re.compile(r"\b(market\s+session|trading\s+session|cir
 _PROVENANCE_PATTERN = re.compile(r"\b(research\s+provenance|governance\s+provenance|decision\s+review|h25\s+decision|h25\s+provenance|research\s+decision|provenance\s+query)\b", re.IGNORECASE)
 _RESET_SESSION_PATTERN = re.compile(r"\b(reset\s+session|clear\s+session|clear\s+context|new\s+conversation|start\s+over|reset\s+conversation)\b", re.IGNORECASE)
 
+# Stock_Bot x Raj Jarvis Trading Assistant patterns
+_RECOMMENDATIONS_PATTERNS = [
+    re.compile(r"\b(show|get|list|what\s+are)\s+(today'?s?\s+)?(stock\s+)?recommendations?\b", re.IGNORECASE),
+    re.compile(r"\brecommendations?\b", re.IGNORECASE),
+    re.compile(r"\bwhich\s+stock\s+(should\s+i|to)\s+(buy|long|short|sell)\b", re.IGNORECASE),
+    re.compile(r"\bshould\s+i\s+(avoid\s+trading|trade\s+today|buy|short)\b", re.IGNORECASE),
+    re.compile(r"\b(top\s+(buy|short)\s+recommendations?|stock\s+recommendations?)\b", re.IGNORECASE),
+]
+_DAILY_PNL_PATTERNS = [
+    re.compile(r"\b(how\s+much\s+profit(\s+or\s+loss)?\s+did\s+i\s+make\s+today|today'?s?\s+(pnl|profit|loss)|what\s+is\s+my\s+pnl|my\s+profit\s+today|daily\s+trading\s+report)\b", re.IGNORECASE),
+]
+_SL_TRADES_PATTERNS = [
+    re.compile(r"\b(which|what)\s+trades?\s+hit\s+sl\b", re.IGNORECASE),
+    re.compile(r"\btrades?\s+(that\s+)?hit\s+(stop\s*loss|sl)\b", re.IGNORECASE),
+    re.compile(r"\bstopped\s+out\s+trades?\b", re.IGNORECASE),
+]
+_SL_INVESTIGATION_PATTERNS = [
+    re.compile(r"\bwhy\s+did\s+(this|my|the|[A-Za-z0-9_-]+)\s+trade\s+hit\s+sl\b", re.IGNORECASE),
+    re.compile(r"\bwhy\s+did\s+[A-Za-z0-9_-]+\s+hit\s+(sl|stop\s*loss)\b", re.IGNORECASE),
+    re.compile(r"\binvestigate\s+(sl|stop\s*loss|trade|failure)\b", re.IGNORECASE),
+]
+_PREDICTION_VS_ACTUAL_PATTERNS = [
+    re.compile(r"\bcompare\s+(today'?s?\s+)?predictions?\s+(with|to|and|vs)\s+actual\s+trades?\b", re.IGNORECASE),
+    re.compile(r"\bprediction\s+vs\s+actual\b", re.IGNORECASE),
+    re.compile(r"\bcompare\s+predictions?\b", re.IGNORECASE),
+]
+_BEST_STRATEGY_PATTERNS = [
+    re.compile(r"\bwhich\s+strategy\s+performed\s+best\b", re.IGNORECASE),
+    re.compile(r"\bbest\s+(performing\s+)?strategy\b", re.IGNORECASE),
+]
+_HISTORICAL_PERFORMANCE_PATTERNS = [
+    re.compile(r"\b(show\s+my\s+)?(last\s+(seven|7)\s+days?'?|past\s+week'?s?)\s+performance\b", re.IGNORECASE),
+    re.compile(r"\b(7\s*day|weekly|recent)\s+performance\b", re.IGNORECASE),
+]
+_REPEATED_MISTAKES_PATTERNS = [
+    re.compile(r"\bwhat\s+mistakes\s+are\s+repeatedly\s+happening\b", re.IGNORECASE),
+    re.compile(r"\b(repeated|recurring)\s+(mistakes?|trading\s+errors?|losses)\b", re.IGNORECASE),
+]
+_IMPROVEMENTS_INVESTIGATION_PATTERNS = [
+    re.compile(r"\bwhat\s+improvements?\s+should\s+stock_bot\s+investigate\b", re.IGNORECASE),
+    re.compile(r"\bwhat\s+should\s+(we|the\s+bot|stock_bot)\s+improve\b", re.IGNORECASE),
+    re.compile(r"\b(candidate\s+improvements?|suggested\s+improvements?)\b", re.IGNORECASE),
+]
+
 # Follow-up pronoun patterns
 _PRONOUN_PATTERN = re.compile(r"\b(it|its|that\s+stock|same\s+stock)\b", re.IGNORECASE)
 
@@ -169,6 +213,25 @@ class IntentParser:
                 correlation_id=correlation_id,
             )
 
+        # 2b. Stock_Bot Advisory Recommendations (Checked before prohibited orders so 'which stock should I buy/short' is allowed)
+        if any(p.search(raw) for p in _RECOMMENDATIONS_PATTERNS):
+            target_dir = None
+            if re.search(r"\b(buy|long)\b", raw, re.IGNORECASE) and not re.search(r"\b(short|sell)\b", raw, re.IGNORECASE):
+                target_dir = "BUY"
+            elif re.search(r"\b(short|sell)\b", raw, re.IGNORECASE) and not re.search(r"\b(buy|long)\b", raw, re.IGNORECASE):
+                target_dir = "SHORT"
+            sym = cls._extract_symbol(raw)
+            return ParsedIntent(
+                intent_type=IntentType.RECOMMENDATIONS_QUERY,
+                confidence=0.96,
+                raw_text=raw,
+                entities={"direction": target_dir, "symbol": sym},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("recommendations",),
+            )
+
         # 3. Prohibited action check (Fail-closed: highest priority)
         for pattern in _PROHIBITED_PATTERNS:
             if pattern.search(raw):
@@ -220,6 +283,111 @@ class IntentParser:
                 context=ctx,
                 correlation_id=correlation_id,
                 requested_outcomes=tuple(outcomes or ["greeting"]),
+            )
+
+        # 4b. Stock_Bot x Raj Jarvis Trading Assistant Queries
+        if any(p.search(raw) for p in _DAILY_PNL_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.DAILY_PNL_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"date": extracted_date},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("daily_pnl",),
+            )
+
+        if any(p.search(raw) for p in _SL_INVESTIGATION_PATTERNS):
+            # Extract trade id or symbol if present
+            trade_m = re.search(r"\b(TRD-[A-Za-z0-9_-]+)\b", raw)
+            tid = trade_m.group(1) if trade_m else ctx.get("last_trade_id")
+            sym = cls._extract_symbol(raw)
+            return ParsedIntent(
+                intent_type=IntentType.SL_INVESTIGATION_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"trade_id": tid, "symbol": sym},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("sl_investigation",),
+            )
+
+        if any(p.search(raw) for p in _SL_TRADES_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.SL_TRADES_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"date": extracted_date},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("sl_trades",),
+            )
+
+        if any(p.search(raw) for p in _PREDICTION_VS_ACTUAL_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.PREDICTION_VS_ACTUAL_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"date": extracted_date},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("prediction_vs_actual",),
+            )
+
+        if any(p.search(raw) for p in _BEST_STRATEGY_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.STRATEGY_PERFORMANCE_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("best_strategy",),
+            )
+
+        if any(p.search(raw) for p in _HISTORICAL_PERFORMANCE_PATTERNS):
+            days = 7
+            m_days = re.search(r"\b(\d+)\s*days?\b", raw, re.IGNORECASE)
+            if m_days:
+                days = int(m_days.group(1))
+            return ParsedIntent(
+                intent_type=IntentType.HISTORICAL_PERFORMANCE_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={"days": days},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("historical_performance",),
+            )
+
+        if any(p.search(raw) for p in _REPEATED_MISTAKES_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.REPEATED_MISTAKES_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("repeated_mistakes",),
+            )
+
+        if any(p.search(raw) for p in _IMPROVEMENTS_INVESTIGATION_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.IMPROVEMENTS_INVESTIGATION_QUERY,
+                confidence=0.95,
+                raw_text=raw,
+                entities={},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("candidate_improvements",),
             )
 
         # 5. Strategy Comparison Intent
@@ -549,21 +717,6 @@ class IntentParser:
         # 13. Market Status Intent
         if any(p.search(raw) for p in _MARKET_PATTERNS):
             extracted_sym = cls._extract_symbol(raw)
-
-            # Check if user asked for a price without naming any symbol
-            if not extracted_sym and re.search(r"^\s*(?:check\s+)?(?:the\s+)?(?:price|quote|stock price|market price)\s*$", raw, re.IGNORECASE):
-                return ParsedIntent(
-                    intent_type=IntentType.CLARIFICATION_REQUIRED,
-                    confidence=0.7,
-                    raw_text=raw,
-                    missing_entities=("symbol",),
-                    clarification_prompt="Please specify which stock symbol or index you want to inspect (e.g. RELIANCE, NIFTY 50).",
-                    is_actionable=False,
-                    is_ambiguous=True,
-                    context=ctx,
-                    correlation_id=correlation_id,
-                )
-
             # Fallback to context symbol if not in text
             symbol = extracted_sym or ctx.get("symbol") or ctx.get("last_symbol") or ctx.get("active_symbol")
 
@@ -574,8 +727,8 @@ class IntentParser:
                 else (ctx.get("timeframe") or ctx.get("last_timeframe") or ctx.get("active_timeframe") or "5m")
             )
 
-            # Check if user asked for a price without naming any symbol and without context
-            if not symbol and re.search(r"\b(price|check price|status|quote)\b", raw, re.IGNORECASE):
+            # Check if user asked for a price without naming any symbol and without prior context
+            if not symbol and re.search(r"\b(price|check price|status|quote|stock price|market price)\b", raw, re.IGNORECASE):
                 return ParsedIntent(
                     intent_type=IntentType.CLARIFICATION_REQUIRED,
                     confidence=0.7,

@@ -498,3 +498,7 @@ def register_all_roadmap_tools(registry: ToolRegistry) -> None:
     from jarvis.skills.day_trader import DayTraderSkillAdapter
     DayTraderSkillAdapter().register_tools(registry)
 
+    # 18. Live Trading Assistant & Recommendation adapter
+    from jarvis.integrations.trading_assistant import TradingAssistantAdapter
+    TradingAssistantAdapter().register_tools(registry)
+
