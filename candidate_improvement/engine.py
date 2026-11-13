@@ -187,17 +187,61 @@ class CandidateImprovementEngine:
         strategy_version: str = "",
         causal_cutoff: str = "",
         created_at: str | None = None,
+        allow_rejected_evidence: bool = False,
     ) -> CandidateImprovementProposal:
         """Create a CandidateImprovementProposal directly bounded to a verified StrategyHypothesis (C02)."""
+        # 1. Enforce hypothesis lifecycle status governance
+        if hasattr(strategy_hypothesis, "status"):
+            raw_status = strategy_hypothesis.status
+            status_val = raw_status.value if hasattr(raw_status, "value") else str(raw_status)
+            if status_val not in ("VALIDATED", "BACKTESTED"):
+                raise ValueError(
+                    f"strategy_hypothesis must be in VALIDATED or BACKTESTED state, got '{status_val}'"
+                )
+
+        # 2. Reject hypotheses containing unresolved or rejected/leaked evidence
+        rejected = getattr(strategy_hypothesis, "rejected_evidence", ())
+        if rejected and not allow_rejected_evidence:
+            reasons = [r.get("reason", str(r)) for r in rejected] if isinstance(rejected[0], dict) else list(rejected)
+            raise ValueError(f"cannot propose candidate from strategy_hypothesis with rejected/leaked evidence: {reasons}")
+
+        # 3. Require measurable invalidation criteria
+        inval_criteria = getattr(strategy_hypothesis, "invalidation_criteria", ())
+        if not inval_criteria:
+            raise ValueError("strategy_hypothesis must contain at least one measurable invalidation criterion")
+
         hypo_statement = getattr(strategy_hypothesis, "hypothesis_statement", str(strategy_hypothesis))
         hypo_edge = getattr(strategy_hypothesis, "expected_edge", "")
         hypo_invalidation = tuple(
             f"{c.metric} {c.operator} {c.threshold}"
-            for c in getattr(strategy_hypothesis, "invalidation_criteria", ())
-        ) or None
-        ev_refs = tuple(
-            e.evidence_id for e in getattr(strategy_hypothesis, "evidence_references", ())
+            for c in inval_criteria
         )
+
+        raw_evidence_refs = getattr(strategy_hypothesis, "evidence_references", ())
+        eff_cutoff = causal_cutoff or getattr(strategy_hypothesis, "decision_timestamp", "") or ""
+
+        # 4. Point-in-time causal cutoff validation against evidence timestamps
+        if eff_cutoff and raw_evidence_refs:
+            cutoff_dt = pd.to_datetime(eff_cutoff, utc=True)
+            for e in raw_evidence_refs:
+                avail_str = getattr(e, "available_at", None)
+                if avail_str:
+                    avail_dt = pd.to_datetime(avail_str, utc=True)
+                    if avail_dt > cutoff_dt:
+                        raise ValueError(
+                            f"evidence '{getattr(e, 'evidence_id', '')}' available_at ({avail_str}) "
+                            f"postdates causal_cutoff ({eff_cutoff}) (look-ahead leakage)"
+                        )
+
+        # 5. Cryptographic hypothesis & evidence identity binding
+        ev_ids: list[str] = [getattr(e, "evidence_id", str(e)) for e in raw_evidence_refs]
+        hypo_id = getattr(strategy_hypothesis, "hypothesis_id", "")
+        hypo_fp = strategy_hypothesis.fingerprint() if hasattr(strategy_hypothesis, "fingerprint") else ""
+        if hypo_id:
+            ev_ids.append(f"hypothesis:{hypo_id}")
+        if hypo_fp:
+            ev_ids.append(f"hypo_fp:{hypo_fp}")
+        ev_refs = tuple(ev_ids)
 
         eff_baseline_fp = baseline_strategy_fingerprint or "BASELINE_MOMENTUM_FROZEN_V1"
 
@@ -212,7 +256,7 @@ class CandidateImprovementEngine:
             feature_version=feature_version,
             model_version=model_version,
             strategy_version=strategy_version,
-            causal_cutoff=causal_cutoff or getattr(strategy_hypothesis, "decision_timestamp", "") or "",
+            causal_cutoff=eff_cutoff,
             source_evidence_ids=ev_refs,
             created_at=created_at,
             expected_benefit=hypo_edge,

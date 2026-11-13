@@ -708,6 +708,7 @@ class PromotionPolicy:
     require_lineage_verification: bool = False
     require_research_corpus: bool = False
     require_experiment_artifact: bool = False
+    require_hypothesis: bool = False
     require_authenticated_sessions: bool = False
     require_persisted_evaluation: bool = False
     max_evaluation_age_days: float | None = None
@@ -750,6 +751,7 @@ def create_production_promotion_policy(
     require_lineage_verification: bool = True,
     require_research_corpus: bool = False,
     require_experiment_artifact: bool = False,
+    require_hypothesis: bool = False,
     gate_policy_version: str = "promo_policy_v20.0_production",
     **kwargs: Any,
 ) -> PromotionPolicy:
@@ -763,6 +765,7 @@ def create_production_promotion_policy(
         require_lineage_verification=require_lineage_verification,
         require_research_corpus=require_research_corpus,
         require_experiment_artifact=require_experiment_artifact,
+        require_hypothesis=require_hypothesis,
         require_authenticated_sessions=require_authenticated_sessions,
         require_persisted_evaluation=require_persisted_evaluation,
         max_evaluation_age_days=max_evaluation_age_days,

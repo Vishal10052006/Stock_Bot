@@ -74,6 +74,7 @@ class PromotionGate:
         experiment_registry: Any = None,
         research_corpus: Any = None,
         experiment_artifact: Any = None,
+        strategy_hypothesis: Any = None,
         store: Any = None,
         eval_time_utc: datetime | None = None,
         require_strict_policy: bool | None = None,
@@ -185,7 +186,11 @@ class PromotionGate:
             validation_outcomes["experiment_artifact_verified"] = False
             blocking_reasons.append("PROVENANCE_MISSING: Promotion policy requires verified experiment artifact, but none was provided")
 
-        if lineage_record is not None or research_corpus is not None or experiment_artifact is not None:
+        if getattr(self.policy, "require_hypothesis", False) and strategy_hypothesis is None:
+            validation_outcomes["strategy_hypothesis_verified"] = False
+            blocking_reasons.append("PROVENANCE_MISSING: Promotion policy requires verified strategy hypothesis, but none was provided")
+
+        if lineage_record is not None or research_corpus is not None or experiment_artifact is not None or strategy_hypothesis is not None:
             from .provenance import verify_proposal_lineage
             prov_res = verify_proposal_lineage(
                 candidate,
@@ -193,6 +198,7 @@ class PromotionGate:
                 experiment_artifact=experiment_artifact,
                 experiment_registry=experiment_registry,
                 research_corpus=research_corpus,
+                strategy_hypothesis=strategy_hypothesis,
             )
             validation_outcomes["lineage_provenance_verified"] = prov_res.is_valid
             if not prov_res.is_valid:
@@ -205,6 +211,10 @@ class PromotionGate:
                     audit_references = tuple(audit_references) + (f"corpus:{research_corpus.fingerprint[:16]}",)
                 if experiment_artifact and hasattr(experiment_artifact, "fingerprint"):
                     audit_references = tuple(audit_references) + (f"artifact:{experiment_artifact.fingerprint[:16]}",)
+                if strategy_hypothesis and hasattr(strategy_hypothesis, "hypothesis_id"):
+                    audit_references = tuple(audit_references) + (f"hypothesis:{strategy_hypothesis.hypothesis_id}",)
+                if strategy_hypothesis and hasattr(strategy_hypothesis, "fingerprint"):
+                    audit_references = tuple(audit_references) + (f"hypo:{strategy_hypothesis.fingerprint()[:16]}",)
         elif self.policy.require_lineage_verification:
             validation_outcomes["lineage_provenance_verified"] = False
             blocking_reasons.append("PROVENANCE_MISSING: Promotion policy requires verified lineage, but none was provided")

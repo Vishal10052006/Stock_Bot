@@ -15,8 +15,110 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
 
 from .logistic import MODEL_CLASSES
+
+
+class SigmoidProbabilityCalibrator:
+    """Calibrate multiclass probabilities using one-vs-rest logistic models (Platt scaling)."""
+
+    def __init__(self, C: float = 1.0) -> None:
+        self.C = float(C)
+        self._models = {
+            label: LogisticRegression(
+                C=self.C,
+                max_iter=1000,
+                random_state=42,
+            )
+            for label in MODEL_CLASSES
+        }
+        self._fitted = False
+
+    @property
+    def is_fitted(self) -> bool:
+        return self._fitted
+
+    def fit(
+        self,
+        probabilities: pd.DataFrame,
+        y_true: pd.Series | np.ndarray,
+    ) -> "SigmoidProbabilityCalibrator":
+        values = IsotonicProbabilityCalibrator._validate_probabilities(probabilities)
+        labels = IsotonicProbabilityCalibrator._validate_labels(y_true)
+
+        if len(values) != len(labels):
+            raise ValueError(
+                "probabilities and y_true must contain the same number of rows."
+            )
+
+        for label in MODEL_CLASSES:
+            target = (labels == label).astype(int)
+            if np.unique(target).size < 2:
+                raise ValueError(
+                    "Calibration data must contain both positive and negative "
+                    f"examples for {label}."
+                )
+            x_col = values[:, MODEL_CLASSES.index(label)].reshape(-1, 1)
+            self._models[label].fit(x_col, target)
+
+        self._fitted = True
+        return self
+
+    def transform(self, probabilities: pd.DataFrame) -> pd.DataFrame:
+        if not self._fitted:
+            raise RuntimeError(
+                "SigmoidProbabilityCalibrator must be fitted before transform()."
+            )
+
+        values = IsotonicProbabilityCalibrator._validate_probabilities(probabilities)
+        calibrated = np.column_stack(
+            [
+                self._models[label].predict_proba(values[:, index].reshape(-1, 1))[:, 1]
+                for index, label in enumerate(MODEL_CLASSES)
+            ]
+        )
+
+        calibrated = np.clip(calibrated, 0.0, 1.0)
+        totals = calibrated.sum(axis=1)
+
+        zero_mask = totals <= 1e-12
+        calibrated[~zero_mask] /= totals[~zero_mask, None]
+        calibrated[zero_mask] = values[zero_mask]
+
+        result = pd.DataFrame(
+            calibrated,
+            columns=list(MODEL_CLASSES),
+        )
+
+        if not np.isfinite(result.to_numpy(dtype=float)).all():
+            raise ValueError("Calibrator produced non-finite probabilities.")
+
+        return result
+
+
+class ChronologicalProbabilityCalibrator:
+    """Unified wrapper supporting either Sigmoid or Isotonic probability calibration."""
+
+    def __init__(self, method: str = "sigmoid", C: float = 1.0) -> None:
+        self.method = method.strip().lower()
+        if self.method == "sigmoid":
+            self._calibrator = SigmoidProbabilityCalibrator(C=C)
+        elif self.method == "isotonic":
+            self._calibrator = IsotonicProbabilityCalibrator()
+        else:
+            raise ValueError(f"Unknown calibration method: {method}. Choose 'sigmoid' or 'isotonic'.")
+
+    @property
+    def is_fitted(self) -> bool:
+        return self._calibrator.is_fitted
+
+    def fit(self, probabilities: pd.DataFrame, y_true: pd.Series | np.ndarray) -> "ChronologicalProbabilityCalibrator":
+        self._calibrator.fit(probabilities, y_true)
+        return self
+
+    def transform(self, probabilities: pd.DataFrame) -> pd.DataFrame:
+        return self._calibrator.transform(probabilities)
 
 
 class IsotonicProbabilityCalibrator:

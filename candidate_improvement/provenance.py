@@ -39,6 +39,7 @@ def verify_proposal_lineage(
     experiment_artifact: ExperimentArtifact | None = None,
     experiment_registry: ExperimentRegistry | None = None,
     research_corpus: HistoricalResearchCorpus | None = None,
+    strategy_hypothesis: Any = None,
 ) -> LineageVerificationResult:
     """Validate candidate proposal provenance against immutable lineage records and artifacts.
 
@@ -195,6 +196,42 @@ def verify_proposal_lineage(
                     f"does not match lineage artifact fingerprint '{expected_corpus_fp}'"
                 )
 
+    # 6. Strategy Hypothesis (C02) verification
+    if strategy_hypothesis is not None:
+        if hasattr(strategy_hypothesis, "status"):
+            raw_s = strategy_hypothesis.status
+            s_val = raw_s.value if hasattr(raw_s, "value") else str(raw_s)
+            if s_val not in ("VALIDATED", "BACKTESTED"):
+                reasons.append(
+                    f"strategy_hypothesis status '{s_val}' is invalid (must be VALIDATED or BACKTESTED)"
+                )
+        if getattr(strategy_hypothesis, "rejected_evidence", ()):
+            reasons.append("strategy_hypothesis contains rejected/leaked evidence")
+
+        if lineage_record is not None:
+            artifact_map = dict(lineage_record.artifact_fingerprints)
+            expected_hypo_fp = (
+                artifact_map.get("hypothesis_fingerprint")
+                or artifact_map.get("strategy_hypothesis")
+            )
+            if not expected_hypo_fp:
+                reasons.append(
+                    "lineage_record does not contain 'hypothesis_fingerprint' or 'strategy_hypothesis' artifact fingerprint"
+                )
+            elif hasattr(strategy_hypothesis, "fingerprint") and expected_hypo_fp != strategy_hypothesis.fingerprint():
+                reasons.append(
+                    f"strategy_hypothesis fingerprint '{strategy_hypothesis.fingerprint()}' "
+                    f"does not match lineage artifact fingerprint '{expected_hypo_fp}'"
+                )
+
+            expected_hypo_id = artifact_map.get("hypothesis_id")
+            hypo_id = getattr(strategy_hypothesis, "hypothesis_id", "")
+            if expected_hypo_id and hypo_id and expected_hypo_id != hypo_id:
+                reasons.append(
+                    f"strategy_hypothesis hypothesis_id '{hypo_id}' "
+                    f"does not match lineage artifact hypothesis_id '{expected_hypo_id}'"
+                )
+
     is_valid = len(reasons) == 0
     return LineageVerificationResult(
         is_valid=is_valid,
@@ -222,11 +259,13 @@ def create_candidate_proposal_from_experiment(
     parent_lineage_ids: Sequence[str] = (),
     experiment_registry: ExperimentRegistry | None = None,
     research_corpus: HistoricalResearchCorpus | None = None,
+    strategy_hypothesis: Any = None,
+    allow_rejected_evidence: bool = False,
 ) -> tuple[CandidateImprovementProposal, LineageRecord]:
     """Factory creating a candidate improvement proposal with cryptographically verified lineage.
 
     1. Enforces that record binds to definition.
-    2. Builds immutable LineageRecord (binding research corpus if provided).
+    2. Builds immutable LineageRecord (binding research corpus and hypothesis if provided).
     3. Persists to ExperimentRegistry if provided.
     4. Proposes CandidateImprovementProposal through CandidateImprovementEngine with full lineage.
     """
@@ -249,6 +288,36 @@ def create_candidate_proposal_from_experiment(
         research_corpus.validate()
         merged_artifacts.setdefault("corpus_fingerprint", research_corpus.fingerprint)
 
+    hypo_evidence_ids: list[str] = []
+    hypo_statement = None
+    hypo_edge = ""
+    hypo_inval = None
+    if strategy_hypothesis is not None:
+        if hasattr(strategy_hypothesis, "status"):
+            raw_s = strategy_hypothesis.status
+            s_val = raw_s.value if hasattr(raw_s, "value") else str(raw_s)
+            if s_val not in ("VALIDATED", "BACKTESTED"):
+                raise ValueError(
+                    f"strategy_hypothesis must be in VALIDATED or BACKTESTED state, got '{s_val}'"
+                )
+        if getattr(strategy_hypothesis, "rejected_evidence", ()) and not allow_rejected_evidence:
+            raise ValueError("cannot create candidate proposal from strategy_hypothesis with rejected/leaked evidence")
+
+        hypo_id = getattr(strategy_hypothesis, "hypothesis_id", "")
+        hypo_fp = strategy_hypothesis.fingerprint() if hasattr(strategy_hypothesis, "fingerprint") else ""
+        if hypo_id:
+            merged_artifacts.setdefault("hypothesis_id", hypo_id)
+            hypo_evidence_ids.append(f"hypothesis:{hypo_id}")
+        if hypo_fp:
+            merged_artifacts.setdefault("hypothesis_fingerprint", hypo_fp)
+            hypo_evidence_ids.append(f"hypo_fp:{hypo_fp}")
+
+        hypo_statement = getattr(strategy_hypothesis, "hypothesis_statement", None)
+        hypo_edge = getattr(strategy_hypothesis, "expected_edge", "")
+        inval = getattr(strategy_hypothesis, "invalidation_criteria", ())
+        if inval:
+            hypo_inval = tuple(f"{c.metric} {c.operator} {c.threshold}" for c in inval)
+
     lineage = build_lineage(
         experiment_definition,
         experiment_record,
@@ -265,7 +334,8 @@ def create_candidate_proposal_from_experiment(
         if hasattr(experience, "source_trade_ids") and experience.source_trade_ids
         else getattr(experience, "trade_ids", ())
     )
-    source_evidence = tuple(trade_ids) if trade_ids else ("EV-001",)
+    base_evidence = list(trade_ids) if trade_ids else ["EV-001"]
+    source_evidence = tuple(base_evidence + hypo_evidence_ids)
 
     proposal = engine.propose(
         experience=experience,
@@ -280,6 +350,9 @@ def create_candidate_proposal_from_experiment(
         strategy_version=strategy_version,
         causal_cutoff=causal_cutoff,
         source_evidence_ids=source_evidence,
+        hypothesis=hypo_statement,
+        expected_benefit=hypo_edge,
+        failure_conditions=hypo_inval,
     )
 
     return proposal, lineage
