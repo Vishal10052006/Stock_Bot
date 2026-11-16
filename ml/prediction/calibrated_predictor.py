@@ -7,6 +7,7 @@ Fails closed if the artifact is missing, altered, or fails integrity checks.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from market.features.builder import FEATURE_COLUMNS
+from market.features.builder import CONDITIONALLY_MISSING_FEATURE_COLUMNS, FEATURE_COLUMNS
+from market.features.validation import BOOLEAN_FEATURES
 from ml.models.calibration import IsotonicProbabilityCalibrator
 from ml.models.logistic import LogisticOutcomeModel, MODEL_CLASSES
 from ml.prediction.artifacts import (
@@ -31,6 +33,10 @@ DEFAULT_CALIBRATED_BUNDLE_PATH = Path("data/models/phase9/phase9_logistic_v1.pkl
 DEFAULT_LIVE_BUNDLE_PATH = Path("data/models/live_prediction_bundle.pkl")
 
 
+class FeatureValidationError(ValueError):
+    """Raised when candle input or features fail quality, causality, or completeness checks."""
+
+
 @dataclass(frozen=True, slots=True)
 class CalibratedPredictionResult:
     """Output of calibrated model inference."""
@@ -43,14 +49,14 @@ class CalibratedPredictionResult:
     raw_probabilities: dict[str, float]
     calibrated_probabilities: dict[str, float]
     prediction_uncertainty: float  # 1.0 - max(calibrated_probabilities)
-    expected_return: float
+    expected_return: float | None
     model_name: str
     model_version: str
     calibration_version: str
     artifact_sha256: str
     features_hash: str
-    reference_brier_score: float = 0.6354
-    reference_ece: float = 0.0413
+    reference_brier_score: float | None = None
+    reference_ece: float | None = None
     notes: tuple[str, ...] = ()
 
 
@@ -68,6 +74,8 @@ class CalibratedPredictionService:
         self._preprocessor: FeaturePreprocessor | None = None
         self._calibrator: IsotonicProbabilityCalibrator | None = None
         self._manifest: PredictionArtifactManifest | None = None
+        self._evaluation_metrics: dict[str, Any] | None = None
+        self._is_evaluation_verified = False
         self._is_loaded = False
         self._load_bundle()
 
@@ -100,6 +108,29 @@ class CalibratedPredictionService:
                 f"CalibratedPredictionService loaded model_version={manifest.model_version} "
                 f"calibrator={manifest.provenance.calibration_version} sha256={manifest.artifact_sha256[:12]}"
             )
+
+            # Attempt to load and verify verifiable evaluation artifact
+            eval_path = self.artifact_path.parent / f"{self.artifact_path.stem}_evaluation.json"
+            if not eval_path.exists():
+                eval_path = self.artifact_path.with_suffix(".evaluation.json")
+
+            if eval_path.exists():
+                try:
+                    with open(eval_path, "r", encoding="utf-8") as f:
+                        eval_data = json.load(f)
+                    if (
+                        eval_data.get("artifact_sha256") == manifest.artifact_sha256
+                        and eval_data.get("model_version") == manifest.model_version
+                    ):
+                        self._evaluation_metrics = eval_data.get("metrics")
+                        self._is_evaluation_verified = True
+                        logger.info(
+                            f"Verified evaluation artifact loaded: Brier={self._evaluation_metrics.get('calibrated_brier_score')}, "
+                            f"ECE={self._evaluation_metrics.get('calibrated_expected_calibration_error')}"
+                        )
+                except Exception as eval_exc:
+                    logger.warning(f"Could not load evaluation artifact from {eval_path}: {eval_exc}")
+
         except Exception as exc:
             logger.error(f"Failed to load calibrated prediction bundle: {exc}", exc_info=True)
             self._is_loaded = False
@@ -113,36 +144,121 @@ class CalibratedPredictionService:
     def manifest(self) -> PredictionArtifactManifest | None:
         return self._manifest
 
+    @property
+    def evaluation_metrics(self) -> dict[str, Any] | None:
+        return self._evaluation_metrics
+
+    @property
+    def is_evaluation_verified(self) -> bool:
+        return self._is_evaluation_verified
+
     def _extract_feature_vector(
         self,
         symbol: str,
         candles: Sequence[Mapping[str, Any]],
         market_context: Mapping[str, Any] | None = None,
     ) -> pd.DataFrame:
-        """Extract the exact 40 features required by FeaturePreprocessor from candles."""
+        """Extract the exact 40 features required by FeaturePreprocessor with strict validation."""
         if not candles:
-            raise ValueError("Candles sequence cannot be empty")
+            raise FeatureValidationError("Candles sequence cannot be empty")
 
         last_c = candles[-1]
-        close_p = float(last_c.get("close", 0.0))
+
+        # Check if pre-computed feature columns are provided in the input (e.g. from parquet)
+        present_features = [col for col in FEATURE_COLUMNS if col in last_c]
+        if len(present_features) >= (len(FEATURE_COLUMNS) - len(CONDITIONALLY_MISSING_FEATURE_COLUMNS)):
+            row: dict[str, Any] = {}
+            missing_required: list[str] = []
+            for col in FEATURE_COLUMNS:
+                val = last_c.get(col)
+                if val is None or (isinstance(val, (float, np.floating)) and np.isnan(val)):
+                    if col in CONDITIONALLY_MISSING_FEATURE_COLUMNS:
+                        row[col] = np.nan
+                    elif col == "volume_change_1" and len(candles) >= 2:
+                        prev_vol = float(candles[-2].get("volume", 0.0))
+                        curr_vol = float(last_c.get("volume", 0.0))
+                        row[col] = ((curr_vol - prev_vol) / prev_vol * 100.0) if prev_vol > 0 else 0.0
+                    elif col == "volume_change_1":
+                        row[col] = 0.0
+                    else:
+                        missing_required.append(col)
+                else:
+                    if col in BOOLEAN_FEATURES:
+                        row[col] = bool(val)
+                    else:
+                        fval = float(val)
+                        if not np.isfinite(fval):
+                            missing_required.append(col)
+                        row[col] = fval
+            if missing_required:
+                raise FeatureValidationError(f"Input features missing required values: {missing_required}")
+            return pd.DataFrame({col: [row[col]] for col in FEATURE_COLUMNS})
+
+        # Validate raw candle indicators
+        if "close" not in last_c:
+            raise FeatureValidationError("Candle is missing required 'close' price.")
+        close_p = float(last_c["close"])
+        if not np.isfinite(close_p) or close_p <= 0:
+            raise FeatureValidationError(f"Invalid 'close' price: {close_p}")
+
         high_p = float(last_c.get("high", close_p))
         low_p = float(last_c.get("low", close_p))
-        vol = float(last_c.get("volume", 0.0))
+        if not np.isfinite(high_p) or not np.isfinite(low_p) or high_p < low_p:
+            raise FeatureValidationError(f"Invalid candle high ({high_p}) or low ({low_p}).")
 
-        # Technical indicators with safe defaults
-        ema_9 = float(last_c.get("ema_9", close_p))
-        ema_20 = float(last_c.get("ema_20", close_p))
-        ema_50 = float(last_c.get("ema_50", close_p))
-        rsi_14 = float(last_c.get("rsi_14", last_c.get("rsi", 50.0)))
-        macd_hist = float(last_c.get("macd_histogram", last_c.get("macd_hist", 0.0)))
-        roc_14 = float(last_c.get("roc_14", 0.0))
+        vol = float(last_c.get("volume", 0.0))
+        if not np.isfinite(vol) or vol < 0:
+            raise FeatureValidationError(f"Invalid 'volume': {vol}")
+
+        # Strict validation of required market indicators
+        missing_indicators: list[str] = []
+        for ind in ("ema_9", "ema_20", "ema_50"):
+            if ind not in last_c:
+                missing_indicators.append(ind)
+            elif not np.isfinite(float(last_c[ind])) or float(last_c[ind]) <= 0:
+                missing_indicators.append(f"{ind} (non-positive/invalid)")
+
+        if "vwap" not in last_c and "vwap_distance_pct" not in last_c:
+            missing_indicators.append("vwap")
+
+        rsi_val = last_c.get("rsi_14", last_c.get("rsi"))
+        if rsi_val is None:
+            missing_indicators.append("rsi_14")
+        elif not np.isfinite(float(rsi_val)) or not (0.0 <= float(rsi_val) <= 100.0):
+            missing_indicators.append(f"rsi_14 ({rsi_val} out of bounds)")
+
+        atr_val = last_c.get("atr_14", last_c.get("atr"))
+        if atr_val is None:
+            missing_indicators.append("atr_14")
+        elif not np.isfinite(float(atr_val)) or float(atr_val) <= 0:
+            missing_indicators.append(f"atr_14 ({atr_val} non-positive)")
+
+        if missing_indicators:
+            raise FeatureValidationError(f"Missing or invalid required market indicator(s): {', '.join(missing_indicators)}")
+
+        ema_9 = float(last_c["ema_9"])
+        ema_20 = float(last_c["ema_20"])
+        ema_50 = float(last_c["ema_50"])
+        rsi_14 = float(rsi_val)
+        atr_14 = float(atr_val)
         vwap_val = float(last_c.get("vwap", close_p))
-        atr_14 = float(last_c.get("atr_14", last_c.get("atr", close_p * 0.01)))
+
+        macd_val = last_c.get("macd_histogram", last_c.get("macd_hist"))
+        macd_hist = float(macd_val) if macd_val is not None else 0.0
+
+        if "roc_14" in last_c:
+            roc_14 = float(last_c["roc_14"])
+        elif len(candles) >= 14:
+            c_past = float(candles[-14].get("close", close_p))
+            roc_14 = ((close_p - c_past) / c_past * 100.0) if c_past > 0 else 0.0
+        else:
+            roc_14 = 0.0
+
         rvol_20 = float(last_c.get("rvol_20", 1.0))
         bb_width = float(last_c.get("bb_width", atr_14 * 2.0))
 
         # Build feature dictionary aligned with FEATURE_COLUMNS
-        row: dict[str, float | bool] = {}
+        row = {}
 
         # 1. Trend distance percentages
         row["price_ema_9_distance_pct"] = ((close_p - ema_9) / ema_9 * 100.0) if ema_9 > 0 else 0.0
@@ -157,7 +273,10 @@ class CalibratedPredictionService:
         row["roc_14"] = roc_14
 
         # 3. VWAP
-        row["vwap_distance_pct"] = ((close_p - vwap_val) / vwap_val * 100.0) if vwap_val > 0 else 0.0
+        if "vwap_distance_pct" in last_c:
+            row["vwap_distance_pct"] = float(last_c["vwap_distance_pct"])
+        else:
+            row["vwap_distance_pct"] = ((close_p - vwap_val) / vwap_val * 100.0) if vwap_val > 0 else 0.0
 
         # 4. Volatility
         row["atr_normalized"] = (atr_14 / close_p) if close_p > 0 else 0.003
@@ -181,9 +300,9 @@ class CalibratedPredictionService:
         # 7. Previous day & Opening range context
         row["previous_day_high_distance_pct"] = float(last_c.get("previous_day_high_distance_pct", 0.1))
         row["previous_day_low_distance_pct"] = float(last_c.get("previous_day_low_distance_pct", -0.1))
-        row["opening_range_high_distance_pct"] = float(last_c.get("opening_range_high_distance_pct", -0.2))
-        row["opening_range_low_distance_pct"] = float(last_c.get("opening_range_low_distance_pct", 0.8))
-        row["opening_range_width_normalized"] = float(last_c.get("opening_range_width_normalized", 0.01))
+        row["opening_range_high_distance_pct"] = float(last_c.get("opening_range_high_distance_pct", np.nan))
+        row["opening_range_low_distance_pct"] = float(last_c.get("opening_range_low_distance_pct", np.nan))
+        row["opening_range_width_normalized"] = float(last_c.get("opening_range_width_normalized", np.nan))
 
         # 8. Swing structure
         row["swing_high_distance_pct"] = float(last_c.get("swing_high_distance_pct", 0.1))
@@ -192,7 +311,7 @@ class CalibratedPredictionService:
         # 9. Retest structure
         row["retest_up"] = bool(last_c.get("retest_up", False))
         row["retest_down"] = bool(last_c.get("retest_down", False))
-        row["retest_distance_pct"] = float(last_c.get("retest_distance_pct", 0.0))
+        row["retest_distance_pct"] = float(last_c.get("retest_distance_pct", np.nan))
 
         # 10. Candle structure
         if len(candles) >= 2:
@@ -211,19 +330,19 @@ class CalibratedPredictionService:
 
         # 11. Market and Sector Context
         ctx = market_context or {}
-        row["market_return_1"] = float(ctx.get("market_return_1", 0.0))
-        row["market_return_3"] = float(ctx.get("market_return_3", 0.0))
-        row["market_return_12"] = float(ctx.get("market_return_12", 0.0))
-        row["market_volatility_20"] = float(ctx.get("market_volatility_20", 0.0008))
-        row["sector_return_1"] = float(ctx.get("sector_return_1", 0.0))
-        row["sector_return_3"] = float(ctx.get("sector_return_3", 0.0))
-        row["sector_return_12"] = float(ctx.get("sector_return_12", 0.0))
-        row["sector_volatility_20"] = float(ctx.get("sector_volatility_20", 0.0008))
-        row["stock_vs_market_return_1"] = float(ctx.get("stock_vs_market_return_1", 0.0))
-        row["stock_vs_sector_return_1"] = float(ctx.get("stock_vs_sector_return_1", 0.0))
+        row["market_return_1"] = float(ctx.get("market_return_1", last_c.get("market_return_1", 0.0)))
+        row["market_return_3"] = float(ctx.get("market_return_3", last_c.get("market_return_3", 0.0)))
+        row["market_return_12"] = float(ctx.get("market_return_12", last_c.get("market_return_12", 0.0)))
+        row["market_volatility_20"] = float(ctx.get("market_volatility_20", last_c.get("market_volatility_20", 0.0008)))
+        row["sector_return_1"] = float(ctx.get("sector_return_1", last_c.get("sector_return_1", np.nan)))
+        row["sector_return_3"] = float(ctx.get("sector_return_3", last_c.get("sector_return_3", np.nan)))
+        row["sector_return_12"] = float(ctx.get("sector_return_12", last_c.get("sector_return_12", np.nan)))
+        row["sector_volatility_20"] = float(ctx.get("sector_volatility_20", last_c.get("sector_volatility_20", np.nan)))
+        row["stock_vs_market_return_1"] = float(ctx.get("stock_vs_market_return_1", last_c.get("stock_vs_market_return_1", 0.0)))
+        row["stock_vs_sector_return_1"] = float(ctx.get("stock_vs_sector_return_1", last_c.get("stock_vs_sector_return_1", np.nan)))
 
         # Guarantee column order matches FEATURE_COLUMNS
-        ordered_data = {col: [row.get(col, 0.0)] for col in FEATURE_COLUMNS}
+        ordered_data = {col: [row.get(col, np.nan if col in CONDITIONALLY_MISSING_FEATURE_COLUMNS else 0.0)] for col in FEATURE_COLUMNS}
         return pd.DataFrame(ordered_data)
 
     def predict(
@@ -245,7 +364,7 @@ class CalibratedPredictionService:
                 raw_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
                 calibrated_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
                 prediction_uncertainty=0.6667,
-                expected_return=0.0,
+                expected_return=None,
                 model_name="UncalibratedFallback",
                 model_version="fail-closed-v1",
                 calibration_version="none",
@@ -255,7 +374,28 @@ class CalibratedPredictionService:
             )
 
         # Extract features and validate schema
-        features_df = self._extract_feature_vector(symbol, candles, market_context)
+        try:
+            features_df = self._extract_feature_vector(symbol, candles, market_context)
+        except FeatureValidationError as fve:
+            logger.warning(f"Feature validation failed for {symbol}: {fve}. Returning fail-closed NO_EDGE.")
+            return CalibratedPredictionResult(
+                symbol=symbol,
+                is_calibrated=False,
+                directional_edge="NO_EDGE",
+                probability=0.3333,
+                raw_probability=0.3333,
+                raw_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
+                calibrated_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
+                prediction_uncertainty=0.6667,
+                expected_return=None,
+                model_name=self._manifest.model_version if self._manifest else "UncalibratedFallback",
+                model_version=self._manifest.model_version if self._manifest else "fail-closed-v1",
+                calibration_version=self._manifest.provenance.calibration_version if self._manifest else "none",
+                artifact_sha256=self._manifest.artifact_sha256 if self._manifest else "",
+                features_hash="",
+                notes=(f"Fail-closed: Feature validation error: {fve}",),
+            )
+
         features_hash = str(pd.util.hash_pandas_object(features_df).sum())
 
         # Transform features using training-only statistics
@@ -277,18 +417,16 @@ class CalibratedPredictionService:
         directional_edge = "NO_EDGE"
         winning_prob = p_no_edge
         winning_raw = raw_dict.get("NO_EDGE", 0.0)
-        expected_return = 0.0
+        expected_return: float | None = None
 
         if p_long > p_short and p_long > p_no_edge and p_long >= 0.40:
             directional_edge = "LONG"
             winning_prob = p_long
             winning_raw = raw_dict.get("LONG_SUCCESS", 0.0)
-            expected_return = float((p_long - p_no_edge) * 0.015)
         elif p_short > p_long and p_short > p_no_edge and p_short >= 0.40:
             directional_edge = "SHORT"
             winning_prob = p_short
             winning_raw = raw_dict.get("SHORT_SUCCESS", 0.0)
-            expected_return = float((p_short - p_no_edge) * 0.015)
 
         uncertainty = float(1.0 - max(p_long, p_short, p_no_edge))
 
@@ -296,6 +434,27 @@ class CalibratedPredictionService:
         model_ver = manifest.model_version if manifest else "phase9-logistic-v1"
         cal_ver = manifest.provenance.calibration_version if manifest else "isotonic-v1"
         sha = manifest.artifact_sha256 if manifest else ""
+
+        ref_brier = (
+            self._evaluation_metrics.get("calibrated_brier_score")
+            if self._is_evaluation_verified and self._evaluation_metrics
+            else None
+        )
+        ref_ece = (
+            self._evaluation_metrics.get("calibrated_expected_calibration_error")
+            if self._is_evaluation_verified and self._evaluation_metrics
+            else None
+        )
+
+        notes_list = []
+        if self._is_evaluation_verified and ref_ece is not None and ref_brier is not None:
+            notes_list.append(
+                f"Calibrated via isotonic regression (verified ECE={ref_ece:.4f}, Brier={ref_brier:.4f})"
+            )
+        else:
+            notes_list.append("Calibrated via isotonic regression (evaluation metrics UNVERIFIED)")
+        notes_list.append(f"Raw prob: {winning_raw:.4f} -> Calibrated prob: {winning_prob:.4f}")
+        notes_list.append("Expected return unavailable: 3-class classifier without empirical return regressor.")
 
         return CalibratedPredictionResult(
             symbol=symbol,
@@ -312,10 +471,9 @@ class CalibratedPredictionService:
             calibration_version=cal_ver,
             artifact_sha256=sha,
             features_hash=features_hash,
-            notes=(
-                f"Calibrated via isotonic regression (ECE={0.0413:.4f}, Brier={0.6354:.4f})",
-                f"Raw prob: {winning_raw:.4f} -> Calibrated prob: {winning_prob:.4f}",
-            ),
+            reference_brier_score=ref_brier,
+            reference_ece=ref_ece,
+            notes=tuple(notes_list),
         )
 
 
@@ -324,4 +482,5 @@ __all__ = [
     "CalibratedPredictionService",
     "DEFAULT_CALIBRATED_BUNDLE_PATH",
     "DEFAULT_LIVE_BUNDLE_PATH",
+    "FeatureValidationError",
 ]
