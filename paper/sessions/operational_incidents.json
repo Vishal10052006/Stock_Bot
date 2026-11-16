@@ -1,8 +1,8 @@
 [
   {
     "incident_id": "INC-20261028-UPSTOX-IP-001",
-    "session_id": "SESSION-20261112-STAGE-B",
-    "first_occurrence": "2026-11-12T09:30:12.521789+05:30",
+    "session_id": "SESSION-20261116-STAGE-B",
+    "first_occurrence": "2026-11-15T08:44:05.724492+05:30",
     "recovery_timestamp": null,
     "affected_symbols": [
       "ALL"
@@ -11,8 +11,8 @@
       "trading/live/upstox_risk_context.py",
       "trading/observation/daily_scheduler.py"
     ],
-    "root_cause": "Upstox API static IP allowlist restriction UDAPI1221: current host public egress IP (152.58.186.124) is not registered in the Upstox Developer Console app settings.",
-    "impact_on_qualification": "Account-level risk preflight failed closed; live order dispatch blocked; SESSION-20261112-STAGE-B observation qualification paused pending operator action.",
+    "root_cause": "Upstox API static IP allowlist restriction UDAPI1221: current host public egress IP (144.16.2.235) is not registered in the Upstox Developer Console app settings.",
+    "impact_on_qualification": "Account-level risk preflight failed closed; live order dispatch blocked; SESSION-20261116-STAGE-B observation qualification paused pending operator action.",
     "remediation": "Log in to Upstox Developer Console (https://account.upstox.com/developer/apps) and add verified host public egress IP to the App Static IP Allowlist.",
     "recurrence_verification": "Execute `.venv/bin/python3 scripts/preflight_session_readiness.py --json` to verify HTTP 200 account accessibility.",
     "status": "AWAITING_OPERATOR_ACTION"

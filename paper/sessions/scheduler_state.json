@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-12T09:30:12.521699+05:30",
+  "updated_at": "2026-11-16T09:26:47.729256+05:30",
   "sessions": {
     "SESSION-20261103-STAGE-B": {
       "session_id": "SESSION-20261103-STAGE-B",
@@ -56,6 +56,64 @@
       "qualification_reason": "BLOCKED: Upstox static IP allowlist restriction [UDAPI1221] on current egress IP",
       "operator_action_required": "Update Developer Console Static IP allowlist with host egress IP",
       "retry_count": 1,
+      "max_retries": 3
+    },
+    "SESSION-20261113-STAGE-B": {
+      "session_id": "SESSION-20261113-STAGE-B",
+      "target_date": "2026-11-13",
+      "created_at": "2026-11-13T11:50:39.747950+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Preflight check failed: Upstox API HTTP 401 [UDAPI1221]: The API you are trying to access is permitted only when requested from the static IP configured in your account. Verified host public egress IP (144.16.2.114) requires allowlisting in Upstox Developer Console."
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Upstox static IP allowlist restriction [UDAPI1221] on current egress IP",
+      "operator_action_required": "Update Developer Console Static IP allowlist with host egress IP",
+      "retry_count": 9,
+      "max_retries": 3
+    },
+    "SESSION-20261115-STAGE-B": {
+      "session_id": "SESSION-20261115-STAGE-B",
+      "target_date": "2026-11-15",
+      "created_at": "2026-11-15T08:13:10.222235+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Target date 2026-11-15 is not an active NSE trading day (weekend/holiday).",
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Preflight failed with 2 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 7,
+      "max_retries": 3
+    },
+    "SESSION-20261116-STAGE-B": {
+      "session_id": "SESSION-20261116-STAGE-B",
+      "target_date": "2026-11-16",
+      "created_at": "2026-11-15T08:43:13.510713+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 375,
+      "qualification_reason": "BLOCKED: Preflight failed with 1 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 3,
       "max_retries": 3
     }
   }
