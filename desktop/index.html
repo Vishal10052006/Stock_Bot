@@ -5443,7 +5443,28 @@ function renderScreenObserver(v){
   for (const k of uncKeys) {
    const u = fieldUncs[k];
    const stCls = u.status === "OK" ? "badge-ok" : (u.status === "AMBIGUOUS" ? "badge-warn" : "badge-muted");
-   valCard += '<tr><td>' + esc(u.field_name || k) + '</td><td>' + esc(u.value) + '</td><td>' + (u.confidence != null ? Math.round(u.confidence * 100) + "%" : "—") + '</td><td><span class="badge ' + stCls + '">' + esc(u.status) + '</span></td><td class="muted">' + esc(u.source) + '</td></tr>';
+   let valDisplay = u.value;
+   if (valDisplay !== null && typeof valDisplay === "object") {
+    if (valDisplay.bullish !== undefined || valDisplay.bearish !== undefined) {
+     const b = valDisplay.bullish ?? 0;
+     const be = valDisplay.bearish ?? 0;
+     valDisplay = "Bullish: " + b + " · Bearish: " + be + " (Total: " + (b + be) + ")";
+    } else if (valDisplay.name) {
+     valDisplay = valDisplay.name + (valDisplay.value != null ? " (" + valDisplay.value + ")" : "");
+    } else if (valDisplay.params && Array.isArray(valDisplay.params)) {
+     valDisplay = (valDisplay.panel_id ? "[" + valDisplay.panel_id + "] " : "") +
+                  (valDisplay.params.length ? "Params: " + valDisplay.params.join(", ") : "") +
+                  (valDisplay.value != null ? " · Val: " + valDisplay.value : "");
+     if (!valDisplay.trim()) valDisplay = "Detected";
+    } else {
+     try {
+      valDisplay = JSON.stringify(valDisplay);
+     } catch(e) {
+      valDisplay = String(valDisplay);
+     }
+    }
+   }
+   valCard += '<tr><td>' + esc(u.field_name || k) + '</td><td>' + esc(valDisplay) + '</td><td>' + (u.confidence != null ? Math.round(u.confidence * 100) + "%" : "—") + '</td><td><span class="badge ' + stCls + '">' + esc(u.status) + '</span></td><td class="muted">' + esc(u.source) + '</td></tr>';
   }
   valCard += '</tbody></table>';
  } else {

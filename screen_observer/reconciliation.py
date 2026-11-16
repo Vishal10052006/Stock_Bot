@@ -8,6 +8,7 @@ identity and freshness checks pass.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Any
 
 import pandas as pd
@@ -62,6 +63,21 @@ class ReconciliationResult:
             "market_price": self.market_price,
             "discrepancies": [d.as_dict() for d in self.discrepancies],
         }
+
+
+def _normalize_instrument_symbol(s: str | None) -> str:
+    if not s:
+        return ""
+    clean = s.strip().upper()
+    for suff in (".NS", ".BO", ".BSE", ".NSE"):
+        if clean.endswith(suff):
+            clean = clean[:-len(suff)]
+    clean = re.sub(r"[^A-Z0-9]", "", clean)
+    if clean in ("NIFTY", "NIFTY50", "NIFTYINDEX"):
+        return "NIFTY50"
+    if clean in ("BANKNIFTY", "NIFTYBANK"):
+        return "BANKNIFTY"
+    return clean
 
 
 def reconcile(
@@ -181,7 +197,13 @@ def reconcile(
         else None
     )
 
-    symbol_match = None if screen_symbol is None else screen_symbol == market_symbol
+    norm_screen_sym = _normalize_instrument_symbol(screen_symbol)
+    norm_market_sym = _normalize_instrument_symbol(market_symbol)
+    symbol_match = (
+        None
+        if screen_symbol is None
+        else bool(norm_screen_sym and norm_market_sym and norm_screen_sym == norm_market_sym)
+    )
     timeframe_match = (
         None
         if context.timeframe is None

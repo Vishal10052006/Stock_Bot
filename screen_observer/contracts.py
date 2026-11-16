@@ -48,6 +48,7 @@ class WindowObservation:
     top: int
     width: int
     height: int
+    is_active: bool = True
 
     def __post_init__(self) -> None:
         if not self.title.strip():

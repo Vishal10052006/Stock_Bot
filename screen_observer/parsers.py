@@ -33,7 +33,8 @@ _UI_CONTROL_WORDS = frozenset({
     "QUANTITY", "PRICE", "TRIG", "TRIGGER", "DISCLOSED", "INTRADAY",
     "DELIVERY", "VALIDITY", "DAY", "IOC", "SL", "CANCEL", "MODIFY",
     "OVERVIEW", "ANALYTICS", "OPTION", "OPTIONS", "FUTURES", "DEPTH",
-    "NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY",
+    "TERMINAL", "GROWW", "ZERODHA", "KITE", "FYERS", "ANGEL", "ANGELONE",
+    "DHAN", "SHARE", "SHARING", "INVEST", "STOCKS", "EXPLORE", "MUTUAL",
 })
 
 # Suffixes and tokens that indicate volume, market cap, or currency counts rather than unit price
@@ -176,6 +177,30 @@ def parse_symbol_robust(
     for line in lines:
         normalized = line.strip().upper()
         if not normalized:
+            continue
+
+        # Pattern 0: TradingView standard title format: e.g. "NIFTY 50 · 5 · NSE", "TCS · 5 · NSE", "RELIANCE · 1D · NSE"
+        tv_title = re.search(
+            r"\b([A-Z0-9.-]+(?:\s+[A-Z0-9]+)?)\s*[·•|\-]\s*([0-9]+[A-Za-z]?)\s*[·•|\-]\s*(NSE|BSE)\b",
+            normalized,
+        )
+        if tv_title:
+            ticker_raw, tf_raw, exch = tv_title.group(1).strip(), tv_title.group(2).strip(), tv_title.group(3).strip()
+            ticker_clean = re.sub(r"[^A-Z0-9.-]", "", ticker_raw)
+            if ticker_clean and ticker_clean not in _UI_CONTROL_WORDS:
+                suffix = ".NS" if exch == "NSE" else ".BO"
+                canonical = f"{ticker_clean}{suffix}"
+                candidates.append((canonical, 0.95, line, "tradingview_title"))
+                continue
+
+        # Pattern 0b: Well-known Indian benchmark indices: e.g. "NIFTY 50", "BANK NIFTY", "SENSEX"
+        idx_match = re.search(
+            r"\b(NIFTY\s*50|NIFTY\s*BANK|BANK\s*NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX)\b",
+            normalized,
+        )
+        if idx_match:
+            idx_name = re.sub(r"\s+", "", idx_match.group(1))
+            candidates.append((f"{idx_name}.NS", 0.90, line, "index_benchmark"))
             continue
 
         # Pattern 1: Exchange-prefixed symbol: e.g. "NSE:RELIANCE", "NSE : TCS", "BSE:INFY"
