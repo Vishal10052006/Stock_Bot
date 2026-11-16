@@ -42,8 +42,18 @@ from trading.market_structure.zone_detection import SupportResistanceDetector
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("ShadowObservationEngine")
 
-# Historical cutoff: 2026-09-15 15:30 IST (10:00:00 UTC)
-HISTORICAL_CUTOFF_TIMESTAMP = "2026-09-15T10:00:00+00:00"
+from trading.shadow import (
+    ACTUAL_ENGINE_DEPLOYMENT_TIMESTAMP,
+    HISTORICAL_CUTOFF_DATE,
+    HISTORICAL_CUTOFF_TIMESTAMP,
+    CandidateDataParityAuditor,
+    DataQualityStatus,
+    FeedReliabilityAuditor,
+    SessionClassification,
+    ShadowSessionRecord,
+    ShadowSessionRegistryManager,
+    to_kolkata_iso,
+)
 EXPECTED_C5_SPEC_SHA256 = "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df"
 
 SHADOW_DATA_DIR = Path("data/shadow")
@@ -99,8 +109,11 @@ class ShadowObservationManager:
         SHADOW_DAILY_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         SHADOW_WEEKLY_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
+        self.registry_mgr = ShadowSessionRegistryManager(self.base_dir / "shadow_observation_registry.json")
         self.classifier = PointInTimeRegimeClassifier()
         self.detector = SupportResistanceDetector()
+        self.feed_auditor = FeedReliabilityAuditor()
+        self.parity_auditor = CandidateDataParityAuditor()
 
         self._init_ledgers()
 
@@ -121,39 +134,15 @@ class ShadowObservationManager:
                 with open(ledger_file, "w") as f:
                     json.dump(init_data, f, indent=2)
 
-        reg_file = self.base_dir / "shadow_observation_registry.json"
-        if not reg_file.exists():
-            init_reg = {
-                "registry_id": "REG-SHADOW-C5-C6-C9-V1",
-                "observation_start_date": "2026-09-16",
-                "historical_cutoff": HISTORICAL_CUTOFF_TIMESTAMP,
-                "live_broker_locked": True,
-                "c6_milestone": {
-                    "target_prospective_sessions": 30,
-                    "completed_prospective_sessions": 0,
-                    "status": "IN_PROGRESS",
-                },
-                "c9_milestone": {
-                    "target_prospective_trades": 50,
-                    "completed_prospective_trades": 0,
-                    "status": "IN_PROGRESS",
-                },
-                "daily_sessions": [],
-            }
-            with open(reg_file, "w") as f:
-                json.dump(init_reg, f, indent=2)
-
     def load_registry(self) -> dict[str, Any]:
-        with open(self.base_dir / "shadow_observation_registry.json") as f:
-            return json.load(f)
+        return self.registry_mgr.load_registry()
 
     def save_registry(self, data: dict[str, Any]) -> None:
-        with open(self.base_dir / "shadow_observation_registry.json", "w") as f:
-            json.dump(data, f, indent=2)
+        self.registry_mgr.save_registry(data)
 
     def is_prospective_session(self, session_date_str: str) -> bool:
-        """Strict check: Date must be strictly after 2026-09-15 to count as prospective."""
-        return session_date_str > "2026-09-15"
+        """Strict check: Date must be strictly after 2026-09-15 and post-deployment."""
+        return session_date_str > HISTORICAL_CUTOFF_DATE
 
     def record_session(
         self,
