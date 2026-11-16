@@ -883,6 +883,9 @@ class Orchestrator:
                 f"• Recommendation: Review entry timing and ATR stop distances before live execution."
             )
 
+        if intent_type == IntentType.SHADOW_OBSERVATION_QUERY and first_tool_data:
+            return first_tool_data.get("answer") or "Shadow observation query processed successfully."
+
         if intent_type == IntentType.IMPROVEMENTS_INVESTIGATION_QUERY and first_tool_data:
             primary = first_tool_data.get("primary_mistake", "NONE_DETECTED")
             return (

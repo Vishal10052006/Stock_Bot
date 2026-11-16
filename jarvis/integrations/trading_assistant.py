@@ -33,6 +33,7 @@ from trading.recommendation.models import (
 )
 from trading.recommendation.service import LiveRecommendationService
 from trading.recommendation.store import RecommendationStore
+from jarvis.integrations.shadow_observation_service import ShadowObservationService
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class TradingAssistantService:
         reconciliation_service: UserTradeReconciliationService | None = None,
         screenshot_extractor: TradeScreenshotExtractor | None = None,
         error_investigator: UserTradeErrorInvestigator | None = None,
+        shadow_observation_service: ShadowObservationService | None = None,
     ) -> None:
         self.rec_store = recommendation_store or RecommendationStore()
         self.rec_service = recommendation_service or LiveRecommendationService()
@@ -55,6 +57,37 @@ class TradingAssistantService:
         )
         self.extractor = screenshot_extractor or TradeScreenshotExtractor()
         self.investigator = error_investigator or UserTradeErrorInvestigator()
+        self.shadow_service = shadow_observation_service or ShadowObservationService()
+
+    # Shadow Observation Access
+    def get_shadow_registry_status(self) -> dict[str, Any]:
+        """Retrieve shadow session registry status and milestone progress."""
+        return self.shadow_service.get_prospective_session_progress()
+
+    def get_c6_vs_c5_comparison(self) -> dict[str, Any]:
+        """Retrieve empirical paired comparison between C5 and C6."""
+        return self.shadow_service.get_c6_vs_c5_comparison()
+
+    def get_c9_milestone_progress(self) -> dict[str, Any]:
+        """Retrieve prospective trade milestone status for experimental C9."""
+        return self.shadow_service.get_prospective_trade_progress()
+
+    def get_feed_health_telemetry(self) -> dict[str, Any]:
+        """Retrieve market feed latency and health telemetry."""
+        return self.shadow_service.get_feed_health()
+
+    def get_statistical_superiority_status(self) -> dict[str, Any]:
+        """Retrieve scientific determination of statistical superiority."""
+        return self.shadow_service.get_statistical_superiority_status()
+
+    def get_promotion_eligibility(self) -> dict[str, Any]:
+        """Retrieve candidate and production champion promotion eligibility."""
+        return self.shadow_service.get_promotion_eligibility()
+
+    def answer_shadow_query(self, query: str) -> dict[str, Any]:
+        """Provide a factual, evidence-backed answer to shadow observation queries."""
+        answer = self.shadow_service.answer_query(query)
+        return {"query": query, "answer": answer}
 
     # 1. Recommendations
     def get_current_recommendations(
@@ -333,25 +366,44 @@ class TradingAssistantService:
         }
 
     def get_calibration_metrics(self) -> dict[str, Any]:
-        """Return cryptographic and statistical calibration quality metrics."""
+        """Return cryptographic and statistical calibration quality metrics from verified artifact."""
         from ml.prediction.calibrated_predictor import CalibratedPredictionService
         service = CalibratedPredictionService()
         manifest = service.manifest
 
+        model_ver = manifest.model_version if manifest else "phase9-logistic-v1"
+        cal_ver = manifest.provenance.calibration_version if manifest else "isotonic-v1"
+        sha = manifest.artifact_sha256 if manifest else ""
+
+        if not service.is_calibrated or manifest is None:
+            return {
+                "model_version": model_ver,
+                "calibration_version": cal_ver,
+                "is_calibrated": False,
+                "artifact_sha256": sha,
+                "status": "UNVERIFIED",
+                "metrics": None,
+                "reason": "Calibrated prediction service failed to load or is uncalibrated.",
+            }
+
+        if service.is_evaluation_verified and service.evaluation_metrics is not None:
+            return {
+                "model_version": model_ver,
+                "calibration_version": cal_ver,
+                "is_calibrated": True,
+                "artifact_sha256": sha,
+                "metrics": service.evaluation_metrics,
+                "status": "VERIFIED",
+            }
+
         return {
-            "model_version": manifest.model_version if manifest else "phase9-logistic-v1",
-            "calibration_version": manifest.provenance.calibration_version if manifest else "isotonic-v1",
-            "is_calibrated": service.is_calibrated,
-            "artifact_sha256": manifest.artifact_sha256 if manifest else "",
-            "metrics": {
-                "raw_brier_score": 0.6597,
-                "calibrated_brier_score": 0.6354,
-                "raw_expected_calibration_error": 0.0967,
-                "calibrated_expected_calibration_error": 0.0413,
-                "calibration_error_reduction_pct": 57.3,
-                "holdout_log_loss": 1.5799,
-            },
-            "status": "VERIFIED_ACTIVE",
+            "model_version": model_ver,
+            "calibration_version": cal_ver,
+            "is_calibrated": True,
+            "artifact_sha256": sha,
+            "metrics": None,
+            "status": "UNVERIFIED",
+            "reason": f"No valid evaluation artifact matching model version '{model_ver}' and SHA-256 digest.",
         }
 
 
@@ -541,6 +593,99 @@ class TradingAssistantAdapter:
                 tier=PermissionTier.READ_ONLY_OBSERVATION,
                 parameters=(),
                 handler=lambda p: self.service.get_calibration_metrics(),
+                output_type=dict,
+            )
+        )
+
+        # 13. Shadow Registry Status
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_shadow_registry_status",
+                name="trading_get_shadow_registry_status",
+                description="Query prospective shadow session progress and deployment baseline.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_shadow_registry_status(),
+                output_type=dict,
+            )
+        )
+
+        # 14. C6 vs C5 Comparison
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_c6_vs_c5_comparison",
+                name="trading_get_c6_vs_c5_comparison",
+                description="Query paired session differences, t-test p-value, and bootstrap CI between C5 and C6.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_c6_vs_c5_comparison(),
+                output_type=dict,
+            )
+        )
+
+        # 15. C9 Milestone Progress
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_c9_milestone_progress",
+                name="trading_get_c9_milestone_progress",
+                description="Query remaining prospective trades required for C9 experimental milestone.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_c9_milestone_progress(),
+                output_type=dict,
+            )
+        )
+
+        # 16. Market Feed Health Telemetry
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_feed_health_telemetry",
+                name="trading_get_feed_health_telemetry",
+                description="Query market feed latency (median, p99), candle completion delay, and health SLA.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_feed_health_telemetry(),
+                output_type=dict,
+            )
+        )
+
+        # 17. Statistical Superiority Determination
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_statistical_superiority_status",
+                name="trading_get_statistical_superiority_status",
+                description="Check whether statistical superiority has been established between candidates.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_statistical_superiority_status(),
+                output_type=dict,
+            )
+        )
+
+        # 18. Promotion Eligibility Check
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_get_promotion_eligibility",
+                name="trading_get_promotion_eligibility",
+                description="Check whether any challenger candidate is eligible for production promotion.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(),
+                handler=lambda p: self.service.get_promotion_eligibility(),
+                output_type=dict,
+            )
+        )
+
+        # 19. Natural Language Shadow Query Answering
+        _safe_reg(
+            ToolDefinition(
+                tool_id="trading_answer_shadow_query",
+                name="trading_answer_shadow_query",
+                description="Answer conversational questions about prospective shadow observation using persisted evidence.",
+                tier=PermissionTier.READ_ONLY_OBSERVATION,
+                parameters=(
+                    ToolParameter("query", str, "Natural language shadow observation query", required=True),
+                ),
+                handler=lambda p: self.service.answer_shadow_query(query=p.get("query", "")),
                 output_type=dict,
             )
         )

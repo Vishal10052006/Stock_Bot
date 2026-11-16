@@ -417,6 +417,22 @@ class Planner:
                 )
             )
 
+        elif intent.intent_type == IntentType.SHADOW_OBSERVATION_QUERY:
+            tool = self._get_tool_or_reject("trading_answer_shadow_query")
+            params = {"query": intent.entities.get("query", intent.raw_text)}
+            clean_params = self._tool_registry.validate_parameters(tool, params)
+            tasks.append(
+                TaskSpec(
+                    task_id="task_trading_shadow_query",
+                    tool_name=tool.name,
+                    parameters=clean_params,
+                    required_tier=tool.tier,
+                    is_idempotent=tool.is_idempotent,
+                    timeout_seconds=tool.timeout_seconds,
+                    max_retries=2 if tool.is_idempotent else 0,
+                )
+            )
+
         elif intent.intent_type == IntentType.NOTIFICATION_QUERY:
             tool = self._get_tool_or_reject("notification_query")
             clean_params = self._tool_registry.validate_parameters(

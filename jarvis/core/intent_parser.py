@@ -133,6 +133,15 @@ _IMPROVEMENTS_INVESTIGATION_PATTERNS = [
     re.compile(r"\bwhat\s+should\s+(we|the\s+bot|stock_bot)\s+improve\b", re.IGNORECASE),
     re.compile(r"\b(candidate\s+improvements?|suggested\s+improvements?)\b", re.IGNORECASE),
 ]
+_SHADOW_OBSERVATION_PATTERNS = [
+    re.compile(r"\b(how\s+many\s+)?(valid\s+)?prospective\s+sessions?(\s+are\s+complete)?\b", re.IGNORECASE),
+    re.compile(r"\b(how\s+is\s+)?c6\s+performing\s+(against|vs)\s+c5\b", re.IGNORECASE),
+    re.compile(r"\b(how\s+many\s+)?prospective\s+c9\s+trades?(\s+remain)?\b", re.IGNORECASE),
+    re.compile(r"\b(is\s+the\s+)?(market\s+)?feed\s+healthy\b", re.IGNORECASE),
+    re.compile(r"\b(has\s+)?statistical\s+superiority(\s+been\s+established)?\b", re.IGNORECASE),
+    re.compile(r"\b(is\s+any\s+candidate\s+)?eligible\s+for\s+promotion\b", re.IGNORECASE),
+    re.compile(r"\b(shadow\s+observation|shadow\s+registry|prospective\s+progress|candidate\s+parity)\b", re.IGNORECASE),
+]
 
 # Follow-up pronoun patterns
 _PRONOUN_PATTERN = re.compile(r"\b(it|its|that\s+stock|same\s+stock)\b", re.IGNORECASE)
@@ -230,6 +239,19 @@ class IntentParser:
                 context=ctx,
                 correlation_id=correlation_id,
                 requested_outcomes=("recommendations",),
+            )
+
+        # 2c. Stock_Bot Shadow Observation and Candidate Evidence Queries
+        if any(p.search(raw) for p in _SHADOW_OBSERVATION_PATTERNS):
+            return ParsedIntent(
+                intent_type=IntentType.SHADOW_OBSERVATION_QUERY,
+                confidence=0.98,
+                raw_text=raw,
+                entities={"query": raw},
+                is_actionable=True,
+                context=ctx,
+                correlation_id=correlation_id,
+                requested_outcomes=("shadow_observation",),
             )
 
         # 3. Prohibited action check (Fail-closed: highest priority)
