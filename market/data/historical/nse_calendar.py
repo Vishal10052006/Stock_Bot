@@ -49,6 +49,35 @@ NSE_2026_PENDING_SPECIAL_SESSIONS = frozenset(
     }
 )
 
+# Authoritative holiday names for NSE 2026 calendar
+NSE_2026_HOLIDAY_NAMES: Mapping[date, str] = MappingProxyType(
+    {
+        date(2026, 1, 15): "Makar Sankranti",
+        date(2026, 1, 26): "Republic Day",
+        date(2026, 3, 3): "Holi",
+        date(2026, 3, 26): "Id-Ul-Fitr (Ramzan Id)",
+        date(2026, 3, 31): "Shri Mahavir Jayanti",
+        date(2026, 4, 3): "Good Friday",
+        date(2026, 4, 14): "Dr. Baba Saheb Ambedkar Jayanti",
+        date(2026, 5, 1): "Maharashtra Day",
+        date(2026, 5, 28): "Bakri Id",
+        date(2026, 6, 26): "Moharram",
+        date(2026, 9, 14): "Ganesh Chaturthi",
+        date(2026, 10, 2): "Mahatma Gandhi Jayanti",
+        date(2026, 10, 20): "Dussehra",
+        date(2026, 11, 10): "Diwali-Balipratipada",
+        date(2026, 11, 24): "Gurunanak Jayanti",
+        date(2026, 12, 25): "Christmas",
+    }
+)
+
+# Special / Muhurat sessions for NSE 2026 calendar
+NSE_2026_SPECIAL_SESSIONS: Mapping[date, str] = MappingProxyType(
+    {
+        date(2026, 11, 8): "Diwali Laxmi Pujan (Muhurat Trading)",
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class NSETradingCalendar(MarketSessionCalendar):
@@ -177,3 +206,90 @@ class NSETradingCalendar(MarketSessionCalendar):
             current += interval
 
         return tuple(timestamps)
+
+    def get_holiday_name(self, session_date: date) -> str | None:
+        """Return the official holiday name if session_date is an NSE holiday."""
+        return NSE_2026_HOLIDAY_NAMES.get(session_date)
+
+    def is_special_muhurat_session(self, session_date: date) -> bool:
+        """Return whether session_date is an extraordinary Muhurat special session."""
+        return session_date in NSE_2026_SPECIAL_SESSIONS
+
+    def is_regular_full_session(self, session_date: date) -> bool:
+        """
+        Return whether session_date is a standard regular 09:15-15:30 full trading session.
+        Excludes weekends, exchange holidays, and extraordinary special/muhurat sessions.
+        """
+        if session_date.weekday() >= 5:
+            return False
+        if session_date in self.holidays:
+            return False
+        if session_date in self.pending_special_sessions:
+            return False
+        if session_date in NSE_2026_SPECIAL_SESSIONS:
+            return False
+        return True
+
+    def count_completed_trading_sessions(
+        self,
+        start_date: date,
+        end_date: date,
+        include_muhurat: bool = False,
+    ) -> int:
+        """
+        Count the number of trading sessions strictly between start_date and end_date (inclusive of end_date).
+        By default, excludes extraordinary Muhurat sessions from the multi-day holding period protocol.
+        """
+        if start_date >= end_date:
+            return 0
+
+        count = 0
+        current = start_date + timedelta(days=1)
+        while current <= end_date:
+            if include_muhurat:
+                if self.is_trading_day(current):
+                    count += 1
+            else:
+                if self.is_regular_full_session(current):
+                    count += 1
+            current += timedelta(days=1)
+        return count
+
+    def get_trading_days(
+        self,
+        start_date: date,
+        end_date: date,
+        include_muhurat: bool = False,
+    ) -> list[date]:
+        """Return list of trading days between start_date and end_date (inclusive of both)."""
+        days: list[date] = []
+        current = start_date
+        while current <= end_date:
+            if include_muhurat:
+                if self.is_trading_day(current):
+                    days.append(current)
+            else:
+                if self.is_regular_full_session(current):
+                    days.append(current)
+            current += timedelta(days=1)
+        return days
+
+    def get_horizon_session(
+        self,
+        start_date: date,
+        horizon_days: int = 5,
+        include_muhurat: bool = False,
+    ) -> date:
+        """
+        Advance from start_date until exactly horizon_days full trading sessions have occurred.
+        Returns the date of that horizon session.
+        """
+        current = start_date + timedelta(days=1)
+        accumulated = 0
+        while True:
+            is_valid = self.is_trading_day(current) if include_muhurat else self.is_regular_full_session(current)
+            if is_valid:
+                accumulated += 1
+                if accumulated == horizon_days:
+                    return current
+            current += timedelta(days=1)
