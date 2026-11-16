@@ -414,6 +414,7 @@ class DailyObservationScheduler:
             report = probe_upstox_connectivity(
                 access_token=token,
                 outbound_ip=outbound_ip,
+                endpoint="/v3/feed/market-data-feed/authorize",
             )
             details["upstox_report"] = report.to_dict()
             if not report.account_accessible:
@@ -770,13 +771,28 @@ class DailyObservationScheduler:
 
     def get_status(self) -> dict[str, Any]:
         """Inspect current scheduler status, process heartbeat, and next session."""
+        now = self.clock.now(IST)
         if self.status_path.exists():
             try:
-                return json.loads(self.status_path.read_text(encoding="utf-8"))
+                data = json.loads(self.status_path.read_text(encoding="utf-8"))
+                pid = data.get("pid")
+                is_running = False
+                if pid:
+                    try:
+                        os.kill(pid, 0)
+                        is_running = True
+                    except OSError:
+                        is_running = False
+                if not is_running:
+                    data["is_locked"] = False
+                    data["pid"] = None
+                    data["status"] = "STANDBY"
+                    data["current_time"] = now.isoformat()
+                    data["next_scheduled_session"] = self.get_next_scheduled_session(now)
+                return data
             except Exception:
                 pass
 
-        now = self.clock.now(IST)
         next_info = self.get_next_scheduled_session(now)
         return {
             "status": "STOPPED",

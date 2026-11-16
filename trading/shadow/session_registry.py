@@ -35,8 +35,40 @@ DEFAULT_REGISTRY_PATH = Path("data/shadow/shadow_observation_registry.json")
 HISTORICAL_CUTOFF_DATE = "2026-09-15"
 HISTORICAL_CUTOFF_TIMESTAMP = f"{HISTORICAL_CUTOFF_DATE}T10:00:00+00:00"
 ACTUAL_ENGINE_DEPLOYMENT_TIMESTAMP = "2026-11-12T18:09:00+00:00"  # 2026-11-12 23:39:00 IST
+NSE_TIMEZONE = "Asia/Kolkata"
 EXPECTED_BARS_PER_NSE_SESSION = 75  # 09:15 to 15:30 IST = 6h 15m = 375m = 75 x 5m bars
 MIN_BARS_FOR_VALID_SESSION = 70     # Tolerate at most 5 missing bars for minor tick boundary edge cases
+
+
+def to_kolkata_iso(ts: datetime | str) -> str:
+    """Format any timestamp into Asia/Kolkata timezone (+05:30) ISO format."""
+    dt = pd.to_datetime(ts)
+    if dt.tzinfo is None:
+        dt = dt.tz_localize("UTC")
+    return dt.tz_convert(NSE_TIMEZONE).isoformat()
+
+
+def get_exchange_date_ist(ts: datetime | str) -> str:
+    """Extract exchange trading date string (YYYY-MM-DD) in Asia/Kolkata timezone."""
+    dt = pd.to_datetime(ts)
+    if dt.tzinfo is None:
+        dt = dt.tz_localize("UTC")
+    return dt.tz_convert(NSE_TIMEZONE).strftime("%Y-%m-%d")
+
+
+def is_nse_market_hours(ts: datetime | str) -> bool:
+    """Check if given timestamp falls within official NSE market trading hours (09:15-15:30 IST on Mon-Fri)."""
+    dt = pd.to_datetime(ts)
+    if dt.tzinfo is None:
+        dt = dt.tz_localize("UTC")
+    ist_dt = dt.tz_convert(NSE_TIMEZONE)
+    # Weekday check (0=Mon, 4=Fri)
+    if ist_dt.weekday() > 4:
+        return False
+    time_min = ist_dt.hour * 60 + ist_dt.minute
+    market_open_min = 9 * 60 + 15   # 09:15 IST = 555
+    market_close_min = 15 * 60 + 30 # 15:30 IST = 930
+    return market_open_min <= time_min <= market_close_min
 
 
 class SessionClassification(str, Enum):
@@ -360,4 +392,58 @@ class ShadowSessionRegistryManager:
                 "C6": sum(s.get("trade_counts", {}).get("C6", 0) for s in hist_sessions),
                 "C9": sum(s.get("trade_counts", {}).get("C9", 0) for s in hist_sessions),
             },
+        }
+
+    def get_session(self, session_id_or_date: str) -> dict[str, Any] | None:
+        """Find a session record by session_id or exchange_date."""
+        reg = self.load_registry()
+        for s in reg.get("daily_sessions", []):
+            if s.get("session_id") == session_id_or_date or s.get("exchange_date") == session_id_or_date:
+                return dict(s)
+        return None
+
+    def explain_invalid_session(self, session_id_or_date: str) -> dict[str, Any]:
+        """Provide detailed forensic explanation for an invalid or incomplete session."""
+        sess = self.get_session(session_id_or_date)
+        if not sess:
+            return {
+                "session_identifier": session_id_or_date,
+                "found": False,
+                "explanation": f"Session '{session_id_or_date}' was not found in the registry.",
+            }
+        classification = sess.get("session_classification", "UNKNOWN")
+        status = sess.get("data_quality_status", "UNKNOWN")
+        incidents = sess.get("quality_incidents", [])
+        return {
+            "session_identifier": session_id_or_date,
+            "found": True,
+            "session_id": sess.get("session_id"),
+            "exchange_date": sess.get("exchange_date"),
+            "classification": classification,
+            "data_quality_status": status,
+            "quality_incidents": incidents,
+            "is_valid_prospective": classification == SessionClassification.PROSPECTIVE_VALID_SESSION.value,
+            "explanation": (
+                f"Classified as {classification} with quality status {status}. "
+                f"Incidents: {'; '.join(incidents) if incidents else 'None.'}"
+            ),
+        }
+
+    def recover_from_restart(self) -> dict[str, Any]:
+        """Safely verify integrity and recover milestone counters upon application restart."""
+        reg = self.load_registry()
+        self.save_registry(reg)  # Re-runs save_registry which strictly re-derives milestone counts
+        reloaded = self.load_registry()
+        valid_prosp = [
+            s for s in reloaded.get("daily_sessions", [])
+            if s.get("session_classification") == SessionClassification.PROSPECTIVE_VALID_SESSION.value
+            and not s.get("is_replay", False)
+        ]
+        return {
+            "status": "RECOVERED_CLEANLY",
+            "total_sessions": len(reloaded.get("daily_sessions", [])),
+            "valid_prospective_sessions": len(valid_prosp),
+            "c6_completed_prospective_sessions": reloaded["c6_milestone"]["completed_prospective_sessions"],
+            "c9_completed_prospective_trades": reloaded["c9_milestone"]["completed_prospective_trades"],
+            "recovery_timestamp": to_kolkata_iso(datetime.now(timezone.utc)),
         }

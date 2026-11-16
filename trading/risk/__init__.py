@@ -12,6 +12,17 @@ from .contracts import (
     RiskPositionTransition,
     RiskReasonCode,
 )
+from .daily_limits import (
+    DailyRiskState,
+    daily_loss_limit_reached,
+)
+from .drawdown import (
+    DrawdownResult,
+    InvalidEquityError,
+    calculate_cash_drawdown,
+    calculate_compounded_drawdown,
+    calculate_equity_drawdown,
+)
 from .engine import (
     RiskAssessment,
     RiskConfig,
@@ -39,7 +50,10 @@ from .target import build_target
 
 __all__ = [
     "CoverageStatus",
+    "DailyRiskState",
     "DataFreshnessStatus",
+    "DrawdownResult",
+    "InvalidEquityError",
     "JsonlNewsRiskStore",
     "KillSwitchState",
     "NewsRiskAssessment",
@@ -63,6 +77,9 @@ __all__ = [
     "RiskPositionTransition",
     "RiskReasonCode",
     "build_target",
+    "calculate_cash_drawdown",
+    "calculate_compounded_drawdown",
+    "calculate_equity_drawdown",
     "calculate_position_size",
     "compute_assessment_id",
     "evaluate_strategy_candidate_risk",

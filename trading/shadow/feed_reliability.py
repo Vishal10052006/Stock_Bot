@@ -63,6 +63,11 @@ class FeedTickTelemetry:
     feed_mode: str = "WEBSOCKET_STREAM"
     reconnection_event: bool = False
     is_forming: bool = True
+    instrument_key: str = ""
+    raw_payload_hash: str = ""
+    websocket_session_id: str = ""
+    data_source_classification: str = "LIVE_UPSTOX_V3_STREAM"
+    subscription_acknowledged: bool = True
 
     @property
     def receipt_latency_ms(self) -> float:
@@ -85,6 +90,7 @@ class FeedTickTelemetry:
     def to_dict(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,
+            "instrument_key": self.instrument_key,
             "exchange_timestamp": self.exchange_timestamp,
             "receipt_timestamp": self.receipt_timestamp,
             "processing_timestamp": self.processing_timestamp,
@@ -92,6 +98,10 @@ class FeedTickTelemetry:
             "volume": self.volume,
             "sequence_id": self.sequence_id,
             "feed_mode": self.feed_mode,
+            "raw_payload_hash": self.raw_payload_hash,
+            "websocket_session_id": self.websocket_session_id,
+            "data_source_classification": self.data_source_classification,
+            "subscription_acknowledged": self.subscription_acknowledged,
             "reconnection_event": self.reconnection_event,
             "is_forming": self.is_forming,
             "receipt_latency_ms": round(self.receipt_latency_ms, 2),
