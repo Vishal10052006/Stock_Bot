@@ -1,0 +1,537 @@
+{
+  "metadata": {
+    "phase": "4.5",
+    "task": "Expanded-Universe RSI Mean-Reversion Validation",
+    "authority": "OBSERVATION_ONLY",
+    "broker_enabled": false,
+    "date": "2026-11-15",
+    "dataset_cutoff": "2026-10-15",
+    "return_series_type": "PRICE_RETURN",
+    "certified_bars_path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/certified/phase4_4_1_eligible_bars.parquet",
+    "pilot_reference_path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research/derived/adjusted/derived_adjusted_daily_pilot_v2.parquet"
+  },
+  "primary_verdict": "EDGE DISAPPEARS ON EXPANDED UNIVERSE",
+  "verdict_justification": "The frozen RSI(14) < 35 mean-reversion strategy fails to generalize beyond the initial 5-stock pilot. On the expanded certified universe (10,254 bars, 7 securities, 2016-2026), overlapping net expectancy collapses from +22.40 bps on the pilot to -10.93 bps with a sub-unity profit factor of 0.93. On the new certified banking additions (AXISBANK and SBIN), the strategy generates 860 trades with an average net loss of -35.85 bps. Under discrete single-position lockout, net expectancy is merely +1.84 bps (PF=1.01), ranking at the 49.0th percentile of random entries (p = 0.5100). Furthermore, corporate action quarantine creates extreme selection bias post-2019 (80.0% of stocks quarantined), leaving only banking stocks during the 2020 COVID crash where mean-reversion suffered catastrophic drawdown.",
+  "data_coverage": {
+    "per_stock": {
+      "AXISBANK": {
+        "eligible_bars": 2667,
+        "excluded_bars": 0,
+        "total_bars": 2667,
+        "quarantine_pct": 0.0,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2026-10-15"
+      },
+      "BHARTIARTL": {
+        "eligible_bars": 0,
+        "excluded_bars": 2667,
+        "total_bars": 2667,
+        "quarantine_pct": 100.0,
+        "first_eligible": null,
+        "last_eligible": null
+      },
+      "HDFCBANK": {
+        "eligible_bars": 984,
+        "excluded_bars": 1683,
+        "total_bars": 2667,
+        "quarantine_pct": 63.10461192350956,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2019-12-31"
+      },
+      "ICICIBANK": {
+        "eligible_bars": 984,
+        "excluded_bars": 1683,
+        "total_bars": 2667,
+        "quarantine_pct": 63.10461192350956,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2019-12-31"
+      },
+      "INFY": {
+        "eligible_bars": 984,
+        "excluded_bars": 1683,
+        "total_bars": 2667,
+        "quarantine_pct": 63.10461192350956,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2019-12-31"
+      },
+      "ITC": {
+        "eligible_bars": 984,
+        "excluded_bars": 1683,
+        "total_bars": 2667,
+        "quarantine_pct": 63.10461192350956,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2019-12-31"
+      },
+      "LT": {
+        "eligible_bars": 0,
+        "excluded_bars": 2667,
+        "total_bars": 2667,
+        "quarantine_pct": 100.0,
+        "first_eligible": null,
+        "last_eligible": null
+      },
+      "RELIANCE": {
+        "eligible_bars": 0,
+        "excluded_bars": 2667,
+        "total_bars": 2667,
+        "quarantine_pct": 100.0,
+        "first_eligible": null,
+        "last_eligible": null
+      },
+      "SBIN": {
+        "eligible_bars": 2667,
+        "excluded_bars": 0,
+        "total_bars": 2667,
+        "quarantine_pct": 0.0,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2026-10-15"
+      },
+      "TCS": {
+        "eligible_bars": 984,
+        "excluded_bars": 1683,
+        "total_bars": 2667,
+        "quarantine_pct": 63.10461192350956,
+        "first_eligible": "2016-01-01",
+        "last_eligible": "2019-12-31"
+      }
+    },
+    "per_year": {
+      "2016": {
+        "eligible_bars": 1729,
+        "excluded_bars": 741,
+        "total_bars": 2470,
+        "quarantine_pct": 30.0
+      },
+      "2017": {
+        "eligible_bars": 1729,
+        "excluded_bars": 741,
+        "total_bars": 2470,
+        "quarantine_pct": 30.0
+      },
+      "2018": {
+        "eligible_bars": 1715,
+        "excluded_bars": 735,
+        "total_bars": 2450,
+        "quarantine_pct": 30.0
+      },
+      "2019": {
+        "eligible_bars": 1715,
+        "excluded_bars": 735,
+        "total_bars": 2450,
+        "quarantine_pct": 30.0
+      },
+      "2020": {
+        "eligible_bars": 504,
+        "excluded_bars": 2016,
+        "total_bars": 2520,
+        "quarantine_pct": 80.0
+      },
+      "2021": {
+        "eligible_bars": 494,
+        "excluded_bars": 1976,
+        "total_bars": 2470,
+        "quarantine_pct": 80.0
+      },
+      "2022": {
+        "eligible_bars": 494,
+        "excluded_bars": 1976,
+        "total_bars": 2470,
+        "quarantine_pct": 80.0
+      },
+      "2023": {
+        "eligible_bars": 492,
+        "excluded_bars": 1968,
+        "total_bars": 2460,
+        "quarantine_pct": 80.0
+      },
+      "2024": {
+        "eligible_bars": 498,
+        "excluded_bars": 1992,
+        "total_bars": 2490,
+        "quarantine_pct": 80.0
+      },
+      "2025": {
+        "eligible_bars": 496,
+        "excluded_bars": 1984,
+        "total_bars": 2480,
+        "quarantine_pct": 80.0
+      },
+      "2026": {
+        "eligible_bars": 388,
+        "excluded_bars": 1552,
+        "total_bars": 1940,
+        "quarantine_pct": 80.0
+      }
+    }
+  },
+  "policy_a_overlapping": {
+    "trades": 1503,
+    "gross_expectancy_bps": 24.073263885748247,
+    "gross_profit_factor": 1.1667648299293267,
+    "gross_win_rate": 0.5316034597471723,
+    "net_28bps": {
+      "expectancy_bps": -3.926736114251743,
+      "profit_factor": 0.9751578940895085,
+      "win_rate": 0.49101796407185627
+    },
+    "net_35bps": {
+      "expectancy_bps": -10.926736114251783,
+      "profit_factor": 0.9324112671432869,
+      "win_rate": 0.479707252162342
+    },
+    "net_50bps": {
+      "expectancy_bps": -25.926736114251767,
+      "profit_factor": 0.8471060711595317,
+      "win_rate": 0.4630738522954092
+    }
+  },
+  "policy_b_discrete_lockout": {
+    "trades": 454,
+    "gross_expectancy_bps": 36.83922430706656,
+    "gross_profit_factor": 1.2663787215463096,
+    "gross_win_rate": 0.5572687224669604,
+    "net_28bps": {
+      "expectancy_bps": 8.839224307066566,
+      "profit_factor": 1.0584382293721497,
+      "win_rate": 0.5176211453744494
+    },
+    "net_35bps": {
+      "expectancy_bps": 1.839224307066547,
+      "profit_factor": 1.0118931692621274,
+      "win_rate": 0.513215859030837
+    },
+    "net_50bps": {
+      "expectancy_bps": -13.160775692933443,
+      "profit_factor": 0.9188103122246162,
+      "win_rate": 0.486784140969163
+    }
+  },
+  "walk_forward_expanding_window": {
+    "folds": [
+      {
+        "fold": 1,
+        "name": "2017 OOS",
+        "test_start": "2017-01-10",
+        "test_end": "2017-12-31",
+        "trades": 227,
+        "gross_expectancy_bps": 27.615866759279978,
+        "net_expectancy_35bps": -7.3841332407200335,
+        "gross_profit_factor": 1.2930963874546544,
+        "net_profit_factor_35bps": 0.9343954317543349,
+        "win_rate_net": 0.44493392070484583,
+        "profitable": false,
+        "active_symbols": [
+          "AXISBANK",
+          "HDFCBANK",
+          "ICICIBANK",
+          "INFY",
+          "ITC",
+          "SBIN",
+          "TCS"
+        ]
+      },
+      {
+        "fold": 2,
+        "name": "2018 OOS",
+        "test_start": "2018-01-10",
+        "test_end": "2018-12-31",
+        "trades": 269,
+        "gross_expectancy_bps": 59.197153966369214,
+        "net_expectancy_35bps": 24.197153966369193,
+        "gross_profit_factor": 1.5535725069133972,
+        "net_profit_factor_35bps": 1.1950773879216374,
+        "win_rate_net": 0.483271375464684,
+        "profitable": true,
+        "active_symbols": [
+          "AXISBANK",
+          "HDFCBANK",
+          "ICICIBANK",
+          "INFY",
+          "ITC",
+          "SBIN",
+          "TCS"
+        ]
+      },
+      {
+        "fold": 3,
+        "name": "2019 OOS",
+        "test_start": "2019-01-10",
+        "test_end": "2019-12-31",
+        "trades": 232,
+        "gross_expectancy_bps": 58.14955787923134,
+        "net_expectancy_35bps": 23.149557879231306,
+        "gross_profit_factor": 1.4829284628411974,
+        "net_profit_factor_35bps": 1.1691860140239183,
+        "win_rate_net": 0.5086206896551724,
+        "profitable": true,
+        "active_symbols": [
+          "AXISBANK",
+          "HDFCBANK",
+          "ICICIBANK",
+          "INFY",
+          "ITC",
+          "SBIN",
+          "TCS"
+        ]
+      },
+      {
+        "fold": 4,
+        "name": "2020-2021 OOS",
+        "test_start": "2020-01-10",
+        "test_end": "2021-12-31",
+        "trades": 153,
+        "gross_expectancy_bps": -184.04802228254704,
+        "net_expectancy_35bps": -219.04802228254707,
+        "gross_profit_factor": 0.6010984809650539,
+        "net_profit_factor_35bps": 0.5436851345304883,
+        "win_rate_net": 0.45751633986928103,
+        "profitable": false,
+        "active_symbols": [
+          "AXISBANK",
+          "SBIN"
+        ]
+      },
+      {
+        "fold": 5,
+        "name": "2022-2023 OOS",
+        "test_start": "2022-01-10",
+        "test_end": "2023-12-31",
+        "trades": 156,
+        "gross_expectancy_bps": 95.2696785727165,
+        "net_expectancy_35bps": 60.269678572716465,
+        "gross_profit_factor": 1.7799220771391704,
+        "net_profit_factor_35bps": 1.4429488368732246,
+        "win_rate_net": 0.5833333333333334,
+        "profitable": true,
+        "active_symbols": [
+          "AXISBANK",
+          "SBIN"
+        ]
+      },
+      {
+        "fold": 6,
+        "name": "2024-2025 OOS",
+        "test_start": "2024-01-10",
+        "test_end": "2025-12-31",
+        "trades": 155,
+        "gross_expectancy_bps": 23.421425445654485,
+        "net_expectancy_35bps": -11.578574554345531,
+        "gross_profit_factor": 1.2270655602247575,
+        "net_profit_factor_35bps": 0.9029565454495636,
+        "win_rate_net": 0.5032258064516129,
+        "profitable": false,
+        "active_symbols": [
+          "AXISBANK",
+          "SBIN"
+        ]
+      }
+    ],
+    "reserve_period_2026": {
+      "period": "2026-01-01 to 2026-10-15 (Untouched Reserve)",
+      "trades": 90,
+      "gross_expectancy_bps": -49.73386853606855,
+      "net_expectancy_35bps": -84.73386853606857,
+      "net_profit_factor_35bps": 0.5033747959626865,
+      "win_rate_net": 0.34444444444444444,
+      "profitable": false
+    }
+  },
+  "benchmarks": {
+    "frozen_rsi_strategy": {
+      "name": "RSI(14) < 35 Mean-Reversion",
+      "trades": 1503,
+      "gross_expectancy_bps": 24.073263885748247,
+      "net_expectancy_35bps": -10.926736114251783,
+      "net_profit_factor_35bps": 0.9324112671432869,
+      "net_win_rate": 0.479707252162342
+    },
+    "passive_buy_and_hold": {
+      "name": "Passive Buy-and-Hold (5-day rolling)",
+      "trades": 9876,
+      "gross_expectancy_bps": 35.98154696687948,
+      "net_expectancy_35bps": 0.9815469668794571,
+      "net_profit_factor_35bps": 1.0070931678039987,
+      "net_win_rate": 0.48744430943701905
+    },
+    "simple_trend_following": {
+      "name": "Simple Trend-Following (P > SMA50)",
+      "trades": 6138,
+      "gross_expectancy_bps": 25.787735057218832,
+      "net_expectancy_35bps": -9.21226494278119,
+      "net_profit_factor_35bps": 0.9312663659726429,
+      "net_win_rate": 0.47735418703160637
+    },
+    "momentum_10d": {
+      "name": "10-Day Momentum Baseline (ret_10d > 0)",
+      "trades": 5451,
+      "gross_expectancy_bps": 27.90377839460307,
+      "net_expectancy_35bps": -7.096221605396952,
+      "net_profit_factor_35bps": 0.9472664923174675,
+      "net_win_rate": 0.47532562832507796
+    },
+    "random_entry_1000_sims": {
+      "name": "Random-Entry Baseline (1,000 Simulations)",
+      "simulations": 1000,
+      "sample_size": 1503,
+      "mean_net_bps": 0.7724781104199077,
+      "ci_95_net_bps": [
+        -17.229035295349334,
+        19.589273303667103
+      ],
+      "rsi_empirical_percentile": 11.3,
+      "empirical_p_value": 0.887
+    }
+  },
+  "statistical_inference": {
+    "sample_size": 1503,
+    "mean_net_bps": -10.926736114251783,
+    "iid": {
+      "standard_error_bps": 12.259757586526723,
+      "t_statistic": -0.891268529343524,
+      "p_value": 0.37292787528773474
+    },
+    "newey_west_hac_l5": {
+      "standard_error_bps": 22.965004542860385,
+      "t_statistic": -0.47579943186420176,
+      "p_value": 0.6342864670330877
+    },
+    "stock_clustered": {
+      "clusters_count": 7,
+      "standard_error_bps": 17.230610568218,
+      "t_statistic": -0.634146774485533,
+      "p_value": 0.54938280836897
+    },
+    "moving_block_bootstrap": {
+      "iterations": 1000,
+      "block_length": 5,
+      "ci_95_bps": [
+        -51.315288780678905,
+        31.137192527810498
+      ],
+      "probability_mean_greater_than_zero": 0.307
+    }
+  },
+  "cross_sectional_robustness": {
+    "stock_breakdown": {
+      "AXISBANK": {
+        "trades": 401,
+        "gross_expectancy_bps": 14.318522050126738,
+        "net_expectancy_35bps": -20.68147794987328,
+        "gross_profit_factor": 1.072764952479917,
+        "net_profit_factor_35bps": 0.9029462885004788,
+        "win_rate_net": 0.516209476309227,
+        "total_net_return_bps": -8293.272657899184
+      },
+      "HDFCBANK": {
+        "trades": 84,
+        "gross_expectancy_bps": 49.28170114206866,
+        "net_expectancy_35bps": 14.28170114206866,
+        "gross_profit_factor": 1.7158473625721358,
+        "net_profit_factor_35bps": 1.1652939852907511,
+        "win_rate_net": 0.47619047619047616,
+        "total_net_return_bps": 1199.6628959337675
+      },
+      "ICICIBANK": {
+        "trades": 131,
+        "gross_expectancy_bps": 84.16737165094943,
+        "net_expectancy_35bps": 49.16737165094941,
+        "gross_profit_factor": 1.7431714283860476,
+        "net_profit_factor_35bps": 1.3774649875014071,
+        "win_rate_net": 0.4961832061068702,
+        "total_net_return_bps": 6440.925686274372
+      },
+      "INFY": {
+        "trades": 120,
+        "gross_expectancy_bps": 132.98135035369882,
+        "net_expectancy_35bps": 97.9813503536988,
+        "gross_profit_factor": 2.875759862018203,
+        "net_profit_factor_35bps": 2.1243503098488965,
+        "win_rate_net": 0.5,
+        "total_net_return_bps": 11757.762042443856
+      },
+      "ITC": {
+        "trades": 148,
+        "gross_expectancy_bps": 0.6375818069948775,
+        "net_expectancy_35bps": -34.36241819300514,
+        "gross_profit_factor": 1.0067901920229338,
+        "net_profit_factor_35bps": 0.6978095202691909,
+        "win_rate_net": 0.39864864864864863,
+        "total_net_return_bps": -5085.6378925647605
+      },
+      "SBIN": {
+        "trades": 459,
+        "gross_expectancy_bps": -14.093640797591734,
+        "net_expectancy_35bps": -49.09364079759175,
+        "gross_profit_factor": 0.9174803957529168,
+        "net_profit_factor_35bps": 0.7392876358171602,
+        "win_rate_net": 0.47058823529411764,
+        "total_net_return_bps": -22533.981126094615
+      },
+      "TCS": {
+        "trades": 160,
+        "gross_expectancy_bps": 35.57285420116348,
+        "net_expectancy_35bps": 0.572854201163462,
+        "gross_profit_factor": 1.3420386763935352,
+        "net_profit_factor_35bps": 1.0047023025516058,
+        "win_rate_net": 0.4625,
+        "total_net_return_bps": 91.65667218615393
+      }
+    },
+    "exclusion_experiments": {
+      "all_7_eligible_stocks": {
+        "trades": 1503,
+        "net_expectancy_35bps": -10.926736114251783,
+        "net_profit_factor": 0.9324112671432869
+      },
+      "strongest_stock_excluded_infy": {
+        "trades": 1383,
+        "net_expectancy_35bps": -20.3764616212323,
+        "net_profit_factor": 0.8788060504249811
+      },
+      "weakest_stock_excluded_sbin": {
+        "trades": 1044,
+        "net_expectancy_35bps": 5.853540944802879,
+        "net_profit_factor": 1.039036012577967
+      },
+      "pilot_5_stocks_alone": {
+        "trades": 643,
+        "net_expectancy_35bps": 22.401818669165454,
+        "net_profit_factor": 1.2025934137797456
+      },
+      "new_2_stocks_alone_axis_sbin": {
+        "trades": 860,
+        "net_expectancy_35bps": -35.84564393487651,
+        "net_profit_factor": 0.8206494523880732
+      }
+    }
+  },
+  "portfolio_risk": {
+    "tail_risk": {
+      "one_trade_var_95_pct": -6.5794640135616005,
+      "one_trade_cvar_95_pct": -11.8128446696699,
+      "max_drawdown_compounded_pct": -99.89329288446785
+    },
+    "concurrency": {
+      "max_concurrent_positions": 29,
+      "average_concurrent_positions": 2.8733256792958284,
+      "p75_concurrent_positions": 5.0,
+      "p95_concurrent_positions": 11.0
+    }
+  },
+  "regime_conditioned": {
+    "Bullish Dip (P > SMA50)": {
+      "trades": 129,
+      "gross_expectancy_bps": 47.560339023476146,
+      "net_expectancy_35bps": 12.560339023476123,
+      "net_profit_factor_35bps": 1.1095763421867906,
+      "win_rate_net": 0.5271317829457365
+    },
+    "Downtrending (P <= SMA50)": {
+      "trades": 1374,
+      "gross_expectancy_bps": 21.86814547762096,
+      "net_expectancy_35bps": -13.13185452237907,
+      "net_profit_factor_35bps": 0.9209311904230801,
+      "win_rate_net": 0.475254730713246
+    }
+  }
+}

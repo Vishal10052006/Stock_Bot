@@ -1,0 +1,38 @@
+{
+  "verification_timestamp": "2026-11-16T19:15:00+05:30",
+  "governance_mode": "OBSERVATION_ONLY",
+  "live_broker_enabled": false,
+  "models": {
+    "Candidate_1_Ridge_5d": {
+      "filename": "candidate1_ridge_5d.joblib",
+      "expected_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "actual_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "integrity_verified": true
+    },
+    "Candidate_2_Logistic_5d": {
+      "filename": "candidate2_logistic_5d.joblib",
+      "expected_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "actual_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "integrity_verified": true
+    },
+    "Candidate_3_HistGBM_5d": {
+      "filename": "candidate3_histgbm_5d.joblib",
+      "expected_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "actual_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "integrity_verified": true
+    },
+    "Candidate_4_Family_E_Rel_Strength": {
+      "filename": "candidate4_family_e_rel_strength.json",
+      "expected_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "actual_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "integrity_verified": true
+    },
+    "Candidate_5_Downside_Risk_Logistic": {
+      "filename": "candidate5_downside_risk_logistic.joblib",
+      "expected_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "actual_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "integrity_verified": true
+    }
+  },
+  "all_models_valid": true
+}

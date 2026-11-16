@@ -1,0 +1,261 @@
+{
+  "report_metadata": {
+    "report_id": "DOC-PHASE4-SWING-RESEARCH-001",
+    "timestamp_utc": "2026-11-15T09:23:00Z",
+    "role": "Principal Quantitative Researcher, Swing Trading Researcher, Financial ML Engineer and Market Risk Architect",
+    "phase": "PHASE_4_SWING_SIGNAL_VIABILITY_RESEARCH",
+    "authoritative_verdict": "PROMISING SWING EDGE \u2014 MORE VALIDATION REQUIRED",
+    "governance": {
+      "live_broker_enabled": false,
+      "authority": "OBSERVATION_ONLY",
+      "production_promotion": false,
+      "datasets_certified": "data/research/derived/adjusted/derived_adjusted_daily_pilot_v2.parquet"
+    }
+  },
+  "dataset_summary": {
+    "total_bars": 4920,
+    "trading_sessions": 984,
+    "symbols": ["HDFCBANK", "ICICIBANK", "INFY", "ITC", "TCS"],
+    "date_range": {
+      "start": "2016-01-01",
+      "end": "2019-12-31"
+    },
+    "corporate_actions_model": "CA_MODEL_V3",
+    "return_series_type": "PRICE_RETURN",
+    "anomalies_detected": {
+      "negative_prices": 0,
+      "high_low_inversions": 0,
+      "missing_sessions": 0
+    }
+  },
+  "holding_horizon_excursions": {
+    "1d": {
+      "samples": 4915,
+      "mean_ret_bps": 6.47,
+      "median_ret_bps": 1.82,
+      "std_ret_bps": 140.2,
+      "p10_ret_bps": -173.2,
+      "p25_ret_bps": -68.9,
+      "p75_ret_bps": 77.4,
+      "p90_ret_bps": 183.1,
+      "prob_positive": 0.5044,
+      "mean_mfe_bps": 109.9,
+      "mean_mae_bps": -96.9,
+      "mfe_mae_ratio": 1.134
+    },
+    "2d": {
+      "samples": 4910,
+      "mean_ret_bps": 13.24,
+      "median_ret_bps": 5.93,
+      "std_ret_bps": 198.5,
+      "p10_ret_bps": -250.2,
+      "p25_ret_bps": -103.2,
+      "p75_ret_bps": 117.8,
+      "p90_ret_bps": 269.4,
+      "prob_positive": 0.5128,
+      "mean_mfe_bps": 161.8,
+      "mean_mae_bps": -142.1,
+      "mfe_mae_ratio": 1.139
+    },
+    "3d": {
+      "samples": 4905,
+      "mean_ret_bps": 20.00,
+      "median_ret_bps": 13.84,
+      "std_ret_bps": 242.3,
+      "p10_ret_bps": -310.8,
+      "p25_ret_bps": -126.7,
+      "p75_ret_bps": 154.9,
+      "p90_ret_bps": 340.5,
+      "prob_positive": 0.5276,
+      "mean_mfe_bps": 202.5,
+      "mean_mae_bps": -175.6,
+      "mfe_mae_ratio": 1.153
+    },
+    "5d": {
+      "samples": 4895,
+      "mean_ret_bps": 33.72,
+      "median_ret_bps": 21.84,
+      "std_ret_bps": 314.1,
+      "p10_ret_bps": -405.5,
+      "p25_ret_bps": -167.9,
+      "p75_ret_bps": 218.4,
+      "p90_ret_bps": 456.9,
+      "prob_positive": 0.5303,
+      "mean_mfe_bps": 269.2,
+      "mean_mae_bps": -227.7,
+      "mfe_mae_ratio": 1.182
+    }
+  },
+  "overnight_gap_risk": {
+    "mean_gap_bps": 9.58,
+    "median_gap_bps": 10.02,
+    "std_gap_bps": 77.21,
+    "p05_gap_bps": -92.59,
+    "p25_gap_bps": -29.80,
+    "p75_gap_bps": 48.90,
+    "p95_gap_bps": 100.49,
+    "pct_gap_down_gt_100bps": 4.31,
+    "pct_gap_down_gt_200bps": 1.08,
+    "pct_gap_up_gt_100bps": 5.05,
+    "pct_gap_up_gt_200bps": 1.48
+  },
+  "barrier_analysis": {
+    "1.0_ATR_Target_1.0_ATR_Stop": {
+      "valid_samples": 4895,
+      "target_hits": 2187,
+      "stop_hits": 1863,
+      "timeouts": 845,
+      "p_target_hit": 0.4468,
+      "p_stop_hit": 0.3805,
+      "p_timeout": 0.1727,
+      "target_to_stop_ratio": 1.174,
+      "avg_gap_penalty_bps": 119.44
+    },
+    "1.5_ATR_Target_1.0_ATR_Stop": {
+      "valid_samples": 4895,
+      "target_hits": 1410,
+      "stop_hits": 1980,
+      "timeouts": 1505,
+      "p_target_hit": 0.2880,
+      "p_stop_hit": 0.4046,
+      "p_timeout": 0.3075,
+      "target_to_stop_ratio": 0.712,
+      "avg_gap_penalty_bps": 121.66
+    },
+    "2.0_ATR_Target_1.0_ATR_Stop": {
+      "valid_samples": 4895,
+      "target_hits": 881,
+      "stop_hits": 2038,
+      "timeouts": 1976,
+      "p_target_hit": 0.1799,
+      "p_stop_hit": 0.4164,
+      "p_timeout": 0.4037,
+      "target_to_stop_ratio": 0.432,
+      "avg_gap_penalty_bps": 122.18
+    },
+    "2.0_ATR_Target_1.5_ATR_Stop": {
+      "valid_samples": 4895,
+      "target_hits": 932,
+      "stop_hits": 1232,
+      "timeouts": 2731,
+      "p_target_hit": 0.1905,
+      "p_stop_hit": 0.2518,
+      "p_timeout": 0.5578,
+      "target_to_stop_ratio": 0.757,
+      "avg_gap_penalty_bps": 123.62
+    }
+  },
+  "feature_stability_psi": {
+    "ret_1d": {"psi": 0.0048, "status": "STABLE"},
+    "ret_3d": {"psi": 0.0079, "status": "STABLE"},
+    "ret_5d": {"psi": 0.0093, "status": "STABLE"},
+    "ret_10d": {"psi": 0.0193, "status": "STABLE"},
+    "ret_20d": {"psi": 0.0120, "status": "STABLE"},
+    "norm_atr14": {"psi": 0.0386, "status": "STABLE"},
+    "hist_vol20": {"psi": 0.0567, "status": "STABLE"},
+    "price_to_sma20": {"psi": 0.0175, "status": "STABLE"},
+    "price_to_sma50": {"psi": 0.0178, "status": "STABLE"},
+    "sma20_to_sma50": {"psi": 0.0094, "status": "STABLE"},
+    "volume_expansion": {"psi": 0.0145, "status": "STABLE"},
+    "rsi14": {"psi": 0.0048, "status": "STABLE"},
+    "overnight_gap": {"psi": 0.0118, "status": "STABLE"}
+  },
+  "benchmark_comparisons": {
+    "Buy_and_Hold": {
+      "trades": 4650,
+      "gross_expectancy_bps": 35.85,
+      "gross_profit_factor": 1.35,
+      "net_by_friction": {
+        "0bps": {"net_expectancy_bps": 35.85, "win_rate": 0.531, "profit_factor": 1.35},
+        "14bps": {"net_expectancy_bps": 21.85, "win_rate": 0.509, "profit_factor": 1.20},
+        "28bps": {"net_expectancy_bps": 7.85, "win_rate": 0.485, "profit_factor": 1.07},
+        "35bps": {"net_expectancy_bps": 0.85, "win_rate": 0.473, "profit_factor": 1.01, "p_value": 0.8577},
+        "50bps": {"net_expectancy_bps": -14.15, "win_rate": 0.449, "profit_factor": 0.88}
+      }
+    },
+    "Trend_Following_SMA50": {
+      "trades": 2922,
+      "gross_expectancy_bps": 20.01,
+      "gross_profit_factor": 1.19,
+      "net_by_friction": {
+        "0bps": {"net_expectancy_bps": 20.01, "win_rate": 0.521, "profit_factor": 1.19},
+        "14bps": {"net_expectancy_bps": 6.01, "win_rate": 0.496, "profit_factor": 1.05},
+        "28bps": {"net_expectancy_bps": -7.99, "win_rate": 0.471, "profit_factor": 0.93},
+        "35bps": {"net_expectancy_bps": -14.99, "win_rate": 0.457, "profit_factor": 0.88, "p_value": 0.0078},
+        "50bps": {"net_expectancy_bps": -29.99, "win_rate": 0.431, "profit_factor": 0.77}
+      }
+    },
+    "Momentum_10d_SMA20": {
+      "trades": 2316,
+      "gross_expectancy_bps": 25.47,
+      "gross_profit_factor": 1.25,
+      "net_by_friction": {
+        "0bps": {"net_expectancy_bps": 25.47, "win_rate": 0.526, "profit_factor": 1.25},
+        "14bps": {"net_expectancy_bps": 11.47, "win_rate": 0.503, "profit_factor": 1.10},
+        "28bps": {"net_expectancy_bps": -2.53, "win_rate": 0.480, "profit_factor": 0.98},
+        "35bps": {"net_expectancy_bps": -9.53, "win_rate": 0.468, "profit_factor": 0.92, "p_value": 0.1430},
+        "50bps": {"net_expectancy_bps": -24.53, "win_rate": 0.443, "profit_factor": 0.81}
+      }
+    },
+    "Mean_Reversion_RSI35": {
+      "trades": 643,
+      "gross_expectancy_bps": 57.40,
+      "gross_profit_factor": 1.62,
+      "net_by_friction": {
+        "0bps": {"net_expectancy_bps": 57.40, "win_rate": 0.569, "profit_factor": 1.62},
+        "14bps": {"net_expectancy_bps": 43.40, "win_rate": 0.547, "profit_factor": 1.43},
+        "28bps": {"net_expectancy_bps": 29.40, "win_rate": 0.527, "profit_factor": 1.28},
+        "35bps": {"net_expectancy_bps": 22.40, "win_rate": 0.518, "profit_factor": 1.20, "p_value": 0.0859},
+        "50bps": {"net_expectancy_bps": 7.40, "win_rate": 0.493, "profit_factor": 1.06}
+      }
+    }
+  },
+  "walk_forward_folds": [
+    {
+      "fold": 1,
+      "train_period": "2016-01-01 to 2016-12-31",
+      "test_period": "2017-01-10 to 2017-12-31",
+      "oos_trades": 606,
+      "gross_expectancy_bps": 25.02,
+      "net_expectancy_35bps": -9.98,
+      "gross_profit_factor": 1.28,
+      "net_profit_factor_35bps": 0.91,
+      "profitable_gross": true,
+      "profitable_net_35": false
+    },
+    {
+      "fold": 2,
+      "train_period": "2016-01-01 to 2017-12-31",
+      "test_period": "2018-01-10 to 2018-12-31",
+      "oos_trades": 558,
+      "gross_expectancy_bps": 36.36,
+      "net_expectancy_35bps": 1.36,
+      "gross_profit_factor": 1.36,
+      "net_profit_factor_35bps": 1.01,
+      "profitable_gross": true,
+      "profitable_net_35": true
+    },
+    {
+      "fold": 3,
+      "train_period": "2016-01-01 to 2018-12-31",
+      "test_period": "2019-01-10 to 2019-12-31",
+      "oos_trades": 507,
+      "gross_expectancy_bps": -0.48,
+      "net_expectancy_35bps": -35.48,
+      "gross_profit_factor": 1.00,
+      "net_profit_factor_35bps": 0.72,
+      "profitable_gross": false,
+      "profitable_net_35": false
+    }
+  ],
+  "portfolio_simulation": {
+    "initial_equity_inr": 100000.0,
+    "final_equity_inr": 99399.18,
+    "total_return_pct": -0.60,
+    "cagr_pct": -0.15,
+    "max_drawdown_pct": -12.83,
+    "total_trades": 520,
+    "max_positions": 5,
+    "allocation_per_position_pct": 20.0
+  }
+}

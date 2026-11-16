@@ -1,0 +1,430 @@
+{
+  "audit_metadata": {
+    "role": "Independent Quantitative Research Auditor & Financial ML Systems Engineer",
+    "status": "AUDIT_COMPLETE",
+    "decision": "PHASE10 METRICS PARTIALLY VERIFIED",
+    "governance": {
+      "live_broker_enabled": false,
+      "authority": "OBSERVATION_ONLY",
+      "phase9_model_preserved": true,
+      "phase10_artifacts_preserved": true
+    }
+  },
+  "accounting_audit": {
+    "reported_gross_edge_discrepancy": {
+      "0.0_bps_friction": {
+        "reported_gross_bps": 3.07,
+        "reported_net_bps": 3.07,
+        "win_rate": 55.17
+      },
+      "7.0_bps_friction": {
+        "reported_gross_bps": 1.46,
+        "reported_net_bps": -5.54,
+        "win_rate": 42.07
+      },
+      "14.0_bps_friction": {
+        "reported_gross_bps": -0.73,
+        "reported_net_bps": -14.73,
+        "win_rate": 29.17
+      },
+      "20.0_bps_friction": {
+        "reported_gross_bps": -1.89,
+        "reported_net_bps": -21.89,
+        "win_rate": 22.11
+      }
+    },
+    "root_cause_mechanisms": [
+      {
+        "mechanism": "Entry Slippage Baked Into Fill Price",
+        "explanation": "actual_fill was calculated with adverse entry slippage (0.5 * slippage_pct). pnl_pct was then computed as (exit_p - actual_fill) / actual_fill and labeled gross_ret. Thus, gross_ret was actually post-entry-slippage return, causing it to fall by ~0.5 * slippage_pct on every trade."
+      },
+      {
+        "mechanism": "Barrier Shift",
+        "explanation": "Stop loss and target levels were calculated from actual_fill. As actual_fill worsened, targets shifted farther away and stop losses shifted closer to the market, altering exit barrier hits on marginal trades."
+      },
+      {
+        "mechanism": "Double-Counting of Slippage in Net Return",
+        "explanation": "net_ret was computed as gross_ret - total_cost_pct, where total_cost_pct already included full roundtrip slippage_bps. Therefore, roundtrip slippage was deducted at approximately 1.5x effective weight."
+      }
+    ],
+    "corrected_accounting_definitions": {
+      "pre_cost_gross_market_return": "Direction * (P_exit_benchmark - P_entry_benchmark) / P_entry_benchmark",
+      "entry_slippage_return": "|P_fill_actual - P_entry_benchmark| / P_entry_benchmark",
+      "exit_slippage_return": "|P_exit_actual - P_exit_benchmark| / P_entry_benchmark",
+      "statutory_brokerage_fees": "Brokerage + STT + Exchange + SEBI + GST",
+      "net_realized_return": "PreCostGrossMarketReturn - EntrySlippage - ExitSlippage - StatutoryFees"
+    }
+  },
+  "temperature_scaling_audit": {
+    "mathematical_verification": {
+      "temperature_strictly_positive": true,
+      "probabilities_sum_to_one": true,
+      "finiteness_guaranteed": true,
+      "argmax_invariance_proven": true,
+      "pairwise_ranking_preserved": true
+    },
+    "recall_divergence_cause": {
+      "argmax_recall_raw": {
+        "LONG": 33.11,
+        "SHORT": 67.4,
+        "NO_EDGE": 26.55
+      },
+      "argmax_recall_temp_scaled": {
+        "LONG": 33.11,
+        "SHORT": 67.4,
+        "NO_EDGE": 26.55
+      },
+      "static_threshold_raw_counts": {
+        "LONG": 352,
+        "SHORT": 644,
+        "NO_EDGE": 438
+      },
+      "static_threshold_temp_scaled_counts": {
+        "LONG": 48,
+        "SHORT": 0,
+        "NO_EDGE": 1386
+      },
+      "explanation": "Argmax recall is strictly invariant to temperature scaling. The reported reduction in predicted LONGs under static threshold (0.40) was caused by probability smoothing towards uniform (1/3) at T=10.0, which compressed probabilities below the fixed 0.40 cutoff."
+    }
+  },
+  "partition_and_regime_audit": {
+    "partitions": {
+      "train": {
+        "dates": [
+          "2026-06-29",
+          "2026-07-15"
+        ],
+        "rows": 2834,
+        "symbols": 25
+      },
+      "val": {
+        "dates": [
+          "2026-08-05"
+        ],
+        "rows": 1436,
+        "symbols": 25
+      },
+      "cal": {
+        "dates": [
+          "2026-08-26"
+        ],
+        "rows": 1443,
+        "symbols": 25
+      },
+      "test": {
+        "dates": [
+          "2026-09-11"
+        ],
+        "rows": 1434,
+        "symbols": 25
+      }
+    },
+    "symbol_sampling_variance": {
+      "total_unique_symbols_across_dataset": 70,
+      "symbols_per_session": 25,
+      "symbol_overlap_range": "5 to 14 common symbols between any session pair"
+    },
+    "regime_diversity_verdict": "INSUFFICIENT (5 discrete trading days cannot represent multi-month bull/bear/choppy market regimes)"
+  },
+  "feature_drift_audit": {
+    "ks_test_drift_count_p01": 35,
+    "psi_summary": {
+      "stable_psi_under_0_10": 22,
+      "moderate_psi_0_10_to_0_25": 7,
+      "significant_psi_over_0_25": 11
+    },
+    "drift_type_breakdown": {
+      "covariate_drift": "Concentrated in macro volatility (market_volatility_20, PSI=3.84) and cumulative index returns (market_return_12, PSI=2.83)",
+      "structural_stability": "Individual stock price action features (rsi_14, macd_histogram, retest_up/down, higher_high/low) are structurally stable (PSI < 0.10)"
+    },
+    "feature_table": [
+      {
+        "feature": "price_ema_9_distance_pct",
+        "ks_stat": 0.037537807988078487,
+        "ks_pval": 0.1322435127872101,
+        "psi": 0.06423538424802618,
+        "status": "STABLE"
+      },
+      {
+        "feature": "price_ema_20_distance_pct",
+        "ks_stat": 0.09312600825402628,
+        "ks_pval": 1.214248528966264e-07,
+        "psi": 0.09560412153491382,
+        "status": "STABLE"
+      },
+      {
+        "feature": "price_ema_50_distance_pct",
+        "ks_stat": 0.16421388420543914,
+        "ks_pval": 6.869813342553158e-23,
+        "psi": 0.21334945246958442,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "ema_9_20_distance_pct",
+        "ks_stat": 0.13928792536139656,
+        "ks_pval": 1.4207570237901025e-16,
+        "psi": 0.19748856038159227,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "ema_20_50_distance_pct",
+        "ks_stat": 0.17156977093255932,
+        "ks_pval": 5.910759432909279e-25,
+        "psi": 0.3463366081694197,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "rsi_14",
+        "ks_stat": 0.1047658980559828,
+        "ks_pval": 1.4751076139159578e-09,
+        "psi": 0.1332314786406835,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "macd_histogram",
+        "ks_stat": 0.07592700314668765,
+        "ks_pval": 3.16937932120589e-05,
+        "psi": 0.0539876281943545,
+        "status": "STABLE"
+      },
+      {
+        "feature": "roc_14",
+        "ks_stat": 0.06126444282369192,
+        "ks_pval": 0.0014876504051892872,
+        "psi": 0.08201599608860381,
+        "status": "STABLE"
+      },
+      {
+        "feature": "vwap_distance_pct",
+        "ks_stat": 0.18691393312329171,
+        "ks_pval": 1.464601457269002e-29,
+        "psi": 0.29284492111831256,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "atr_normalized",
+        "ks_stat": 0.1401373440066772,
+        "ks_pval": 9.0078984710401e-17,
+        "psi": 0.20032980965280123,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "bb_width_normalized",
+        "ks_stat": 0.12978683824332737,
+        "ks_pval": 1.919784702988272e-14,
+        "psi": 0.08143561741840077,
+        "status": "STABLE"
+      },
+      {
+        "feature": "realized_volatility_20",
+        "ks_stat": 0.09395131246499722,
+        "ks_pval": 9.036377559905593e-08,
+        "psi": 0.2479950956599185,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "rvol_20",
+        "ks_stat": 0.043225369566009086,
+        "ks_pval": 0.05486879490035797,
+        "psi": 0.009794505820369604,
+        "status": "STABLE"
+      },
+      {
+        "feature": "volume_change_1",
+        "ks_stat": 0.021434287182243106,
+        "ks_pval": 0.7631036741962596,
+        "psi": 0.004650760781694967,
+        "status": "STABLE"
+      },
+      {
+        "feature": "distance_to_support_pct",
+        "ks_stat": 0.10562368293357505,
+        "ks_pval": 1.043973585720053e-09,
+        "psi": 0.06645330049253488,
+        "status": "STABLE"
+      },
+      {
+        "feature": "distance_to_resistance_pct",
+        "ks_stat": 0.06517590249500738,
+        "ks_pval": 0.0005774722545394937,
+        "psi": 0.07911467940862571,
+        "status": "STABLE"
+      },
+      {
+        "feature": "previous_day_high_distance_pct",
+        "ks_stat": 0.2505666892062808,
+        "ks_pval": 5.19509981595066e-53,
+        "psi": 0.4155735893024387,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "previous_day_low_distance_pct",
+        "ks_stat": 0.22110278753017992,
+        "ks_pval": 2.8029280095919914e-41,
+        "psi": 0.49325816176049675,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "opening_range_high_distance_pct",
+        "ks_stat": 0.07651323833200041,
+        "ks_pval": 3.8309636979647985e-05,
+        "psi": 0.12615334465188832,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "opening_range_low_distance_pct",
+        "ks_stat": 0.18035597264739062,
+        "ks_pval": 1.1433913355852097e-26,
+        "psi": 0.4748003106368369,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "opening_range_width_normalized",
+        "ks_stat": 0.1668485533768549,
+        "ks_pval": 7.167702735288827e-23,
+        "psi": 0.9814308587611384,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "swing_high_distance_pct",
+        "ks_stat": 0.05300303448167254,
+        "ks_pval": 0.00905838213898068,
+        "psi": 0.08292865012636579,
+        "status": "STABLE"
+      },
+      {
+        "feature": "swing_low_distance_pct",
+        "ks_stat": 0.0425354014659608,
+        "ks_pval": 0.061452440935554346,
+        "psi": 0.013701845185311794,
+        "status": "STABLE"
+      },
+      {
+        "feature": "retest_up",
+        "ks_stat": 0.023840809300100574,
+        "ks_pval": 0.6396300771109373,
+        "psi": 0.010554314147623296,
+        "status": "STABLE"
+      },
+      {
+        "feature": "retest_down",
+        "ks_stat": 0.021639998070845157,
+        "ks_pval": 0.7528608029182032,
+        "psi": 0.010034428990854197,
+        "status": "STABLE"
+      },
+      {
+        "feature": "retest_distance_pct",
+        "ks_stat": 0.07022596366858663,
+        "ks_pval": 0.7224162093895321,
+        "psi": 0.023285148994553622,
+        "status": "STABLE"
+      },
+      {
+        "feature": "higher_high",
+        "ks_stat": 0.023780769279982406,
+        "ks_pval": 0.6427561376506792,
+        "psi": 0.0023256308283637643,
+        "status": "STABLE"
+      },
+      {
+        "feature": "lower_low",
+        "ks_stat": 0.027645968607927784,
+        "ks_pval": 0.45020541976023126,
+        "psi": 0.00316910714512299,
+        "status": "STABLE"
+      },
+      {
+        "feature": "higher_low",
+        "ks_stat": 0.01652724586585097,
+        "ks_pval": 0.9521049874514946,
+        "psi": 0.0010956416156285924,
+        "status": "STABLE"
+      },
+      {
+        "feature": "lower_high",
+        "ks_stat": 0.028673538788313635,
+        "ks_pval": 0.4042245998195561,
+        "psi": 0.003295983258103715,
+        "status": "STABLE"
+      },
+      {
+        "feature": "market_return_1",
+        "ks_stat": 0.14744106481467814,
+        "ks_pval": 1.5934243456861065e-18,
+        "psi": 0.1344773531672017,
+        "status": "MODERATE"
+      },
+      {
+        "feature": "market_return_3",
+        "ks_stat": 0.16066266465483392,
+        "ks_pval": 6.325901075481319e-22,
+        "psi": 0.3870210368771104,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "market_return_12",
+        "ks_stat": 0.2702263508758461,
+        "ks_pval": 1.0835211165532537e-61,
+        "psi": 2.8304515157500982,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "market_volatility_20",
+        "ks_stat": 0.3152022315202232,
+        "ks_pval": 3.641149084209736e-84,
+        "psi": 3.841531376714143,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "sector_return_1",
+        "ks_stat": 0.08045619899246731,
+        "ks_pval": 0.006134718930658407,
+        "psi": 0.024246464780678132,
+        "status": "STABLE"
+      },
+      {
+        "feature": "sector_return_3",
+        "ks_stat": 0.12698673447037867,
+        "ks_pval": 1.1416195727899275e-06,
+        "psi": 0.0639399418635791,
+        "status": "STABLE"
+      },
+      {
+        "feature": "sector_return_12",
+        "ks_stat": 0.25432462931748706,
+        "ks_pval": 1.3770262310117878e-25,
+        "psi": 0.287615475235267,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "sector_volatility_20",
+        "ks_stat": 0.17602181717757526,
+        "ks_pval": 1.9893478650251386e-12,
+        "psi": 0.4271940263571407,
+        "status": "SIGNIFICANT"
+      },
+      {
+        "feature": "stock_vs_market_return_1",
+        "ks_stat": 0.03853191323921801,
+        "ks_pval": 0.11441575326196309,
+        "psi": 0.01226567115466572,
+        "status": "STABLE"
+      },
+      {
+        "feature": "stock_vs_sector_return_1",
+        "ks_stat": 0.11364978239960377,
+        "ks_pval": 1.9863854226705464e-05,
+        "psi": 0.06169540300932423,
+        "status": "STABLE"
+      }
+    ]
+  },
+  "walk_forward_design": {
+    "data_source": "paper/sessions/H18_RESEARCH/h18_strategy_ready_p1_p2_p3.parquet",
+    "available_bars": 165350,
+    "available_trading_days": 221,
+    "design_structure": "5-fold expanding window with 40-day train, 10-day val, 10-day cal, 10-day test, and 1-day embargos",
+    "minimum_additional_data_required_days": 60
+  }
+}

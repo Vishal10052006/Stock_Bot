@@ -1,0 +1,20 @@
+{
+  "manifest_version": "1.0",
+  "description": "Auditable record of all market bars excluded from certified research and underlying reasons",
+  "total_excluded_bars": 16416,
+  "exclusion_reasons_breakdown": {
+    "Valid Bhavcopy observation; secondary corporate action or horizon validation pending": 9867,
+    "L&T 1:2 bonus issue on 2017-07-13 requires formal circular update into master manifest": 2297,
+    "Unresolved low-dilution rights issue (NSE/CMTR/40842) and partly-paid rights issue (NSE/CMTR/49805)": 1850,
+    "Unresolved multi-stage partly-paid rights issue (NSE/CMTR/44365) and JFSL demerger valuation ambiguity (NSE/CMTR/57608)": 1601,
+    "Unresolved ITC Hotels demerger pending listing price discovery circular": 504,
+    "Unresolved -50.4% price discontinuity on 2025-08-26 pending exchange circular acquisition": 297
+  },
+  "quarantined_by_symbol": {
+    "LT": 2297,
+    "BHARTIARTL": 1850,
+    "RELIANCE": 1601,
+    "ITC": 504,
+    "HDFCBANK": 297
+  }
+}

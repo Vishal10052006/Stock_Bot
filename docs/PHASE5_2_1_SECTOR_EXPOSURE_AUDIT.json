@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "audit_phase": "5.2.1",
+    "task": "Sector Exposure & Concentration Forensic Audit",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "trade_count_concentration": {
+    "Banking": 0.8,
+    "Information_Technology": 0.1024390243902439,
+    "FMCG": 0.0975609756097561
+  },
+  "capital_exposure_concentration": {
+    "maximum_simultaneous_banking_positions": 1,
+    "maximum_banking_capital_exposure_inr": 199999.8,
+    "maximum_banking_capital_exposure_pct": 19.999979999999997,
+    "average_banking_capital_exposure_inr": 183006.5606037152,
+    "average_banking_capital_exposure_pct": 18.30065606037152,
+    "days_exceeding_35pct_sector_cap": 0,
+    "sector_cap_enforcement_status": "STRICTLY_ENFORCED"
+  },
+  "rejection_analysis": {
+    "total_rejections": 719,
+    "rejections_by_reason": {
+      "ALREADY_OPEN": 480,
+      "SECTOR_CAP_EXCEEDED": 239
+    },
+    "rejections_by_sector": {
+      "Banking": 593,
+      "Information_Technology": 73,
+      "FMCG": 53
+    },
+    "banking_sector_cap_rejections": 213
+  },
+  "concentration_reconciliation": "Auditor Resolution: A clear distinction exists between trade-count concentration and instantaneous capital exposure. At no point in time did Banking capital exposure exceed 20.00% of portfolio capital (well below the 35% cap). However, because Banking equities generate abundant pullback signals, whenever the single open banking position exited after 5 days, the next qualifying candidate was consistently a bank. Over 7 years, this resulted in 80.0% of cumulative executed trades being Banking positions."
+}

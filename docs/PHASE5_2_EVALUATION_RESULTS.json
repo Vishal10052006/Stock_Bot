@@ -1,0 +1,408 @@
+{
+  "metadata": {
+    "phase": "5.2",
+    "task": "Prospective Forward Prediction & Paper Evaluation Engine",
+    "authority": "OBSERVATION_ONLY",
+    "broker_enabled": false,
+    "date": "2026-11-15",
+    "dataset_cutoff": "2026-10-15",
+    "certified_bars_path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/certified/phase4_4_1_eligible_bars.parquet"
+  },
+  "primary_verdict": "INSUFFICIENT FORWARD OBSERVATIONS",
+  "verdict_justification": "Phase 5.2 establishes the point-in-time forward prediction infrastructure, immutable ledgers, and paper portfolio simulation engine with sector exposure caps and transaction friction. However, as of the audit execution date (2026-11-15), zero prospective daily market bars have completed full verified multi-day holding horizons past the historical cutoff date of 2026-10-15. The minimum observation requirement of >= 100 forward trades specified in Phase 5.1 has not been met (0 / 100). In accordance with quantitative research governance, models cannot be certified or promoted without prospective observation accumulation. Live broker execution remains strictly locked.",
+  "model_freeze_manifest": {
+    "candidate1_ridge_5d": {
+      "file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/models/phase5_frozen/candidate1_ridge_5d.joblib",
+      "sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "type": "Ridge(alpha=50.0)",
+      "features": [
+        "price_to_sma20",
+        "price_to_sma50",
+        "sma20_sma50_ratio",
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "trend_persistence_10d",
+        "rsi_14",
+        "rsi_7",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_3d_zscore",
+        "rel_vol_20",
+        "vol_expansion",
+        "vol_capitulation",
+        "obv_slope_5d",
+        "atr_14_pct",
+        "realized_vol_20d",
+        "vol_ratio_20_50",
+        "bb_bandwidth",
+        "stock_rel_strength_20d",
+        "market_breadth_sma50"
+      ]
+    },
+    "candidate2_logistic_5d": {
+      "file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/models/phase5_frozen/candidate2_logistic_5d.joblib",
+      "sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "type": "LogisticRegression(C=1.0)",
+      "features": [
+        "price_to_sma20",
+        "price_to_sma50",
+        "sma20_sma50_ratio",
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "trend_persistence_10d",
+        "rsi_14",
+        "rsi_7",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_3d_zscore",
+        "rel_vol_20",
+        "vol_expansion",
+        "vol_capitulation",
+        "obv_slope_5d",
+        "atr_14_pct",
+        "realized_vol_20d",
+        "vol_ratio_20_50",
+        "bb_bandwidth",
+        "stock_rel_strength_20d",
+        "market_breadth_sma50"
+      ]
+    },
+    "candidate3_histgbm_5d": {
+      "file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/models/phase5_frozen/candidate3_histgbm_5d.joblib",
+      "sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "type": "HistGradientBoostingClassifier(max_iter=100)",
+      "features": [
+        "price_to_sma20",
+        "price_to_sma50",
+        "sma20_sma50_ratio",
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "trend_persistence_10d",
+        "rsi_14",
+        "rsi_7",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_3d_zscore",
+        "rel_vol_20",
+        "vol_expansion",
+        "vol_capitulation",
+        "obv_slope_5d",
+        "atr_14_pct",
+        "realized_vol_20d",
+        "vol_ratio_20_50",
+        "bb_bandwidth",
+        "stock_rel_strength_20d",
+        "market_breadth_sma50"
+      ]
+    },
+    "candidate4_family_e_rel_strength": {
+      "file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/models/phase5_frozen/candidate4_family_e_rel_strength.json",
+      "sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "type": "RuleBased_CrossSectional_RS",
+      "features": [
+        "stock_rel_strength_20d"
+      ]
+    },
+    "candidate5_downside_risk_logistic": {
+      "file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/models/phase5_frozen/candidate5_downside_risk_logistic.joblib",
+      "sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "type": "LogisticRegression(C=1.0)",
+      "features": [
+        "price_to_sma20",
+        "price_to_sma50",
+        "sma20_sma50_ratio",
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "trend_persistence_10d",
+        "rsi_14",
+        "rsi_7",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_3d_zscore",
+        "rel_vol_20",
+        "vol_expansion",
+        "vol_capitulation",
+        "obv_slope_5d",
+        "atr_14_pct",
+        "realized_vol_20d",
+        "vol_ratio_20_50",
+        "bb_bandwidth",
+        "stock_rel_strength_20d",
+        "market_breadth_sma50"
+      ]
+    }
+  },
+  "prospective_data_audit": {
+    "cutoff_date": "2026-10-15",
+    "certified_max_date": "2026-10-15",
+    "post_cutoff_bhavcopy_files": 0,
+    "post_cutoff_certified_bars": 0,
+    "completed_forward_trades": 0,
+    "independent_forward_dates": 0,
+    "minimum_required_trades": 100,
+    "forward_gate_status": "FAILED"
+  },
+  "prediction_quality_evaluation": {
+    "ridge_regression": {
+      "r2_score": -0.024724449388119574,
+      "rmse": 0.04366175284220274,
+      "rank_ic": 0.06104212451764023,
+      "directional_accuracy": 0.5416756873782204
+    },
+    "logistic_regression": {
+      "roc_auc": 0.5145379053288978,
+      "brier_score": 0.2525519944668948,
+      "directional_accuracy": 0.5330158042866421
+    },
+    "hist_gradient_boosting": {
+      "roc_auc": 0.5221952767523774,
+      "brier_score": 0.27627113757639427,
+      "directional_accuracy": 0.5317168218229054
+    },
+    "downside_risk_classifier": {
+      "roc_auc": 0.5731725603384312,
+      "brier_score": 0.240348295793475,
+      "unconditional_downside_rate": 0.5932019917731111
+    }
+  },
+  "paper_portfolio_evaluations": {
+    "ridge_5d_base_35bps": {
+      "total_trades": 205,
+      "gross_expectancy_bps": 113.2413591238732,
+      "net_expectancy_bps": 74.24135912387318,
+      "net_profit_factor": 1.4228501559674547,
+      "win_rate_gross": 0.5756097560975609,
+      "win_rate_net": 0.5317073170731708,
+      "max_drawdown_pct": 13.837039723083361,
+      "expected_shortfall_95_pct": -14.349138175597428,
+      "capital_utilization_mean": 0.23863372051083592,
+      "portfolio_turnover": 40.933875400000005,
+      "sector_concentration": {
+        "Banking": 0.8,
+        "Information_Technology": 0.1024390243902439,
+        "FMCG": 0.0975609756097561
+      },
+      "rejections_count": 719,
+      "clustered_t_stat": 1.2741310702220414,
+      "clustered_p_val": 0.2041179958638617,
+      "bootstrap_ci_net_bps": [
+        -35.52828334857726,
+        174.6302552437622
+      ]
+    },
+    "ridge_5d_stress_50bps": {
+      "total_trades": 205,
+      "gross_expectancy_bps": 113.2413591238732,
+      "net_expectancy_bps": 59.24135912387318,
+      "net_profit_factor": 1.3237984056977994,
+      "win_rate_gross": 0.5756097560975609,
+      "win_rate_net": 0.4926829268292683,
+      "max_drawdown_pct": 14.718738756567816,
+      "expected_shortfall_95_pct": -14.499138175597428,
+      "capital_utilization_mean": 0.23863372051083592,
+      "portfolio_turnover": 40.933875400000005,
+      "sector_concentration": {
+        "Banking": 0.8,
+        "Information_Technology": 0.1024390243902439,
+        "FMCG": 0.0975609756097561
+      },
+      "rejections_count": 719,
+      "clustered_t_stat": 0.9906372437501879,
+      "clustered_p_val": 0.3230779337344989,
+      "bootstrap_ci_net_bps": [
+        -48.17315678069484,
+        164.43017576818522
+      ]
+    },
+    "logistic_5d_base_35bps": {
+      "total_trades": 220,
+      "gross_expectancy_bps": 56.33321511113516,
+      "net_expectancy_bps": 17.333215111135146,
+      "net_profit_factor": 1.0907554260019503,
+      "win_rate_gross": 0.509090909090909,
+      "win_rate_net": 0.4681818181818182,
+      "max_drawdown_pct": 23.32267041863596,
+      "expected_shortfall_95_pct": -14.383360866198835,
+      "capital_utilization_mean": 0.24928834151857837,
+      "portfolio_turnover": 43.91464935000001,
+      "sector_concentration": {
+        "Banking": 0.7863636363636364,
+        "Information_Technology": 0.10909090909090909,
+        "FMCG": 0.10454545454545454
+      },
+      "rejections_count": 704,
+      "clustered_t_stat": 0.3714699128256251,
+      "clustered_p_val": 0.7106568043418995,
+      "bootstrap_ci_net_bps": [
+        -73.29880024302433,
+        103.56040726600462
+      ]
+    },
+    "hist_gbm_5d_base_35bps": {
+      "total_trades": 251,
+      "gross_expectancy_bps": 58.33899166367834,
+      "net_expectancy_bps": 19.33899166367834,
+      "net_profit_factor": 1.1030402922268872,
+      "win_rate_gross": 0.5537848605577689,
+      "win_rate_net": 0.5059760956175299,
+      "max_drawdown_pct": 17.576213378848028,
+      "expected_shortfall_95_pct": -12.98079528597958,
+      "capital_utilization_mean": 0.24149693559822744,
+      "portfolio_turnover": 50.10449285,
+      "sector_concentration": {
+        "Banking": 0.8326693227091634,
+        "Information_Technology": 0.099601593625498,
+        "FMCG": 0.06772908366533864
+      },
+      "rejections_count": 673,
+      "clustered_t_stat": 0.5872403238131022,
+      "clustered_p_val": 0.5575920640492766,
+      "bootstrap_ci_net_bps": [
+        -58.923069787058296,
+        104.06649145379842
+      ]
+    },
+    "family_e_rel_strength_base_35bps": {
+      "total_trades": 351,
+      "gross_expectancy_bps": 20.354553468681477,
+      "net_expectancy_bps": -18.645446531318537,
+      "net_profit_factor": 0.8858251080042031,
+      "win_rate_gross": 0.5327635327635327,
+      "win_rate_net": 0.47863247863247865,
+      "max_drawdown_pct": 18.762781842562575,
+      "expected_shortfall_95_pct": -9.63885788086436,
+      "capital_utilization_mean": 0.20240380593514765,
+      "portfolio_turnover": 70.06978385,
+      "sector_concentration": {
+        "Banking": 0.9373219373219374,
+        "Information_Technology": 0.05698005698005698,
+        "FMCG": 0.005698005698005698
+      },
+      "rejections_count": 1376,
+      "clustered_t_stat": -0.8206759057979026,
+      "clustered_p_val": 0.41238948995733193,
+      "bootstrap_ci_net_bps": [
+        -68.49932371373978,
+        29.638412626392196
+      ]
+    }
+  },
+  "benchmark_evaluations": {
+    "random_entry_benchmark": {
+      "total_trades": 207,
+      "gross_expectancy_bps": 31.5937994992595,
+      "net_expectancy_bps": -7.406200500740525,
+      "net_profit_factor": 0.9611128772669428,
+      "win_rate_gross": 0.5169082125603864,
+      "win_rate_net": 0.463768115942029,
+      "max_drawdown_pct": 20.444641766938485,
+      "expected_shortfall_95_pct": -13.471413371451272,
+      "capital_utilization_mean": 0.2453291517027864,
+      "portfolio_turnover": 41.319789924999995,
+      "sector_concentration": {
+        "Banking": 0.821256038647343,
+        "Information_Technology": 0.1111111111111111,
+        "FMCG": 0.06763285024154589
+      },
+      "rejections_count": 439,
+      "clustered_t_stat": -0.17685755538141784,
+      "clustered_p_val": 0.8597940386942997,
+      "bootstrap_ci_net_bps": [
+        -75.58868976141144,
+        60.22490660550058
+      ]
+    },
+    "passive_market_benchmark": {
+      "total_trades": 3,
+      "gross_expectancy_bps": 0.0,
+      "net_expectancy_bps": -38.99999999999999,
+      "net_profit_factor": 0.0,
+      "win_rate_gross": 0.0,
+      "win_rate_net": 0.0,
+      "max_drawdown_pct": 0.0,
+      "expected_shortfall_95_pct": -0.38999999999999996,
+      "capital_utilization_mean": 0.59929405,
+      "portfolio_turnover": 0.59929405,
+      "sector_concentration": {
+        "Banking": 0.3333333333333333,
+        "Information_Technology": 0.3333333333333333,
+        "FMCG": 0.3333333333333333
+      },
+      "rejections_count": 4,
+      "clustered_t_stat": 0.0,
+      "clustered_p_val": 1.0,
+      "bootstrap_ci_net_bps": [
+        -38.99999999999999,
+        -38.99999999999999
+      ]
+    },
+    "sector_relative_benchmark": {
+      "total_trades": 1,
+      "gross_expectancy_bps": 0.0,
+      "net_expectancy_bps": -39.0,
+      "net_profit_factor": 0.0,
+      "win_rate_gross": 0.0,
+      "win_rate_net": 0.0,
+      "max_drawdown_pct": 0.0,
+      "expected_shortfall_95_pct": -0.38999999999999996,
+      "capital_utilization_mean": 0.19963825,
+      "portfolio_turnover": 0.19963825,
+      "sector_concentration": {
+        "Banking": 1.0
+      },
+      "rejections_count": 3,
+      "clustered_t_stat": 0.0,
+      "clustered_p_val": 1.0,
+      "bootstrap_ci_net_bps": [
+        -39.0,
+        -39.0
+      ]
+    },
+    "simple_trend_baseline": {
+      "total_trades": 335,
+      "gross_expectancy_bps": 26.983670422659152,
+      "net_expectancy_bps": -12.016329577340853,
+      "net_profit_factor": 0.922101268867539,
+      "win_rate_gross": 0.5223880597014925,
+      "win_rate_net": 0.4597014925373134,
+      "max_drawdown_pct": 24.077840667314135,
+      "expected_shortfall_95_pct": -10.165525277287683,
+      "capital_utilization_mean": 0.24349361322971952,
+      "portfolio_turnover": 66.8691701,
+      "sector_concentration": {
+        "Banking": 0.8119402985074626,
+        "Information_Technology": 0.12835820895522387,
+        "FMCG": 0.05970149253731343
+      },
+      "rejections_count": 2500,
+      "clustered_t_stat": -0.25715812192310866,
+      "clustered_p_val": 0.7972306786473633,
+      "bootstrap_ci_net_bps": [
+        -62.357588011045245,
+        35.30465040875476
+      ]
+    },
+    "cash_baseline": {
+      "total_trades": 0,
+      "gross_expectancy_bps": 0.0,
+      "net_expectancy_bps": 0.0,
+      "net_profit_factor": 1.0,
+      "max_drawdown_pct": 0.0,
+      "expected_shortfall_95_pct": 0.0,
+      "capital_utilization_mean": 0.0,
+      "portfolio_turnover": 0.0
+    }
+  }
+}

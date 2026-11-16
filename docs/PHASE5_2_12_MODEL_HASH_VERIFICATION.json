@@ -1,0 +1,92 @@
+{
+  "audit_phase": "PHASE_5_2_12",
+  "audit_timestamp": "2026-11-16T13:32:26.121121+00:00",
+  "governance_parameters": {
+    "authority": "OBSERVATION_ONLY",
+    "live_broker_enabled": false,
+    "real_capital": false,
+    "retraining_allowed": false
+  },
+  "overall_model_verification": "ALL_HASHES_MATCH_FROZEN_BASELINE",
+  "models": {
+    "Candidate_1_Ridge_5d": {
+      "filename": "candidate1_ridge_5d.joblib",
+      "file_size_bytes": 2646,
+      "expected_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "computed_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "continuous_regression",
+      "forecast_horizon": "5d"
+    },
+    "Candidate_2_Logistic_5d": {
+      "filename": "candidate2_logistic_5d.joblib",
+      "file_size_bytes": 2982,
+      "expected_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "computed_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "binary_directional_classification",
+      "forecast_horizon": "5d"
+    },
+    "Candidate_3_HistGBM_5d": {
+      "filename": "candidate3_histgbm_5d.joblib",
+      "file_size_bytes": 408486,
+      "expected_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "computed_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "gradient_boosted_directional_classification",
+      "forecast_horizon": "5d"
+    },
+    "Candidate_4_Family_E_Rel_Strength": {
+      "filename": "candidate4_family_e_rel_strength.json",
+      "file_size_bytes": 162,
+      "expected_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "computed_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "rule_based_cross_sectional_ranking",
+      "forecast_horizon": "5d"
+    },
+    "Candidate_5_Downside_Risk_Logistic": {
+      "filename": "candidate5_downside_risk_logistic.joblib",
+      "file_size_bytes": 2950,
+      "expected_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "computed_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "binary_downside_risk_classification",
+      "forecast_horizon": "5d"
+    }
+  },
+  "ledgers": {
+    "data/evaluation/phase5_2_prediction_ledger.parquet": {
+      "sha256": "5fdc698f5709a2a78c21fc223d6d6d52438676c1c193c15c4d86b928ebd95191",
+      "size_bytes": 64430,
+      "row_count": 320,
+      "dates": [
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-27"
+      ]
+    },
+    "data/evaluation/phase5_2_prediction_ledger.jsonl": {
+      "sha256": "e021d483441a3c3f212d2b598b6da68cfe6d10bbf1f6c37020fe10ffba554c6a",
+      "size_bytes": 358724,
+      "row_count": 320
+    },
+    "data/evaluation/phase5_2_outcome_ledger.parquet": {
+      "sha256": "311d33e30f18d89d746a7b610b07ff2014fe7709d03c0270d269b6721d8bdc60",
+      "size_bytes": 25030,
+      "row_count": 50,
+      "settled_cohorts": [
+        "2026-10-19"
+      ]
+    },
+    "data/evaluation/phase5_2_outcome_ledger.jsonl": {
+      "sha256": "776807815341f4734650d19faf84d551c17fe538cbced02e19bfc8f9831e73d6",
+      "size_bytes": 50181,
+      "row_count": 50
+    }
+  }
+}

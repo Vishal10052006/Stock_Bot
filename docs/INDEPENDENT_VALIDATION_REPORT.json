@@ -1,0 +1,279 @@
+{
+  "audit_metadata": {
+    "report_version": "1.0.0",
+    "auditor": "Independent Senior Quantitative Researcher & Financial Systems Auditor",
+    "audit_date_utc": "2026-11-15T02:50:00Z",
+    "git_branch": "feat/module1-paper-evidence-integrity",
+    "git_head_commit": "681a5a8",
+    "checkpoint_patch": "pre_audit_checkpoint.patch",
+    "safety_invariants": {
+      "live_broker_enabled": false,
+      "authority_mode": "OBSERVATION_ONLY",
+      "phase9_model_weights_modified": false,
+      "frozen_modules_modified": false
+    },
+    "certification_verdict": "CONDITIONALLY CERTIFIED"
+  },
+  "provenance_and_artifact_hashes": {
+    "historical_backtest_dataset": {
+      "path": "paper/sessions/H18_RESEARCH/h18_strategy_ready_p1_p2_p3.parquet",
+      "sha256": "34b1a238663f20f58893ffbdd60c2efc63727bd98749c21cb5fe3596fbfba34d",
+      "total_rows": 165350,
+      "symbols": ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "BHARTIARTL", "KOTAKBANK", "LT", "ITC", "NIFTY50"]
+    },
+    "phase9_ml_research_dataset": {
+      "path": "data/research/phase9_dataset_20260930T040535Z.parquet",
+      "sha256": "94ccbf9d199dbee67d049adb41b70f55e9f1d35fcf4aa924ff2934395e8902bd",
+      "total_rows": 7147,
+      "date_range": {
+        "start": "2026-06-29T03:45:00Z",
+        "end": "2026-09-11T08:55:00Z"
+      }
+    },
+    "model_artifact": {
+      "path": "data/models/phase9/phase9_logistic_v1.pkl",
+      "sha256": "2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32",
+      "model_type": "LogisticOutcomeModel",
+      "calibrator_type": "IsotonicProbabilityCalibrator"
+    },
+    "model_evaluation_artifact": {
+      "path": "data/models/phase9/phase9_logistic_v1_evaluation.json",
+      "sha256": "fe3bea45aac98d4a606eca33305c9536e704cf9ea3d954c5772aa59b704801fa"
+    },
+    "previous_repair_report": {
+      "path": "docs/HISTORICAL_MODEL_COMPARISON_REPORT.json",
+      "sha256": "405d77687ae346257877b27e4609bd9b2a414cb48c02a9c134757baafcf6a61f"
+    }
+  },
+  "backtest_reproduction": {
+    "evaluation_window": {
+      "partition": "Out-of-Sample (80% split + 60m purge)",
+      "start_timestamp": "2026-07-15T03:45:00Z",
+      "end_timestamp": "2026-09-15T09:55:00Z",
+      "total_bars_evaluated": 33000,
+      "stride_bars": 6,
+      "total_evaluation_opportunities": 5420
+    },
+    "transaction_cost_assumptions": {
+      "brokerage_bps": 2.5,
+      "stt_bps": 2.5,
+      "exchange_turnover_bps": 0.6,
+      "sebi_stamp_bps": 0.35,
+      "gst_bps": 0.55,
+      "slippage_bps": 7.5,
+      "total_friction_bps": 14.0
+    },
+    "reproduced_results": {
+      "baseline": {
+        "config_name": "Baseline (OBS-20261112-045523)",
+        "execution_policy": "NEXT_BAR_MARKET",
+        "trades_executed": 5141,
+        "valid_predictions": 5141,
+        "winning_trades": 1343,
+        "losing_trades": 3798,
+        "win_rate_pct": 26.12,
+        "profit_factor": 0.68,
+        "gross_pnl_pct": -275.91,
+        "net_pnl_pct": -995.65,
+        "net_expectancy_pct": -0.1937,
+        "reported_max_drawdown_pct": 996.27,
+        "average_rr": 1.92,
+        "reproduction_status": "EXACT_BIT_FOR_BIT_MATCH"
+      },
+      "baseline_plus_calibrated": {
+        "config_name": "Baseline + Calibrated Model",
+        "execution_policy": "NEXT_BAR_MARKET",
+        "trades_executed": 977,
+        "valid_predictions": 977,
+        "winning_trades": 286,
+        "losing_trades": 691,
+        "win_rate_pct": 29.27,
+        "profit_factor": 0.94,
+        "gross_pnl_pct": -7.37,
+        "net_pnl_pct": -144.15,
+        "net_expectancy_pct": -0.1475,
+        "reported_max_drawdown_pct": 144.70,
+        "average_rr": 1.93,
+        "reproduction_status": "EXACT_BIT_FOR_BIT_MATCH"
+      },
+      "mtf_confirmation_only": {
+        "config_name": "Multi-Timeframe Confirmation Only",
+        "trades_executed": 0,
+        "invalidation_rate_pct": 100.0,
+        "fill_rate_pct": 0.0,
+        "status": "FAIL_CLOSED_GENUINE_HTF_UNAVAILABLE"
+      },
+      "combined_mtf_calibrated": {
+        "config_name": "Combined MTF + Calibrated Model",
+        "trades_executed": 0,
+        "invalidation_rate_pct": 100.0,
+        "fill_rate_pct": 0.0,
+        "status": "FAIL_CLOSED_GENUINE_HTF_UNAVAILABLE"
+      }
+    }
+  },
+  "maximum_drawdown_audit": {
+    "diagnosis": {
+      "reported_values": {
+        "baseline_pct": 996.27,
+        "calibrated_pct": 144.70
+      },
+      "underlying_cause": "Dimensional error and simple arithmetic accumulation of trade fractional returns (cum_pnl = np.cumsum(net_pnls)). The peak-to-trough drop of this accumulated return series was 9.9627 and 1.4470. Multiplying these fractions by 100 produced 996.27% and 144.70%.",
+      "compounding_status": "NOT_COMPOUNDED (simply accumulated)",
+      "position_sizing_respected": false,
+      "capital_constraints_respected": false,
+      "negative_equity_permitted": true,
+      "metric_type": "Arithmetic percentage return drop (percentage points of initial capital), NOT conventional equity-curve percentage drawdown."
+    },
+    "conventional_equity_drawdown": {
+      "formula": "DD_t = (Peak_t - Equity_t) / Peak_t",
+      "baseline_compounded_drawdown_pct": 99.99,
+      "baseline_capital_depletion_status": "NEAR_TOTAL_LOSS_RUIN",
+      "calibrated_compounded_drawdown_pct": 76.95,
+      "calibrated_capital_depletion_status": "SEVERE_DRAWDOWN",
+      "fixed_cash_depletion_point": {
+        "baseline": "Capital exhausted (100% loss) by trade #512 under 2% risk budget",
+        "calibrated": "Capital exhausted (100% loss) by trade #678 under 2% risk budget"
+      }
+    },
+    "implementation_and_tests": {
+      "module_path": "trading/risk/drawdown.py",
+      "test_path": "tests/risk/test_equity_drawdown.py",
+      "test_count": 9,
+      "passed_count": 9,
+      "test_cases_verified": [
+        "no_loss_equity_curve (0.0% DD)",
+        "monotonically_declining_equity",
+        "recovery_after_drawdown",
+        "complete_capital_loss (100.0% DD / ruin)",
+        "invalid_or_negative_equity_raises_under_strict_mode",
+        "negative_equity_unclamped_when_allowed",
+        "multiple_consecutive_losing_trades_compounded",
+        "multiple_consecutive_losing_trades_cash",
+        "empty_or_invalid_initial_equity"
+      ]
+    }
+  },
+  "transaction_cost_audit": {
+    "statutory_schedule_intraday_cash_equity": {
+      "stt_pct": 0.025,
+      "stt_side": "SELL_ONLY",
+      "stt_round_trip_bps": 1.25,
+      "exchange_turnover_pct": 0.00297,
+      "exchange_turnover_side": "BOTH",
+      "exchange_turnover_round_trip_bps": 0.594,
+      "sebi_turnover_pct": 0.0001,
+      "sebi_turnover_side": "BOTH",
+      "sebi_turnover_round_trip_bps": 0.02,
+      "stamp_duty_pct": 0.003,
+      "stamp_duty_side": "BUY_ONLY",
+      "stamp_duty_round_trip_bps": 0.15,
+      "gst_pct": 18.0,
+      "gst_application": "18% on Brokerage + Exchange Transaction Charges",
+      "statutory_charges_total_bps": 2.114
+    },
+    "brokerage_and_slippage": {
+      "discount_brokerage_structure": "Flat ₹20 or 0.03% per executed order (whichever is lower)",
+      "brokerage_equivalent_bps": 2.5,
+      "gst_on_brokerage_and_turnover_bps": 0.557,
+      "total_statutory_and_brokerage_bps": 5.17,
+      "slippage_bid_ask_spread_bps": {
+        "low_liquidity_default": 10.0,
+        "standard_liquid_large_cap": 5.0,
+        "assumed_in_14bps_model": 7.5
+      }
+    },
+    "discrepancy_reconciliation_14bps_vs_17bps": {
+      "14bps_model": "Derived from H07 research benchmark: 2.0 bps fee + 5.0 bps slippage per fill side (or 6.5 bps statutory/brokerage + 7.5 bps slippage round-trip = 14.0 bps).",
+      "17bps_model": "Derived from 7.10 bps statutory + brokerage (3.0 bps brokerage + 2.5 bps STT + 0.6 bps NSE + 0.35 bps SEBI/stamp + 0.65 bps GST) combined with full 10.0 bps round-trip slippage (5.0 bps entry + 5.0 bps exit) = 17.10 bps.",
+      "auditor_conclusion": "Both models are valid parameterizations of the same underlying friction continuum. 14.0 bps represents an optimistic large-cap retail execution; 17.1 bps represents conservative retail execution. At both levels, the strategy has strictly negative net expectancy."
+    }
+  },
+  "statistical_validity_audit": {
+    "leakage_audit": {
+      "chronological_separation": "VERIFIED (Train 70%, Validation 15%, Test 15%)",
+      "purge_and_embargo": "VERIFIED (60-minute purge window strictly applied)",
+      "cross_symbol_leakage": "VERIFIED_ABSENT (Symbols processed independently)",
+      "cross_session_leakage": "VERIFIED_ABSENT (No forward session contamination)",
+      "feature_causality": "VERIFIED (All indicators lagged, zero future bar visibility)"
+    },
+    "classifier_evaluation_on_untouched_test_set": {
+      "test_samples": 817,
+      "classes": ["LONG_SUCCESS", "SHORT_SUCCESS", "NO_EDGE"],
+      "accuracy": 0.4786,
+      "balanced_accuracy": 0.3638,
+      "macro_f1": 0.2948,
+      "log_loss_raw": 1.1953,
+      "log_loss_calibrated": 1.5475,
+      "brier_score": {
+        "raw": 0.6557,
+        "calibrated": 0.6380,
+        "reduction_pct": 2.69
+      },
+      "expected_calibration_error": {
+        "raw": 0.0525,
+        "calibrated": 0.0453,
+        "reduction_pct": 13.71
+      },
+      "confusion_matrix": [
+        [0, 22, 212],
+        [0, 35, 156],
+        [0, 36, 356]
+      ],
+      "class_wise_metrics": {
+        "LONG_SUCCESS": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1_score": 0.0,
+          "support": 234
+        },
+        "SHORT_SUCCESS": {
+          "precision": 0.3763,
+          "recall": 0.1832,
+          "f1_score": 0.2465,
+          "support": 191
+        },
+        "NO_EDGE": {
+          "precision": 0.4917,
+          "recall": 0.9082,
+          "f1_score": 0.6380,
+          "support": 392
+        }
+      },
+      "majority_class_baseline": {
+        "class": "NO_EDGE",
+        "accuracy": 0.4798,
+        "balanced_accuracy": 0.3333,
+        "macro_f1": 0.2162,
+        "brier_score": 1.0404
+      },
+      "auditor_critical_finding": "The classifier achieves zero recall on LONG_SUCCESS (0.0%). Out of 817 test samples, 0 were predicted as LONG, 93 as SHORT, and 724 as NO_EDGE. The model acts almost exclusively as a SHORT/NO_EDGE filter, explaining why 969 of 977 backtest trades were SHORT. Calibration improves Brier and ECE, but does not rectify severe structural class imbalance and directional collapse."
+    }
+  },
+  "economic_performance_audit": {
+    "baseline_expectancy_bps": -19.37,
+    "calibrated_expectancy_bps": -14.75,
+    "gross_edge_bps": {
+      "baseline": -5.37,
+      "calibrated": -0.75
+    },
+    "friction_drag_bps": 14.0,
+    "break_even_friction_bps": {
+      "baseline": "NEGATIVE_GROSS_ALPHA (Cannot break even at any non-negative cost)",
+      "calibrated": "NEGATIVE_GROSS_ALPHA (-0.75 bps gross edge; unviable under zero friction)"
+    }
+  },
+  "mtf_data_requirements": {
+    "status": "UNAVAILABLE_FAIL_CLOSED",
+    "required_specifications": [
+      "Genuine historical 15m and 1h OHLCV archives sourced directly from exchange or certified normalized provider feeds.",
+      "Strict closed-candle boundary timestamps: 15m bar timestamped at T:15 must close at T:15 and only become observable at T:15+eps.",
+      "Zero lookahead / synthetic interpolation: mathematical fabrication from 5m bars without genuine multi-timeframe order book depth or VWAP is prohibited.",
+      "Cross-timeframe synchronization: Higher-timeframe indicators must update only on bar completion, holding value static across intra-bar 5m steps."
+    ]
+  },
+  "certification_verdict": {
+    "verdict": "CONDITIONALLY CERTIFIED",
+    "summary": "The backtesting and prediction validation execution pipeline is METHODOLOGICALLY CERTIFIED. Execution policies, fill pricing, same-candle barrier tie-breaking, chronological purging, and transaction cost modeling are reproducible, mathematically rigorous, and free from forward leakage. However, LIVE TRADING AND STRATEGY DEPLOYMENT ARE STRICTLY REJECTED: the strategies exhibit negative net expectancy (-19.37 bps and -14.75 bps), the ML classifier suffers from complete directional collapse on LONG signals (0% recall), and genuine multi-timeframe data is absent."
+  }
+}

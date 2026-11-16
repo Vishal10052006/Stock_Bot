@@ -1,0 +1,148 @@
+{
+  "audit_phase": "PHASE_5_2_10",
+  "audit_timestamp": "2026-11-15T12:48:42.905698+05:30",
+  "governance_parameters": {
+    "authority": "OBSERVATION_ONLY",
+    "live_broker_enabled": false,
+    "real_capital": false,
+    "retraining_allowed": false
+  },
+  "overall_model_verification": "ALL_HASHES_MATCH_FROZEN_BASELINE",
+  "models": {
+    "Candidate_1_Ridge_5d": {
+      "filename": "candidate1_ridge_5d.joblib",
+      "file_size_bytes": 2646,
+      "expected_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "computed_sha256": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "continuous_regression",
+      "horizon": "5d"
+    },
+    "Candidate_2_Logistic_5d": {
+      "filename": "candidate2_logistic_5d.joblib",
+      "file_size_bytes": 2982,
+      "expected_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "computed_sha256": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "binary_classification",
+      "horizon": "5d"
+    },
+    "Candidate_3_HistGBM_5d": {
+      "filename": "candidate3_histgbm_5d.joblib",
+      "file_size_bytes": 408486,
+      "expected_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "computed_sha256": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "gradient_boosted_classification",
+      "horizon": "5d"
+    },
+    "Candidate_4_Family_E_Rel_Strength": {
+      "filename": "candidate4_family_e_rel_strength.json",
+      "file_size_bytes": 162,
+      "expected_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "computed_sha256": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "rule_based_cross_sectional_ranking",
+      "horizon": "5d"
+    },
+    "Candidate_5_Downside_Risk_Logistic": {
+      "filename": "candidate5_downside_risk_logistic.joblib",
+      "file_size_bytes": 2950,
+      "expected_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "computed_sha256": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "verification_status": "VERIFIED_MATCH",
+      "model_type": "binary_downside_risk_classification",
+      "horizon": "5d"
+    }
+  },
+  "ledgers": {
+    "data/evaluation/phase5_2_prediction_ledger.parquet": {
+      "sha256": "ef3ae64ce250f7988133047a7da852c0027ea3d68c3c8926700cd8114fa77d41",
+      "size_bytes": 26108,
+      "row_count": 70
+    },
+    "data/evaluation/phase5_2_prediction_ledger.jsonl": {
+      "sha256": "d08896aa94f771c4199f595d575d61a13bbfaa6a8f16e970b4ba6da070f3e6de",
+      "size_bytes": 73897,
+      "row_count": 70
+    },
+    "data/evaluation/phase5_2_outcome_ledger.parquet": {
+      "sha256": "311d33e30f18d89d746a7b610b07ff2014fe7709d03c0270d269b6721d8bdc60",
+      "size_bytes": 25030,
+      "row_count": 50
+    },
+    "data/evaluation/phase5_2_outcome_ledger.jsonl": {
+      "sha256": "776807815341f4734650d19faf84d551c17fe538cbced02e19bfc8f9831e73d6",
+      "size_bytes": 50181,
+      "row_count": 50
+    }
+  },
+  "recovered_data_chunks_15": {
+    "AXISBANK_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "ed7e0fbecfb7fa0df0d2ed7ef23c2327bec36f5564a7a379351e05c04de2cb50",
+      "size_bytes": 21536,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "BHARTIARTL_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "7ac12633e904cd5b39fa5d50c50233569e746923cc90bc0425574c1b2614fe4d",
+      "size_bytes": 21550,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "HDFCBANK_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "d6bad4ea086b9a53aa4c7e48ccb3453b6ee640b325a6c2ea4a6415fc77e78516",
+      "size_bytes": 21309,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "ICICIBANK_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "4073792d6be35df5b2482a1ea7dc9c34759d49bc82f44657d701d7e902f9974b",
+      "size_bytes": 21559,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "INFY_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "4a6ee7478068e2496477d291c5e8771eee27118501c71a90963a0b0e3ebc49d6",
+      "size_bytes": 21877,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "ITC_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "9de7b81e017b7287cca6fa00fb3f6f2812d15c653e8c212d7e38b12fbed6e3e8",
+      "size_bytes": 21275,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "LT_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "faa4ee06f4da632f4d3be74c2779ab28a2255b7063b5f92696e8365a29f7d658",
+      "size_bytes": 21449,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "NIFTY_50_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "66f110eeae81505d4c21d011d6a496d0229dc603403806b1a954e6abd65e9354",
+      "size_bytes": 21825,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "RELIANCE_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "af38564859ec4a310d3d473c2d0b549a0262ddbe8bcde9b24518743d852f30b2",
+      "size_bytes": 21567,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "SBIN_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "79ddc1e8bae983df3dfb0499ba7e309e7d28f192684a8aef8ab350600db6d422",
+      "size_bytes": 21219,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    },
+    "TCS_chunk_15_2026-10-25_2026-10-27.json": {
+      "sha256": "c0b2b197cd3ad1e44d34aa79c6881d4311b3b49a81f0fb78a3c2f1d8264ebc82",
+      "size_bytes": 21515,
+      "session_coverage": "2026-10-26_to_2026-10-27",
+      "candles": 150
+    }
+  }
+}
