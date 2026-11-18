@@ -156,3 +156,41 @@ def test_feature_distribution_drift_between_train_and_test(dataset_df: pd.DataFr
     train_pdh_dist = train_df["previous_day_high_distance_pct"].mean()
     test_pdh_dist = test_df["previous_day_high_distance_pct"].mean()
     assert test_pdh_dist < train_pdh_dist - 0.8
+
+
+def test_temperature_scaling_calibrator_preserves_ranking_and_removes_ceiling(dataset_df: pd.DataFrame, model_bundle) -> None:
+    """Verify that MulticlassTemperatureScalingCalibrator eliminates the isotonic ceiling."""
+    from ml.models.calibration import MulticlassTemperatureScalingCalibrator
+
+    model, preproc, _, manifest = model_bundle
+    # Calibration set (511 rows) and test set (817 rows)
+    cal_df = dataset_df.iloc[4700:5211].reset_index(drop=True)
+    test_df = dataset_df.iloc[-817:].reset_index(drop=True)
+
+    feature_cols = list(FEATURE_COLUMNS)
+    X_cal = preproc.transform(cal_df[feature_cols])
+    X_test = preproc.transform(test_df[feature_cols])
+
+    raw_cal_probs = model.predict_proba(X_cal)
+    raw_test_probs = model.predict_proba(X_test)
+
+    temp_calibrator = MulticlassTemperatureScalingCalibrator()
+    temp_calibrator.fit(raw_cal_probs, cal_df["label"])
+    assert temp_calibrator.is_fitted
+    assert temp_calibrator.temperature > 0.0
+
+    cal_test_probs = temp_calibrator.transform(raw_test_probs)
+
+    # 1. Simplex valid: non-negative and sums to 1.0
+    assert np.allclose(cal_test_probs.sum(axis=1).values, 1.0, atol=1e-6)
+    assert (cal_test_probs.values >= 0.0).all()
+
+    # 2. No artificial 0.3604 ceiling for LONG_SUCCESS
+    max_cal_long = float(cal_test_probs["LONG_SUCCESS"].max())
+    assert max_cal_long > 0.40  # Can reach >40% confidence when signal is strong
+
+    # 3. Monotonic: preserves ranking order across rows
+    raw_ranks = np.argsort(raw_test_probs.values, axis=1)
+    cal_ranks = np.argsort(cal_test_probs.values, axis=1)
+    assert np.array_equal(raw_ranks, cal_ranks)
+
