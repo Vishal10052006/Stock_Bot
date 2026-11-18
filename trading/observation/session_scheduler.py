@@ -54,12 +54,23 @@ class SessionLifecycleState(str, Enum):
 
     PENDING = "PENDING"
     PREFLIGHT = "PREFLIGHT"
+    PRE_MARKET = "PRE_MARKET"
     RUNNING = "RUNNING"
+    ACTIVE_OBSERVATION = "ACTIVE_OBSERVATION"
+    RECONNECTING = "RECONNECTING"
+    DEGRADED = "DEGRADED"
+    POST_MARKET_RECONCILIATION = "POST_MARKET_RECONCILIATION"
     COMPLETED = "COMPLETED"
-    BLOCKED = "BLOCKED"
+    VALID = "VALID"
     INCOMPLETE = "INCOMPLETE"
+    INVALID = "INVALID"
+    BLOCKED = "BLOCKED"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
+
+
+class PrematureSessionSealingError(RuntimeError):
+    """Raised when an attempt is made to seal a session before market close (15:30 IST)."""
 
 
 class MarketWindowStatus(str, Enum):
@@ -295,20 +306,77 @@ class ObservationSessionScheduler:
         self._persist_to_disk()
         return new_rec
 
+    def guard_premature_sealing(
+        self,
+        session_id: str,
+        current_dt: datetime,
+    ) -> None:
+        """Validate that a session is not finalized as VALID/FINAL prior to official market close (15:30 IST)."""
+        t = current_dt.astimezone(self.timezone).time()
+        if t < REGULAR_MARKET_CLOSE:
+            raise PrematureSessionSealingError(
+                f"Premature session sealing rejected for {session_id} at {current_dt.isoformat()}. "
+                f"Official NSE cash market close is {REGULAR_MARKET_CLOSE} IST. Early reports must be "
+                f"marked CHECKPOINT or IN_PROGRESS, never FINAL or VALID."
+            )
+
+    def transition_to_state(
+        self,
+        session_id: str,
+        state: SessionLifecycleState,
+        reason: str = "",
+    ) -> ScheduledSessionRecord:
+        """Transition session to an explicit lifecycle state."""
+        rec = self._sessions.get(session_id)
+        if not rec:
+            raise KeyError(f"Unknown session_id: {session_id}")
+
+        new_rec = ScheduledSessionRecord(
+            session_id=rec.session_id,
+            target_date=rec.target_date,
+            created_at=rec.created_at,
+            lifecycle_state=state,
+            qualification_status=rec.qualification_status,
+            preflight_passed=rec.preflight_passed,
+            preflight_blockers=rec.preflight_blockers,
+            start_time=rec.start_time,
+            end_time=rec.end_time,
+            received_bars=rec.received_bars,
+            expected_bars=rec.expected_bars,
+            qualification_reason=reason or rec.qualification_reason,
+            operator_action_required=rec.operator_action_required,
+            retry_count=rec.retry_count,
+            max_retries=rec.max_retries,
+        )
+        self._sessions[session_id] = new_rec
+        self._persist_to_disk()
+        return new_rec
+
     def complete_session(
         self,
         session_id: str,
         received_bars: int,
         qualification_status: SessionQualificationStatus,
         qualification_reason: str,
+        *,
+        lifecycle_state: SessionLifecycleState | None = None,
+        enforce_market_close: bool = False,
+        current_dt: datetime | None = None,
+        expected_bars: int | None = None,
     ) -> ScheduledSessionRecord:
         """Idempotently finalize session outcome and record completion timestamp."""
         rec = self._sessions.get(session_id)
         if not rec:
             raise KeyError(f"Unknown session_id: {session_id}")
 
+        if enforce_market_close:
+            now_dt = current_dt or datetime.now(self.timezone)
+            self.guard_premature_sealing(session_id, now_dt)
+
         # Map lifecycle state
-        if qualification_status == SessionQualificationStatus.QUALIFIED:
+        if lifecycle_state is not None:
+            state = lifecycle_state
+        elif qualification_status == SessionQualificationStatus.QUALIFIED:
             state = SessionLifecycleState.COMPLETED
         elif qualification_status == SessionQualificationStatus.INCOMPLETE:
             state = SessionLifecycleState.INCOMPLETE
@@ -317,6 +385,8 @@ class ObservationSessionScheduler:
         else:
             state = SessionLifecycleState.FAILED
 
+        now_str = (current_dt or datetime.now(self.timezone)).isoformat()
+        exp_bars = expected_bars if expected_bars is not None else rec.expected_bars
         new_rec = ScheduledSessionRecord(
             session_id=rec.session_id,
             target_date=rec.target_date,
@@ -326,9 +396,9 @@ class ObservationSessionScheduler:
             preflight_passed=rec.preflight_passed,
             preflight_blockers=rec.preflight_blockers,
             start_time=rec.start_time,
-            end_time=datetime.now(self.timezone).isoformat(),
+            end_time=now_str,
             received_bars=received_bars,
-            expected_bars=rec.expected_bars,
+            expected_bars=exp_bars,
             qualification_reason=qualification_reason,
             operator_action_required=rec.operator_action_required,
             retry_count=rec.retry_count,

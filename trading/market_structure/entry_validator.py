@@ -27,6 +27,7 @@ from trading.market_structure.contracts import (
     MarketStructureEvaluation,
     MarketStructureZoneType,
     SupportResistanceZone,
+    ZoneOrigin,
 )
 from trading.market_structure.volume_confirmation import (
     VolumeConfirmationAnalysis,
@@ -75,46 +76,157 @@ class MarketStructureEntryValidator:
         last_c = candles_5m_list[-1] if candles_5m_list else {}
         atr = float(last_c.get("atr_14") or (current_price * 0.01))
         eff_vwap = float(vwap or last_c.get("vwap") or current_price)
+        norm_dir = "LONG" if dir_clean in ("LONG", "BUY") else ("SHORT" if dir_clean in ("SHORT", "SELL") else "NEUTRAL")
 
-        # 1. Identify Nearest Support and Resistance
-        supports = [
-            z for z in active_zones
-            if z.reference_price < current_price or z.contains_price(current_price)
-            or ("SUPPORT" in z.zone_type.value or "DEMAND" in z.zone_type.value or "LOW" in z.zone_type.value)
-        ]
-        resistances = [
-            z for z in active_zones
-            if z.reference_price > current_price or z.contains_price(current_price)
-            or ("RESISTANCE" in z.zone_type.value or "SUPPLY" in z.zone_type.value or "HIGH" in z.zone_type.value)
-        ]
+        # 1. Identify Nearest Support and Resistance strictly independently
+        # Normalize and partition zones by their physical boundary location relative to current price
+        supports_below: list[SupportResistanceZone] = []
+        resistances_above: list[SupportResistanceZone] = []
+        testing_zones: list[SupportResistanceZone] = []
 
-        # Closest support below or encompassing current price
-        valid_supports = [s for s in supports if s.upper_boundary <= current_price or s.contains_price(current_price)]
-        valid_supports.sort(key=lambda s: s.distance_to_price(current_price))
-        nearest_support = valid_supports[0] if valid_supports else None
+        for z in active_zones:
+            # Skip invalid structural levels (malformed bounds, non-positive or non-finite values)
+            if (
+                z.lower_boundary > z.upper_boundary
+                or z.lower_boundary <= 0.0
+                or not math.isfinite(z.lower_boundary)
+                or not math.isfinite(z.upper_boundary)
+            ):
+                continue
 
-        # Any support that was broken down (now above price) acts as broken support / resistance
-        broken_supports = [s for s in supports if s.lower_boundary > current_price]
-        broken_supports.sort(key=lambda s: s.distance_to_price(current_price))
-        recently_broken_support = broken_supports[0] if broken_supports else None
+            if z.contains_price(current_price):
+                testing_zones.append(z)
+            elif z.upper_boundary < current_price:
+                # Strictly below price -> acts as SUPPORT
+                # Role reversal: If originally resistance, convert effective display type to Support
+                if "RESISTANCE" in z.zone_type.value or "SUPPLY" in z.zone_type.value or "HIGH" in z.zone_type.value:
+                    flipped_type = MarketStructureZoneType.MAJOR_SUPPORT if "MAJOR" in z.zone_type.value else MarketStructureZoneType.MINOR_SUPPORT
+                    z_eff = SupportResistanceZone(
+                        zone_id=z.zone_id,
+                        symbol=z.symbol,
+                        zone_type=flipped_type,
+                        origin=z.origin,
+                        timeframe=z.timeframe,
+                        lower_boundary=z.lower_boundary,
+                        upper_boundary=z.upper_boundary,
+                        reference_price=z.reference_price,
+                        creation_timestamp=z.creation_timestamp,
+                        touch_count=z.touch_count,
+                        strength_score=z.strength_score,
+                        strength_calculation_details=dict(z.strength_calculation_details, role_reversal="Broken Resistance acting as Support"),
+                        freshness_score=z.freshness_score,
+                        breakout_status=BreakoutStatus.BROKEN_OUT,
+                        supporting_market_data_references=z.supporting_market_data_references + (f"Broken Resistance now acting as Support at ₹{z.reference_price:.2f}",),
+                    )
+                    supports_below.append(z_eff)
+                else:
+                    supports_below.append(z)
+            elif z.lower_boundary > current_price:
+                # Strictly above price -> acts as RESISTANCE
+                # Role reversal: If originally support, convert effective display type to Resistance
+                if "SUPPORT" in z.zone_type.value or "DEMAND" in z.zone_type.value or "LOW" in z.zone_type.value:
+                    flipped_type = MarketStructureZoneType.MAJOR_RESISTANCE if "MAJOR" in z.zone_type.value else MarketStructureZoneType.MINOR_RESISTANCE
+                    z_eff = SupportResistanceZone(
+                        zone_id=z.zone_id,
+                        symbol=z.symbol,
+                        zone_type=flipped_type,
+                        origin=z.origin,
+                        timeframe=z.timeframe,
+                        lower_boundary=z.lower_boundary,
+                        upper_boundary=z.upper_boundary,
+                        reference_price=z.reference_price,
+                        creation_timestamp=z.creation_timestamp,
+                        touch_count=z.touch_count,
+                        strength_score=z.strength_score,
+                        strength_calculation_details=dict(z.strength_calculation_details, role_reversal="Broken Support acting as Resistance"),
+                        freshness_score=z.freshness_score,
+                        breakout_status=BreakoutStatus.BROKEN_DOWN,
+                        supporting_market_data_references=z.supporting_market_data_references + (f"Broken Support now acting as Resistance at ₹{z.reference_price:.2f}",),
+                    )
+                    resistances_above.append(z_eff)
+                else:
+                    resistances_above.append(z)
 
-        # Closest resistance above or encompassing current price
-        valid_resistances = [r for r in resistances if r.lower_boundary >= current_price or r.contains_price(current_price)]
-        if recently_broken_support and recently_broken_support not in valid_resistances:
-            valid_resistances.append(recently_broken_support)
-        valid_resistances.sort(key=lambda r: r.distance_to_price(current_price))
-        nearest_resistance = valid_resistances[0] if valid_resistances else None
+        # Sort candidate pools by distance to current price
+        supports_below.sort(key=lambda s: s.distance_to_price(current_price))
+        resistances_above.sort(key=lambda r: r.distance_to_price(current_price))
 
-        # Any resistance that was broken out (now below price) acts as broken resistance / support
-        broken_resistances = [r for r in resistances if r.upper_boundary < current_price]
-        broken_resistances.sort(key=lambda r: r.distance_to_price(current_price))
-        recently_broken_resistance = broken_resistances[0] if broken_resistances else None
+        nearest_support: SupportResistanceZone | None = None
+        nearest_resistance: SupportResistanceZone | None = None
 
-        if recently_broken_resistance and recently_broken_resistance not in valid_supports:
-            valid_supports.append(recently_broken_resistance)
-            valid_supports.sort(key=lambda s: s.distance_to_price(current_price))
-            if nearest_support is None:
-                nearest_support = valid_supports[0]
+        # Disambiguate when price is inside a zone
+        if testing_zones:
+            # Pick primary testing zone with highest strength
+            testing_zones.sort(key=lambda z: (z.strength_score, -abs(z.reference_price - current_price)), reverse=True)
+            primary_test_zone = testing_zones[0]
+
+            if norm_dir == "LONG":
+                # For LONG: This zone is the ceiling/obstacle being tested. It acts as RESISTANCE.
+                if "RESISTANCE" in primary_test_zone.zone_type.value or "SUPPLY" in primary_test_zone.zone_type.value:
+                    nearest_resistance = primary_test_zone
+                else:
+                    res_type = MarketStructureZoneType.MAJOR_RESISTANCE if "MAJOR" in primary_test_zone.zone_type.value else MarketStructureZoneType.MINOR_RESISTANCE
+                    nearest_resistance = SupportResistanceZone(
+                        zone_id=primary_test_zone.zone_id,
+                        symbol=primary_test_zone.symbol,
+                        zone_type=res_type,
+                        origin=primary_test_zone.origin,
+                        timeframe=primary_test_zone.timeframe,
+                        lower_boundary=primary_test_zone.lower_boundary,
+                        upper_boundary=primary_test_zone.upper_boundary,
+                        reference_price=primary_test_zone.reference_price,
+                        creation_timestamp=primary_test_zone.creation_timestamp,
+                        touch_count=primary_test_zone.touch_count,
+                        strength_score=primary_test_zone.strength_score,
+                        strength_calculation_details=primary_test_zone.strength_calculation_details,
+                        freshness_score=primary_test_zone.freshness_score,
+                        breakout_status=primary_test_zone.breakout_status,
+                        supporting_market_data_references=primary_test_zone.supporting_market_data_references,
+                    )
+                # Nearest support MUST be strictly below the tested zone's lower boundary
+                valid_supports = [s for s in supports_below if s.upper_boundary <= primary_test_zone.lower_boundary]
+                nearest_support = valid_supports[0] if valid_supports else None
+
+            elif norm_dir == "SHORT":
+                # For SHORT: This zone is the floor/obstacle being tested. It acts as SUPPORT.
+                if "SUPPORT" in primary_test_zone.zone_type.value or "DEMAND" in primary_test_zone.zone_type.value:
+                    nearest_support = primary_test_zone
+                else:
+                    sup_type = MarketStructureZoneType.MAJOR_SUPPORT if "MAJOR" in primary_test_zone.zone_type.value else MarketStructureZoneType.MINOR_SUPPORT
+                    nearest_support = SupportResistanceZone(
+                        zone_id=primary_test_zone.zone_id,
+                        symbol=primary_test_zone.symbol,
+                        zone_type=sup_type,
+                        origin=primary_test_zone.origin,
+                        timeframe=primary_test_zone.timeframe,
+                        lower_boundary=primary_test_zone.lower_boundary,
+                        upper_boundary=primary_test_zone.upper_boundary,
+                        reference_price=primary_test_zone.reference_price,
+                        creation_timestamp=primary_test_zone.creation_timestamp,
+                        touch_count=primary_test_zone.touch_count,
+                        strength_score=primary_test_zone.strength_score,
+                        strength_calculation_details=primary_test_zone.strength_calculation_details,
+                        freshness_score=primary_test_zone.freshness_score,
+                        breakout_status=primary_test_zone.breakout_status,
+                        supporting_market_data_references=primary_test_zone.supporting_market_data_references,
+                    )
+                # Nearest resistance MUST be strictly above the tested zone's upper boundary
+                valid_res = [r for r in resistances_above if r.lower_boundary >= primary_test_zone.upper_boundary]
+                nearest_resistance = valid_res[0] if valid_res else None
+
+            else:
+                # NEUTRAL: Disambiguate by original zone character
+                if "SUPPORT" in primary_test_zone.zone_type.value or "DEMAND" in primary_test_zone.zone_type.value or "LOW" in primary_test_zone.zone_type.value:
+                    nearest_support = primary_test_zone
+                    valid_res = [r for r in resistances_above if r.lower_boundary >= primary_test_zone.upper_boundary]
+                    nearest_resistance = valid_res[0] if valid_res else None
+                else:
+                    nearest_resistance = primary_test_zone
+                    valid_supports = [s for s in supports_below if s.upper_boundary <= primary_test_zone.lower_boundary]
+                    nearest_support = valid_supports[0] if valid_supports else None
+        else:
+            nearest_support = supports_below[0] if supports_below else None
+            nearest_resistance = resistances_above[0] if resistances_above else None
 
         dist_sup_pts = round(current_price - nearest_support.upper_boundary, 2) if (nearest_support and current_price >= nearest_support.upper_boundary) else (0.0 if nearest_support and nearest_support.contains_price(current_price) else None)
         dist_res_pts = round(nearest_resistance.lower_boundary - current_price, 2) if (nearest_resistance and current_price <= nearest_resistance.lower_boundary) else (0.0 if nearest_resistance and nearest_resistance.contains_price(current_price) else None)
@@ -198,8 +310,21 @@ class MarketStructureEntryValidator:
                 "5m tactical signal cannot silently override conflicting higher timeframe trend."
             )
 
+        # Pre-calculate Structural SL, Targets, and Risk Distance for Obstacle Clearance Check
+        struct_sl, struct_target, rr = self._calculate_structural_geometry(
+            norm_dir, current_price, nearest_support, nearest_resistance, atr
+        )
+        risk_dist = abs(current_price - struct_sl) if struct_sl else (1.5 * atr)
+        if risk_dist <= 0.0:
+            risk_dist = 1.5 * atr
+
+        obstacle_clearance_r: float | None = None
+
         # --- SHORT RULES ---
         if norm_dir == "SHORT" and not is_blocked_by_structure:
+            if nearest_support and dist_sup_pts is not None:
+                obstacle_clearance_r = round(dist_sup_pts / risk_dist, 2) if risk_dist > 0 else 0.0
+
             # Rule A: Is price directly inside or above a significant support zone without confirmed breakdown?
             in_support = nearest_support is not None and (
                 nearest_support.contains_price(current_price) or (dist_sup_pts is not None and dist_sup_pts <= 0.3 * atr)
@@ -224,17 +349,17 @@ class MarketStructureEntryValidator:
                     f"Immediate short entry is blocked. Wait for a confirmed 5-minute breakdown, followed by a valid "
                     f"retest and bearish rejection with the required volume confirmation."
                 )
-            elif nearest_support and dist_sup_pts is not None and dist_sup_pts < self.min_distance_to_obstacle_atr * atr:
-                # Not enough room before support to achieve 1.5R
+            elif obstacle_clearance_r is not None and obstacle_clearance_r < 1.5:
+                # Less than 1.5R clearance to support obstacle
                 is_blocked_by_structure = True
-                decision_status = MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE
+                decision_status = MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE
                 blocking_reasons.append(
-                    f"SHORT entry blocked: Available downside to support ({dist_sup_pts:.2f} pts) is less than "
-                    f"minimum structural clearance ({self.min_distance_to_obstacle_atr * atr:.2f} pts)."
+                    f"SHORT entry blocked: Available downside to support ({dist_sup_pts:.2f} pts, {obstacle_clearance_r:.2f}R) is less than "
+                    f"required 1.50R obstacle clearance."
                 )
                 explanation_narrative = (
-                    f"SHORT entry blocked by market structure: Distance to next support at ₹{nearest_support.upper_boundary:.2f} "
-                    f"is only {dist_sup_pts:.2f} pts. Risk/reward does not justify entry before the support obstacle."
+                    f"SHORT entry blocked by obstacle: Distance to next support at ₹{nearest_support.upper_boundary:.2f} "
+                    f"is only {dist_sup_pts:.2f} pts ({obstacle_clearance_r:.2f}R). Minimum required obstacle clearance is 1.50R."
                 )
             elif candle_stage.stage == "STAGE_1_BREAKOUT":
                 decision_status = MarketStructureDecisionStatus.WAITING_FOR_RETEST
@@ -254,6 +379,9 @@ class MarketStructureEntryValidator:
 
         # --- LONG RULES ---
         elif norm_dir == "LONG" and not is_blocked_by_structure:
+            if nearest_resistance and dist_res_pts is not None:
+                obstacle_clearance_r = round(dist_res_pts / risk_dist, 2) if risk_dist > 0 else 0.0
+
             in_resistance = nearest_resistance is not None and (
                 nearest_resistance.contains_price(current_price) or (dist_res_pts is not None and dist_res_pts <= 0.3 * atr)
             )
@@ -275,16 +403,16 @@ class MarketStructureEntryValidator:
                     f"Immediate long entry is blocked. Wait for a confirmed 5-minute breakout, followed by a valid "
                     f"retest and bullish rejection with the required volume confirmation."
                 )
-            elif nearest_resistance and dist_res_pts is not None and dist_res_pts < self.min_distance_to_obstacle_atr * atr:
+            elif obstacle_clearance_r is not None and obstacle_clearance_r < 1.5:
                 is_blocked_by_structure = True
-                decision_status = MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE
+                decision_status = MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE
                 blocking_reasons.append(
-                    f"LONG entry blocked: Available upside to resistance ({dist_res_pts:.2f} pts) is less than "
-                    f"minimum structural clearance ({self.min_distance_to_obstacle_atr * atr:.2f} pts)."
+                    f"LONG entry blocked: Available upside to resistance ({dist_res_pts:.2f} pts, {obstacle_clearance_r:.2f}R) is less than "
+                    f"required 1.50R obstacle clearance."
                 )
                 explanation_narrative = (
-                    f"LONG entry blocked by market structure: Distance to next resistance at ₹{nearest_resistance.lower_boundary:.2f} "
-                    f"is only {dist_res_pts:.2f} pts. Risk/reward does not justify entry before the resistance obstacle."
+                    f"LONG entry blocked by obstacle: Distance to next resistance at ₹{nearest_resistance.lower_boundary:.2f} "
+                    f"is only {dist_res_pts:.2f} pts ({obstacle_clearance_r:.2f}R). Minimum required obstacle clearance is 1.50R."
                 )
             elif candle_stage.stage == "STAGE_1_BREAKOUT":
                 decision_status = MarketStructureDecisionStatus.WAITING_FOR_RETEST
@@ -301,11 +429,6 @@ class MarketStructureEntryValidator:
                     f"LONG bias identified, but breakout confirmation conditions remain pending. "
                     f"Requires completed 5m close above resistance/VWAP and volume expansion."
                 )
-
-        # 6. Calculate Structural SL, Targets, and R:R
-        struct_sl, struct_target, rr = self._calculate_structural_geometry(
-            norm_dir, current_price, nearest_support, nearest_resistance, atr
-        )
 
         if rr is not None and rr < self.min_risk_reward:
             blocking_reasons.append(f"Risk/Reward {rr:.2f} is below minimum threshold ({self.min_risk_reward:.2f}R).")
@@ -360,6 +483,7 @@ class MarketStructureEntryValidator:
             active_zones=tuple(active_zones),
             user_drawn_zones=tuple(z for z in active_zones if z.origin.value == "USER_DRAWN_ANNOTATION"),
             evaluation_timestamp=now_iso,
+            obstacle_clearance_r=obstacle_clearance_r,
         )
 
     def _evaluate_htf_alignment(

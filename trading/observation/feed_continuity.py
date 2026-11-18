@@ -143,7 +143,15 @@ class FeedContinuityTracker:
         timestamp_iso: str | None = None,
     ) -> None:
         """Mark an interruption event without erasing previous history."""
-        now_dt = datetime.now(timezone.utc)
+        if timestamp_iso:
+            try:
+                now_dt = datetime.fromisoformat(timestamp_iso)
+                if now_dt.tzinfo is None:
+                    now_dt = now_dt.replace(tzinfo=timezone.utc)
+            except Exception:
+                now_dt = datetime.now(timezone.utc)
+        else:
+            now_dt = datetime.now(timezone.utc)
         now_iso = timestamp_iso or now_dt.isoformat()
 
         if self.state == ConnectionState.CONNECTED:
@@ -158,10 +166,20 @@ class FeedContinuityTracker:
 
         Preserves the interruption in historical records.
         """
-        now_dt = datetime.now(timezone.utc)
+        if timestamp_iso:
+            try:
+                now_dt = datetime.fromisoformat(timestamp_iso)
+                if now_dt.tzinfo is None:
+                    now_dt = now_dt.replace(tzinfo=timezone.utc)
+            except Exception:
+                now_dt = datetime.now(timezone.utc)
+        else:
+            now_dt = datetime.now(timezone.utc)
         now_iso = timestamp_iso or now_dt.isoformat()
 
         if self._current_outage_start is not None:
+            if self._current_outage_start.tzinfo is None:
+                self._current_outage_start = self._current_outage_start.replace(tzinfo=timezone.utc)
             duration = max(0.0, (now_dt - self._current_outage_start).total_seconds())
             rec = FeedInterruptionRecord(
                 interruption_id=f"INT-{len(self._interruptions) + 1:03d}",

@@ -73,6 +73,7 @@ class MarketStructureDecisionStatus(str, Enum):
     WAITING_FOR_MARKET_STRUCTURE_CONFIRMATION = "WAITING_FOR_MARKET_STRUCTURE_CONFIRMATION"
     ENTRY_BLOCKED_BY_SUPPORT = "ENTRY_BLOCKED_BY_SUPPORT"
     ENTRY_BLOCKED_BY_RESISTANCE = "ENTRY_BLOCKED_BY_RESISTANCE"
+    ENTRY_BLOCKED_BY_OBSTACLE = "ENTRY_BLOCKED_BY_OBSTACLE"
     ENTRY_BLOCKED_BY_MARKET_STRUCTURE = "ENTRY_BLOCKED_BY_MARKET_STRUCTURE"
     CONFIRMATION_FAILED = "CONFIRMATION_FAILED"
     ENTRY_ELIGIBLE = "ENTRY_ELIGIBLE"
@@ -190,6 +191,7 @@ class MarketStructureEvaluation:
     active_zones: tuple[SupportResistanceZone, ...]
     user_drawn_zones: tuple[SupportResistanceZone, ...]
     evaluation_timestamp: str
+    obstacle_clearance_r: float | None = None
     live_broker_locked: bool = True
 
     def __post_init__(self) -> None:

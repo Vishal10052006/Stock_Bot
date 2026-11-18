@@ -164,6 +164,17 @@ class SupportResistanceDetector:
 
         now_iso = datetime.now(timezone.utc).isoformat()
         atr_ref = current_price * 0.015  # Fallback 1.5%
+        for c_seq in (candles_5m, candles_15m, candles_1h, candles_daily):
+            if c_seq and len(c_seq) > 0 and isinstance(c_seq[-1], Mapping):
+                c_val = c_seq[-1].get("atr_14")
+                if c_val is not None:
+                    try:
+                        parsed_atr = float(c_val)
+                        if parsed_atr > 0 and math.isfinite(parsed_atr):
+                            atr_ref = parsed_atr
+                            break
+                    except (ValueError, TypeError):
+                        pass
 
         # 1. User-Drawn Annotations
         if include_user_annotations:
@@ -222,7 +233,7 @@ class SupportResistanceDetector:
             ))
 
         # Deduplicate overlapping zones and sort by distance to current price
-        consolidated = self._consolidate_zones(zones, current_price)
+        consolidated = self._consolidate_zones(zones, current_price, atr=atr_ref)
         return consolidated
 
     def _create_level_zone(
@@ -413,8 +424,9 @@ class SupportResistanceDetector:
         self,
         zones: list[SupportResistanceZone],
         current_price: float,
+        atr: float | None = None,
     ) -> list[SupportResistanceZone]:
-        """Consolidate overlapping zones, preserving user annotations and highest strength."""
+        """Consolidate overlapping zones with ATR-normalized tolerances, preserving structural role identity."""
         if not zones:
             return []
 
@@ -422,47 +434,67 @@ class SupportResistanceDetector:
         user_zones = [z for z in zones if z.origin == ZoneOrigin.USER_DRAWN_ANNOTATION]
         auto_zones = [z for z in zones if z.origin != ZoneOrigin.USER_DRAWN_ANNOTATION]
 
-        # Sort auto zones by reference price
-        auto_zones.sort(key=lambda z: z.reference_price)
-        merged: list[SupportResistanceZone] = []
+        atr_val = atr if (atr is not None and atr > 0 and math.isfinite(atr)) else (current_price * 0.01)
+        merge_tolerance = max(0.25 * atr_val, current_price * 0.001)
 
-        for z in auto_zones:
-            if not merged:
-                merged.append(z)
-                continue
+        def is_support_type(zt: MarketStructureZoneType) -> bool:
+            v = zt.value
+            return "SUPPORT" in v or "DEMAND" in v or "LOW" in v
 
-            last = merged[-1]
-            # Check overlap or proximity (< 0.2% price difference)
-            if z.lower_boundary <= last.upper_boundary or abs(z.reference_price - last.reference_price) / max(1.0, current_price) < 0.002:
-                # Merge into higher strength zone
-                combined_low = min(last.lower_boundary, z.lower_boundary)
-                combined_high = max(last.upper_boundary, z.upper_boundary)
-                combined_touches = last.touch_count + z.touch_count
-                combined_strength = min(1.0, max(last.strength_score, z.strength_score) + 0.05)
-                # Keep the more major zone type
-                favored_type = last.zone_type if "MAJOR" in last.zone_type.value else z.zone_type
+        def is_resistance_type(zt: MarketStructureZoneType) -> bool:
+            v = zt.value
+            return "RESISTANCE" in v or "SUPPLY" in v or "HIGH" in v
 
-                merged[-1] = SupportResistanceZone(
-                    zone_id=last.zone_id,
-                    symbol=last.symbol,
-                    zone_type=favored_type,
-                    origin=ZoneOrigin.AUTOMATIC_CALCULATED,
-                    timeframe=last.timeframe,
-                    lower_boundary=round(combined_low, 2),
-                    upper_boundary=round(combined_high, 2),
-                    reference_price=round((combined_low + combined_high) / 2.0, 2),
-                    creation_timestamp=last.creation_timestamp,
-                    touch_count=combined_touches,
-                    strength_score=round(combined_strength, 2),
-                    strength_calculation_details={"merged": True, "sources": [last.zone_id, z.zone_id]},
-                    freshness_score=max(last.freshness_score, z.freshness_score),
-                    breakout_status=last.breakout_status,
-                    supporting_market_data_references=last.supporting_market_data_references + z.supporting_market_data_references,
-                )
-            else:
-                merged.append(z)
+        # Separate auto zones by role to avoid mashing support and resistance together
+        support_group = [z for z in auto_zones if is_support_type(z.zone_type)]
+        resistance_group = [z for z in auto_zones if is_resistance_type(z.zone_type)]
+        other_group = [z for z in auto_zones if not is_support_type(z.zone_type) and not is_resistance_type(z.zone_type)]
 
-        all_res = user_zones + merged
+        def merge_group(group: list[SupportResistanceZone]) -> list[SupportResistanceZone]:
+            if not group:
+                return []
+            group.sort(key=lambda z: z.reference_price)
+            merged: list[SupportResistanceZone] = []
+            for z in group:
+                if not merged:
+                    merged.append(z)
+                    continue
+                last = merged[-1]
+                # Check overlap or proximity within ATR-based merge tolerance
+                if z.lower_boundary <= last.upper_boundary or abs(z.reference_price - last.reference_price) <= merge_tolerance:
+                    combined_low = min(last.lower_boundary, z.lower_boundary)
+                    combined_high = max(last.upper_boundary, z.upper_boundary)
+                    combined_touches = last.touch_count + z.touch_count
+                    combined_strength = min(1.0, max(last.strength_score, z.strength_score) + 0.05)
+                    # Keep the more major zone type within the same role
+                    favored_type = last.zone_type if "MAJOR" in last.zone_type.value else z.zone_type
+
+                    merged[-1] = SupportResistanceZone(
+                        zone_id=last.zone_id,
+                        symbol=last.symbol,
+                        zone_type=favored_type,
+                        origin=ZoneOrigin.AUTOMATIC_CALCULATED,
+                        timeframe=last.timeframe,
+                        lower_boundary=round(combined_low, 2),
+                        upper_boundary=round(combined_high, 2),
+                        reference_price=round((combined_low + combined_high) / 2.0, 2),
+                        creation_timestamp=last.creation_timestamp,
+                        touch_count=combined_touches,
+                        strength_score=round(combined_strength, 2),
+                        strength_calculation_details={"merged": True, "sources": [last.zone_id, z.zone_id]},
+                        freshness_score=max(last.freshness_score, z.freshness_score),
+                        breakout_status=last.breakout_status,
+                        supporting_market_data_references=last.supporting_market_data_references + z.supporting_market_data_references,
+                    )
+                else:
+                    merged.append(z)
+            return merged
+
+        merged_supports = merge_group(support_group)
+        merged_resistances = merge_group(resistance_group)
+        merged_others = merge_group(other_group)
+
+        all_res = user_zones + merged_supports + merged_resistances + merged_others
         # Sort by distance to current price
         all_res.sort(key=lambda x: x.distance_to_price(current_price))
         return all_res

@@ -120,6 +120,55 @@ class UpstoxConnectivityStatus(str, Enum):
     HTTP_OTHER_ERROR = "HTTP_OTHER_ERROR"
 
 
+class UpstoxAuthorizationTier(str, Enum):
+    """Authoritative authorization tiers distinguishing market data from account operations."""
+
+    MARKET_DATA_READY = "MARKET_DATA_READY"
+    ACCOUNT_API_READY = "ACCOUNT_API_READY"
+    ALL_AUTHORIZATIONS_READY = "ALL_AUTHORIZATIONS_READY"
+    FAILED = "FAILED"
+
+
+@dataclass(frozen=True, slots=True)
+class DualTierUpstoxReport:
+    """Distinct dual-tier authorization audit for Upstox API services."""
+
+    market_data_status: UpstoxConnectivityReport
+    account_api_status: UpstoxConnectivityReport
+    market_data_ready: bool
+    account_api_ready: bool
+    observation_eligible: bool
+    trading_eligible: bool
+    outbound_ip: str | None
+    timestamp: str
+
+    def to_dict(self) -> dict[str, Any]:
+        tier = (
+            UpstoxAuthorizationTier.ALL_AUTHORIZATIONS_READY.value
+            if (self.market_data_ready and self.account_api_ready)
+            else (
+                UpstoxAuthorizationTier.MARKET_DATA_READY.value
+                if self.market_data_ready
+                else (
+                    UpstoxAuthorizationTier.ACCOUNT_API_READY.value
+                    if self.account_api_ready
+                    else UpstoxAuthorizationTier.FAILED.value
+                )
+            )
+        )
+        return {
+            "tier": tier,
+            "market_data_status": self.market_data_status.to_dict(),
+            "account_api_status": self.account_api_status.to_dict(),
+            "market_data_ready": self.market_data_ready,
+            "account_api_ready": self.account_api_ready,
+            "observation_eligible": self.observation_eligible,
+            "trading_eligible": self.trading_eligible,
+            "outbound_ip": self.outbound_ip,
+            "timestamp": self.timestamp,
+        }
+
+
 @dataclass(frozen=True, slots=True)
 class UpstoxConnectivityReport:
     """Safe, non-sensitive diagnostic report for Upstox API endpoint connectivity."""
@@ -411,6 +460,54 @@ def probe_upstox_connectivity(
             outbound_ip=outbound_ip,
             account_accessible=False,
         )
+
+
+def probe_upstox_dual_tier_connectivity(
+    access_token: str,
+    *,
+    api_base_url: str = "https://api.upstox.com",
+    timeout_seconds: float = 5.0,
+    user_agent: str = DEFAULT_UPSTOX_USER_AGENT,
+    outbound_ip: str | None = None,
+) -> DualTierUpstoxReport:
+    """Independently probe market-data authorization and account-level API readiness."""
+    ts = datetime.now(timezone.utc).isoformat()
+
+    # 1. Probe read-only Market Data Feed V3 authorization
+    md_report = probe_upstox_connectivity(
+        access_token,
+        api_base_url=api_base_url,
+        timeout_seconds=timeout_seconds,
+        user_agent=user_agent,
+        outbound_ip=outbound_ip,
+        endpoint="/v3/feed/market-data-feed/authorize",
+    )
+
+    # 2. Probe account-level funds & margin API
+    acc_report = probe_upstox_connectivity(
+        access_token,
+        api_base_url=api_base_url,
+        timeout_seconds=timeout_seconds,
+        user_agent=user_agent,
+        outbound_ip=outbound_ip,
+        endpoint="/v3/user/get-funds-and-margin",
+    )
+
+    md_ready = md_report.account_accessible
+    acc_ready = acc_report.account_accessible
+    obs_eligible = md_ready
+    trading_eligible = md_ready and acc_ready
+
+    return DualTierUpstoxReport(
+        market_data_status=md_report,
+        account_api_status=acc_report,
+        market_data_ready=md_ready,
+        account_api_ready=acc_ready,
+        observation_eligible=obs_eligible,
+        trading_eligible=trading_eligible,
+        outbound_ip=outbound_ip,
+        timestamp=ts,
+    )
 
 
 class UpstoxReadOnlyAccountClient:

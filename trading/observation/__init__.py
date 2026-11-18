@@ -64,6 +64,7 @@ from trading.observation.feed_continuity import (
 from trading.observation.session_scheduler import (
     MarketWindowStatus,
     ObservationSessionScheduler,
+    PrematureSessionSealingError,
     ScheduledSessionRecord,
     SessionLifecycleState,
 )
@@ -107,6 +108,7 @@ __all__ = [
     # Session Scheduler & Lifecycle
     "MarketWindowStatus",
     "ObservationSessionScheduler",
+    "PrematureSessionSealingError",
     "ScheduledSessionRecord",
     "SessionLifecycleState",
     "DailyObservationScheduler",
