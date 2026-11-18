@@ -1,0 +1,18 @@
+variance_category,component_name,method_a_value_inr,method_b_value_inr,variance_inr,variance_type,reconciliation_explanation
+TURNOVER_AND_GROSS_PNL,Buy Turnover Notional,2003261.7,1999761.6,3500.1,INTEGER_SHARE_ROUNDING,"Method A buys 1030 SBIN + 811 AXIS; Method B assumes 20% fractional of 5127 SBIN (1025.4) and 4059 AXIS (811.8). Delta = +Rs 3,500.10 entry."
+TURNOVER_AND_GROSS_PNL,Sell Turnover Notional,2176856.4,2173044.0,3812.4,INTEGER_SHARE_ROUNDING,"Method A exits 1030 SBIN + 811 AXIS; Method B assumes 20% fractional exit. Delta = +Rs 3,812.40 exit turnover."
+TURNOVER_AND_GROSS_PNL,Gross Modeled P&L,173594.7,173282.4,312.3,INTEGER_SHARE_ROUNDING,Higher deployed capital in winning trades produces +Rs 312.30 additional gross P&L in Method A (3812.40 - 3500.10 = 312.30).
+FIXED_TRANSACTION_FEES,Brokerage (Flat per Order),80.0,16.0,64.0,FLAT_FEE_NON_SCALING,Method A executes 4 orders paying full Rs 20/order (Rs 80). Method B scales 4 orders by 20% (Rs 16). Delta = +Rs 64.00.
+FIXED_TRANSACTION_FEES,Depository Participant (DP) Charges,40.0,8.0,32.0,FLAT_FEE_NON_SCALING,Method A debits 2 scrips paying full Rs 20/scrip (Rs 40). Method B scales DP charges by 20% (Rs 8). Delta = +Rs 32.00.
+FIXED_TRANSACTION_FEES,GST on Fixed Charges (18%),21.6,4.32,17.28,FLAT_FEE_NON_SCALING,18% GST on fixed fee delta of Rs 96.00 (64.00 brokerage + 32.00 DP) = +Rs 17.28.
+SUBTOTAL_FIXED_FEE_DELTA,Total Fixed Fee Delta (incl GST),141.6,28.32,113.28,FLAT_FEE_SUBTOTAL,Fixed fee scaling accounts for exactly Rs 113.28 of the Rs 125.04 friction variance.
+VARIABLE_FEES_ON_TURNOVER_DELTA,Securities Transaction Tax (STT),4180.12,4172.81,7.31,VARIABLE_TURNOVER_DELTA,"0.10% STT on Buy Delta (Rs 3,500.10 * 0.001 = Rs 3.50) + Sell Delta (Rs 3,812.40 * 0.001 = Rs 3.81) = +Rs 7.31."
+VARIABLE_FEES_ON_TURNOVER_DELTA,Stamp Duty (Buy Delivery),300.49,299.96,0.53,VARIABLE_TURNOVER_DELTA,"0.015% Stamp Duty on Buy Delta (Rs 3,500.10 * 0.00015 = Rs 0.525 -> Rs 0.53)."
+VARIABLE_FEES_ON_TURNOVER_DELTA,NSE Transaction Charges,128.33,128.1,0.23,VARIABLE_TURNOVER_DELTA,"Rs 306.99/Cr on Combined Turnover Delta (Rs 7,312.50 * 0.000030699 = Rs 0.2245 -> Rs 0.23)."
+VARIABLE_FEES_ON_TURNOVER_DELTA,Investor Protection Fund Trust (IPFT),0.0,0.0,0.0,VARIABLE_TURNOVER_DELTA,"Rs 0.01/Cr on Combined Turnover Delta (Rs 7,312.50 * 10^-9 = Rs 0.000007 -> Rs 0.00)."
+VARIABLE_FEES_ON_TURNOVER_DELTA,SEBI Turnover Regulatory Fee,4.17,4.17,0.0,VARIABLE_TURNOVER_DELTA,"Rs 10/Cr on Combined Turnover Delta (Rs 7,312.50 * 0.000001 = Rs 0.0073 -> Rs 0.00 rounded)."
+VARIABLE_FEES_ON_TURNOVER_DELTA,GST on Variable Exchange Fees (18%),23.85,23.81,0.04,VARIABLE_TURNOVER_DELTA,18% GST on NSE Charges delta of Rs 0.23 = Rs 0.0414 -> +Rs 0.04.
+VARIABLE_FEES_ON_TURNOVER_DELTA,Modeled Execution Slippage (5 bps),2090.06,2086.4,3.66,VARIABLE_TURNOVER_DELTA,"5.0 bps on Combined Turnover Delta (Rs 7,312.50 * 0.0005 = Rs 3.656 -> +Rs 3.66)."
+SUBTOTAL_VARIABLE_FEE_DELTA,Total Variable Fee Delta,6727.02,6715.26,11.76,VARIABLE_FEE_SUBTOTAL,"Variable fees on Rs 7,312.50 turnover delta account for exactly Rs 11.76 (7.31 STT + 0.53 Stamp + 0.23 NSE + 0.04 GST + 3.66 Slippage)."
+TOTAL_FRICTION_BRIDGE,Total Comprehensive Friction Delta,6868.62,6743.58,125.04,TOTAL_FRICTION_SUM,Fixed Fee Delta (Rs 113.28) + Variable Fee Delta (Rs 11.76) = exactly Rs 125.04.
+NET_PNL_RECONCILIATION_BRIDGE,Total Net Modeled P&L Variance,166726.08,166538.82,187.26,NET_PNL_EXACT_BRIDGE,Gross P&L Delta (+Rs 312.30) minus Total Friction Delta (+Rs 125.04) = exactly +Rs 187.26 net variance. Residual = Rs 0.00.

@@ -1,0 +1,7 @@
+transaction_leg,brokerage_inr,dp_charges_inr,nse_charges_inr,ipft_inr,sebi_fee_inr,exact_taxable_base_inr,exact_gst_18pct_inr,leg_rounded_gst_inr,rounding_direction
+BUY_SBIN,20.00,0.00,153.47,0.0050,5.00,178.4790,32.1262,32.13,ROUND_UP (+0.0038)
+BUY_AXIS,20.00,0.00,153.48,0.0050,5.00,178.4832,32.1270,32.13,ROUND_UP (+0.0030)
+SELL_SBIN,20.00,20.00,167.03,0.0054,5.44,212.4725,38.2450,38.25,ROUND_UP (+0.0050)
+SELL_AXIS,20.00,20.00,166.53,0.0054,5.42,211.9550,38.1519,38.15,ROUND_DOWN (-0.0019)
+SUM_OF_4_LEGS_CONTRACT_NOTE,80.00,40.00,640.51,0.0209,20.86,781.3897,140.6501,140.66,Sum of 4 displayed leg GSTs = Rs 140.66 (Contract note display convention)
+CONTINUOUS_AGGREGATE_BASE,80.00,40.00,640.51,0.02,20.86,781.3900,140.6502,140.65,18% on aggregate Rs 781.39 = Rs 140.65 (Continuous base convention)

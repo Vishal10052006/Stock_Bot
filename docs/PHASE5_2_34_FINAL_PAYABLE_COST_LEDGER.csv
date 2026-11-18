@@ -1,0 +1,12 @@
+cost_head,charge_nature,statutory_authority,unrounded_exact_inr,paise_rounded_inr,rule_4_contract_note_payable_inr,payable_cash_outflow,classification,notes
+STT_DELIVERY,PURE_STATUTORY_TAX,"Section 98, Finance (No. 2) Act, 2004",20864.0280,20864.03,20864.00,True,STATUTORY_TAX_PAYABLE,Statutory liability under Rule 4 rounded to nearest rupee on contract note.
+STAMP_DUTY_BUY,PURE_STATUTORY_TAX,"Indian Stamp Act, 1899 / Finance Act, 2019",1499.8212,1499.82,1499.82,True,STATUTORY_TAX_PAYABLE,"0.015% on buy turnover notional (Rs 9,998,808.00)."
+NSE_TRANSACTION_CHARGES,MARKET_INFRASTRUCTURE,NSE Circular NSE/FA/73061,640.5048,640.51,640.51,True,EXCHANGE_CHARGE_PAYABLE,Rs 306.99 per crore on combined turnover (sum of 4 rounded trade confirmations).
+IPFT_CONTRIBUTION,MARKET_INFRASTRUCTURE,NSE Circular NSE/FA/73061,0.0209,0.02,0.02,True,EXCHANGE_CHARGE_PAYABLE,Rs 0.01 per crore on combined turnover.
+SEBI_TURNOVER_FEE,REGULATORY_FEE,SEBI (Stock Brokers) Regulations,20.8640,20.86,20.86,True,REGULATORY_FEE_PAYABLE,Rs 10.00 per crore on combined turnover.
+UPSTOX_BROKERAGE,BROKER_FEE,Upstox Official Pricing Schedule,80.0000,80.00,80.00,True,BROKER_COMMISSION_PAYABLE,Flat Rs 20 per executed order (4 orders = Rs 80.00).
+UPSTOX_DP_CHARGE,BROKER_FEE,Upstox Official Tariff / CDSL,40.0000,40.00,40.00,True,DEPOSITORY_FEE_PAYABLE,Flat Rs 20 per scrip on sell debit (2 scrips = Rs 40.00).
+GST_INDIRECT_TAX,STATUTORY_INDIRECT_TAX,"CGST / SGST / IGST Acts, 2017",140.6502,140.65,140.66,True,INDIRECT_TAX_PAYABLE,18% on taxable services base (Rs 781.39). Sum of 4 leg contract note displays = Rs 140.66.
+SUBTOTAL_CASH_OUTFLOW_FRICTION,PAYABLE_SETTLEMENT_OBLIGATIONS,Consolidated Cash Payable Charges,23285.8889,23285.90,23285.87,True,TOTAL_CASH_OUTFLOW,"Sum of all statutory, regulatory, and broker fees paid out of ledger."
+MODELED_SLIPPAGE_5BPS,SIMULATION_ASSUMPTION,Standard Large-Cap Simulation Model,10432.0140,10432.02,10432.02,False,NON_CASH_EXECUTION_DRAG,Non-payable execution price degradation model (5.0 bps per side = 10.0 bps RT).
+TOTAL_COMPREHENSIVE_FRICTION,COMBINED_PORTFOLIO_FRICTION,Complete Transaction Friction Schedule,33717.9029,33717.92,33717.89,False,COMPREHENSIVE_MODEL_FRICTION,"Reconciliation: Rs 33,717.89 (with Rule 4 STT Rs 20,864.00) vs Rs 33,717.92 (with unrounded STT Rs 20,864.03). Delta = Rs 0.03."

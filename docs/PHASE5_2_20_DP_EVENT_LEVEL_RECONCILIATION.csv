@@ -1,0 +1,49 @@
+event_id,scenario_key,scenario_name,cohort_id,exit_date,symbol,isin_debit_count,cdsl_base_tariff_inr,broker_markup_inr,total_pre_tax_dp_inr,embedded_gst_18pct_inr,total_dp_charge_gst_inclusive_inr,arithmetic_reconciliation_check
+DP-0001,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C1_2026-10-19,2026-10-27,AXISBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0002,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C1_2026-10-19,2026-10-27,BHARTIARTL,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0003,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C2_2026-10-21,2026-10-28,AXISBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0004,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C2_2026-10-21,2026-10-28,SBIN,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0005,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C3_2026-10-22,2026-10-29,AXISBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0006,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C3_2026-10-22,2026-10-29,SBIN,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0007,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C4_2026-10-23,2026-10-30,AXISBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0008,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C4_2026-10-23,2026-10-30,SBIN,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0009,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C5_2026-10-26,2026-11-02,AXISBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0010,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C5_2026-10-26,2026-11-02,HDFCBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0011,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C6_2026-10-27,2026-11-03,HDFCBANK,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0012,zero_brokerage,Discount Zero-Brokerage (Zerodha/Groww),C6_2026-10-27,2026-11-03,SBIN,1,3.5,10.0,13.5,2.43,15.93,EXACT_RECONCILED
+DP-0013,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C1_2026-10-19,2026-10-27,AXISBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0014,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C1_2026-10-19,2026-10-27,BHARTIARTL,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0015,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C2_2026-10-21,2026-10-28,AXISBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0016,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C2_2026-10-21,2026-10-28,SBIN,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0017,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C3_2026-10-22,2026-10-29,AXISBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0018,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C3_2026-10-22,2026-10-29,SBIN,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0019,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C4_2026-10-23,2026-10-30,AXISBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0020,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C4_2026-10-23,2026-10-30,SBIN,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0021,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C5_2026-10-26,2026-11-02,AXISBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0022,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C5_2026-10-26,2026-11-02,HDFCBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0023,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C6_2026-10-27,2026-11-03,HDFCBANK,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0024,flat_20_broker,Flat ₹20 Discount Broker (Upstox/Angel One),C6_2026-10-27,2026-11-03,SBIN,1,3.5,16.5,20.0,3.6,23.6,EXACT_RECONCILED
+DP-0025,institutional_dma,Institutional DMA / Custody (Illustrative),C1_2026-10-19,2026-10-27,AXISBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0026,institutional_dma,Institutional DMA / Custody (Illustrative),C1_2026-10-19,2026-10-27,BHARTIARTL,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0027,institutional_dma,Institutional DMA / Custody (Illustrative),C2_2026-10-21,2026-10-28,AXISBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0028,institutional_dma,Institutional DMA / Custody (Illustrative),C2_2026-10-21,2026-10-28,SBIN,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0029,institutional_dma,Institutional DMA / Custody (Illustrative),C3_2026-10-22,2026-10-29,AXISBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0030,institutional_dma,Institutional DMA / Custody (Illustrative),C3_2026-10-22,2026-10-29,SBIN,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0031,institutional_dma,Institutional DMA / Custody (Illustrative),C4_2026-10-23,2026-10-30,AXISBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0032,institutional_dma,Institutional DMA / Custody (Illustrative),C4_2026-10-23,2026-10-30,SBIN,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0033,institutional_dma,Institutional DMA / Custody (Illustrative),C5_2026-10-26,2026-11-02,AXISBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0034,institutional_dma,Institutional DMA / Custody (Illustrative),C5_2026-10-26,2026-11-02,HDFCBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0035,institutional_dma,Institutional DMA / Custody (Illustrative),C6_2026-10-27,2026-11-03,HDFCBANK,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0036,institutional_dma,Institutional DMA / Custody (Illustrative),C6_2026-10-27,2026-11-03,SBIN,1,3.5,0.7373,4.2373,0.7627,5.0,EXACT_RECONCILED
+DP-0037,full_service,Traditional Full-Service (ICICI/HDFC Sec),C1_2026-10-19,2026-10-27,AXISBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0038,full_service,Traditional Full-Service (ICICI/HDFC Sec),C1_2026-10-19,2026-10-27,BHARTIARTL,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0039,full_service,Traditional Full-Service (ICICI/HDFC Sec),C2_2026-10-21,2026-10-28,AXISBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0040,full_service,Traditional Full-Service (ICICI/HDFC Sec),C2_2026-10-21,2026-10-28,SBIN,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0041,full_service,Traditional Full-Service (ICICI/HDFC Sec),C3_2026-10-22,2026-10-29,AXISBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0042,full_service,Traditional Full-Service (ICICI/HDFC Sec),C3_2026-10-22,2026-10-29,SBIN,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0043,full_service,Traditional Full-Service (ICICI/HDFC Sec),C4_2026-10-23,2026-10-30,AXISBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0044,full_service,Traditional Full-Service (ICICI/HDFC Sec),C4_2026-10-23,2026-10-30,SBIN,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0045,full_service,Traditional Full-Service (ICICI/HDFC Sec),C5_2026-10-26,2026-11-02,AXISBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0046,full_service,Traditional Full-Service (ICICI/HDFC Sec),C5_2026-10-26,2026-11-02,HDFCBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0047,full_service,Traditional Full-Service (ICICI/HDFC Sec),C6_2026-10-27,2026-11-03,HDFCBANK,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED
+DP-0048,full_service,Traditional Full-Service (ICICI/HDFC Sec),C6_2026-10-27,2026-11-03,SBIN,1,3.5,21.5,25.0,4.5,29.5,EXACT_RECONCILED

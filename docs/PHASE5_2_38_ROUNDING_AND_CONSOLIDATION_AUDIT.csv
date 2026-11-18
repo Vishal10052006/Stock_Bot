@@ -1,0 +1,6 @@
+metric_name,unrounded_expression,exact_unrounded_sum,round_of_unrounded_sum,sum_of_rounded_tranches,delta_paise,audit_conclusion
+Gross Realized P&L,1826.248895 + 12684.835494 + 2979.683325 + 8351.530400,25842.298114,25842.30,25842.30,0.00,PERFECT_CONVERGENCE_ZERO_DELTA
+Cash Statutory Friction,4481.484 + 4481.484 + 4481.484 + 4481.484,17925.936000,17925.94,17925.92,+0.02,AGGREGATE_ROUNDING_BEHAVIOR (Each tranche rounds half-up to 4481.48; their unrounded sum 17925.936 rounds half-up to 17925.94)
+Separately Deducted Slippage,1940.000 + 1940.000 + 1940.000 + 1940.000,7760.000000,7760.00,7760.00,0.00,PERFECT_CONVERGENCE_ZERO_DELTA
+Net Realized P&L (Policy A Cash-Conservation),-4595.235105 + 6263.351494 - 3441.800675 + 1930.046400,156.362114,156.36,156.36,0.00,"PERFECT_CONVERGENCE_ZERO_DELTA (Policy A rigorously preserves exact cash conservation Rs 8,000,156.36)"
+Closing Cash Balance,1995404.764895 + 2006263.351494 + 1996558.199325 + 2001930.046400,8000156.362114,8000156.36,8000156.36,0.00,PERFECT_CONVERGENCE_ZERO_DELTA (Demat cash balance verified to exact zero residual)
