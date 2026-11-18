@@ -478,6 +478,95 @@ def stop_live_research_runtime() -> None:
         _RESEARCH_LOCK_FD = None
 
 
+PUBLISHER_LOCK_FILE = Path(".stock_bot_runtime/.publisher_instance.lock")
+_PUBLISHER_LOCK_FD: int | None = None
+
+
+def acquire_publisher_lock() -> int:
+    """Acquire single-instance execution lock for snapshot publisher with stale-process detection."""
+    global _PUBLISHER_LOCK_FD
+    PUBLISHER_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    if PUBLISHER_LOCK_FILE.exists():
+        try:
+            content = PUBLISHER_LOCK_FILE.read_text(encoding="utf-8").strip()
+            if content:
+                data = json.loads(content)
+                existing_pid = int(data.get("pid", 0))
+                if existing_pid > 0 and existing_pid != os.getpid():
+                    # Check if process is alive
+                    try:
+                        os.kill(existing_pid, 0)
+                        # Process is still alive
+                        raise RuntimeError(
+                            f"Another snapshot publisher instance is already running (PID: {existing_pid}, "
+                            f"started: {data.get('started_at', 'unknown')}). Multiple publishers are strictly forbidden."
+                        )
+                    except ProcessLookupError:
+                        print(f"[PUBLISHER] Stale lock detected for dead PID {existing_pid}. Reclaiming lock.")
+        except json.JSONDecodeError:
+            pass
+
+    import fcntl
+    fd = os.open(str(PUBLISHER_LOCK_FILE), os.O_CREAT | os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, OSError) as exc:
+        os.close(fd)
+        raise RuntimeError(f"Could not acquire exclusive publisher lock: {exc}")
+
+    lock_data = {
+        "pid": os.getpid(),
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "version": "1.0",
+        "command": sys.argv,
+    }
+    os.ftruncate(fd, 0)
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, json.dumps(lock_data).encode("utf-8"))
+    os.fsync(fd)
+
+    _PUBLISHER_LOCK_FD = fd
+    return fd
+
+
+def release_publisher_lock() -> None:
+    """Release publisher instance lock and delete lockfile."""
+    global _PUBLISHER_LOCK_FD
+    if _PUBLISHER_LOCK_FD is not None:
+        try:
+            import fcntl
+            fcntl.flock(_PUBLISHER_LOCK_FD, fcntl.LOCK_UN)
+            os.close(_PUBLISHER_LOCK_FD)
+        except Exception:
+            pass
+        _PUBLISHER_LOCK_FD = None
+    if PUBLISHER_LOCK_FILE.exists():
+        try:
+            PUBLISHER_LOCK_FILE.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+def setup_publisher_signal_handlers() -> None:
+    """Setup graceful shutdown signal handlers."""
+    import signal
+    import atexit
+
+    def _shutdown(sig, frame):
+        print(f"\n[PUBLISHER] Received signal {sig}. Performing graceful shutdown...")
+        release_publisher_lock()
+        stop_live_research_runtime()
+        sys.exit(0)
+
+    try:
+        signal.signal(signal.SIGINT, _shutdown)
+        signal.signal(signal.SIGTERM, _shutdown)
+    except (ValueError, AttributeError):
+        pass
+    atexit.register(release_publisher_lock)
+
+
 def _get_live_news_risk(symbol: str, as_of: datetime, persist: bool = False) -> dict[str, Any]:
     """Evaluate point-in-time news risk assessment for candidate stocks."""
     global _LIVE_NEWS_GATE, _LIVE_EVENT_STORE
@@ -837,6 +926,69 @@ def _apply_news_risk_gate_to_candidate(
     else:
         if claim not in supporting:
             supporting.append(claim)
+
+
+def _apply_market_structure_gate_to_candidate(
+    gates: dict[str, Any],
+    signal: dict[str, Any],
+    symbol: str,
+    ltp: float,
+    candles: list[dict[str, Any]],
+    vwap: float | None,
+    rvol: float | None,
+    is_short: bool,
+    active_setup: Any = None,
+) -> tuple[Any, bool]:
+    """Enforce Priority Zero Market Structure & Entry Location Gate on candidate."""
+    if active_setup is not None:
+        # Pre-existing confirmed setup retains its frozen levels; pre-trade entry gate applies only to new candidates
+        return None, False
+    if not gates.get("approved"):
+        return None, False
+    try:
+        from trading.market_structure import get_market_structure_service
+        ms_srv = get_market_structure_service()
+        sig_act = signal.get("signal", "")
+        dir_bias = "SHORT" if is_short else ("LONG" if sig_act in ("BUY", "LONG") else "NEUTRAL")
+        if dir_bias not in ("LONG", "SHORT"):
+            return None, False
+        ms_eval = ms_srv.evaluate(
+            symbol=symbol,
+            current_price=ltp,
+            directional_bias=dir_bias,
+            candles_5m=candles,
+            vwap=vwap,
+            rvol=rvol,
+            is_candle_closed=True,
+        )
+        ms_status = ms_eval.decision_status.value
+        is_blocked = bool(not ms_eval.entry_eligible and "BLOCKED" in ms_status)
+        if is_blocked:
+            gates["approved"] = False
+            if "market_structure_approved" in gates.get("states", {}):
+                gates["states"]["market_structure_approved"] = False
+            gates["market_structure_approved"] = False
+            if "market_structure" not in gates.get("failed", []):
+                gates.setdefault("failed", []).append("market_structure")
+            gates.setdefault("failure_reasons", {})["market_structure"] = (
+                f"Priority Zero Market Structure Gate BLOCKED: {ms_eval.explanation}"
+            )
+            signal["signal"] = "WAIT"
+            signal["confidence"] = 0.0
+            signal["setup_status"] = ms_status
+            signal["entry"] = None
+            signal["stop_loss"] = None
+            signal["target"] = None
+            signal["risk_reward"] = None
+            reasons = list(signal.get("wait_reasons") or [])
+            if ms_status not in reasons:
+                reasons.append(ms_status)
+            signal["wait_reasons"] = tuple(reasons)
+        return ms_eval, is_blocked
+    except Exception as exc:
+        logger.debug("Market structure evaluation error for %s: %s", symbol, exc)
+        return None, False
+
 
 
 
@@ -2203,6 +2355,19 @@ def publish_snapshot(
         }
         _apply_news_risk_gate_to_candidate(gates, sig_dict, news_risk, sig_dict["canonical_decision"], active_setup, setup_store, now_dt)
 
+        # Priority Zero: Authoritative Market Structure Gate
+        ms_eval, is_ms_blocked = _apply_market_structure_gate_to_candidate(
+            gates=gates,
+            signal=sig_dict,
+            symbol=symbol,
+            ltp=ltp,
+            candles=candles,
+            vwap=vwap,
+            rvol=float(candles[-1].get("volume", 0) / 50000.0) if (candles and "volume" in candles[-1]) else None,
+            is_short=is_sh,
+            active_setup=active_setup,
+        )
+
         conf_profile = build_confirmation_profile(
             symbol=symbol,
             direction=sig_dict["signal"],
@@ -2603,7 +2768,53 @@ def publish_snapshot(
                 else s_sig.get("signal", "NO_TRADE")
             )
         )
+
+        # Authoritative Market Structure & Entry Location Evaluation
+        ms_eval_row = None
+        try:
+            from trading.market_structure import get_market_structure_service
+            _ms_srv = get_market_structure_service()
+            _dir_b = "SHORT" if c.get("is_short") else ("LONG" if s_sig.get("signal") == "BUY" else "NEUTRAL")
+            ms_eval_row = _ms_srv.evaluate(
+                symbol=s_name,
+                current_price=c["ltp"],
+                directional_bias=_dir_b,
+                candles_5m=s_candles,
+                vwap=_finite_float(s_sig.get("vwap")),
+                rvol=_finite_float(s_sig.get("rvol")),
+                is_candle_closed=True,
+            )
+        except Exception:
+            ms_eval_row = None
+
+        row_ms_status = ms_eval_row.decision_status.value if ms_eval_row else "UNKNOWN"
+        row_entry_eligible = ms_eval_row.entry_eligible if ms_eval_row else True
+        row_ms_explanation = ms_eval_row.explanation if ms_eval_row else ""
+        row_ms_blocked = bool(ms_eval_row and not ms_eval_row.entry_eligible and "BLOCKED" in row_ms_status)
+
+        if row_ms_blocked:
+            s_gates["approved"] = False
+            s_gates["failure_reasons"]["market_structure"] = row_ms_explanation
+            row_risk_status = "BLOCKED"
+            row_risk_reason = f"Entry blocked by market structure: {row_ms_status}"
+            row_entry_trigger_status = "BLOCKED"
+            row_setup_status = row_ms_status
+            row_disp_signal = "WAIT"
+        else:
+            row_risk_status = "APPROVED" if s_gates["approved"] else "WAIT"
+            row_risk_reason = (
+                f"Risk limits satisfied ({s_sig['risk_reward']:.2f}R target)."
+                if s_gates["approved"] and s_sig.get("risk_reward") is not None
+                else (s_gates["failure_reasons"].get("strategy_approved") or s_gates["failure_reasons"].get("data_fresh", "Standby"))
+            )
+            row_entry_trigger_status = "TRIGGERED" if s_gates["approved"] else "PENDING"
+            row_setup_status = "QUALIFIED_SETUP" if s_gates["approved"] else "PENDING"
+            row_disp_signal = s_sig["signal"]
+
+        row_dec_id = f"DEC-{s_name}-{now_iso[:10]}-{row_setup_status[:6]}"
+
         views_scanner_rows.append({
+            "decision_id": row_dec_id,
             "symbol": s_name,
             "timestamp": row_ts,
             "source_timestamp": row_source_ts,
@@ -2614,7 +2825,7 @@ def publish_snapshot(
             "price": c["ltp"],
             "strategy": row_strategy,
             "direction": "SHORT" if c.get("is_short") else "LONG",
-            "display_signal": s_sig["signal"],
+            "display_signal": row_disp_signal,
             "confidence": s_sig["confidence"],
             "entry_reference": s_sig.get("entry"),
             "entry_price": s_sig.get("entry"),
@@ -2623,16 +2834,21 @@ def publish_snapshot(
             "target_reference": s_sig.get("target"),
             "target_price": s_sig.get("target"),
             "risk_reward": s_sig.get("risk_reward"),
-            "risk_status": "APPROVED" if s_gates["approved"] else "WAIT",
-            "risk_reason": (
-                f"Risk limits satisfied ({s_sig['risk_reward']:.2f}R target)."
-                if s_gates["approved"] and s_sig.get("risk_reward") is not None
-                else (s_gates["failure_reasons"].get("strategy_approved") or s_gates["failure_reasons"].get("data_fresh", "Standby"))
-            ),
+            "risk_status": row_risk_status,
+            "risk_reason": row_risk_reason,
             "predicted_class": s_sig["prediction_evidence"]["class"] if s_gates["approved"] else "NO_EDGE",
             "long_success": s_prob["LONG_SUCCESS"],
             "short_success": s_prob["SHORT_SUCCESS"],
             "no_edge": s_prob["NO_EDGE"],
+            "market_structure_status": row_ms_status,
+            "market_structure_explanation": row_ms_explanation,
+            "is_entry_eligible": row_entry_eligible,
+            "market_structure_blocked": row_ms_blocked,
+            "entry_trigger_status": row_entry_trigger_status,
+            "setup_status": row_setup_status,
+            "market_structure": ms_eval_row.to_dict() if ms_eval_row else {},
+            "nearest_support": ms_eval_row.nearest_support.to_dict() if (ms_eval_row and ms_eval_row.nearest_support) else None,
+            "nearest_resistance": ms_eval_row.nearest_resistance.to_dict() if (ms_eval_row and ms_eval_row.nearest_resistance) else None,
             "provenance": {
                 "source_timestamp": row_source_ts,
                 "ingestion_timestamp": row_ingestion_ts,
@@ -2757,10 +2973,13 @@ def publish_snapshot(
             "name": "Live Review Snapshot Publisher",
             "status": "HEALTHY",
             "published_at": now_iso,
+            "heartbeat": now_iso,
+            "pid": os.getpid(),
             "cadence_seconds": cadence_seconds,
             "target_path": str(output_path),
             "session_id": resolved_session_id,
-            "version": "1.0",
+            "version": "1.0-p0-canonical",
+            "single_instance_lock": str(PUBLISHER_LOCK_FILE),
         },
         "session": {
             "session_id": resolved_session_id,
@@ -3356,6 +3575,10 @@ def main() -> int:
         help="Disable automatic background research runtime poller",
     )
     args = parser.parse_args()
+
+    if args.continuous:
+        acquire_publisher_lock()
+        setup_publisher_signal_handlers()
 
     output_path = args.output.resolve()
     cycles_path = args.cycles_output.resolve() if args.cycles_output else (output_path.parent / "cycles.jsonl")
