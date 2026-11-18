@@ -51,12 +51,15 @@ class SetupDecisionState(str, Enum):
     """Authoritative decision state for an intraday candidate evaluation.
     
     Strictly separates model prediction, potential setup, and actionable setup:
-    - QUALIFIED_SETUP: All mandatory gates pass (data, edge, trigger, geometry, rr, risk, time).
+    - QUALIFIED_SETUP: All mandatory gates pass (data, edge, trigger, geometry, rr, risk, time, structure).
     - PENDING_TRIGGER: Directional opportunity exists & geometry valid, but trigger has not occurred.
     - INSUFFICIENT_TIME: Setup cannot be safely managed before mandatory intraday flattening (15:15 IST).
     - EXPIRED_SETUP: Setup validity window has elapsed.
     - INVALIDATED_SETUP: Market conditions invalidated the setup (e.g. price breached stop or target).
     - RISK_REJECTED: Risk engine rejected the candidate.
+    - ENTRY_BLOCKED_BY_RESISTANCE: Long entry blocked directly below or inside significant resistance.
+    - ENTRY_BLOCKED_BY_SUPPORT: Short entry blocked directly above or inside significant support.
+    - ENTRY_BLOCKED_BY_MARKET_STRUCTURE: Entry blocked by higher timeframe structural conflict or obstacle.
     - NO_TRADE: No valid setup exists (no edge, invalid price/data, or no strategy direction).
     """
 
@@ -66,6 +69,10 @@ class SetupDecisionState(str, Enum):
     EXPIRED_SETUP = "EXPIRED_SETUP"
     INVALIDATED_SETUP = "INVALIDATED_SETUP"
     RISK_REJECTED = "RISK_REJECTED"
+    ENTRY_BLOCKED_BY_RESISTANCE = "ENTRY_BLOCKED_BY_RESISTANCE"
+    ENTRY_BLOCKED_BY_SUPPORT = "ENTRY_BLOCKED_BY_SUPPORT"
+    ENTRY_BLOCKED_BY_OBSTACLE = "ENTRY_BLOCKED_BY_OBSTACLE"
+    ENTRY_BLOCKED_BY_MARKET_STRUCTURE = "ENTRY_BLOCKED_BY_MARKET_STRUCTURE"
     NO_TRADE = "NO_TRADE"
 
 
@@ -898,6 +905,64 @@ class TopIntradaySelectionEngine:
                 reason_description=f"Risk/reward ratio ({rr:.2f}R) is below minimum required 1.00R.",
                 decision_state=SetupDecisionState.INVALIDATED_SETUP.value,
                 observed_state={"risk_reward": round(rr, 2)},
+            )
+
+        # Gate 5b: Market Structure Entry Confirmation Gate
+        ms_st = str(row.get("market_structure_status") or row.get("setup_status") or "").strip().upper()
+        if not ms_st and ("candles" in row or "candles_5m" in row):
+            try:
+                from trading.market_structure import get_market_structure_service
+                _ms_srv = get_market_structure_service()
+                _c_list = row.get("candles_5m") or row.get("candles") or []
+                if _c_list and isinstance(_c_list, (list, tuple)):
+                    _ms_res = _ms_srv.evaluate(
+                        symbol=sym,
+                        current_price=price,
+                        directional_bias=direction,
+                        candles_5m=list(_c_list),
+                        vwap=_finite_float(row.get("vwap")),
+                        rvol=_finite_float(row.get("rvol")),
+                        is_candle_closed=True,
+                    )
+                    ms_st = _ms_res.decision_status.value
+                    if not _ms_res.entry_eligible and "BLOCKED" in ms_st:
+                        row["market_structure_status"] = ms_st
+                        row["market_structure_blocked"] = True
+                        row["market_structure_explanation"] = _ms_res.explanation
+                        row["is_entry_eligible"] = False
+            except Exception:
+                pass
+
+        if (
+            ms_st in (
+                "ENTRY_BLOCKED_BY_RESISTANCE",
+                "ENTRY_BLOCKED_BY_SUPPORT",
+                "ENTRY_BLOCKED_BY_OBSTACLE",
+                "ENTRY_BLOCKED_BY_MARKET_STRUCTURE",
+            )
+            or row.get("market_structure_blocked") is True
+            or (row.get("is_entry_eligible") is False and ms_st.startswith("ENTRY_BLOCKED"))
+        ):
+            dec_state = (
+                SetupDecisionState.ENTRY_BLOCKED_BY_RESISTANCE.value
+                if "RESISTANCE" in ms_st
+                else (
+                    SetupDecisionState.ENTRY_BLOCKED_BY_SUPPORT.value
+                    if "SUPPORT" in ms_st
+                    else (
+                        SetupDecisionState.ENTRY_BLOCKED_BY_OBSTACLE.value
+                        if "OBSTACLE" in ms_st
+                        else SetupDecisionState.ENTRY_BLOCKED_BY_MARKET_STRUCTURE.value
+                    )
+                )
+            )
+            ms_expl = str(row.get("market_structure_explanation") or row.get("explanation") or f"Entry blocked by market structure: {ms_st}.")
+            return CandidateRejection(
+                symbol=sym,
+                reason_code=ms_st or "ENTRY_BLOCKED_BY_MARKET_STRUCTURE",
+                reason_description=ms_expl,
+                decision_state=dec_state,
+                observed_state={"market_structure_status": ms_st},
             )
 
         # Gate 6: Risk Engine Approval
