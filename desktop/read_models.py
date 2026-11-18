@@ -1629,11 +1629,20 @@ def build_market_dashboard(
             is_candle_closed=True,
         )
         if trade_dir in ("LONG", "SHORT"):
-            if not ms_eval.entry_eligible:
+            from trading.market_structure.contracts import MarketStructureDecisionStatus
+            is_blocked_by_obstacle = ms_eval.decision_status in (
+                MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_RESISTANCE,
+                MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_SUPPORT,
+                MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE,
+                MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE,
+            )
+            if is_blocked_by_obstacle:
                 setup_status = ms_eval.decision_status.value
                 is_confirmed = False
             elif is_confirmed:
                 setup_status = "CONFIRMED SETUP"
+            elif not ms_eval.entry_eligible:
+                setup_status = ms_eval.decision_status.value
         else:
             is_confirmed = False
     except Exception as exc:
@@ -1773,11 +1782,20 @@ def build_market_dashboard(
                     is_candle_closed=True,
                 )
                 if m_dir in ("LONG", "SHORT"):
-                    if not m_ms_eval.entry_eligible:
+                    from trading.market_structure.contracts import MarketStructureDecisionStatus
+                    is_m_blocked = m_ms_eval.decision_status in (
+                        MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_RESISTANCE,
+                        MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_SUPPORT,
+                        MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE,
+                        MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE,
+                    )
+                    if is_m_blocked:
                         m_status = m_ms_eval.decision_status.value
                         m_is_confirmed = False
                     elif m_status == "CONFIRMED SETUP":
                         m_is_confirmed = True
+                    elif not m_ms_eval.entry_eligible:
+                        m_status = m_ms_eval.decision_status.value
                 else:
                     m_is_confirmed = False
             except Exception as exc:
@@ -2051,16 +2069,29 @@ def build_market_dashboard(
     try:
         from trading.outcome.engine import TradeSetupOutcomeEngine
         outcome_eng = TradeSetupOutcomeEngine()
-        # Auto-register eligible setups from multi_trade_setups
+        now_iso = candle_iso or datetime.now(timezone.utc).isoformat()
+        today_date_str = str(now_iso)[:10]
+
+        # Auto-register eligible setups from multi_trade_setups (Actionable, confirmed, non-blocked ONLY)
         for ms, mset in multi_trade_setups.items():
             m_status = str(mset.get("setup_status", "")).upper()
             m_dir = mset.get("direction")
             m_entry = mset.get("entry")
             m_sl = mset.get("stop_loss")
             m_t1 = mset.get("target_1")
+            m_is_blocked = (
+                "BLOCKED" in m_status
+                or mset.get("market_structure_blocked") is True
+                or mset.get("is_entry_eligible") is False
+            )
+            m_is_confirmed = bool(mset.get("is_confirmed", False)) or ("CONFIRMED" in m_status and not m_is_blocked)
+            m_dec_id = str(mset.get("decision_id") or f"DEC-{ms}-{today_date_str}")
+            mset["decision_id"] = m_dec_id
+
             if (
                 m_dir in ("LONG", "SHORT")
-                and "CONFIRMED" in m_status
+                and m_is_confirmed
+                and not m_is_blocked
                 and m_entry is not None
                 and m_sl is not None
                 and m_t1 is not None
@@ -2071,7 +2102,7 @@ def build_market_dashboard(
                 try:
                     outcome_eng.registry.register(
                         {
-                            "decision_id": f"DEC-{ms}-V1",
+                            "decision_id": m_dec_id,
                             "symbol": ms,
                             "direction": m_dir,
                             "entry_reference": float(m_entry),
@@ -2080,13 +2111,13 @@ def build_market_dashboard(
                             "target_2": float(mset.get("target_2") or 0.0),
                             "target_3": float(mset.get("target_3") or 0.0) if mset.get("target_3") else None,
                             "entry_zone": mset.get("entry_zone", ""),
+                            "generated_at": now_iso,
                         }
                     )
                 except Exception:
                     pass
 
         # Process live price ticks across all multi-stock setups
-        now_iso = candle_iso or datetime.now(timezone.utc).isoformat()
         if price is not None and price > 0:
             outcome_eng.process_tick(sym_clean, price, now_iso)
         for ms, mset in multi_trade_setups.items():
@@ -2094,7 +2125,11 @@ def build_market_dashboard(
             if mp is not None and mp > 0 and ms != sym_clean:
                 outcome_eng.process_tick(ms, mp, now_iso)
 
-        outcome_recs_list = [r.to_dict() for r in outcome_eng.registry.list_all()]
+        # Filter recommendations to current session date
+        outcome_recs_list = [
+            r.to_dict() for r in outcome_eng.registry.list_all()
+            if str(r.generated_at)[:10] == today_date_str
+        ]
         outcome_metrics_dict = outcome_eng.get_outcome_summary()
     except Exception as exc:
         logger.debug("Outcome detection query failed in read_models: %s", exc)
@@ -2871,9 +2906,15 @@ def compute_scanner_summary(
             no_edge_symbols += 1
             continue
 
-        # 3. Risk Approval Check (Gate 5)
+        # 3. Market Structure Gate & Risk Approval Check
+        ms_st = str(row.get("market_structure_status") or row.get("setup_status") or "").upper()
+        ms_blocked = (
+            ms_st in ("ENTRY_BLOCKED_BY_RESISTANCE", "ENTRY_BLOCKED_BY_SUPPORT", "ENTRY_BLOCKED_BY_OBSTACLE", "ENTRY_BLOCKED_BY_MARKET_STRUCTURE")
+            or row.get("market_structure_blocked") is True
+            or (row.get("is_entry_eligible") is False and ms_st.startswith("ENTRY_BLOCKED"))
+        )
         risk_st = str(row.get("risk_status", "UNKNOWN")).upper()
-        if risk_st == "APPROVED":
+        if risk_st == "APPROVED" and not ms_blocked:
             valid_opportunities += 1
         else:
             risk_blocked_symbols += 1

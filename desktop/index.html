@@ -1216,11 +1216,12 @@ function scannerTradingPlan(r) {
   const riskSt = String(r.risk_status || "UNKNOWN").toUpperCase();
   const decState = String(r.decision_state || (r.strategy_status && r.strategy_status.includes("SETUP") ? "QUALIFIED_SETUP" : "NO_TRADE")).toUpperCase();
   const isApproved = (strat === "LONG" || strat === "SHORT") && riskSt === "APPROVED" && (decState === "QUALIFIED_SETUP");
+  const isBlocked = decState.includes("BLOCKED") || riskSt === "BLOCKED";
 
   const entry = r.entry_reference != null ? "₹" + Number(r.entry_reference).toFixed(2) : "Not Available";
   const stop = r.stop_reference != null ? "₹" + Number(r.stop_reference).toFixed(2) : "Not Available";
   const target = r.target_reference != null ? "₹" + Number(r.target_reference).toFixed(2) : "Not Available";
-  const triggerStatus = r.entry_trigger_status || (isApproved ? "TRIGGERED" : "PENDING");
+  const triggerStatus = r.entry_trigger_status || (isApproved ? "TRIGGERED" : (isBlocked ? "BLOCKED" : "PENDING"));
   const remTime = r.remaining_trading_minutes != null ? Number(r.remaining_trading_minutes).toFixed(0) + "m until 15:15 IST" : "Intraday Session";
   const flattenTime = r.mandatory_flatten_time || "15:15 IST";
   const expiryStr = r.setup_expiry_time ? scannerFormatIST(r.setup_expiry_time) : "15m candle close";
@@ -1250,7 +1251,9 @@ function scannerTradingPlan(r) {
 
   const statusNote = isApproved 
     ? '<span style="color:#10b981;font-weight:700;">✓ Qualified Actionable Setup (Time &amp; Risk Cleared)</span>'
-    : '<span style="color:#9ca3af;font-style:italic;">Trading plan is unavailable because no actionable strategy is currently approved for this symbol.</span>';
+    : (isBlocked
+      ? '<span style="color:#ff3b4e;font-weight:700;">⛔ Setup Blocked by Market Structure: ' + esc(decState) + ' (Stand Aside)</span>'
+      : '<span style="color:#9ca3af;font-style:italic;">Trading plan is conditional reference only; entry trigger is not approved.</span>');
 
   return '<div class="trading-plan-box">' +
     '<div class="trading-plan-title">🎯 Trading Plan &amp; Intraday Setup Geometry — ' + statusNote + '</div>' +
@@ -1386,10 +1389,16 @@ function scannerRenderCandidateCard(r, idx, asOfTs) {
     ? '<span class="badge badge-wait">⏳ PENDING TRIGGER</span>'
     : decState === "INSUFFICIENT_TIME"
     ? '<span class="badge badge-blocked">⏱ TIME BLOCKED (&lt;30m)</span>'
+    : decState === "ENTRY_BLOCKED_BY_RESISTANCE"
+    ? '<span class="badge badge-blocked">⛔ BLOCKED BY RESISTANCE</span>'
+    : decState === "ENTRY_BLOCKED_BY_SUPPORT"
+    ? '<span class="badge badge-blocked">⛔ BLOCKED BY SUPPORT</span>'
+    : decState === "ENTRY_BLOCKED_BY_MARKET_STRUCTURE"
+    ? '<span class="badge badge-blocked">⛔ BLOCKED BY STRUCTURE</span>'
     : '<span class="badge badge-neutral">' + esc(decState) + '</span>';
 
   const humanExplanation = scannerHumanExplanation(r);
-  const explanationClass = riskSt === "APPROVED" && (strat.includes("LONG") || strat.includes("BUY") || strat.includes("SHORT") || strat.includes("SELL")) ? "approved" : (riskSt === "REJECTED" || riskSt === "BLOCKED" ? "blocked" : "");
+  const explanationClass = riskSt === "APPROVED" && (strat.includes("LONG") || strat.includes("BUY") || strat.includes("SHORT") || strat.includes("SELL")) && !decState.includes("BLOCKED") ? "approved" : (riskSt === "REJECTED" || riskSt === "BLOCKED" || decState.includes("BLOCKED") ? "blocked" : "");
 
   const rankCls = rank === 1 ? 'top3-rank-1' : (rank === 2 ? 'top3-rank-2' : 'top3-rank-3');
   const rankIcon = rank === 1 ? '🥇' : (rank === 2 ? '🥈' : '🥉');
@@ -2909,7 +2918,11 @@ const MultiStockDecisionManager = {
 
     const outcomeList = (v && Array.isArray(v.outcome_recommendations)) ? v.outcome_recommendations : [];
     const outcomeMap = {};
+    const outcomeByDecisionId = {};
     for (const r of outcomeList) {
+      if (r && r.decision_id) {
+        outcomeByDecisionId[r.decision_id] = r;
+      }
       if (r && r.symbol) {
         outcomeMap[r.symbol.toUpperCase()] = r;
       }
@@ -3010,12 +3023,28 @@ const MultiStockDecisionManager = {
           const sigCls = (sig === "BUY" || sig === "LONG" || dir === "LONG") ? "badge-approved" : ((sig === "SELL" || sig === "SHORT" || dir === "SHORT") ? "badge-blocked" : "badge-wait");
           const statusCls = String(setupSt).toUpperCase().includes("CONFIRMED") ? "badge-approved" : (String(setupSt).toUpperCase().includes("REJECT") ? "badge-blocked" : "badge-wait");
 
-          const outcomeRec = outcomeMap[sym];
+          // Strict isolated matching: outcome must originate from this exact decision_id or matching verified setup
+          const outcomeRec = (setup.decision_id && outcomeByDecisionId[setup.decision_id])
+            ? outcomeByDecisionId[setup.decision_id]
+            : (outcomeMap[sym] && (setup.decision_id ? outcomeMap[sym].decision_id === setup.decision_id : Math.abs(Number(outcomeMap[sym].stop_loss || 0) - Number(setup.stop_loss || 0)) < 1.0) ? outcomeMap[sym] : null);
+
           let outcomeBadgeHtml = '';
           let outcomeBannerHtml = '';
           let outcomeDiagnosisBtn = '';
 
-          if (outcomeRec) {
+          const isSetupBlocked = String(setupSt).toUpperCase().includes("BLOCKED")
+            || String(setupSt).toUpperCase().includes("REJECT")
+            || String(setupSt).toUpperCase().includes("NO_TRADE");
+
+          // Strict matching: NEVER display breach alerts on blocked/unexecuted setups
+          // And verify decision_id matches or stop_loss level matches within 1 point
+          const isMatchingOutcome = outcomeRec
+            && !isSetupBlocked
+            && outcomeRec.direction === dir
+            && (outcomeRec.decision_id === setup.decision_id || Math.abs(Number(outcomeRec.stop_loss || 0) - Number(setup.stop_loss || 0)) < 1.0)
+            && (String(setupSt).toUpperCase().includes("CONFIRMED") || outcomeRec.monitoring_status === "ACTIVE");
+
+          if (isMatchingOutcome) {
             const oStatus = String(outcomeRec.monitoring_status || "ACTIVE");
             const oTriggerP = outcomeRec.observed_trigger_price != null ? outcomeRec.observed_trigger_price : (outcomeRec.last_trigger_price != null ? outcomeRec.last_trigger_price : null);
             const oTriggerTime = outcomeRec.last_event_timestamp || outcomeRec.last_exchange_timestamp || outcomeRec.last_monitored_at;
@@ -4175,7 +4204,7 @@ function renderMarketDashboard(v){
   '</div>';
 
   // Section 5: Multi-Stock Trade Decision Center (Production-grade Multi-Stock Decision Center)
-  const setupCard = MultiStockDecisionManager.renderCenterHTML(v);
+  const setupCard = (typeof MultiStockDecisionManager !== 'undefined' && MultiStockDecisionManager.renderCenterHTML) ? MultiStockDecisionManager.renderCenterHTML(v) : '';
 
   // Section 6: News & Event Intelligence (M3 News Risk Gate Summary)
   // Full news feed and event intelligence moved to dedicated "Notification & News" view per operator live UX specification
@@ -4304,7 +4333,7 @@ function renderMarketDashboard(v){
     newsGateHtml +
     diagCard +
     quickNavHtml +
-    MultiStockDecisionManager.renderModalHTML() +
+    ((typeof MultiStockDecisionManager !== 'undefined' && MultiStockDecisionManager.renderModalHTML) ? MultiStockDecisionManager.renderModalHTML() : '') +
   '</div>';
 }
 
