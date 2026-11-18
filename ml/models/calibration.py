@@ -98,7 +98,7 @@ class SigmoidProbabilityCalibrator:
 
 
 class ChronologicalProbabilityCalibrator:
-    """Unified wrapper supporting either Sigmoid or Isotonic probability calibration."""
+    """Unified wrapper supporting Sigmoid, Isotonic, or Multiclass Temperature Scaling calibration."""
 
     def __init__(self, method: str = "sigmoid", C: float = 1.0) -> None:
         self.method = method.strip().lower()
@@ -106,8 +106,10 @@ class ChronologicalProbabilityCalibrator:
             self._calibrator = SigmoidProbabilityCalibrator(C=C)
         elif self.method == "isotonic":
             self._calibrator = IsotonicProbabilityCalibrator()
+        elif self.method in ("temperature", "temperature_scaling", "platt_softmax"):
+            self._calibrator = MulticlassTemperatureScalingCalibrator()
         else:
-            raise ValueError(f"Unknown calibration method: {method}. Choose 'sigmoid' or 'isotonic'.")
+            raise ValueError(f"Unknown calibration method: {method}. Choose 'sigmoid', 'isotonic', or 'temperature'.")
 
     @property
     def is_fitted(self) -> bool:
@@ -119,6 +121,73 @@ class ChronologicalProbabilityCalibrator:
 
     def transform(self, probabilities: pd.DataFrame) -> pd.DataFrame:
         return self._calibrator.transform(probabilities)
+
+
+class MulticlassTemperatureScalingCalibrator:
+    """Multiclass Temperature Scaling (Platt Softmax over logits).
+
+    Preserves class ranking order while optimizing NLL (log-loss) over a validation/calibration split.
+    Prevents one-vs-rest isotonic saturation and artificial probability ceilings.
+    """
+
+    def __init__(self) -> None:
+        self.temperature: float = 1.0
+        self._fitted = False
+
+    @property
+    def is_fitted(self) -> bool:
+        return self._fitted
+
+    def fit(
+        self,
+        probabilities: pd.DataFrame,
+        y_true: pd.Series | np.ndarray,
+    ) -> "MulticlassTemperatureScalingCalibrator":
+        from scipy.optimize import minimize
+
+        values = IsotonicProbabilityCalibrator._validate_probabilities(probabilities)
+        labels = IsotonicProbabilityCalibrator._validate_labels(y_true)
+
+        if len(values) != len(labels):
+            raise ValueError("probabilities and y_true must contain the same number of rows.")
+
+        eps = 1e-12
+        values_clipped = np.clip(values, eps, 1.0 - eps)
+        logits = np.log(values_clipped)
+        y_indices = np.array([MODEL_CLASSES.index(lbl) for lbl in labels])
+
+        def nll_obj(t_arr: np.ndarray) -> float:
+            t = float(t_arr[0])
+            if t <= 0.01:
+                return 1e9
+            scaled = logits / t
+            max_s = np.max(scaled, axis=1, keepdims=True)
+            log_sum_exp = max_s + np.log(np.sum(np.exp(scaled - max_s), axis=1, keepdims=True))
+            log_probs = scaled - log_sum_exp
+            nll = -float(np.mean(log_probs[np.arange(len(y_indices)), y_indices]))
+            return nll
+
+        res = minimize(nll_obj, x0=np.array([1.0]), bounds=[(0.05, 10.0)], method="L-BFGS-B")
+        self.temperature = float(res.x[0]) if res.success else 1.0
+        self._fitted = True
+        return self
+
+    def transform(self, probabilities: pd.DataFrame) -> pd.DataFrame:
+        if not self._fitted:
+            raise RuntimeError("MulticlassTemperatureScalingCalibrator must be fitted before transform().")
+
+        values = IsotonicProbabilityCalibrator._validate_probabilities(probabilities)
+        eps = 1e-12
+        values_clipped = np.clip(values, eps, 1.0 - eps)
+        logits = np.log(values_clipped)
+
+        scaled = logits / self.temperature
+        max_s = np.max(scaled, axis=1, keepdims=True)
+        exp_scaled = np.exp(scaled - max_s)
+        calibrated = exp_scaled / np.sum(exp_scaled, axis=1, keepdims=True)
+
+        return pd.DataFrame(calibrated, columns=MODEL_CLASSES, index=probabilities.index)
+
 
 
 class IsotonicProbabilityCalibrator:
@@ -232,10 +301,12 @@ class IsotonicProbabilityCalibrator:
         y_true: pd.Series | np.ndarray,
     ) -> np.ndarray:
         """Validate canonical outcome labels."""
-        if isinstance(y_true, pd.Series):
+        if hasattr(y_true, "to_numpy"):
             values = y_true.to_numpy()
         elif isinstance(y_true, np.ndarray):
             values = y_true
+        elif hasattr(y_true, "__array__"):
+            values = np.asarray(y_true)
         else:
             raise TypeError("y_true must be a pandas Series or numpy ndarray.")
 
