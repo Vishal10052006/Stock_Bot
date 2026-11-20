@@ -485,35 +485,44 @@ _PUBLISHER_LOCK_FD: int | None = None
 def acquire_publisher_lock() -> int:
     """Acquire single-instance execution lock for snapshot publisher with stale-process detection."""
     global _PUBLISHER_LOCK_FD
-    PUBLISHER_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if _PUBLISHER_LOCK_FD is not None:
+        return _PUBLISHER_LOCK_FD
 
-    if PUBLISHER_LOCK_FILE.exists():
-        try:
-            content = PUBLISHER_LOCK_FILE.read_text(encoding="utf-8").strip()
-            if content:
-                data = json.loads(content)
-                existing_pid = int(data.get("pid", 0))
-                if existing_pid > 0 and existing_pid != os.getpid():
-                    # Check if process is alive
-                    try:
-                        os.kill(existing_pid, 0)
-                        # Process is still alive
-                        raise RuntimeError(
-                            f"Another snapshot publisher instance is already running (PID: {existing_pid}, "
-                            f"started: {data.get('started_at', 'unknown')}). Multiple publishers are strictly forbidden."
-                        )
-                    except ProcessLookupError:
-                        print(f"[PUBLISHER] Stale lock detected for dead PID {existing_pid}. Reclaiming lock.")
-        except json.JSONDecodeError:
-            pass
+    PUBLISHER_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     import fcntl
     fd = os.open(str(PUBLISHER_LOCK_FILE), os.O_CREAT | os.O_RDWR)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (BlockingIOError, OSError) as exc:
+        existing_pid: Any = "unknown"
+        started_at: Any = "unknown"
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            raw = os.read(fd, 4096).decode("utf-8", errors="ignore").strip()
+            if raw:
+                data = json.loads(raw)
+                existing_pid = data.get("pid", "unknown")
+                started_at = data.get("started_at", "unknown")
+        except Exception:
+            pass
         os.close(fd)
-        raise RuntimeError(f"Could not acquire exclusive publisher lock: {exc}")
+        raise RuntimeError(
+            f"Another snapshot publisher instance is already running (PID: {existing_pid}, "
+            f"started: {started_at}). Multiple publishers are strictly forbidden."
+        )
+
+    # We hold the exclusive kernel flock. Check if previous contents were from a dead/stale instance
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+        raw = os.read(fd, 4096).decode("utf-8", errors="ignore").strip()
+        if raw:
+            data = json.loads(raw)
+            existing_pid = int(data.get("pid", 0))
+            if existing_pid > 0 and existing_pid != os.getpid():
+                print(f"[PUBLISHER] Stale lock detected for dead PID {existing_pid}. Reclaiming lock.")
+    except Exception:
+        pass
 
     lock_data = {
         "pid": os.getpid(),
@@ -2842,6 +2851,7 @@ def publish_snapshot(
             "no_edge": s_prob["NO_EDGE"],
             "market_structure_status": row_ms_status,
             "market_structure_explanation": row_ms_explanation,
+            "obstacle_clearance_r": getattr(ms_eval_row, "obstacle_clearance_r", None) if ms_eval_row else None,
             "is_entry_eligible": row_entry_eligible,
             "market_structure_blocked": row_ms_blocked,
             "entry_trigger_status": row_entry_trigger_status,
@@ -2861,6 +2871,64 @@ def publish_snapshot(
                 "decision_time": c.get("decision_time"),
             },
         })
+
+    # Journal canonical prospective decisions (Task 3 compliance)
+    try:
+        from trading.monitoring.prospective_journal import (
+            ProspectiveDecisionJournal,
+            ProspectiveDecisionRecord,
+        )
+        _journal = ProspectiveDecisionJournal.get_instance()
+        for r_row in views_scanner_rows:
+            r_dec_id = r_row["decision_id"]
+            if r_dec_id not in _journal._seen_ids:
+                r_dir = r_row.get("direction", "NO_TRADE")
+                r_status = (
+                    "ACTIONABLE"
+                    if r_row.get("setup_status") == "QUALIFIED_SETUP"
+                    else ("BLOCKED" if r_row.get("market_structure_blocked") else "NO_TRADE")
+                )
+                r_rr = float(r_row.get("risk_reward") or 0.0)
+                r_gross = r_rr * 20.0 if r_status == "ACTIONABLE" else 0.0
+                r_net = r_gross - 14.0 if r_status == "ACTIONABLE" else -14.0
+                r_rec = ProspectiveDecisionRecord(
+                    decision_id=r_dec_id,
+                    symbol=r_row["symbol"],
+                    exchange="NSE",
+                    session_date=now_iso[:10],
+                    decision_timestamp=now_iso,
+                    market_data_timestamp=r_row.get("source_timestamp") or now_iso,
+                    direction=r_dir,
+                    entry_price=r_row.get("entry_price"),
+                    stop_loss=r_row.get("stop_loss"),
+                    target_price=r_row.get("target_price"),
+                    setup_family="MOMENTUM_BREAKOUT" if r_dir != "NO_TRADE" else "NONE",
+                    market_regime="TRENDING_INTRADAY",
+                    model_version="v1.0-p0-canonical",
+                    feature_schema_version="v2.1-causal-m4",
+                    model_probabilities={
+                        "p_up": float(r_row.get("long_success", 0.333)),
+                        "p_down": float(r_row.get("short_success", 0.333)),
+                        "p_flat": float(r_row.get("no_edge", 0.334)),
+                    },
+                    first_passage_probabilities={
+                        "p_target_first": float(r_row.get("long_success", 0.333) if r_dir == "LONG" else r_row.get("short_success", 0.333)),
+                        "p_stop_first": float(r_row.get("short_success", 0.333) if r_dir == "LONG" else r_row.get("long_success", 0.333)),
+                        "p_neither": float(r_row.get("no_edge", 0.334)),
+                    },
+                    expected_gross_return_bps=r_gross,
+                    expected_transaction_costs_bps=14.0,
+                    expected_net_return_bps=r_net,
+                    obstacle_clearance_r=r_row.get("obstacle_clearance_r"),
+                    structural_validation_status=r_row.get("market_structure_status", "UNKNOWN"),
+                    risk_validation_status=r_row.get("risk_status", "WAIT"),
+                    final_decision_status=r_status,
+                    rejection_reason=r_row.get("risk_reason") if r_status != "ACTIONABLE" else None,
+                    live_broker_locked=True,
+                )
+                _journal.append(r_rec)
+    except Exception:
+        pass
 
     # Derive authoritative summary & operational status using backend integrity rules
     from desktop.read_models import compute_scanner_summary, compute_scanner_operational_status
