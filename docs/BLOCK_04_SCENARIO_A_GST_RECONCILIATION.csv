@@ -1,0 +1,9 @@
+component_id,component_name,statutory_authority,legal_basis,taxable_services_base_eligible,rate_bps,notes
+STT_DELIVERY,Securities Transaction Tax,Ministry of Finance (CBDT),Finance (No. 2) Act 2004,False,20.0,Direct statutory turnover tax (0.10% buy + 0.10% sell). Strictly exempt from GST.
+STAMP_DUTY,Stamp Duty,Ministry of Finance / Dept of Revenue,Indian Stamp Act 1899 amended 2019,False,1.5,Uniform stamp duty on purchasers only (0.015% buy). Strictly exempt from GST.
+NSE_TXN_CHARGE,Exchange Transaction Charges,National Stock Exchange,Pre-2026 legacy tariff schedule (Rs 355/Cr RT),True,0.71,Exchange turnover fee for cash equity delivery. Incurred on buy and sell.
+SEBI_FEE,SEBI Regulatory Turnover Fee,Securities and Exchange Board of India,SEBI Circular SEBI/LAD-NRO/GN/2021/13,True,0.02,Regulatory turnover fee (Rs 10/Cr per side = Rs 20/Cr RT).
+GST_STATUTORY_SERVICES_CALCULATED,Goods & Services Tax (Mathematically Reconciled),Central & State CBIC,CGST / SGST Acts 2017 (18% on NSE 0.71 + SEBI 0.02 = 0.73 bps base),False,0.1314,Calculated as 0.73 bps * 18% = 0.1314 bps.
+MODELED_SLIPPAGE,Modeled Execution Slippage,Stock_Bot Simulation Governance Standard,Historical reverse-engineered execution model (4.85 bps/side RT),False,9.7,Simulated market impact / execution friction. NOT an observed fill.
+HISTORICAL_SIMULATION_RESIDUAL,Unexplained Historical Residual / Fee Buffer,Internal Simulation Lineage (Phase 5.2.21/5.2.25 Constant),Difference between 32.1100 bps baseline and 32.0614 bps reconciled components,False,0.0486,Residual of 32.1100 - 32.0614 bps. Represents DP fee buffer (0.27 bps base * 18% = 0.0486 bps) or historical constant rounding.
+TOTAL_HISTORICAL_PROXY_PRESERVED,Scenario A Preserved Baseline Total,Stock_Bot Frozen Protocol Standard,Preserved static baseline for all Blocks 1 through 4,False,32.11,Preserved benchmark constant = 0.003211.
