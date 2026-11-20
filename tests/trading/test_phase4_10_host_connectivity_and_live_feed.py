@@ -169,12 +169,12 @@ def test_stale_feed_detection_and_gating():
     assert any("latency" in r.lower() for r in reasons)
 
 
-def test_duplicate_scheduler_prevention_via_flock():
+def test_duplicate_scheduler_prevention_via_flock(tmp_path: Path):
     """Verify singleton locking blocks second concurrent scheduler daemon."""
-    s1 = DailyObservationScheduler()
+    s1 = DailyObservationScheduler(repo_root=tmp_path)
     assert s1.acquire_process_lock() is True
 
-    s2 = DailyObservationScheduler()
+    s2 = DailyObservationScheduler(repo_root=tmp_path)
     assert s2.acquire_process_lock() is False
 
     s1.release_process_lock()

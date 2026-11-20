@@ -203,3 +203,33 @@ def test_recommendation_store_lifecycle(temp_store, service):
     assert updated is True
     reloaded = temp_store.get_by_id(rec.recommendation_id)
     assert reloaded.status == RecommendationStatus.EXECUTED_BY_USER
+
+
+def test_recommendation_record_contradicting_evidence_and_data_quality():
+    """Verify Section 1 & Section 9 contract fields: contradicting_evidence and data_quality_status."""
+    service = LiveRecommendationService()
+    market_data = {
+        "ltp": 250.0,
+        "freshness_state": "LIVE_VERIFIED",
+        "market_regime": "TRENDING_BULLISH",
+        "atr": 3.0,
+    }
+    pred_data = {
+        "raw_probability": 0.70,
+        "directional_edge": "LONG",
+        "expected_return": 0.01,
+    }
+    rec = service.evaluate_live_opportunity("ITC", market_data=market_data, prediction_data=pred_data)
+    assert hasattr(rec, "contradicting_evidence")
+    assert hasattr(rec, "data_quality_status")
+    assert rec.data_quality_status == "LIVE_VERIFIED"
+    assert isinstance(rec.contradicting_evidence, tuple)
+
+    # Test NO_TRADE record with stale data
+    no_trade = service.evaluate_live_opportunity(
+        "ITC",
+        market_data={"ltp": 250.0, "freshness_state": "STALE"},
+    )
+    assert no_trade.recommended_direction == RecommendationDirection.NO_TRADE
+    assert no_trade.data_quality_status == "STALE"
+
