@@ -36,6 +36,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from enum import Enum
 import fcntl
+import hashlib
 import json
 import logging
 import os
@@ -899,6 +900,9 @@ class DailyObservationScheduler:
                 f"Market is still active until {REGULAR_MARKET_CLOSE} IST. Use generate_checkpoint_report() instead."
             )
 
+        if s_id not in self.session_scheduler._sessions:
+            self.session_scheduler.schedule_session(target_date, session_id=s_id)
+
         self.session_scheduler.transition_to_state(
             s_id,
             SessionLifecycleState.POST_MARKET_RECONCILIATION,
@@ -908,6 +912,18 @@ class DailyObservationScheduler:
         rec = self.session_scheduler._sessions.get(s_id)
         received_bars = rec.received_bars if rec else 0
         expected_bars = rec.expected_bars if rec else 375
+
+        # Check disk candles if memory session has fewer bars (e.g. after daemon restart)
+        session_storage = self.production_dir / s_id
+        candles_file = session_storage / "observation_candles.jsonl"
+        if candles_file.exists():
+            try:
+                with open(candles_file, "r", encoding="utf-8") as f:
+                    disk_bars = sum(1 for line in f if line.strip())
+                if disk_bars > received_bars:
+                    received_bars = disk_bars
+            except Exception:
+                pass
 
         # Check existing in ledger to enforce idempotency
         existing_ledger = [s for s in self.ledger.sessions if s.session_id == s_id]
@@ -963,6 +979,15 @@ class DailyObservationScheduler:
         )
 
         if not existing_ledger:
+            evidence_artifacts = {}
+            for fname in ["observation_ticks.jsonl", "rejected_ticks.jsonl", "observation_candles.jsonl", "candidate_parity_records.jsonl"]:
+                fpath = session_storage / fname
+                if fpath.exists():
+                    try:
+                        evidence_artifacts[str(fpath)] = hashlib.sha256(fpath.read_bytes()).hexdigest()
+                    except Exception:
+                        evidence_artifacts[str(fpath)] = fname.replace(".jsonl", "")
+
             evidence_rec = SessionEvidenceRecord(
                 session_id=s_id,
                 session_date=target_date.isoformat(),
@@ -995,7 +1020,7 @@ class DailyObservationScheduler:
                 operational_incidents=(),
                 qualification_status=q_status,
                 qualification_reason=reason,
-                evidence_artifacts={},
+                evidence_artifacts=evidence_artifacts,
             )
             self.ledger.append_session(evidence_rec)
 

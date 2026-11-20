@@ -142,6 +142,7 @@ class ObservationSessionScheduler:
         if self.storage_path.exists():
             try:
                 data = json.loads(self.storage_path.read_text(encoding="utf-8"))
+                self._extra_metadata = {k: v for k, v in data.items() if k not in ("sessions", "updated_at")}
                 for s_id, s_dict in data.get("sessions", {}).items():
                     self._sessions[s_id] = ScheduledSessionRecord(
                         session_id=s_id,
@@ -167,6 +168,7 @@ class ObservationSessionScheduler:
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "updated_at": datetime.now(self.timezone).isoformat(),
+            **getattr(self, "_extra_metadata", {}),
             "sessions": {k: v.as_dict() for k, v in self._sessions.items()},
         }
         self.storage_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

@@ -503,6 +503,8 @@ class LiveRecommendationService:
             estimated_max_loss=est_max_loss,
             estimated_charges=est_charges,
             estimated_slippage_bps=self.slippage_bps,
+            contradicting_evidence=(),
+            data_quality_status=freshness,
             prediction_snapshot=pred_snapshot,
             status=RecommendationStatus.ACTIVE,
         )
@@ -518,11 +520,14 @@ class LiveRecommendationService:
         pred_snapshot: PredictionSnapshot | None = None,
         risk_status: str = RiskAction.REJECT.value,
         risk_code: str = RiskReasonCode.GENERIC_REJECT.value,
+        contradicting_evidence: Sequence[str] = (),
+        data_quality_status: str | None = None,
     ) -> RecommendationRecord:
         """Construct an explicit NO_TRADE advisory record."""
         ltp = float(market_data.get("ltp") or market_data.get("close") or 0.0)
         rec_id = f"REC-NOTRADE-{symbol}-{uuid4().hex[:8]}"
         regime = str(market_data.get("market_regime") or market_data.get("regime") or "UNKNOWN").upper()
+        dq_status = data_quality_status or str(market_data.get("freshness_state") or market_data.get("data_freshness") or "LIVE_VERIFIED")
 
         full_evidence = [f"ABSTENTION REASON: {reason}"] + list(supporting_evidence)
 
@@ -562,6 +567,8 @@ class LiveRecommendationService:
             estimated_max_loss=0.0,
             estimated_charges=0.0,
             estimated_slippage_bps=0.0,
+            contradicting_evidence=tuple(contradicting_evidence),
+            data_quality_status=dq_status,
             prediction_snapshot=pred_snapshot,
             status=RecommendationStatus.ACTIVE,
         )

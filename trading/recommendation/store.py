@@ -208,6 +208,8 @@ class RecommendationStore:
             estimated_max_loss=float(data.get("estimated_max_loss", 0.0)),
             estimated_charges=float(data.get("estimated_charges", 0.0)),
             estimated_slippage_bps=float(data.get("estimated_slippage_bps", 2.0)),
+            contradicting_evidence=tuple(data.get("contradicting_evidence", ())),
+            data_quality_status=str(data.get("data_quality_status", "LIVE_VERIFIED")),
             prediction_snapshot=pred_snapshot,
             status=RecommendationStatus(data.get("status", "ACTIVE")),
             immutable_hash=data.get("immutable_hash", ""),

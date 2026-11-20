@@ -108,6 +108,8 @@ class RecommendationRecord:
     estimated_max_loss: float
     estimated_charges: float
     estimated_slippage_bps: float
+    contradicting_evidence: tuple[str, ...] = ()
+    data_quality_status: str = "LIVE_VERIFIED"
     prediction_snapshot: PredictionSnapshot | None = None
     status: RecommendationStatus = RecommendationStatus.ACTIVE
     immutable_hash: str = ""
