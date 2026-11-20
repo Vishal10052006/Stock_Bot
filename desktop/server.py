@@ -2453,6 +2453,86 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(503, {"error": "Market structure service unavailable"})
                 return
 
+            if route == "/api/prospective/decisions":
+                from trading.monitoring.prospective_journal import ProspectiveDecisionJournal
+                query_params = parse_qs(parsed_url.query)
+                limit_p = int(query_params.get("limit", [50])[0])
+                sym_p = query_params.get("symbol", [None])[0]
+                date_p = query_params.get("date", [None])[0]
+                journal = ProspectiveDecisionJournal.get_instance()
+                if date_p:
+                    records = journal.load_session_decisions(date_p)
+                else:
+                    records = journal.get_recent_decisions(limit=limit_p)
+                if sym_p:
+                    records = [r for r in records if r.symbol.upper() == sym_p.upper()]
+                self._send_json(200, {
+                    "decisions": [r.to_dict() for r in records],
+                    "count": len(records),
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/prospective/metrics":
+                from trading.monitoring.prospective_journal import ProspectiveDecisionJournal
+                from trading.monitoring.forward_metrics import compute_forward_validation_metrics
+                query_params = parse_qs(parsed_url.query)
+                date_p = query_params.get("date", [None])[0]
+                journal = ProspectiveDecisionJournal.get_instance()
+                if date_p:
+                    records = journal.load_session_decisions(date_p)
+                else:
+                    records = journal.get_all_ring_buffer()
+                metrics = compute_forward_validation_metrics(records, [])
+                self._send_json(200, metrics.to_dict())
+                return
+
+            if route == "/api/prospective/evidence":
+                from datetime import datetime, timezone
+                from trading.monitoring.first_passage_monitor import FirstPassageMonitor
+                from trading.monitoring.prospective_journal import ProspectiveDecisionJournal
+                from trading.monitoring.sample_size_governance import SampleSizeGovernanceProtocol
+                from trading.monitoring.selection_bias_audit import SelectionBiasAuditor
+                from trading.monitoring.statistical_validation import StatisticalValidationEngine
+                from trading.monitoring.transaction_costs import CostScenarioType, NSEIntradayFrictionMatrix
+
+                query_params = parse_qs(parsed_url.query)
+                date_p = query_params.get("date", [None])[0] or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                journal = ProspectiveDecisionJournal.get_instance()
+                monitor = FirstPassageMonitor()
+
+                decisions = journal.load_session_decisions(date_p)
+                if not decisions:
+                    decisions = journal.get_all_ring_buffer()
+
+                outcomes = monitor.load_session_outcomes(date_p)
+
+                stat_report = StatisticalValidationEngine.evaluate(decisions, outcomes)
+                bias_report = SelectionBiasAuditor.audit_funnel(decisions, outcomes)
+                gov_cert = SampleSizeGovernanceProtocol.evaluate_readiness(stat_report, bias_report)
+                from trading.monitoring.predictive_edge_verifier import PredictiveEdgeVerifier
+                edge_report = PredictiveEdgeVerifier.evaluate(decisions, outcomes)
+
+                cost_breakdowns = {
+                    "BASE": NSEIntradayFrictionMatrix.get_breakdown(CostScenarioType.BASE).to_dict(),
+                    "CONSERVATIVE": NSEIntradayFrictionMatrix.get_breakdown(CostScenarioType.CONSERVATIVE).to_dict(),
+                    "STRESS": NSEIntradayFrictionMatrix.get_breakdown(CostScenarioType.STRESS).to_dict(),
+                }
+                integrity_report = journal.verify_journal_integrity(date_p)
+
+                payload = {
+                    "session_date": date_p,
+                    "statistics": stat_report.to_dict(),
+                    "selection_bias": bias_report.to_dict(),
+                    "governance": gov_cert.to_dict(),
+                    "predictive_edge": edge_report.to_dict(),
+                    "cost_scenarios": cost_breakdowns,
+                    "journal_integrity": integrity_report.to_dict(),
+                    "live_broker_locked": True,
+                }
+                self._send_json(200, payload)
+                return
+
             if route == "/api/trading/trades":
                 svc = self._get_trading_assistant_service()
                 l_svc = self._get_trade_lifecycle_service()
@@ -2500,6 +2580,21 @@ class DesktopHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
         try:
+            if route == "/api/chat":
+                payload = self._request_json() or {}
+                message = str(payload.get("message") or "").strip()
+                conv_id = payload.get("conversation_id")
+                if not message:
+                    self._send_json(400, {"error": "message is required"})
+                    return
+                orch = getattr(self, "orchestrator", None)
+                if orch is None:
+                    self._send_json(503, {"error": "Orchestrator not available"})
+                    return
+                import dataclasses
+                turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
+                self._send_json(200, dataclasses.asdict(turn_resp))
+                return
             if route == "/api/market/pinned":
                 payload = self._request_json() or {}
                 sym = str(payload.get("symbol") or "").strip().upper()
