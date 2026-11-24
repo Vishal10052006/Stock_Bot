@@ -126,24 +126,27 @@ def evaluate_readiness(repo_root: Path, allow_observation: bool = False) -> dict
     # 2. Exchange Calendar & Session Schedule
     # -------------------------------------------------------------
     try:
-        import pandas as pd
+        from datetime import timedelta
         from market.data.historical.nse_calendar import NSETradingCalendar
         cal = NSETradingCalendar()
-        today = pd.Timestamp(now_ist.date())
+        today = now_ist.date()
         is_today_trading = cal.is_trading_day(today)
         today_session = cal.get_session(today)
 
-        tomorrow = today + pd.Timedelta(days=1)
+        tomorrow = today + timedelta(days=1)
         is_tomorrow_trading = cal.is_trading_day(tomorrow)
         tomorrow_session = cal.get_session(tomorrow)
+
+        holiday_name = cal.get_holiday_name(today)
 
         report["exchange_calendar"] = {
             "calendar": "NSETradingCalendar",
             "current_day": now_ist.strftime("%A"),
-            "today_date": str(today.date()),
+            "today_date": str(today),
             "is_today_trading_day": is_today_trading,
+            "holiday_name": holiday_name,
             "today_session": str(today_session) if today_session else None,
-            "tomorrow_date": str(tomorrow.date()),
+            "tomorrow_date": str(tomorrow),
             "is_tomorrow_trading_day": is_tomorrow_trading,
             "tomorrow_session": {
                 "open_time": str(tomorrow_session.open_time) if tomorrow_session else None,
@@ -372,7 +375,8 @@ def main() -> int:
     print("------------------------------------------------------------------")
     print("2. EXCHANGE CALENDAR & SCHEDULE:")
     cal = report["exchange_calendar"]
-    print(f"  - Today ({cal.get('current_day')})   : {cal.get('today_date')} (Trading Day: {cal.get('is_today_trading_day')})")
+    holiday_str = f" [Holiday: {cal.get('holiday_name')}]" if cal.get("holiday_name") else ""
+    print(f"  - Today ({cal.get('current_day')})   : {cal.get('today_date')} (Trading Day: {cal.get('is_today_trading_day')}){holiday_str}")
     if cal.get("today_session"):
         print(f"    Session          : {cal.get('today_session')}")
     print(f"  - Tomorrow         : {cal.get('tomorrow_date')} (Trading Day: {cal.get('is_tomorrow_trading_day')})")
