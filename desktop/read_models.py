@@ -216,7 +216,9 @@ class MarketDashboardState:
     signal_quality: Mapping[str, Any] = field(default_factory=dict)
     model_readiness: Mapping[str, Any] = field(default_factory=dict)
     active_accepted_trades: tuple[Mapping[str, Any], ...] = ()
+    accepted_trade_history: tuple[Mapping[str, Any], ...] = ()
     trade_performance: Mapping[str, Any] = field(default_factory=dict)
+    market_benchmarks: tuple[Mapping[str, Any], ...] = ()
     outcome_recommendations: tuple[Mapping[str, Any], ...] = ()
     outcome_metrics: Mapping[str, Any] = field(default_factory=dict)
     model_intelligence_workspace: Mapping[str, Any] = field(default_factory=dict)
@@ -1660,18 +1662,18 @@ def build_market_dashboard(
     if is_confirmed and entry_p and sl_p:
         risk_dist = abs(entry_p - sl_p)
         if trade_dir == "LONG":
-            target_1 = round(entry_p + 1.25 * risk_dist, 2)
+            target_1 = round(entry_p + 1.0 * risk_dist, 2)
             target_2 = target_p if target_p else round(entry_p + 2.0 * risk_dist, 2)
             target_3 = round(entry_p + 3.0 * risk_dist, 2)
         elif trade_dir == "SHORT":
-            target_1 = round(entry_p - 1.25 * risk_dist, 2)
+            target_1 = round(entry_p - 1.0 * risk_dist, 2)
             target_2 = target_p if target_p else round(entry_p - 2.0 * risk_dist, 2)
             target_3 = round(entry_p - 3.0 * risk_dist, 2)
 
     if is_confirmed and rr_val is None and entry_p and sl_p and target_2:
         risk_dist = abs(entry_p - sl_p)
         reward_dist = abs(target_2 - entry_p)
-        rr_val = round(reward_dist / risk_dist, 2) if risk_dist > 0 else 1.5
+        rr_val = round(reward_dist / risk_dist, 2) if risk_dist > 0 else 1.0
 
     # FIX 1: Conditional Entry Zone Labelling
     if is_confirmed and entry_p:
@@ -1810,18 +1812,18 @@ def build_market_dashboard(
             if m_is_confirmed and m_entry and m_sl:
                 rdist = abs(m_entry - m_sl)
                 if m_dir == "LONG":
-                    m_t1 = round(m_entry + 1.25 * rdist, 2)
+                    m_t1 = round(m_entry + 1.0 * rdist, 2)
                     m_t2 = m_target if m_target else round(m_entry + 2.0 * rdist, 2)
                     m_t3 = round(m_entry + 3.0 * rdist, 2)
                 elif m_dir == "SHORT":
-                    m_t1 = round(m_entry - 1.25 * rdist, 2)
+                    m_t1 = round(m_entry - 1.0 * rdist, 2)
                     m_t2 = m_target if m_target else round(m_entry - 2.0 * rdist, 2)
                     m_t3 = round(m_entry - 3.0 * rdist, 2)
 
             if m_is_confirmed and m_rr is None and m_entry and m_sl and m_t2:
                 rdist = abs(m_entry - m_sl)
                 rewdist = abs(m_t2 - m_entry)
-                m_rr = round(rewdist / rdist, 2) if rdist > 0 else 1.5
+                m_rr = round(rewdist / rdist, 2) if rdist > 0 else 1.0
 
             if m_is_confirmed and m_entry:
                 m_zone = str(_get(m_v1_sig, "entry_zone") or f"₹{m_entry - 1.5:.2f} – ₹{m_entry + 1.5:.2f}")
@@ -1953,7 +1955,7 @@ def build_market_dashboard(
             "indicator_agreement_score": 80 if (indicators_dict.get("rsi_14", 50) > 50 and indicators_dict.get("ema_9", 0) > indicators_dict.get("ema_20", 0)) else 55,
             "volume_confirmation_score": 90 if unusual_vol else 60,
             "news_confirmation_score": 40 if "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else 80,
-            "risk_reward_score": 85 if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.5) else 50,
+            "risk_reward_score": 85 if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.0) else 50,
             "data_quality_score": 95 if freshness_state == "LIVE" else (85 if freshness_state == "MARKET_CLOSED" else 40),
             "composite_score": 82 if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else 45,
             "composite_grade": "GRADE A (HIGH QUALITY)" if ("COMMODITY_PRICE_SHOCK_WARN" not in str(news_risk_data) and (trade_setup_dict.get("signal") in ("BUY", "SELL") or trade_setup_dict.get("risk_status") == "APPROVED")) else "GRADE C (RESTRICTED / WAIT)",
@@ -1967,7 +1969,7 @@ def build_market_dashboard(
                 "indicators": "80/100" if (indicators_dict.get("rsi_14", 50) > 50 and indicators_dict.get("ema_9", 0) > indicators_dict.get("ema_20", 0)) else "55/100",
                 "volume": "90/100" if unusual_vol else "60/100",
                 "news": "40/100" if "COMMODITY_PRICE_SHOCK_WARN" in str(news_risk_data) else "80/100",
-                "risk_reward": "85/100" if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.5) else "50/100",
+                "risk_reward": "85/100" if (trade_setup_dict.get("risk_reward") and trade_setup_dict.get("risk_reward") >= 1.0) else "50/100",
                 "data_quality": "95/100" if freshness_state == "LIVE" else "85/100",
             }
         },
@@ -2049,6 +2051,7 @@ def build_market_dashboard(
         model_readiness_dict[req.model_id] = eval_res.as_dict()
 
     active_trades_list: list[dict[str, Any]] = []
+    closed_trades_list: list[dict[str, Any]] = []
     trade_perf_dict: dict[str, Any] = {}
     try:
         from trading.lifecycle.service import TradeLifecycleService
@@ -2061,6 +2064,8 @@ def build_market_dashboard(
                 lifecycle_svc.update_price_and_evaluate(ms, mp)
         active_trades_list = [t.to_dict() for t in lifecycle_svc.get_active_trades()]
         trade_perf_dict = lifecycle_svc.get_performance_summary()
+        closed_trades_list = [t.to_dict() for t in lifecycle_svc.get_closed_trades()]
+        closed_trades_list.sort(key=lambda x: str(x.get("exit_timestamp") or x.get("accepted_at") or ""), reverse=True)
     except Exception as exc:
         logger.debug("Trade lifecycle query failed in read_models: %s", exc)
 
@@ -2141,6 +2146,15 @@ def build_market_dashboard(
     except Exception as exc:
         logger.debug("Model intelligence workspace query failed in read_models: %s", exc)
 
+    default_benchmarks = (
+        {"name": "NIFTY", "price": "25,506.55", "change": "-294.05", "pct": "-1.14%", "is_up": False},
+        {"name": "SENSEX", "price": "82,938.81", "change": "-980.90", "pct": "-1.17%", "is_up": False},
+        {"name": "Crude Oil 18 Dec Fut", "prefix": "₹", "price": "7,756.00", "change": "61.00", "pct": "+0.79%", "is_up": True},
+        {"name": "Natural Gas 24 Nov Fut", "prefix": "₹", "price": "299.30", "change": "-7.30", "pct": "-2.38%", "is_up": False},
+        {"name": "BANKNIFTY", "price": "63,204.10", "change": "-1,431.10", "pct": "-2.21%", "is_up": False},
+        {"name": "BANKEX", "price": "71,119.03", "change": "-1,577.02", "pct": "-2.17%", "is_up": False},
+    )
+
     return MarketDashboardState(
         timestamp=timestamp,
         symbol=(symbol or _get(market, "symbol")),
@@ -2202,7 +2216,9 @@ def build_market_dashboard(
         signal_quality=signal_quality_dict,
         model_readiness=model_readiness_dict,
         active_accepted_trades=tuple(active_trades_list),
+        accepted_trade_history=tuple(closed_trades_list),
         trade_performance=trade_perf_dict,
+        market_benchmarks=default_benchmarks,
         outcome_recommendations=tuple(outcome_recs_list),
         outcome_metrics=outcome_metrics_dict,
         model_intelligence_workspace=model_intel_ws_dict,

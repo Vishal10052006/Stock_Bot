@@ -195,7 +195,7 @@ class DesktopApplication:
     ) -> None:
         if include_unified:
             include_jarvis = True
-            include_chat = False
+            include_chat = True
             include_live_review = True
             include_health = True
             include_notifications = True
@@ -459,7 +459,7 @@ class DesktopApplication:
                 memory_service=memory_service
             ).as_dict()
 
-        if self.include_chat and orchestrator is not None:
+        if "chat" in dict(self.active_view_order):
             views["chat"] = build_conversation_panel(
                 orchestrator=orchestrator,
                 conversation_id=conversation_id,
@@ -591,6 +591,12 @@ class UnifiedDesktopApplication(DesktopApplication):
             audit_log=audit_log,
             monitoring=monitoring,
         )
+        if ("chat", "Jarvis Assistant") not in self.active_view_order:
+            self.active_view_order = self.active_view_order + (("chat", "Jarvis Assistant"),)
+            self.shell = DesktopShell(
+                DesktopView(view_id, title, order=index)
+                for index, (view_id, title) in enumerate(self.active_view_order)
+            )
 
 
 __all__ = [

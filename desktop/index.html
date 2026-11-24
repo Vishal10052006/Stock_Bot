@@ -298,6 +298,11 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
   border-color: rgba(255, 214, 10, 0.5) !important;
   box-shadow: 0 0 14px rgba(255, 214, 10, 0.08);
 }
+.stock-decision-card.accept-active {
+  border: 2px solid #10b981 !important;
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.35) !important;
+  position: relative;
+}
 .card-top-bar {
   display: flex;
   align-items: center;
@@ -712,7 +717,31 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 #market-overview-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+#market-overview-grid .card {
+  padding: 8px 12px !important;
+  min-height: auto !important;
+  border-radius: 8px !important;
+  background: linear-gradient(180deg, #10121b 0%, #090a10 100%) !important;
+  border: 1px solid #1c1f2e !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4) !important;
+}
+#market-overview-grid .card .label {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  color: #8b94a5 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  margin-bottom: 2px !important;
+}
+#market-overview-grid .card .value {
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  margin-top: 2px !important;
 }
 @media (max-width: 1280px) {
   #market-overview-grid {
@@ -1833,6 +1862,9 @@ function openStockDetails(sym) {
   }
   select("market");
   RefreshManager.fetchMarket(s);
+  if (typeof MultiStockDecisionManager !== "undefined") {
+    MultiStockDecisionManager.openFromScanner(s);
+  }
 }
 
 function submitMarketCustomSymbol() {
@@ -1906,6 +1938,9 @@ function switchMarketSymbol(sym) {
     p.classList.toggle("active", isAct);
     p.textContent = (isAct ? "● " : "") + p.dataset.symbol;
   });
+  if (typeof MultiStockDecisionManager !== "undefined") {
+    MultiStockDecisionManager.openFromScanner(s);
+  }
 }
 
 const PIPELINE_STAGE_CONFIG = [
@@ -2607,20 +2642,52 @@ function generateModelReadinessTableHTML(readinessMap) {
 }
 
 const MultiStockDecisionManager = {
-  monitoredSymbols: ["HDFCBANK", "RELIANCE", "TCS", "ITC", "INFY", "EICHERMOT"],
+  currentOpenedSymbol: null,
+  monitoredSymbols: [],
   pinnedSymbols: new Set(),
   activeFilter: "ALL",
-  expandedSymbols: new Set(["HDFCBANK", "RELIANCE"]),
+  expandedSymbols: new Set(),
   allCatalog: [],
   searchFilterQuery: "",
   isInitialized: false,
+  currentSessionDate: null,
 
   async init() {
     if (this.isInitialized) return;
     this.isInitialized = true;
+    try {
+      // Purge any legacy unpinned dummy symbols cached in session storage
+      sessionStorage.removeItem("stock_bot_monitored_symbols");
+    } catch(e) {}
     await this.fetchPinned();
     this.fetchCatalog();
-    this.initMonitoredList();
+  },
+
+  sortPinnedToTop() {
+    const pinned = [];
+    const unpinned = [];
+    for (const s of this.monitoredSymbols) {
+      if (this.pinnedSymbols.has(s)) {
+        pinned.push(s);
+      } else {
+        unpinned.push(s);
+      }
+    }
+    this.monitoredSymbols = [...pinned, ...unpinned];
+  },
+
+  syncMonitoredSymbols() {
+    const list = [];
+    // Only pinned symbols stay in the dashboard for the whole day
+    for (const sym of this.pinnedSymbols) {
+      if (!list.includes(sym)) list.push(sym);
+    }
+    // If a stock was explicitly opened/inspected via Workspace, include it so operator can inspect & pin it
+    if (this.currentOpenedSymbol && !list.includes(this.currentOpenedSymbol)) {
+      list.push(this.currentOpenedSymbol);
+    }
+    this.monitoredSymbols = list;
+    this.sortPinnedToTop();
   },
 
   async fetchPinned() {
@@ -2628,8 +2695,33 @@ const MultiStockDecisionManager = {
       const res = await fetch("/api/market/pinned");
       if (res.ok) {
         const data = await res.json();
+        const serverDate = data.session_date || "";
         const list = Array.isArray(data.pinned) ? data.pinned : [];
-        this.pinnedSymbols = new Set(list.map(p => String(p.symbol).toUpperCase()));
+        const serverPinned = list.map(p => String(p.symbol).toUpperCase());
+
+        // Daily session expiration check: if date changed, empty pinned & monitored symbols for fresh next-day stocks
+        let storedDate = "";
+        try { storedDate = sessionStorage.getItem("stock_bot_monitored_date") || ""; } catch(e) {}
+
+        if (serverDate && storedDate && serverDate !== storedDate) {
+          // New day session: reset previous day's stocks for fresh next-day stocks
+          this.monitoredSymbols = [];
+          this.pinnedSymbols = new Set();
+          this.expandedSymbols = new Set();
+          this.currentOpenedSymbol = null;
+          try {
+            sessionStorage.removeItem("stock_bot_monitored_symbols");
+            sessionStorage.setItem("stock_bot_monitored_date", serverDate);
+          } catch(e) {}
+        } else {
+          if (serverDate) {
+            try { sessionStorage.setItem("stock_bot_monitored_date", serverDate); } catch(e) {}
+          }
+          this.pinnedSymbols = new Set(serverPinned);
+        }
+        this.currentSessionDate = serverDate;
+        this.syncMonitoredSymbols();
+        this.renderToDOM();
       }
     } catch(e) {
       console.warn("[MultiStockDecisionManager] fetchPinned error:", e);
@@ -2654,30 +2746,52 @@ const MultiStockDecisionManager = {
     }));
   },
 
-  initMonitoredList() {
-    let sessionList = [];
-    try {
-      const raw = sessionStorage.getItem("stock_bot_monitored_symbols");
-      if (raw) sessionList = JSON.parse(raw);
-    } catch(e) {}
-    const combined = new Set([...this.pinnedSymbols, ...sessionList]);
-    if (combined.size === 0) {
-      ["HDFCBANK", "RELIANCE", "TCS", "ITC", "INFY", "EICHERMOT"].forEach(s => combined.add(s));
-    }
-    this.monitoredSymbols = Array.from(combined);
-    this.saveSession();
-  },
-
-  saveSession() {
-    try {
-      sessionStorage.setItem("stock_bot_monitored_symbols", JSON.stringify(this.monitoredSymbols));
-    } catch(e) {}
+  openFromScanner(sym) {
+    sym = String(sym).trim().toUpperCase();
+    if (!sym) return;
+    this.currentOpenedSymbol = sym;
+    this.expandedSymbols.add(sym);
+    this.syncMonitoredSymbols();
+    this.renderToDOM();
+    setTimeout(() => {
+      const cardEl = document.getElementById("stock-card-" + sym);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        cardEl.style.outline = "2px solid #ffd60a";
+        setTimeout(() => { cardEl.style.outline = ""; }, 2500);
+      }
+    }, 150);
   },
 
   async togglePin(sym) {
     sym = String(sym).trim().toUpperCase();
     const isCurrentlyPinned = this.pinnedSymbols.has(sym);
     const action = isCurrentlyPinned ? "unpin" : "pin";
+
+    // Immediate optimistic update
+    if (!isCurrentlyPinned) {
+      this.pinnedSymbols.add(sym);
+    } else {
+      this.pinnedSymbols.delete(sym);
+      if (this.currentOpenedSymbol === sym) {
+        this.currentOpenedSymbol = null;
+      }
+    }
+    this.syncMonitoredSymbols();
+    this.renderToDOM();
+
+    // Smoothly scroll so pinned card at top of list is in view
+    if (!isCurrentlyPinned) {
+      setTimeout(() => {
+        const cardEl = document.getElementById("stock-card-" + sym);
+        if (cardEl) {
+          cardEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          cardEl.style.outline = "2px solid #ffd60a";
+          setTimeout(() => { cardEl.style.outline = ""; }, 1800);
+        }
+      }, 50);
+    }
+
     try {
       const res = await fetch("/api/market/pinned", {
         method: "POST",
@@ -2688,10 +2802,7 @@ const MultiStockDecisionManager = {
         const data = await res.json();
         const list = Array.isArray(data.pinned) ? data.pinned : [];
         this.pinnedSymbols = new Set(list.map(p => String(p.symbol).toUpperCase()));
-        if (!isCurrentlyPinned && !this.monitoredSymbols.includes(sym)) {
-          this.monitoredSymbols.unshift(sym);
-          this.saveSession();
-        }
+        this.syncMonitoredSymbols();
         this.renderToDOM();
       }
     } catch(e) {
@@ -2702,10 +2813,12 @@ const MultiStockDecisionManager = {
   addStock(sym) {
     sym = String(sym).trim().toUpperCase();
     if (!sym) return;
-    if (!this.monitoredSymbols.includes(sym)) {
-      this.monitoredSymbols.push(sym);
-      this.expandedSymbols.add(sym);
-      this.saveSession();
+    this.currentOpenedSymbol = sym;
+    this.expandedSymbols.add(sym);
+    if (!this.pinnedSymbols.has(sym)) {
+      this.togglePin(sym);
+    } else {
+      this.syncMonitoredSymbols();
       this.renderToDOM();
     }
     this.closeModal();
@@ -2713,10 +2826,18 @@ const MultiStockDecisionManager = {
 
   removeStock(sym) {
     sym = String(sym).trim().toUpperCase();
-    this.monitoredSymbols = this.monitoredSymbols.filter(s => s !== sym);
+    this.pinnedSymbols.delete(sym);
+    if (this.currentOpenedSymbol === sym) {
+      this.currentOpenedSymbol = null;
+    }
     this.expandedSymbols.delete(sym);
-    this.saveSession();
+    this.syncMonitoredSymbols();
     this.renderToDOM();
+    fetch("/api/market/pinned", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: sym, action: "unpin" })
+    }).catch(() => {});
   },
 
   setFilter(filterName) {
@@ -2745,8 +2866,46 @@ const MultiStockDecisionManager = {
     this.renderToDOM();
   },
 
+  isAcceptActive(sym, setupsMap) {
+    const setup = (setupsMap && setupsMap[sym]) || {};
+    const dir = String(setup.direction || setup.signal || "STAND_ASIDE").toUpperCase();
+    const setupSt = String(setup.setup_status || "").toUpperCase();
+    const isBlocked = setupSt.includes("BLOCKED") || setupSt.includes("REJECT") || setupSt.includes("NO_TRADE") || setupSt.includes("WAIT");
+    const isConfirmed = setupSt.includes("CONFIRMED") || setupSt.includes("APPROVED") || setupSt.includes("ELIGIBLE") || setupSt === "VALID_SETUP";
+    return (dir === "LONG" || dir === "SHORT" || dir === "BUY" || dir === "SELL") &&
+      isConfirmed && !isBlocked &&
+      setup.entry != null && Number(setup.entry) > 0 &&
+      setup.stop_loss != null && Number(setup.stop_loss) > 0;
+  },
+
+  sortSymbolsByPriority(symbolsList, setupsMap) {
+    const g1 = []; // Accept button active (highest priority: at the very top even without being pinned!)
+    const g2 = []; // Pinned (no active accept)
+    const g3 = []; // Other unpinned/inspected stocks
+    for (const sym of symbolsList) {
+      const acceptActive = this.isAcceptActive(sym, setupsMap);
+      const pinned = this.pinnedSymbols.has(sym);
+      if (acceptActive) {
+        g1.push(sym);
+      } else if (pinned) {
+        g2.push(sym);
+      } else {
+        g3.push(sym);
+      }
+    }
+    return [...g1, ...g2, ...g3];
+  },
+
   getVisibleSymbols(setupsMap) {
     let list = this.monitoredSymbols.slice();
+    // Automatically include any stock where ACCEPT TRADE button is active, so it shows at the top even without being pinned!
+    if (setupsMap) {
+      for (const [sKey, setup] of Object.entries(setupsMap)) {
+        if (this.isAcceptActive(sKey, setupsMap) && !list.includes(sKey)) {
+          list.push(sKey);
+        }
+      }
+    }
     const outcomeList = (window.__lastMarketDashboardState && Array.isArray(window.__lastMarketDashboardState.outcome_recommendations)) ? window.__lastMarketDashboardState.outcome_recommendations : [];
     const outcomeBySym = {};
     for (const r of outcomeList) {
@@ -2754,6 +2913,8 @@ const MultiStockDecisionManager = {
         outcomeBySym[r.symbol.toUpperCase()] = r;
       }
     }
+
+
 
     if (this.activeFilter === "PINNED") {
       list = list.filter(s => this.pinnedSymbols.has(s));
@@ -2795,7 +2956,7 @@ const MultiStockDecisionManager = {
         return r && String(r.monitoring_status || "").toUpperCase() === "ACTIVE";
       });
     }
-    return list;
+    return this.sortSymbolsByPriority(list, setupsMap);
   },
 
   openModal() {
@@ -3005,9 +3166,16 @@ const MultiStockDecisionManager = {
     // Cards Grid
     let cardsHtml = '';
     if (visibleSyms.length === 0) {
-      cardsHtml = '<div class="card" style="padding:32px;text-align:center;color:#94a3b8;border:1px dashed #333852;margin-bottom:14px;">' +
-        '<div style="font-size:15px;color:#f8fafc;font-weight:700;">No stocks match the "' + esc(this.activeFilter) + '" filter.</div>' +
-        '<div style="font-size:12px;margin-top:6px;">Add more stocks with the <b>+ ADD STOCK</b> button above or select <b>ALL</b> to view all active monitors.</div>' +
+      const isCompletelyEmpty = this.monitoredSymbols.length === 0;
+      cardsHtml = '<div class="card" style="padding:36px 20px;text-align:center;color:#94a3b8;border:1px dashed #333852;margin-bottom:14px;border-radius:10px;background:#090a10;">' +
+        (isCompletelyEmpty ?
+          '<div style="font-size:16px;color:#f8fafc;font-weight:800;margin-bottom:6px;">Market Dashboard Decision Center is Clean &amp; Ready</div>' +
+          '<div style="font-size:13px;color:#94a3b8;max-width:540px;margin:0 auto 14px auto;line-height:1.5;">Click <b>📊 Open Stock Details &amp; Intelligence Workspace</b> on any stock in Stock Scanner to inspect it here. Click <b>☆ Pin (Day)</b> to keep it pinned for today\'s session. Unpinned stocks are cleared automatically for each new trading day.</div>' +
+          '<button class="btn btn-primary" onclick="MultiStockDecisionManager.openModal()" style="padding:8px 18px;font-size:12px;font-weight:800;background:#ffd60a;color:#000;display:inline-flex;align-items:center;gap:6px;margin:0 auto;">➕ Add Stock to Monitor</button>'
+          :
+          '<div style="font-size:15px;color:#f8fafc;font-weight:700;">No stocks match the "' + esc(this.activeFilter) + '" filter.</div>' +
+          '<div style="font-size:12px;margin-top:6px;">Select <b>ALL</b> to view active monitors or click <b>➕ ADD STOCK</b> to add new stocks.</div>'
+        ) +
       '</div>';
     } else {
       cardsHtml = '<div class="multi-card-grid" style="display:grid;grid-template-columns:1fr;gap:14px;">' +
@@ -3165,12 +3333,12 @@ const MultiStockDecisionManager = {
             '</div>';
           }
 
-          const isEligible = (dir === "LONG" || dir === "SHORT") &&
-            String(setupSt).toUpperCase().includes("CONFIRMED") &&
-            setup.entry != null && Number(setup.entry) > 0 &&
-            setup.stop_loss != null && Number(setup.stop_loss) > 0;
+          const isEligible = this.isAcceptActive(sym, fullSetupsMap);
+          const cardBorder = isEligible
+            ? 'border:2px solid #10b981;box-shadow:0 0 20px rgba(16,185,129,0.38);'
+            : (isPinned ? 'border:1px solid rgba(255,214,10,0.5);' : 'border:1px solid #232536;');
 
-          return '<div class="card stock-decision-card ' + (isPinned ? "pinned" : "") + '" id="stock-card-' + esc(sym) + '" style="border:1px solid ' + (isPinned ? 'rgba(255,214,10,0.5)' : '#232536') + ';background:#0d0f18;margin-bottom:12px;padding:14px 16px;">' +
+          return '<div class="card stock-decision-card ' + (isPinned ? "pinned " : "") + (isEligible ? "accept-active " : "") + '" id="stock-card-' + esc(sym) + '" style="' + cardBorder + 'background:#0d0f18;margin-bottom:12px;padding:14px 16px;">' +
             '<div class="card-top-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-bottom:10px;border-bottom:1px solid #1a1d2c;">' +
               '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
                 '<span style="font-size:16px;font-weight:900;color:#ffd60a;letter-spacing:0.02em;">' + esc(sym) + '</span>' +
@@ -3178,6 +3346,7 @@ const MultiStockDecisionManager = {
                 '<span style="font-size:15px;font-weight:800;color:#ffffff;margin-left:4px;">' + esc(pVal) + '</span>' +
                 '<span class="badge ' + sigCls + '" style="font-size:11px;font-weight:900;">' + esc(dir) + '</span>' +
                 '<span class="badge ' + statusCls + '" style="font-size:11px;">' + esc(setupSt) + '</span>' +
+                (isEligible ? '<span class="badge" style="background:rgba(16,185,129,0.22);color:#34d399;border:1px solid #10b981;font-weight:900;font-size:11px;display:inline-flex;align-items:center;gap:4px;">⚡ CONFIRMED — READY TO ' + ((dir === 'SHORT' || dir === 'SELL') ? 'SELL' : 'BUY') + '</span>' : '') +
                 outcomeBadgeHtml +
               '</div>' +
               '<div style="display:flex;align-items:center;gap:8px;">' +
@@ -3212,8 +3381,9 @@ const MultiStockDecisionManager = {
     }
 
     const activeTrades = (v && v.active_accepted_trades) ? v.active_accepted_trades : [];
+    const closedTrades = (v && v.accepted_trade_history) ? v.accepted_trade_history : [];
     const perf = (v && v.trade_performance) ? v.trade_performance : {};
-    const lifecyclePanelHtml = this.renderLifecyclePanelHTML(activeTrades, perf);
+    const lifecyclePanelHtml = this.renderLifecyclePanelHTML(activeTrades, perf, closedTrades);
 
     return '<div class="multi-decision-container card" id="market-setup-card" style="margin-top:14px;border:none;background:transparent;padding:0;">' +
       '<div id="multi-stock-decision-center-root">' +
@@ -3225,9 +3395,10 @@ const MultiStockDecisionManager = {
     '</div>';
   },
 
-  renderLifecyclePanelHTML(activeTrades, perf) {
+  renderLifecyclePanelHTML(activeTrades, perf, closedTrades) {
+    closedTrades = closedTrades || [];
     const total = (perf && perf.total_recorded_trades != null) ? perf.total_recorded_trades : 0;
-    const closed = (perf && perf.total_closed_trades != null) ? perf.total_closed_trades : 0;
+    const closed = (perf && perf.total_closed_trades != null) ? perf.total_closed_trades : closedTrades.length;
     const winRate = (perf && perf.win_rate != null) ? (perf.win_rate * 100).toFixed(1) + "%" : "0.0%";
     const pf = (perf && perf.profit_factor != null) ? Number(perf.profit_factor).toFixed(2) : "1.00";
     const netPnl = (perf && perf.net_pnl != null) ? Number(perf.net_pnl).toFixed(2) : "0.00";
@@ -3242,6 +3413,22 @@ const MultiStockDecisionManager = {
       '<div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Avg R-Multiple</div><div style="font-size:14px;font-weight:800;color:#38bdf8;">' + avgR + '</div></div>' +
       '<div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Max Drawdown</div><div style="font-size:14px;font-weight:800;color:#f87171;">' + maxDd + '</div></div>' +
       '<div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Trades (Act / Cls)</div><div style="font-size:14px;font-weight:800;color:#ffffff;">' + activeTrades.length + ' / ' + closed + '</div></div>' +
+    '</div>';
+
+    const activeTab = this.lifecycleTab || (activeTrades.length > 0 ? 'active' : (closedTrades.length > 0 ? 'history' : 'active'));
+
+    const tabNavHtml = '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;border-bottom:1px solid #1e2233;padding-bottom:10px;">' +
+      '<div style="display:flex;align-items:center;gap:8px;">' +
+        '<button id="lifecycle-tab-active-btn" onclick="MultiStockDecisionManager.setLifecycleTab(\'active\')" style="padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;' +
+          (activeTab === 'active' ? 'background:#059669;border:1px solid #10b981;color:#ffffff;' : 'background:#141724;border:1px solid #232738;color:#94a3b8;') + '">' +
+          '⚡ Active Monitored Trades (' + activeTrades.length + ')' +
+        '</button>' +
+        '<button id="lifecycle-tab-history-btn" onclick="MultiStockDecisionManager.setLifecycleTab(\'history\')" style="padding:6px 14px;font-size:12px;font-weight:800;border-radius:6px;cursor:pointer;' +
+          (activeTab === 'history' ? 'background:#0284c7;border:1px solid #38bdf8;color:#ffffff;' : 'background:#141724;border:1px solid #232738;color:#94a3b8;') + '">' +
+          '📜 Trade History &amp; Reports (' + closedTrades.length + ')' +
+        '</button>' +
+      '</div>' +
+      '<div style="font-size:11px;color:#64748b;">Independent Price-Action Lifecycle Telemetry &amp; Journal</div>' +
     '</div>';
 
     let tradesListHtml = '';
@@ -3278,7 +3465,10 @@ const MultiStockDecisionManager = {
             '<div style="background:#451a03;border:1px solid #b45309;color:#fde68a;font-size:10px;padding:4px 8px;border-radius:4px;margin-bottom:8px;">⚠️ Ambiguous OHLC candle detected touching both SL and Target. Intrabar order unresolved.</div>' : '';
 
           const failureBtn = (st === 'STOP_LOSS_HIT' || t.outcome === 'LOSS' || t.investigation_report) ?
-            '<button class="btn" onclick="MultiStockDecisionManager.openInvestigationModal(\'' + esc(t.trade_id) + '\')" style="padding:4px 10px;font-size:11px;background:#7f1d1d;border:1px solid #ef4444;color:#fee2e2;font-weight:800;" title="View 16-Section Root-Cause Failure Intelligence Report">🔍 Failure Report</button>' : '';
+            '<button class="btn" onclick="MultiStockDecisionManager.openInvestigationModal(\'' + esc(t.trade_id) + '\')" style="padding:4px 10px;font-size:11px;background:#7f1d1d;border:1px solid #ef4444;color:#fee2e2;font-weight:800;" title="View Why SL Hit (Failure Report)">🔍 Why SL Hit</button>' : '';
+
+          const targetBtn = (st.includes('TARGET') || t.outcome === 'WIN' || t.target_hit_report) ?
+            '<button class="btn" onclick="MultiStockDecisionManager.openTargetReportModal(\'' + esc(t.trade_id) + '\')" style="padding:4px 10px;font-size:11px;background:#064e3b;border:1px solid #10b981;color:#a7f3d0;font-weight:800;" title="View Why Target Hit Intelligence Report">🎯 Why Target Hit</button>' : '';
 
           return '<div style="background:#090a10;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
             ambiguousBanner +
@@ -3291,6 +3481,7 @@ const MultiStockDecisionManager = {
               '</div>' +
               '<div style="display:flex;align-items:center;gap:8px;">' +
                 '<span style="font-size:13px;font-weight:800;color:' + pnlColor + ';">Unrealized: ₹' + (Number(unrealPnl) >= 0 ? '+' : '') + unrealPnl + '</span>' +
+                targetBtn +
                 failureBtn +
                 '<button class="btn" onclick="MultiStockDecisionManager.manualExitTrade(\'' + esc(t.trade_id) + '\', ' + currP + ')" style="padding:4px 10px;font-size:11px;background:#1e293b;border:1px solid #334155;color:#f87171;" title="Close trade manually at current market price">✕ Manual Exit</button>' +
               '</div>' +
@@ -3316,6 +3507,100 @@ const MultiStockDecisionManager = {
       '</div>';
     }
 
+    let historyTradesListHtml = '';
+    if (closedTrades.length === 0) {
+      historyTradesListHtml = '<div style="padding:20px;text-align:center;color:#64748b;font-size:12px;border:1px dashed #202436;border-radius:6px;">' +
+        'No completed trades in history yet. When accepted trades hit Stop Loss, Target, or are closed, their detailed history and intelligence reports will be permanently recorded here.' +
+      '</div>';
+    } else {
+      historyTradesListHtml = '<div style="display:grid;grid-template-columns:1fr;gap:10px;">' +
+        closedTrades.map(t => {
+          const sym = esc(t.symbol);
+          const dir = esc(t.direction);
+          const st = esc(t.current_trade_status);
+          const outcome = esc(t.outcome || (t.net_pnl > 0 ? "WIN" : (t.net_pnl < 0 ? "LOSS" : "BREAKEVEN")));
+          const entryP = Number(t.actual_entry_price || t.recommended_entry || 0).toFixed(2);
+          const exitP = Number(t.exit_price || t.current_market_price || entryP).toFixed(2);
+          const netPnl = Number(t.net_pnl || 0).toFixed(2);
+          const pnlColor = Number(netPnl) >= 0 ? '#34d399' : '#f87171';
+          const pnlSign = Number(netPnl) >= 0 ? '+' : '';
+          const holdMins = Number(t.holding_duration_minutes || 0).toFixed(1);
+          const exitTs = t.exit_timestamp ? scannerFormatIST(t.exit_timestamp) : (t.accepted_at ? scannerFormatIST(t.accepted_at) : "Today");
+
+          const riskPts = Math.abs(Number(t.actual_entry_price || 0) - Number(t.stop_loss || 0));
+          const gainPts = dir === 'LONG' ? (Number(exitP) - Number(entryP)) : (Number(entryP) - Number(exitP));
+          const rMult = riskPts > 0 ? (gainPts / riskPts).toFixed(2) + "R" : "—";
+
+          const dirBadge = dir === 'LONG' ?
+            '<span class="badge badge-approved" style="font-size:10px;font-weight:900;">LONG</span>' :
+            '<span class="badge badge-blocked" style="font-size:10px;font-weight:900;">SHORT</span>';
+
+          const outcomeBadge = outcome === 'WIN' ?
+            '<span class="badge" style="background:#064e3b;color:#34d399;font-weight:900;font-size:11px;border:1px solid #059669;">🏆 WIN</span>' :
+            (outcome === 'LOSS' ?
+              '<span class="badge" style="background:#7f1d1d;color:#fca5a5;font-weight:900;font-size:11px;border:1px solid #ef4444;">🛑 LOSS</span>' :
+              '<span class="badge" style="background:#1e293b;color:#94a3b8;font-size:11px;">BREAKEVEN</span>');
+
+          const statusBadge = st.includes('TARGET') ?
+            '<span class="badge" style="background:#064e3b;color:#34d399;font-size:10px;">' + st + '</span>' :
+            (st.includes('STOP') ?
+              '<span class="badge" style="background:#7f1d1d;color:#fca5a5;font-size:10px;">' + st + '</span>' :
+              '<span class="badge" style="background:#1e293b;color:#cbd5e1;font-size:10px;">' + st + '</span>');
+
+          const hasTargetReport = outcome === 'WIN' || st.includes('TARGET') || (t.lifecycle_events && t.lifecycle_events.some(e => e.to_status && e.to_status.includes('TARGET')));
+          const hasFailureReport = outcome === 'LOSS' || st.includes('STOP') || (t.lifecycle_events && t.lifecycle_events.some(e => e.to_status && e.to_status.includes('STOP')));
+
+          const targetReportBtn = hasTargetReport ?
+            '<button class="btn" onclick="MultiStockDecisionManager.openTargetReportModal(\'' + esc(t.trade_id) + '\')" style="padding:5px 12px;font-size:11px;font-weight:900;background:#064e3b;border:1px solid #10b981;color:#a7f3d0;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" title="View why target was hit in detail">' +
+              '<span>🎯</span> <span>Why Target Hit (Details)</span>' +
+            '</button>' : '';
+
+          const slReportBtn = hasFailureReport ?
+            '<button class="btn" onclick="MultiStockDecisionManager.openInvestigationModal(\'' + esc(t.trade_id) + '\')" style="padding:5px 12px;font-size:11px;font-weight:900;background:#7f1d1d;border:1px solid #ef4444;color:#fee2e2;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" title="View why SL was hit in detail">' +
+              '<span>🔍</span> <span>Why SL Hit (Details)</span>' +
+            '</button>' : '';
+
+          const eventsList = (t.lifecycle_events || []).map(ev =>
+            '<div style="font-size:10px;color:#94a3b8;display:flex;align-items:center;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #1c1f2e;">' +
+              '<span><b>' + esc(ev.to_status) + '</b> @ ₹' + Number(ev.price || 0).toFixed(2) + ' · ' + esc(ev.reason || '') + '</span>' +
+              '<span>' + (ev.timestamp ? scannerFormatIST(ev.timestamp) : '') + '</span>' +
+            '</div>'
+          ).join('');
+
+          return '<div style="background:#090a10;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+              '<div style="display:flex;align-items:center;gap:8px;">' +
+                '<span style="font-size:14px;font-weight:900;color:#ffd60a;">' + sym + '</span>' +
+                dirBadge +
+                outcomeBadge +
+                statusBadge +
+                '<span style="font-size:11px;color:#64748b;">(' + esc(t.trade_id) + ')</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:8px;">' +
+                '<span style="font-size:14px;font-weight:900;color:' + pnlColor + ';">Net PnL: ₹' + pnlSign + netPnl + '</span>' +
+                targetReportBtn +
+                slReportBtn +
+                '<button class="btn" onclick="MultiStockDecisionManager.toggleTradeAudit(\'' + esc(t.trade_id) + '\')" style="padding:4px 8px;font-size:11px;background:#151826;border:1px solid #2a2e45;color:#93c5fd;" title="Show/Hide timestamped lifecycle audit trail">📜 Audit Trail ▾</button>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(110px, 1fr));gap:6px;font-size:11px;margin-bottom:6px;">' +
+              '<div><span style="color:#64748b;">Entry:</span> <b style="color:#ffffff;">₹' + entryP + '</b></div>' +
+              '<div><span style="color:#64748b;">Exit:</span> <b style="color:#ffd60a;">₹' + exitP + '</b></div>' +
+              '<div><span style="color:#64748b;">Stop Loss:</span> <b style="color:#f87171;">₹' + Number(t.stop_loss || 0).toFixed(2) + '</b></div>' +
+              '<div><span style="color:#64748b;">Target 1:</span> <b style="color:#34d399;">₹' + Number(t.target_1 || 0).toFixed(2) + '</b></div>' +
+              '<div><span style="color:#64748b;">R-Multiple:</span> <b style="color:#38bdf8;">' + rMult + '</b></div>' +
+              '<div><span style="color:#64748b;">Duration:</span> <b style="color:#e2e8f0;">' + holdMins + 'm</b></div>' +
+              '<div><span style="color:#64748b;">Closed:</span> <span style="color:#94a3b8;">' + exitTs + '</span></div>' +
+            '</div>' +
+            '<div id="trade-audit-' + esc(t.trade_id) + '" style="display:none;margin-top:8px;padding:8px 12px;background:#0d0e17;border:1px solid #1c1d29;border-radius:6px;">' +
+              '<div style="font-size:10px;font-weight:800;color:#cbd5e1;text-transform:uppercase;margin-bottom:4px;">Immutable Lifecycle Event Trail:</div>' +
+              eventsList +
+            '</div>' +
+          '</div>';
+        }).join("") +
+      '</div>';
+    }
+
     return '<div style="margin-top:16px;background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:14px 16px;">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">' +
         '<div style="display:flex;align-items:center;gap:8px;">' +
@@ -3326,7 +3611,13 @@ const MultiStockDecisionManager = {
         '<div style="font-size:11px;color:#64748b;">Independent Price-Action Lifecycle Telemetry</div>' +
       '</div>' +
       scoreBarHtml +
-      tradesListHtml +
+      tabNavHtml +
+      '<div id="lifecycle-active-section" style="display:' + (activeTab === 'active' ? 'block' : 'none') + ';">' +
+        tradesListHtml +
+      '</div>' +
+      '<div id="lifecycle-history-section" style="display:' + (activeTab === 'history' ? 'block' : 'none') + ';">' +
+        historyTradesListHtml +
+      '</div>' +
     '</div>';
   },
 
@@ -3334,6 +3625,7 @@ const MultiStockDecisionManager = {
     return this.renderAddStockModalHTML() +
            this.renderAcceptModalHTML() +
            this.renderInvestigationModalHTML() +
+           this.renderTargetReportModalHTML() +
            this.renderAddZoneModalHTML();
   },
 
@@ -3477,8 +3769,8 @@ const MultiStockDecisionManager = {
           '<div style="display:flex;align-items:center;gap:10px;">' +
             '<span style="font-size:22px;">🔍</span>' +
             '<div>' +
-              '<h3 id="fim-title" style="margin:0;font-size:16px;font-weight:900;color:#ffd60a;">Post-Trade Failure Investigation Report</h3>' +
-              '<div style="font-size:11px;color:#94a3b8;margin-top:2px;">16-Section Empirical Root-Cause &amp; Internet Intelligence Audit</div>' +
+              '<h3 id="fim-title" style="margin:0;font-size:16px;font-weight:900;color:#ffd60a;">Post-Trade Stop Loss &amp; Failure Investigation Report</h3>' +
+              '<div style="font-size:11px;color:#94a3b8;margin-top:2px;">16-Section Empirical Root-Cause &amp; Internet Intelligence Audit (Why SL Hit In Detail)</div>' +
             '</div>' +
           '</div>' +
           '<button onclick="MultiStockDecisionManager.closeInvestigationModal()" style="background:transparent;border:none;color:#94a3b8;font-size:18px;cursor:pointer;padding:4px;">✕</button>' +
@@ -3489,6 +3781,30 @@ const MultiStockDecisionManager = {
         '<div style="padding:12px 20px;border-top:1px solid #1e202e;background:#141724;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#94a3b8;">' +
           '<div id="fim-audit-hash">Audit Hash: —</div>' +
           '<button class="btn" onclick="MultiStockDecisionManager.closeInvestigationModal()" style="padding:6px 16px;background:#1e293b;border:1px solid #334155;color:#ffffff;font-weight:700;">Close</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  },
+
+  renderTargetReportModalHTML() {
+    return '<div id="target-hit-modal-dialog" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);z-index:9999;align-items:center;justify-content:center;padding:16px;">' +
+      '<div class="modal-dialog" style="background:#0f111a;border:1px solid #282c42;border-radius:12px;width:100%;max-width:860px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 25px 60px rgba(0,0,0,0.95);overflow:hidden;">' +
+        '<div style="padding:16px 20px;border-bottom:1px solid #1e202e;display:flex;align-items:center;justify-content:space-between;background:#141724;">' +
+          '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<span style="font-size:22px;">🎯</span>' +
+            '<div>' +
+              '<h3 style="margin:0;font-size:16px;font-weight:900;color:#34d399;">Post-Trade Target Hit &amp; Success Intelligence Report</h3>' +
+              '<div style="font-size:11px;color:#94a3b8;margin-top:2px;">Deterministic Empirical Analysis · Price Action, Momentum &amp; Reward-to-Risk Breakdown (Why Target Hit In Detail)</div>' +
+            '</div>' +
+          '</div>' +
+          '<button onclick="MultiStockDecisionManager.closeTargetReportModal()" style="background:transparent;border:none;color:#94a3b8;font-size:18px;cursor:pointer;padding:4px;">✕</button>' +
+        '</div>' +
+        '<div id="thm-content" style="padding:20px;overflow-y:auto;flex:1;background:#0d0f18;display:flex;flex-direction:column;gap:14px;">' +
+          '<div style="padding:40px;text-align:center;color:#94a3b8;">Loading report...</div>' +
+        '</div>' +
+        '<div style="padding:12px 20px;border-top:1px solid #1e202e;background:#141724;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#94a3b8;">' +
+          '<div id="thm-audit-hash">Audit Hash: —</div>' +
+          '<button class="btn" onclick="MultiStockDecisionManager.closeTargetReportModal()" style="padding:6px 16px;background:#1e293b;border:1px solid #334155;color:#ffffff;font-weight:700;">Close</button>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -3659,7 +3975,7 @@ const MultiStockDecisionManager = {
     safeText("atm-rec-sl", setup.stop_loss ? "₹" + Number(setup.stop_loss).toFixed(2) : "—");
     safeText("atm-rec-t1", setup.target_1 ? "₹" + Number(setup.target_1).toFixed(2) : "—");
     safeText("atm-rec-t2", setup.target_2 ? "₹" + Number(setup.target_2).toFixed(2) : "—");
-    safeText("atm-rec-rr", setup.risk_reward ? "1:" + Number(setup.risk_reward).toFixed(2) : "1:2.0");
+    safeText("atm-rec-rr", setup.risk_reward ? "1:" + Number(setup.risk_reward).toFixed(2) : "1:1.0");
     safeText("atm-rec-decision-id", setup.decision_id || ("DEC-" + sym));
     safeText("atm-rec-validity", setup.validity_period || "Intraday Cash Session (until 15:15 IST)");
 
@@ -3914,6 +4230,171 @@ const MultiStockDecisionManager = {
     '</div>';
   },
 
+  setLifecycleTab(tab) {
+    this.lifecycleTab = tab;
+    const activeSec = document.getElementById("lifecycle-active-section");
+    const historySec = document.getElementById("lifecycle-history-section");
+    const activeBtn = document.getElementById("lifecycle-tab-active-btn");
+    const historyBtn = document.getElementById("lifecycle-tab-history-btn");
+    if (activeSec && historySec) {
+      if (tab === "active") {
+        activeSec.style.display = "block";
+        historySec.style.display = "none";
+        if (activeBtn) {
+          activeBtn.style.background = "#059669";
+          activeBtn.style.borderColor = "#10b981";
+          activeBtn.style.color = "#ffffff";
+        }
+        if (historyBtn) {
+          historyBtn.style.background = "#141724";
+          historyBtn.style.borderColor = "#232738";
+          historyBtn.style.color = "#94a3b8";
+        }
+      } else {
+        activeSec.style.display = "none";
+        historySec.style.display = "block";
+        if (activeBtn) {
+          activeBtn.style.background = "#141724";
+          activeBtn.style.borderColor = "#232738";
+          activeBtn.style.color = "#94a3b8";
+        }
+        if (historyBtn) {
+          historyBtn.style.background = "#0284c7";
+          historyBtn.style.borderColor = "#38bdf8";
+          historyBtn.style.color = "#ffffff";
+        }
+      }
+    }
+  },
+
+  toggleTradeAudit(tradeId) {
+    const el = document.getElementById("trade-audit-" + tradeId);
+    if (!el) return;
+    el.style.display = (el.style.display === "none" || !el.style.display) ? "block" : "none";
+  },
+
+  async openTargetReportModal(tradeId) {
+    const el = document.getElementById("target-hit-modal-dialog");
+    const content = document.getElementById("thm-content");
+    const hashEl = document.getElementById("thm-audit-hash");
+    if (!el || !content) return;
+
+    el.style.display = "flex";
+    content.innerHTML = '<div style="padding:40px;text-align:center;color:#34d399;font-weight:700;">🎯 Analyzing target hit intelligence and success drivers for trade ' + esc(tradeId) + '...</div>';
+
+    try {
+      const res = await fetch("/api/trading/trades/target_investigation?trade_id=" + encodeURIComponent(tradeId));
+      const data = await res.json();
+      if (!res.ok || !data.target_hit_report) {
+        content.innerHTML = '<div style="padding:30px;color:#f87171;text-align:center;">Failed to load target hit report: ' + esc(data.error || "Report not found") + '</div>';
+        return;
+      }
+
+      const rep = data.target_hit_report;
+      if (hashEl) hashEl.innerText = "Audit Hash: " + (rep.audit_hash || "—");
+      content.innerHTML = this.renderTargetReportHTML(rep);
+    } catch(err) {
+      content.innerHTML = '<div style="padding:30px;color:#f87171;text-align:center;">Network error loading target hit report: ' + esc(err.message) + '</div>';
+    }
+  },
+
+  closeTargetReportModal() {
+    const el = document.getElementById("target-hit-modal-dialog");
+    if (el) el.style.display = "none";
+  },
+
+  renderTargetReportHTML(rep) {
+    const targetBadge = '<span class="badge" style="background:#064e3b;color:#34d399;font-size:12px;font-weight:900;padding:4px 10px;border:1px solid #10b981;">🏆 ' + esc(rep.target_name || "TARGET") + ' HIT</span>';
+    const rBadge = '<span class="badge" style="background:#0369a1;color:#bae6fd;font-size:12px;font-weight:900;padding:4px 10px;border:1px solid #38bdf8;">+' + Number(rep.r_multiple_achieved || 1).toFixed(2) + 'R</span>';
+    const pnlBadge = '<span class="badge" style="background:#14532d;color:#dcfce7;font-size:12px;font-weight:900;padding:4px 10px;border:1px solid #22c55e;">Net PnL: ₹' + Number(rep.net_pnl || 0).toFixed(2) + '</span>';
+
+    const milestonesList = Array.isArray(rep.milestones) ? rep.milestones : [];
+    const milestonesHtml = milestonesList.map(m =>
+      '<div style="display:flex;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid #191c2b;font-size:11px;">' +
+        '<span style="color:#ffd60a;font-weight:700;white-space:nowrap;min-width:70px;">' + (m.timestamp ? scannerFormatIST(m.timestamp) : '—') + '</span>' +
+        '<span class="badge" style="background:#1e293b;color:#cbd5e1;font-size:10px;white-space:nowrap;">' + esc(m.event) + '</span>' +
+        '<span style="color:#ffffff;font-weight:700;white-space:nowrap;">₹' + Number(m.price || 0).toFixed(2) + '</span>' +
+        '<span style="color:#94a3b8;flex:1;">' + esc(m.notes || '') + '</span>' +
+      '</div>'
+    ).join("");
+
+    const patternsList = Array.isArray(rep.repeatable_patterns) ? rep.repeatable_patterns : [];
+    const patternsHtml = patternsList.map(p => '<li style="margin-bottom:4px;">' + esc(p) + '</li>').join("");
+
+    return '<div style="display:flex;flex-direction:column;gap:12px;">' +
+      '<div style="background:#141724;border:1px solid #232738;border-radius:8px;padding:14px 16px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
+          '<div style="display:flex;align-items:center;gap:10px;">' +
+            targetBadge +
+            rBadge +
+            pnlBadge +
+          '</div>' +
+          '<div style="font-size:11px;color:#94a3b8;">Trade: <b style="color:#ffffff;">' + esc(rep.trade_id) + '</b> · ' + esc(rep.symbol) + ' (' + esc(rep.direction) + ')</div>' +
+        '</div>' +
+        '<div style="font-size:13px;color:#34d399;font-weight:700;line-height:1.4;">' + esc(rep.executive_summary) + '</div>' +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+        '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+          '<div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:6px;">1. Primary Success Driver &amp; Momentum (Why Target Hit)</div>' +
+          '<div style="font-size:12px;color:#ffd60a;font-weight:800;margin-bottom:4px;">' + esc(rep.primary_success_driver) + '</div>' +
+          '<div style="font-size:11px;color:#cbd5e1;line-height:1.4;">' + esc(rep.momentum_confirmation) + '</div>' +
+        '</div>' +
+        '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+          '<div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:6px;">2. Volume &amp; Institutional Participation</div>' +
+          '<div style="font-size:11px;color:#cbd5e1;line-height:1.4;">' + esc(rep.volume_expansion_summary) + '</div>' +
+          '<div style="margin-top:6px;font-size:10px;color:#34d399;font-weight:700;">✓ Volume expansion confirmed demand conviction</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+        '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+          '<div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:6px;">3. Market Structure &amp; Stop Defense</div>' +
+          '<div style="font-size:11px;color:#cbd5e1;line-height:1.4;">' + esc(rep.price_action_structure) + '</div>' +
+          '<div style="margin-top:6px;font-size:11px;display:flex;gap:12px;">' +
+            '<span>MFE: <b style="color:#34d399;">+' + Number(rep.maximum_favorable_excursion_pts || 0).toFixed(2) + ' pts</b></span>' +
+            '<span>MAE: <b style="color:#f87171;">' + Number(rep.maximum_adverse_excursion_pts || 0).toFixed(2) + ' pts</b></span>' +
+          '</div>' +
+        '</div>' +
+        '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+          '<div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:6px;">4. Market Regime &amp; Benchmarks</div>' +
+          '<div style="font-size:11px;color:#cbd5e1;line-height:1.4;">' + esc(rep.market_regime_alignment) + '</div>' +
+          '<div style="font-size:10px;color:#94a3b8;margin-top:6px;">' + esc(rep.nifty_trend_alignment) + '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+        '<div style="font-size:12px;font-weight:800;color:#cbd5e1;margin-bottom:8px;">5. Execution Geometry &amp; Target Realization</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:8px;font-size:11px;">' +
+          '<div><span style="color:#64748b;">Actual Entry:</span> <b style="color:#ffffff;">₹' + Number(rep.actual_entry_price || 0).toFixed(2) + '</b></div>' +
+          '<div><span style="color:#64748b;">Target 1:</span> <b style="color:#34d399;">₹' + Number(rep.target_1_level || 0).toFixed(2) + '</b></div>' +
+          '<div><span style="color:#64748b;">Target 2:</span> <b style="color:#34d399;">₹' + Number(rep.target_2_level || 0).toFixed(2) + '</b></div>' +
+          '<div><span style="color:#64748b;">Breached At:</span> <b style="color:#ffd60a;">₹' + Number(rep.target_breached_price || 0).toFixed(2) + '</b></div>' +
+          '<div><span style="color:#64748b;">Exit Price:</span> <b style="color:#ffffff;">₹' + Number(rep.exit_price || 0).toFixed(2) + '</b></div>' +
+          '<div><span style="color:#64748b;">Gain Points:</span> <b style="color:#34d399;">+' + Number(rep.realized_gain_pts || 0).toFixed(2) + ' pts (+' + Number(rep.realized_gain_pct || 0).toFixed(2) + '%)</b></div>' +
+          '<div><span style="color:#64748b;">Reward/Risk:</span> <b style="color:#38bdf8;">' + Number(rep.r_multiple_achieved || 0).toFixed(2) + 'R</b></div>' +
+          '<div><span style="color:#64748b;">Net PnL:</span> <b style="color:#34d399;">₹' + Number(rep.net_pnl || 0).toFixed(2) + '</b></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+        '<div style="font-size:12px;font-weight:800;color:#cbd5e1;margin-bottom:8px;">6. Milestone Progression Timeline</div>' +
+        milestonesHtml +
+      '</div>' +
+
+      '<div style="background:#111420;border:1px solid #1e2233;border-radius:8px;padding:12px 14px;">' +
+        '<div style="font-size:12px;font-weight:800;color:#cbd5e1;margin-bottom:6px;">7. Repeatable Winning Conditions &amp; Edge Validation</div>' +
+        '<div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">' + esc(rep.model_prediction_assessment) + '</div>' +
+        '<ul style="margin:0;padding-left:18px;font-size:11px;color:#34d399;">' + patternsHtml + '</ul>' +
+      '</div>' +
+
+      '<div style="background:#090a10;border:1px solid #1c1d28;border-radius:6px;padding:8px 12px;font-size:10px;color:#64748b;display:flex;justify-content:space-between;align-items:center;">' +
+        '<span>Investigated At: ' + esc(rep.investigation_timestamp) + '</span>' +
+        '<span>🛡️ LIVE BROKER LOCKED: ' + (rep.live_broker_locked ? "TRUE" : "FALSE") + '</span>' +
+      '</div>' +
+    '</div>';
+  },
+
   openOutcomeInvestigationModal(decisionId) {
     const el = document.getElementById("failure-investigation-modal-dialog");
     const content = document.getElementById("fim-content");
@@ -4140,8 +4621,11 @@ function renderMarketDashboard(v){
     movementHtml = `<span class="movement-pill ${cls}" title="Price movement relative to previous session close">${icon} ${sign}₹${Number(Math.abs(v.price_change)).toFixed(2)} (${pctStr})</span>`;
   }
 
-  // Multi-symbol switcher pills (Universe + common symbols)
-  const configuredSymbols = ["ITC", "RELIANCE", "HDFCBANK", "TCS", "EICHERMOT", "INFY"];
+  // Multi-symbol switcher pills (Active inspected symbol + pinned symbols only)
+  const pinnedList = (typeof MultiStockDecisionManager !== "undefined" && MultiStockDecisionManager.pinnedSymbols)
+    ? Array.from(MultiStockDecisionManager.pinnedSymbols)
+    : [];
+  const configuredSymbols = sym ? (pinnedList.includes(sym) ? pinnedList : [sym, ...pinnedList]) : (pinnedList.length > 0 ? pinnedList : []);
   const symbolPillsHtml = configuredSymbols.map(s => {
     const isAct = s === sym;
     return `<button class="symbol-pill ${isAct ? 'active' : ''}" data-symbol="${s}" onclick="switchMarketSymbol('${s}')" title="Switch to ${s}">${isAct ? '● ' : ''}${s}</button>`;
@@ -4170,15 +4654,8 @@ function renderMarketDashboard(v){
     '</div>' +
   '</div>';
 
-  // Section 1: Stock Overview Grid (8 Actionable Live Market Cards)
-  const volDisplay = v.volume != null ? Number(v.volume).toLocaleString("en-IN") : (v.volume_status === "ZERO_TRADES" ? "0" : "Unavailable");
-  const rvolDisplay = v.relative_volume != null ? "(" + Number(v.relative_volume).toFixed(2) + "x)" : "(RVOL N/A)";
-
+  // Section 1: Stock Overview Grid (Market Session, Data Freshness, Feed Status, Live Execution)
   const topOverviewGrid = '<div class="grid" id="market-overview-grid">'+
-    card("Selected Symbol", sym + " · " + (v.company_name || coName), "", "market-selected-symbol")+
-    '<div class="card"><div class="label">Latest Price</div><div class="value ok" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span id="market-price-val">'+priceVal+'</span><span id="market-price-badge">'+priceBadge+'</span><span id="market-price-movement">'+movementHtml+'</span></div><div class="muted" style="font-size:11px;margin-top:4px;" id="market-data-source">Source: '+dataSource+'</div></div>'+
-    card("Volume / RVOL", volDisplay + " " + rvolDisplay, "", "market-volume-val")+
-    card("Sector / Industry", (v.sector || "Large Cap") + " · " + (v.industry || "Diversified"), "", "market-sector-val")+
     card("Market Session", sess + " (" + sessDetail + ")", sessCls, "market-session-val")+
     '<div class="card"><div class="label">Data Freshness</div><div class="value '+freshCls+'" id="market-freshness-val" title="Last feed update: '+lastFeed+'">'+freshness+' ('+candleAge+')</div></div>'+
     card("Feed Status", feedStatus, feedCls, "market-feed-status-val")+

@@ -1154,6 +1154,77 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            if route == "/api/chat/history":
+                if hasattr(self, "desktop_app") and not getattr(self.desktop_app, "include_chat", True):
+                    self._send_json(404, {"error": "Chat endpoint disabled"})
+                    return
+                query_params = parse_qs(parsed_url.query)
+                conv_id = query_params.get("conversation_id", ["conv_default"])[0]
+                orch = getattr(self, "orchestrator", None)
+                msgs = []
+                if orch is not None and hasattr(orch, "get_conversation_history"):
+                    history_turns = orch.get_conversation_history(conv_id)
+                    import dataclasses
+                    for t in history_turns:
+                        if hasattr(t, "as_dict"):
+                            msgs.append(t.as_dict())
+                        elif dataclasses.is_dataclass(t):
+                            msgs.append(dataclasses.asdict(t))
+                        elif hasattr(t, "__dict__"):
+                            msgs.append(t.__dict__)
+                        elif isinstance(t, dict):
+                            msgs.append(t)
+                elif getattr(self, "memory_service", None) is not None and hasattr(self.memory_service, "get_conversation_history"):
+                    msgs = self.memory_service.get_conversation_history(conv_id)
+
+                self._send_json(200, {
+                    "conversation_id": conv_id,
+                    "messages": msgs,
+                    "authority": "OBSERVATION_ONLY",
+                })
+                return
+
+            if route == "/api/voice/devices":
+                mgr = self._get_device_manager()
+                devs = mgr.discover_devices()
+                if isinstance(devs, tuple) and len(devs) == 2:
+                    inputs, outputs = devs
+                elif isinstance(devs, dict):
+                    inputs = devs.get("input_devices", [])
+                    outputs = devs.get("output_devices", [])
+                else:
+                    inputs, outputs = [], []
+                self._send_json(200, {
+                    "input_devices": [d.as_dict() if hasattr(d, "as_dict") else str(d) for d in inputs],
+                    "output_devices": [d.as_dict() if hasattr(d, "as_dict") else str(d) for d in outputs],
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/voice/status":
+                cap = self._get_capture_bridge()
+                play = self._get_playback_bridge()
+                self._send_json(200, {
+                    "status": "READY",
+                    "is_recording": getattr(cap, "is_recording", False),
+                    "is_playing": getattr(play, "is_playing", False),
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
+            if route == "/api/voice/session/state":
+                cap = self._get_capture_bridge()
+                is_rec = getattr(cap, "is_recording", False)
+                self._send_json(200, {
+                    "session_active": is_rec,
+                    "state": "RECORDING" if is_rec else "IDLE",
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                })
+                return
+
             if route == "/api/preferences":
                 from jarvis.settings.preferences import PreferencesManager
                 mgr = PreferencesManager()
@@ -2320,6 +2391,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"active_trades": [t.to_dict() for t in trades], "count": len(trades)})
                 return
 
+            if route == "/api/trading/trades/history":
+                l_svc = self._get_trade_lifecycle_service()
+                trades = l_svc.get_closed_trades() if l_svc else []
+                trades_list = [t.to_dict() for t in trades]
+                trades_list.sort(key=lambda x: str(x.get("exit_timestamp") or x.get("accepted_at") or ""), reverse=True)
+                self._send_json(200, {"closed_trades": trades_list, "count": len(trades_list)})
+                return
+
             if route == "/api/trading/trades/performance":
                 l_svc = self._get_trade_lifecycle_service()
                 perf = l_svc.get_performance_summary() if l_svc else {}
@@ -2341,6 +2420,23 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 if not rep and l_svc:
                     rep = l_svc.run_investigation_for_trade(tid)
                 self._send_json(200, {"trade_id": tid, "investigation_report": rep})
+                return
+
+            if route in ("/api/trading/trades/target_investigation", "/api/trading/trades/target_report"):
+                l_svc = self._get_trade_lifecycle_service()
+                query_params = parse_qs(parsed_url.query)
+                tid = query_params.get("trade_id", [None])[0]
+                if not tid:
+                    self._send_json(400, {"error": "trade_id parameter required"})
+                    return
+                trade = l_svc.get_trade_by_id(tid) if l_svc else None
+                if not trade:
+                    self._send_json(404, {"error": f"Trade {tid} not found"})
+                    return
+                rep = trade.target_hit_report
+                if not rep and l_svc:
+                    rep = l_svc.run_target_investigation_for_trade(tid)
+                self._send_json(200, {"trade_id": tid, "target_hit_report": rep})
                 return
 
             # Trade Setup Outcome Detection GET Endpoints
@@ -2581,15 +2677,18 @@ class DesktopHandler(BaseHTTPRequestHandler):
         route = urlparse(self.path).path
         try:
             if route == "/api/chat":
+                orch = getattr(self, "orchestrator", None)
+                if orch is None:
+                    if hasattr(self, "desktop_app") and not getattr(self.desktop_app, "include_chat", True):
+                        self._send_json(404, {"error": "Chat endpoint disabled"})
+                    else:
+                        self._send_json(503, {"error": "Orchestrator not available"})
+                    return
                 payload = self._request_json() or {}
                 message = str(payload.get("message") or "").strip()
                 conv_id = payload.get("conversation_id")
                 if not message:
                     self._send_json(400, {"error": "message is required"})
-                    return
-                orch = getattr(self, "orchestrator", None)
-                if orch is None:
-                    self._send_json(503, {"error": "Orchestrator not available"})
                     return
                 import dataclasses
                 turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
