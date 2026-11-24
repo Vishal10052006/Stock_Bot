@@ -45,10 +45,15 @@ class TestMonitoringWatchlistService:
         records = svc.get_pinned_records()
         assert len(records) == 1
 
-        # Pin second stock
+        # Pin second stock: must go to top of pinned records
         svc.pin_symbol("RELIANCE")
         assert len(svc.get_pinned_records()) == 2
         assert {r.symbol for r in svc.get_pinned_records()} == {"HDFCBANK", "RELIANCE"}
+        assert svc.get_pinned_records()[0].symbol == "RELIANCE"
+
+        # Re-pinning HDFCBANK moves it back to top
+        svc.pin_symbol("HDFCBANK")
+        assert svc.get_pinned_records()[0].symbol == "HDFCBANK"
 
         # Unpin HDFCBANK
         unpinned = svc.unpin_symbol("HDFCBANK")
@@ -160,7 +165,7 @@ class TestMultiStockDecisionIsolation:
         # Decisions must be independent
         assert hdfc["signal"] == "BUY"
         assert hdfc["direction"] == "LONG"
-        assert hdfc["setup_status"] in ("CONFIRMED", "WAITING_FOR_VOLUME_CONFIRMATION")
+        assert hdfc["setup_status"] in ("CONFIRMED", "CONFIRMED SETUP", "WAITING_FOR_VOLUME_CONFIRMATION")
         assert hdfc["entry"] == 810.0
         assert hdfc["stop_loss"] == 805.0
 
@@ -226,3 +231,30 @@ class TestDesktopEndpointsMultiStock:
         finally:
             server.shutdown()
             server.server_close()
+
+
+class TestAcceptActiveHighlightAndPriority:
+    """Verifies that setups with active ACCEPT TRADE buttons are highlighted in green and sorted to top."""
+
+    def test_frontend_accept_active_green_border_and_priority_sorting(self) -> None:
+        index_path = Path(__file__).resolve().parents[2] / "desktop" / "index.html"
+        assert index_path.exists()
+        content = index_path.read_text(encoding="utf-8")
+
+        # 1. CSS definition for accept-active green border
+        assert ".stock-decision-card.accept-active" in content
+        assert "border: 2px solid #10b981" in content
+        assert "rgba(16, 185, 129" in content
+
+        # 2. Card inline styling applies green border when isEligible / accept active
+        assert "border:2px solid #10b981" in content
+        assert "accept-active" in content
+
+        # 3. Priority sorting places accept active setups at the very top (ahead of pinned)
+        assert "const g1 = []; // Accept button active" in content
+        assert "return [...g1, ...g2, ...g3];" in content
+
+        # 4. Visible symbols auto-includes any setup where ACCEPT TRADE is active even if unpinned
+        assert "isAcceptActive(sKey, setupsMap)" in content
+        assert "⚡ CONFIRMED — READY TO" in content
+

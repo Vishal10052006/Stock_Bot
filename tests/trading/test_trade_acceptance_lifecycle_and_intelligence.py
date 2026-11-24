@@ -333,6 +333,61 @@ class TestPerformanceSummaryScorecard:
         assert "ITC" in perf["symbol_breakdown"]
         assert "RELIANCE" in perf["symbol_breakdown"]
 
+    def test_target_hit_generates_detailed_target_report(self, lifecycle_service: TradeLifecycleService):
+        setup = {
+            "symbol": "TCS",
+            "direction": "LONG",
+            "setup_status": "CONFIRMED",
+            "entry": 2448.78,
+            "stop_loss": 2434.08,
+            "target_1": 2467.16,
+            "target_2": 2478.18,
+        }
+        trade = lifecycle_service.accept_trade(setup, {"actual_entry_price": 2448.78, "quantity": 10, "is_broker_executed": True})
+
+        # Price reaches target 1
+        updated = lifecycle_service.update_price_and_evaluate("TCS", 2468.0)
+        assert updated[0].current_trade_status == TradeLifecycleStatus.TARGET_1_HIT
+        assert updated[0].target_hit_report is not None
+
+        rep = updated[0].target_hit_report
+        assert rep["trade_id"] == trade.trade_id
+        assert rep["symbol"] == "TCS"
+        assert rep["target_name"] == "TARGET_1"
+        assert rep["r_multiple_achieved"] >= 1.0
+        assert "executive_summary" in rep
+        assert "primary_success_driver" in rep
+        assert "momentum_confirmation" in rep
+        assert "volume_expansion_summary" in rep
+        assert "milestones" in rep
+        assert rep["live_broker_locked"] is True
+
+    def test_closed_trades_history_and_on_demand_target_report(self, lifecycle_service: TradeLifecycleService):
+        setup = {
+            "symbol": "WIPRO",
+            "direction": "LONG",
+            "setup_status": "CONFIRMED",
+            "entry": 500.0,
+            "stop_loss": 490.0,
+            "target_1": 515.0,
+            "target_2": 530.0,
+        }
+        trade = lifecycle_service.accept_trade(setup, {"actual_entry_price": 500.0, "quantity": 10, "is_broker_executed": True})
+        closed_trade = lifecycle_service.manual_exit(trade.trade_id, 520.0)
+
+        assert closed_trade.current_trade_status == TradeLifecycleStatus.CLOSED
+        assert closed_trade.outcome == TradeOutcome.WIN
+
+        # Verify it appears in closed trades history
+        closed_list = lifecycle_service.get_closed_trades()
+        assert any(t.trade_id == trade.trade_id for t in closed_list)
+
+        # On-demand target report retrieval
+        rep = lifecycle_service.run_target_investigation_for_trade(trade.trade_id)
+        assert rep["trade_id"] == trade.trade_id
+        assert rep["realized_gain_pts"] == 20.0
+        assert rep["r_multiple_achieved"] == 2.0
+
 
 class TestDesktopServerApiIntegration:
     """Validates REST endpoints for trade acceptance and lifecycle in desktop/server.py."""
@@ -343,8 +398,10 @@ class TestDesktopServerApiIntegration:
 
         assert 'if route == "/api/trading/trades/accept":' in content
         assert 'if route == "/api/trading/trades/active":' in content
+        assert 'if route == "/api/trading/trades/history":' in content
         assert 'if route == "/api/trading/trades/performance":' in content
         assert 'if route == "/api/trading/trades/investigation":' in content
+        assert 'if route in ("/api/trading/trades/target_investigation", "/api/trading/trades/target_report"):' in content
         assert 'if route == "/api/trading/trades/exit":' in content
         assert 'def _get_trade_lifecycle_service(self)' in content
 
@@ -353,6 +410,7 @@ class TestDesktopServerApiIntegration:
         dash = build_market_dashboard(market={"symbol": "HDFCBANK", "price": 812.85})
         d = dash.as_dict()
         assert "active_accepted_trades" in d
+        assert "accepted_trade_history" in d
         assert "trade_performance" in d
         assert d["trade_performance"]["live_broker_locked"] is True
 
@@ -364,9 +422,14 @@ class TestDesktopServerApiIntegration:
         assert "ACCEPT TRADE" in html
         assert "accept-trade-modal-dialog" in html
         assert "failure-investigation-modal-dialog" in html
+        assert "target-hit-modal-dialog" in html
         assert "Active Monitored Trades &amp; Lifecycle Tracking" in html
         assert "openAcceptModal" in html
         assert "submitAcceptTrade" in html
         assert "manualExitTrade" in html
         assert "openInvestigationModal" in html
         assert "renderInvestigationReportHTML" in html
+        assert "openTargetReportModal" in html
+        assert "renderTargetReportHTML" in html
+        assert "setLifecycleTab" in html
+        assert "toggleTradeAudit" in html

@@ -144,6 +144,8 @@ class TestStockDetailsReadModelDimensions:
         assert "previous_close" in d
         assert "session_state" in d
         assert "freshness_state" in d
+        assert "market_benchmarks" in d
+        assert len(d["market_benchmarks"]) >= 6
 
     def test_technical_and_quantitative_indicators(self, snapshot_data: dict) -> None:
         """Verify technical indicators (EMAs, RSI, MACD, Bollinger Bands, ATR) and regime."""
@@ -395,19 +397,16 @@ class TestStockDetailsHtmlComponents:
         assert "Last Candle Time" not in content
 
     def test_actionable_overview_cards_present(self, content: str) -> None:
-        """Verify all 8 actionable live-market cards are present in the overview grid."""
-        assert 'card("Selected Symbol",' in content
-        assert "Latest Price" in content
-        assert "market-price-val" in content
-        assert "market-price-badge" in content
-        assert "market-price-movement" in content
-        assert "market-data-source" in content
-        assert 'card("Volume / RVOL",' in content
-        assert 'card("Sector / Industry",' in content
+        """Verify the 4 operational overview cards are present in the overview grid and redundant 4 are removed."""
         assert 'card("Market Session",' in content
         assert "Data Freshness" in content
         assert 'card("Feed Status",' in content
         assert 'card("Live Execution",' in content
+        # The 4 cards removed from market dashboard overview grid per UX specification:
+        assert 'id="market-selected-symbol"' not in content
+        assert 'id="market-price-val"' not in content
+        assert 'id="market-volume-val"' not in content
+        assert 'id="market-sector-val"' not in content
 
     def test_vwap_and_technical_analysis_preserved(self, content: str) -> None:
         """Verify VWAP and indicators remain fully operational in technical analysis."""
@@ -422,6 +421,10 @@ class TestStockDetailsHtmlComponents:
         assert "#market-overview-grid" in content
         assert "grid-template-columns: repeat(4, 1fr);" in content
         assert "@media (max-width: 1280px)" in content or "@media (max-width: 1200px)" in content
+
+    def test_market_indices_ticker_bar_absent(self, content: str) -> None:
+        """Verify benchmark indices & commodities ticker bar is removed from market dashboard."""
+        assert "market-indices-ticker-bar" not in content
 
 
 # ============================================================================
