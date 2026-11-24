@@ -158,6 +158,7 @@ class AcceptedTradeRecord:
     lifecycle_events: tuple[LifecycleEvent, ...] = ()
     partial_exits: tuple[PartialFillOrExit, ...] = ()
     investigation_report: Mapping[str, Any] | None = None
+    target_hit_report: Mapping[str, Any] | None = None
     user_notes: str = ""
     live_broker_locked: bool = True
 
@@ -192,4 +193,6 @@ class AcceptedTradeRecord:
         d["partial_exits"] = [p.to_dict() for p in self.partial_exits]
         if self.investigation_report:
             d["investigation_report"] = dict(self.investigation_report)
+        if self.target_hit_report:
+            d["target_hit_report"] = dict(self.target_hit_report)
         return d

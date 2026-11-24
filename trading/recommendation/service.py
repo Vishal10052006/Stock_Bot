@@ -39,7 +39,7 @@ class LiveRecommendationService:
         self,
         reference_capital: float = 100_000.0,
         risk_per_trade_pct: float = 0.01,  # 1% risk per trade (₹1,000 max loss)
-        min_risk_reward: float = 1.5,
+        min_risk_reward: float = 1.0,
         fee_bps: float = 5.0,
         slippage_bps: float = 2.0,
         default_exchange: str = "NSE",

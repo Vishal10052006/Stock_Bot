@@ -26,6 +26,10 @@ from trading.investigation.failure_analyzer import (
     FailureInvestigationReport,
     PostTradeFailureInvestigator,
 )
+from trading.investigation.target_analyzer import (
+    PostTradeTargetInvestigator,
+    TargetHitReport,
+)
 from trading.lifecycle.contracts import (
     AcceptedTradeRecord,
     LifecycleEvent,
@@ -46,6 +50,7 @@ class TradeLifecycleService:
         self,
         storage_dir: Path | str | None = None,
         investigator: PostTradeFailureInvestigator | None = None,
+        target_investigator: PostTradeTargetInvestigator | None = None,
         reconciliation_service: UserTradeReconciliationService | None = None,
     ) -> None:
         self.storage_dir = Path(storage_dir or DEFAULT_LIFECYCLE_STORAGE_DIR)
@@ -56,6 +61,7 @@ class TradeLifecycleService:
 
         self._lock = threading.RLock()
         self.investigator = investigator or PostTradeFailureInvestigator()
+        self.target_investigator = target_investigator or PostTradeTargetInvestigator()
         self.reconciliation = reconciliation_service or UserTradeReconciliationService()
 
         # In-memory index of trades by trade_id
@@ -147,6 +153,7 @@ class TradeLifecycleService:
             lifecycle_events=events,
             partial_exits=partials,
             investigation_report=d.get("investigation_report"),
+            target_hit_report=d.get("target_hit_report"),
             user_notes=d.get("user_notes", ""),
             live_broker_locked=True,
         )
@@ -290,6 +297,7 @@ class TradeLifecycleService:
             unrealized_pnl=0.0,
             brokerage_and_charges=charges,
             lifecycle_events=tuple(events),
+            target_hit_report=None,
             user_notes=user_notes,
             live_broker_locked=True,
         )
@@ -394,6 +402,7 @@ class TradeLifecycleService:
                 realized_pnl = t.realized_pnl
                 outcome = t.outcome
                 investigation_rep = t.investigation_report
+                target_rep = t.target_hit_report
 
                 # 1. Stop Loss Hit Check
                 sl_breached = False
@@ -534,6 +543,7 @@ class TradeLifecycleService:
                     lifecycle_events=tuple(events),
                     partial_exits=t.partial_exits,
                     investigation_report=investigation_rep,
+                    target_hit_report=target_rep,
                     user_notes=t.user_notes,
                     live_broker_locked=True,
                 )
@@ -549,6 +559,18 @@ class TradeLifecycleService:
                         object.__setattr__(updated_trade, "investigation_report", rep.to_dict())
                     except Exception as exc:
                         logger.warning("Error running automated failure investigation: %s", exc)
+
+                # 4. Automatic Trigger of Post-Trade Target Hit Intelligence if TARGET_HIT
+                if new_status in (TradeLifecycleStatus.TARGET_1_HIT, TradeLifecycleStatus.TARGET_2_HIT) and not target_rep:
+                    try:
+                        rep_tgt = self.target_investigator.investigate(
+                            updated_trade,
+                            market_context_snapshot=market_context_snapshot,
+                            as_of=now,
+                        )
+                        object.__setattr__(updated_trade, "target_hit_report", rep_tgt.to_dict())
+                    except Exception as exc:
+                        logger.warning("Error running automated target hit investigation: %s", exc)
 
                 self._trades[t.trade_id] = updated_trade
                 updated_trades.append(updated_trade)
@@ -646,6 +668,7 @@ class TradeLifecycleService:
                 lifecycle_events=tuple(events),
                 partial_exits=trade.partial_exits,
                 investigation_report=trade.investigation_report,
+                target_hit_report=trade.target_hit_report,
                 user_notes=trade.user_notes,
                 live_broker_locked=True,
             )
@@ -656,6 +679,13 @@ class TradeLifecycleService:
                     object.__setattr__(updated, "investigation_report", rep.to_dict())
                 except Exception as exc:
                     logger.warning("Error running failure investigation for manual exit loss: %s", exc)
+
+            if outcome == TradeOutcome.WIN and not updated.target_hit_report:
+                try:
+                    rep_tgt = self.target_investigator.investigate(updated, as_of=now)
+                    object.__setattr__(updated, "target_hit_report", rep_tgt.to_dict())
+                except Exception as exc:
+                    logger.warning("Error running target hit intelligence for manual exit win: %s", exc)
 
             self._trades[trade.trade_id] = updated
             self._persist_all()
@@ -712,12 +742,94 @@ class TradeLifecycleService:
                 lifecycle_events=trade.lifecycle_events,
                 partial_exits=trade.partial_exits,
                 investigation_report=rep.to_dict(),
+                target_hit_report=trade.target_hit_report,
                 user_notes=trade.user_notes,
                 live_broker_locked=True,
             )
             self._trades[trade.trade_id] = updated
             self._persist_all()
             return rep.to_dict()
+
+    def run_target_investigation_for_trade(self, trade_id: str) -> dict[str, Any]:
+        """Trigger on-demand target hit intelligence analysis for a trade."""
+        with self._lock:
+            trade = self._trades.get(trade_id)
+            if not trade:
+                raise ValueError(f"Trade {trade_id} not found.")
+
+            rep = self.target_investigator.investigate(trade)
+            updated = AcceptedTradeRecord(
+                trade_id=trade.trade_id,
+                symbol=trade.symbol,
+                company_name=trade.company_name,
+                direction=trade.direction,
+                original_decision_id=trade.original_decision_id,
+                strategy_version=trade.strategy_version,
+                prediction_reference=trade.prediction_reference,
+                risk_reference=trade.risk_reference,
+                recommended_entry=trade.recommended_entry,
+                actual_entry_price=trade.actual_entry_price,
+                stop_loss=trade.stop_loss,
+                target_1=trade.target_1,
+                target_2=trade.target_2,
+                target_3=trade.target_3,
+                actual_quantity=trade.actual_quantity,
+                accepted_at=trade.accepted_at,
+                executed_at=trade.executed_at,
+                is_broker_executed=trade.is_broker_executed,
+                broker_name=trade.broker_name,
+                exchange=trade.exchange,
+                market_regime_at_entry=trade.market_regime_at_entry,
+                market_data_provenance=trade.market_data_provenance,
+                current_market_price=trade.current_market_price,
+                current_trade_status=trade.current_trade_status,
+                exit_price=trade.exit_price,
+                exit_timestamp=trade.exit_timestamp,
+                realized_pnl=trade.realized_pnl,
+                brokerage_and_charges=trade.brokerage_and_charges,
+                net_pnl=trade.net_pnl,
+                outcome=trade.outcome,
+                decision_fingerprint=trade.decision_fingerprint,
+                holding_duration_minutes=trade.holding_duration_minutes,
+                stop_loss_distance_pts=trade.stop_loss_distance_pts,
+                stop_loss_distance_pct=trade.stop_loss_distance_pct,
+                target_distance_pts=trade.target_distance_pts,
+                target_distance_pct=trade.target_distance_pct,
+                target_progress_pct=trade.target_progress_pct,
+                unrealized_pnl=trade.unrealized_pnl,
+                ambiguous_candle_flag=trade.ambiguous_candle_flag,
+                lifecycle_events=trade.lifecycle_events,
+                partial_exits=trade.partial_exits,
+                investigation_report=trade.investigation_report,
+                target_hit_report=rep.to_dict(),
+                user_notes=trade.user_notes,
+                live_broker_locked=True,
+            )
+            self._trades[trade.trade_id] = updated
+            self._persist_all()
+            return rep.to_dict()
+
+    def get_closed_trades(self) -> list[AcceptedTradeRecord]:
+        """Retrieve all closed or historically completed trades."""
+        with self._lock:
+            return [
+                t
+                for t in self._trades.values()
+                if t.current_trade_status
+                in (
+                    TradeLifecycleStatus.CLOSED,
+                    TradeLifecycleStatus.STOP_LOSS_HIT,
+                    TradeLifecycleStatus.MANUALLY_EXITED,
+                    TradeLifecycleStatus.TARGET_2_HIT,
+                    TradeLifecycleStatus.EXPIRED,
+                )
+                or t.exit_price is not None
+            ]
+
+    def get_all_trades(self) -> list[AcceptedTradeRecord]:
+        """Retrieve all recorded trades (active and closed)."""
+        with self._lock:
+            return list(self._trades.values())
 
     def get_trade_by_id(self, trade_id: str) -> AcceptedTradeRecord | None:
         """Retrieve trade by trade_id."""

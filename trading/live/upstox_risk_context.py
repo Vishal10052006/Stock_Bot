@@ -10,6 +10,7 @@ import json
 import math
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -391,6 +392,8 @@ def probe_upstox_connectivity(
     user_agent: str = DEFAULT_UPSTOX_USER_AGENT,
     outbound_ip: str | None = None,
     endpoint: str = "/v3/user/get-funds-and-margin",
+    max_retries: int = 3,
+    retry_delay_seconds: float = 1.0,
 ) -> UpstoxConnectivityReport:
     """Perform a safe, read-only connectivity diagnostic against Upstox account API."""
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -422,44 +425,62 @@ def probe_upstox_connectivity(
         method="GET",
     )
 
-    try:
-        with urlopen(req, timeout=timeout_seconds) as response:
-            raw = response.read().decode("utf-8")
-            data = json.loads(raw) if raw else {}
-            if isinstance(data, Mapping) and data.get("status") in ("success", None):
+    last_report: UpstoxConnectivityReport | None = None
+    for attempt in range(1, max(1, max_retries) + 1):
+        try:
+            with urlopen(req, timeout=timeout_seconds) as response:
+                raw = response.read().decode("utf-8")
+                data = json.loads(raw) if raw else {}
+                if isinstance(data, Mapping) and data.get("status") in ("success", None):
+                    return UpstoxConnectivityReport(
+                        classification=UpstoxConnectivityStatus.HTTP_200_OK,
+                        http_code=200,
+                        endpoint=endpoint,
+                        error_code=None,
+                        message="Upstox read-only API access verified successfully",
+                        timestamp=timestamp,
+                        outbound_ip=outbound_ip,
+                        account_accessible=True,
+                    )
+                msg = data.get("message") if isinstance(data, Mapping) else "Unknown status"
                 return UpstoxConnectivityReport(
-                    classification=UpstoxConnectivityStatus.HTTP_200_OK,
+                    classification=UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
                     http_code=200,
                     endpoint=endpoint,
-                    error_code=None,
-                    message="Upstox read-only API access verified successfully",
+                    error_code="UNEXPECTED_STATUS",
+                    message=f"Upstox API returned non-success status: {msg}",
                     timestamp=timestamp,
                     outbound_ip=outbound_ip,
-                    account_accessible=True,
+                    account_accessible=False,
                 )
-            msg = data.get("message") if isinstance(data, Mapping) else "Unknown status"
-            return UpstoxConnectivityReport(
-                classification=UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
-                http_code=200,
+        except Exception as exc:
+            cls_status, code, err_code, msg = classify_upstox_error(exc)
+            last_report = UpstoxConnectivityReport(
+                classification=cls_status,
+                http_code=code,
                 endpoint=endpoint,
-                error_code="UNEXPECTED_STATUS",
-                message=f"Upstox API returned non-success status: {msg}",
+                error_code=err_code,
+                message=msg,
                 timestamp=timestamp,
                 outbound_ip=outbound_ip,
                 account_accessible=False,
             )
-    except Exception as exc:
-        cls_status, code, err_code, msg = classify_upstox_error(exc)
-        return UpstoxConnectivityReport(
-            classification=cls_status,
-            http_code=code,
-            endpoint=endpoint,
-            error_code=err_code,
-            message=msg,
-            timestamp=timestamp,
-            outbound_ip=outbound_ip,
-            account_accessible=False,
-        )
+            # If permanent auth error (e.g. UDAPI1221 or HTTP 401/403), do not retry
+            if code in (401, 403) or cls_status == UpstoxConnectivityStatus.HTTP_401_UDAPI1221_STATIC_IP:
+                return last_report
+            if attempt < max_retries:
+                time.sleep(retry_delay_seconds * (2 ** (attempt - 1)))
+
+    return last_report or UpstoxConnectivityReport(
+        classification=UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
+        http_code=None,
+        endpoint=endpoint,
+        error_code="MAX_RETRIES_EXCEEDED",
+        message="Maximum preflight connection retries exceeded",
+        timestamp=timestamp,
+        outbound_ip=outbound_ip,
+        account_accessible=False,
+    )
 
 
 def probe_upstox_dual_tier_connectivity(

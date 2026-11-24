@@ -42,7 +42,7 @@ class MarketStructureEntryValidator:
 
     def __init__(
         self,
-        min_risk_reward: float = 1.5,
+        min_risk_reward: float = 1.0,
         min_distance_to_obstacle_atr: float = 1.0,
         volume_evaluator: VolumeConfirmationEvaluator | None = None,
     ) -> None:

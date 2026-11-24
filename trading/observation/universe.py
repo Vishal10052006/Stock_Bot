@@ -35,6 +35,58 @@ AUTHORITATIVE_INSTRUMENT_MAP: dict[str, str] = {
 BENCHMARK_SYMBOL = "NIFTY_50"
 BENCHMARK_INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
 
+# Alias for Phase 4.x pilot universe
+PILOT_5_UNIVERSE: tuple[str, ...] = AUTHORITATIVE_UNIVERSE
+PILOT_5_INSTRUMENT_MAP: dict[str, str] = AUTHORITATIVE_INSTRUMENT_MAP
+
+# Extended Evaluation Universes (Phases 5.x prospective validation)
+EVALUATION_10_EQUITIES: tuple[str, ...] = (
+    "AXISBANK",
+    "BHARTIARTL",
+    "HDFCBANK",
+    "ICICIBANK",
+    "INFY",
+    "ITC",
+    "LT",
+    "RELIANCE",
+    "SBIN",
+    "TCS",
+)
+
+FULL_11_INSTRUMENT_UNIVERSE: tuple[str, ...] = (
+    "NIFTY 50",
+    "AXISBANK",
+    "BHARTIARTL",
+    "HDFCBANK",
+    "ICICIBANK",
+    "INFY",
+    "ITC",
+    "LT",
+    "RELIANCE",
+    "SBIN",
+    "TCS",
+)
+
+FULL_INSTRUMENT_MAP: dict[str, str] = {
+    "NIFTY 50": "NSE_INDEX|Nifty 50",
+    "AXISBANK": "NSE_EQ|INE238A01034",
+    "BHARTIARTL": "NSE_EQ|INE397D01024",
+    "HDFCBANK": "NSE_EQ|INE040A01034",
+    "ICICIBANK": "NSE_EQ|INE090A01021",
+    "INFY": "NSE_EQ|INE009A01021",
+    "ITC": "NSE_EQ|INE154A01025",
+    "LT": "NSE_EQ|INE018A01030",
+    "RELIANCE": "NSE_EQ|INE002A01018",
+    "SBIN": "NSE_EQ|INE062A01020",
+    "TCS": "NSE_EQ|INE467B01029",
+}
+
+# Standard 5-minute session bar counts (375 minutes per session = 75 bars/day/symbol)
+BARS_PER_SESSION_PER_INSTRUMENT: int = 75
+EXPECTED_BARS_PER_SESSION_PILOT_5: int = len(AUTHORITATIVE_UNIVERSE) * BARS_PER_SESSION_PER_INSTRUMENT  # 375
+EXPECTED_BARS_PER_SESSION_10_EQUITIES: int = len(EVALUATION_10_EQUITIES) * BARS_PER_SESSION_PER_INSTRUMENT  # 750
+EXPECTED_BARS_PER_SESSION_FULL_11: int = len(FULL_11_INSTRUMENT_UNIVERSE) * BARS_PER_SESSION_PER_INSTRUMENT  # 825
+
 
 def compute_universe_config_hash(
     universe: Sequence[str] = AUTHORITATIVE_UNIVERSE,
@@ -77,3 +129,17 @@ def verify_pipeline_universe_consistency(pipeline_universe: Sequence[str]) -> bo
             f"Must match authoritative universe: {AUTHORITATIVE_UNIVERSE}"
         )
     return True
+
+
+def validate_evaluation_symbol(symbol: str) -> bool:
+    """Validate whether a symbol belongs to the 10-equity or benchmark evaluation universe."""
+    return symbol.strip().upper() in FULL_INSTRUMENT_MAP
+
+
+def get_evaluation_instrument_key(symbol: str) -> str:
+    """Retrieve canonical Upstox instrument key from the extended evaluation universe."""
+    sym = symbol.strip().upper()
+    if sym not in FULL_INSTRUMENT_MAP:
+        raise KeyError(f"Symbol '{sym}' is not in full evaluation universe: {FULL_11_INSTRUMENT_UNIVERSE}")
+    return FULL_INSTRUMENT_MAP[sym]
+

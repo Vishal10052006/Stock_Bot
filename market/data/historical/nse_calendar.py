@@ -137,6 +137,8 @@ class NSETradingCalendar(MarketSessionCalendar):
 
     def is_trading_day(self, session_date: date) -> bool:
         """Return whether the date is potentially tradable."""
+        if hasattr(session_date, "date") and callable(session_date.date):
+            session_date = session_date.date()
 
         if session_date in self.special_sessions:
             return True
@@ -154,6 +156,8 @@ class NSETradingCalendar(MarketSessionCalendar):
         session_date: date,
     ) -> TradingSession | None:
         """Return the session for an NSE trading date."""
+        if hasattr(session_date, "date") and callable(session_date.date):
+            session_date = session_date.date()
 
         if session_date in self.special_sessions:
             return self.special_sessions[session_date]
@@ -209,10 +213,14 @@ class NSETradingCalendar(MarketSessionCalendar):
 
     def get_holiday_name(self, session_date: date) -> str | None:
         """Return the official holiday name if session_date is an NSE holiday."""
+        if hasattr(session_date, "date") and callable(session_date.date):
+            session_date = session_date.date()
         return NSE_2026_HOLIDAY_NAMES.get(session_date)
 
     def is_special_muhurat_session(self, session_date: date) -> bool:
         """Return whether session_date is an extraordinary Muhurat special session."""
+        if hasattr(session_date, "date") and callable(session_date.date):
+            session_date = session_date.date()
         return session_date in NSE_2026_SPECIAL_SESSIONS
 
     def is_regular_full_session(self, session_date: date) -> bool:
@@ -220,6 +228,8 @@ class NSETradingCalendar(MarketSessionCalendar):
         Return whether session_date is a standard regular 09:15-15:30 full trading session.
         Excludes weekends, exchange holidays, and extraordinary special/muhurat sessions.
         """
+        if hasattr(session_date, "date") and callable(session_date.date):
+            session_date = session_date.date()
         if session_date.weekday() >= 5:
             return False
         if session_date in self.holidays:

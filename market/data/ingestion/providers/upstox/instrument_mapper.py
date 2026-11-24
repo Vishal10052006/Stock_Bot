@@ -178,10 +178,10 @@ class UpstoxInstrumentMapper:
 
         parts = instrument_key.split("|", 1)
 
-        if len(parts) != 2 or parts[0] != "NSE_EQ" or not parts[1].strip():
+        if len(parts) != 2 or parts[0] not in ("NSE_EQ", "NSE_INDEX") or not parts[1].strip():
             raise ValueError(
                 "NSE equity instrument key must have the format "
-                "NSE_EQ|<ISIN>"
+                "NSE_EQ|<ISIN> or NSE_INDEX|<INDEX_NAME>"
             )
 
         return UpstoxInstrumentIdentity(

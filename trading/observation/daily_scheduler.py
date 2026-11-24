@@ -108,7 +108,10 @@ from trading.risk.engine import RiskConfig
 from trading.observation.universe import (
     AUTHORITATIVE_INSTRUMENT_MAP,
     AUTHORITATIVE_UNIVERSE,
+    FULL_11_INSTRUMENT_UNIVERSE,
+    FULL_INSTRUMENT_MAP,
     UNIVERSE_CONFIG_HASH,
+    compute_universe_config_hash,
     get_instrument_key,
     validate_symbol_in_universe,
 )
@@ -222,14 +225,19 @@ class DailyObservationScheduler:
         telemetry_path: Path | str | None = None,
         clock: Clock | None = None,
         notification_sink: Any | None = None,
-        universe: Sequence[str] = DEFAULT_UNIVERSE,
+        universe: Sequence[str] | None = None,
         feed_factory: Callable[..., Any] | None = None,
         production_dir: Path | str | None = None,
         events_log_path: Path | str | None = None,
     ) -> None:
         self.repo_root = Path(repo_root or Path.cwd()).resolve()
         self.clock = clock or SystemClock()
-        self.universe = tuple(universe)
+        if universe is not None:
+            self.universe = tuple(universe)
+        elif os.getenv("STOCK_BOT_OBSERVATION_UNIVERSE", "").strip().upper() in ("FULL", "11", "EVALUATION"):
+            self.universe = tuple(FULL_11_INSTRUMENT_UNIVERSE)
+        else:
+            self.universe = tuple(DEFAULT_UNIVERSE)
         self.feed_factory = feed_factory
         self.notification_sink = notification_sink
 
@@ -587,7 +595,11 @@ class DailyObservationScheduler:
         passed = len(blockers) == 0
 
         # Record preflight outcome in session scheduler
-        self.session_scheduler.schedule_session(target_date, session_id=session_id)
+        self.session_scheduler.schedule_session(
+            target_date,
+            session_id=session_id,
+            expected_bars=len(self.universe) * 75,
+        )
         self.session_scheduler.transition_to_preflight(session_id)
         sched_rec = self.session_scheduler.record_preflight_result(
             session_id,
@@ -697,7 +709,7 @@ class DailyObservationScheduler:
         lifecycle_state: str = "ACTIVE_OBSERVATION",
         candle_counts_by_symbol: Mapping[str, int] | None = None,
         received_bars: int = 0,
-        expected_bars: int = 375,
+        expected_bars: int | None = None,
         database_status: str = "COMMITTED_OK",
         stalled_override: bool | None = None,
         symbol_freshness: Mapping[str, Any] | None = None,
@@ -707,6 +719,8 @@ class DailyObservationScheduler:
         raw_accepted_tick_count: int | None = None,
     ) -> dict[str, Any]:
         """Persist structured real-time observability telemetry to daily_observation_telemetry.json."""
+        if expected_bars is None:
+            expected_bars = len(self.universe) * 75
         now = self.clock.now(IST)
         uptime = round(time_mod.monotonic() - self._start_monotonic, 1)
         cpu_pct, mem_rss = get_process_resource_metrics()
@@ -759,9 +773,20 @@ class DailyObservationScheduler:
             "rejected_tick_count_by_reason": dict(rejected_tick_count_by_reason or {}),
             "received_bars": received_bars,
             "expected_bars": expected_bars,
+            "subscription_coverage_pct": round((received_bars / expected_bars * 100.0) if expected_bars > 0 else 0.0, 2),
+            "universe_coverage_pct": round((sum(1 for sym, cnt in (candle_counts_by_symbol or {}).items() if cnt > 0) / 11.0 * 100.0), 2),
+            "full_universe_candle_coverage_pct": round((received_bars / 825.0 * 100.0), 2),
+            "observed_instruments_count": sum(1 for sym, cnt in (candle_counts_by_symbol or {}).items() if cnt > 0),
+            "total_required_instruments": 11,
             "candle_counts_by_symbol": dict(candle_counts_by_symbol or {s: 0 for s in self.universe}),
             "approved_universe": list(self.universe),
-            "universe_config_hash": UNIVERSE_CONFIG_HASH,
+            "universe_config_hash": (
+                UNIVERSE_CONFIG_HASH
+                if self.universe == AUTHORITATIVE_UNIVERSE
+                else compute_universe_config_hash(
+                    self.universe, {s: FULL_INSTRUMENT_MAP.get(s, "") for s in self.universe}
+                )
+            ),
             "uptime_seconds": uptime,
             "cpu_percent": cpu_pct,
             "memory_rss_mb": mem_rss,
@@ -862,7 +887,7 @@ class DailyObservationScheduler:
         now_dt = self.clock.now(IST)
         rec = self.session_scheduler._sessions.get(s_id)
         received_bars = rec.received_bars if rec else 0
-        expected_bars = rec.expected_bars if rec else 375
+        expected_bars = rec.expected_bars if rec else (len(self.universe) * 75)
         completeness_pct = (received_bars / expected_bars * 100.0) if expected_bars > 0 else 0.0
 
         return {
@@ -901,7 +926,11 @@ class DailyObservationScheduler:
             )
 
         if s_id not in self.session_scheduler._sessions:
-            self.session_scheduler.schedule_session(target_date, session_id=s_id)
+            self.session_scheduler.schedule_session(
+                target_date,
+                session_id=s_id,
+                expected_bars=len(self.universe) * 75,
+            )
 
         self.session_scheduler.transition_to_state(
             s_id,
@@ -911,7 +940,7 @@ class DailyObservationScheduler:
 
         rec = self.session_scheduler._sessions.get(s_id)
         received_bars = rec.received_bars if rec else 0
-        expected_bars = rec.expected_bars if rec else 375
+        expected_bars = rec.expected_bars if rec else (len(self.universe) * 75)
 
         # Check disk candles if memory session has fewer bars (e.g. after daemon restart)
         session_storage = self.production_dir / s_id
@@ -1045,7 +1074,7 @@ class DailyObservationScheduler:
         target_date: date,
         session_id: str | None = None,
         *,
-        max_bars: int = 375,
+        max_bars: int | None = None,
         cycles_count: int | None = None,
         cycle_interval_seconds: float = 1.0,
         enforce_market_close: bool = False,
@@ -1053,6 +1082,8 @@ class DailyObservationScheduler:
         max_frames: int | None = None,
     ) -> ScheduledSessionRecord:
         """Execute a genuine observation session across the configured universe."""
+        if max_bars is None:
+            max_bars = len(self.universe) * 75
         s_id = session_id or self.compute_session_id(target_date)
 
         # 1. Run Preflight Audit (Strict Fail-Closed)
@@ -1063,7 +1094,11 @@ class DailyObservationScheduler:
 
         # 2. Mark Active Observation and Notify
         if s_id not in self.session_scheduler._sessions:
-            self.session_scheduler.schedule_session(target_date, session_id=s_id)
+            self.session_scheduler.schedule_session(
+                target_date,
+                session_id=s_id,
+                expected_bars=len(self.universe) * 75,
+            )
         self.session_scheduler.transition_to_state(
             s_id,
             SessionLifecycleState.ACTIVE_OBSERVATION,
@@ -1079,10 +1114,15 @@ class DailyObservationScheduler:
         # 3. Setup Observational Pipeline in dedicated production session namespace
         session_storage = self.production_dir / s_id
         session_storage.mkdir(parents=True, exist_ok=True)
+        active_instrument_map = {
+            sym: FULL_INSTRUMENT_MAP[sym]
+            for sym in self.universe
+            if sym in FULL_INSTRUMENT_MAP
+        } or dict(AUTHORITATIVE_INSTRUMENT_MAP)
         self.active_pipeline = AuthoritativeMarketDataPipeline(
             session_id=s_id,
             universe=self.universe,
-            instrument_map=AUTHORITATIVE_INSTRUMENT_MAP,
+            instrument_map=active_instrument_map,
             storage_dir=session_storage,
             websocket_session_id=f"UPSTOX-WS-PROD-{s_id}",
             clock=self.clock,
@@ -1232,7 +1272,7 @@ class DailyObservationScheduler:
         else:
             try:
                 feed_config = UpstoxFeedConfig.from_env()
-                mapper = UpstoxInstrumentMapper(AUTHORITATIVE_INSTRUMENT_MAP)
+                mapper = UpstoxInstrumentMapper(active_instrument_map)
                 feed = UpstoxMarketFeed(
                     config=feed_config,
                     instrument_mapper=mapper,
@@ -1517,7 +1557,7 @@ class DailyObservationScheduler:
             connection_state="CONNECTED" if is_market_active else "STANDBY",
             lifecycle_state=(existing_rec.lifecycle_state.value if existing_rec else SessionLifecycleState.PRE_MARKET.value),
             received_bars=existing_rec.received_bars if existing_rec else 0,
-            expected_bars=existing_rec.expected_bars if existing_rec else 375,
+            expected_bars=existing_rec.expected_bars if existing_rec else (len(self.universe) * 75),
             database_status="COMMITTED_OK",
         )
         return status_result

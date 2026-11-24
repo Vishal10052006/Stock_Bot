@@ -155,19 +155,18 @@ class MonitoringWatchlistService:
         with self._lock:
             self._ensure_dir()
             current_records = self.get_pinned_records(session_date=cur_date)
-            # Check for duplicate
-            for r in current_records:
-                if r.symbol == clean_sym:
-                    return r
-
-            new_record = PinnedStockRecord(
+            # Find existing or create new
+            existing = [r for r in current_records if r.symbol == clean_sym]
+            filtered = [r for r in current_records if r.symbol != clean_sym]
+            target_record = existing[0] if existing else PinnedStockRecord(
                 symbol=clean_sym,
                 company_name=co_name,
                 pinned_at=now_iso,
                 session_date=cur_date,
                 user_id=user_id,
             )
-            updated = list(current_records) + [new_record]
+            # Place pinned stock at the top of the pinned list
+            updated = [target_record] + filtered
             payload = {
                 "session_date": cur_date,
                 "pinned": [r.as_dict() for r in updated],
@@ -176,7 +175,7 @@ class MonitoringWatchlistService:
             tmp_path = self.storage_path.with_suffix(".tmp")
             tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             tmp_path.replace(self.storage_path)
-            return new_record
+            return target_record
 
     def unpin_symbol(self, symbol: str) -> bool:
         """Unpin a stock for the current trading day."""

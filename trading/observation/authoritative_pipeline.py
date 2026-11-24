@@ -48,14 +48,20 @@ from market.data.ingestion.providers.upstox.decoder import (
     epoch_millis_to_datetime,
 )
 from market.data.ingestion.providers.upstox.proto_adapter import DecodedLTP, extract_ltpc
+from trading.decision.canonical_pipeline import (
+    CanonicalTradeDecision,
+    evaluate_canonical_decision,
+)
 from trading.observation.candle_integrity import CandleIntegrityValidator
 from trading.observation.feed_continuity import ConnectionState, FeedContinuityTracker
 from trading.observation.universe import (
     AUTHORITATIVE_INSTRUMENT_MAP,
     AUTHORITATIVE_UNIVERSE,
+    FULL_INSTRUMENT_MAP,
     UNIVERSE_CONFIG_HASH,
     get_instrument_key,
     validate_symbol_in_universe,
+    validate_evaluation_symbol,
 )
 from trading.shadow.candidate_data_parity import (
     CandidateDataParityAuditor,
@@ -170,6 +176,11 @@ class AuthoritativeMarketDataPipeline:
         self.session_id = session_id
         self.universe = tuple(universe)
         self.instrument_map = dict(instrument_map)
+        # Ensure all symbols in universe have mappings if available in FULL_INSTRUMENT_MAP
+        for sym in self.universe:
+            if sym not in self.instrument_map and sym in FULL_INSTRUMENT_MAP:
+                self.instrument_map[sym] = FULL_INSTRUMENT_MAP[sym]
+
         self.storage_dir = Path(storage_dir)
         self.websocket_session_id = websocket_session_id
         self.feed = feed
@@ -626,13 +637,161 @@ class AuthoritativeMarketDataPipeline:
         }
         decision_id = f"DEC-{self.session_id}-{candle.symbol}-{candle.timestamp.strftime('%Y%m%d%H%M')}"
         now_iso = self.now_dt().isoformat()
+        candle_ist = candle.timestamp.astimezone(IST) if candle.timestamp.tzinfo else candle.timestamp
+        candle_time = candle_ist.time()
+
+        # Extract causal history of closed candles strictly before or at this candle
+        closed_sym_candles = [c for c in self._completed_candles if c.symbol == candle.symbol]
+        c_dicts = [
+            {
+                "symbol": c.symbol,
+                "timestamp": c.timestamp.isoformat(),
+                "open": c.open,
+                "high": c.high,
+                "low": c.low,
+                "close": c.close,
+                "volume": c.volume,
+            }
+            for c in closed_sym_candles
+        ]
+
+        # Calculate causal VWAP & RVOL strictly from completed candles
+        tot_vol = sum(c.volume for c in closed_sym_candles)
+        if tot_vol > 0:
+            vwap = sum(((c.high + c.low + c.close) / 3.0) * c.volume for c in closed_sym_candles) / tot_vol
+        else:
+            vwap = candle.close
+
+        if len(closed_sym_candles) >= 2:
+            prev_vols = [c.volume for c in closed_sym_candles[:-1]]
+            avg_vol = sum(prev_vols) / len(prev_vols)
+            rvol = (candle.volume / avg_vol) if avg_vol > 0 else 1.0
+        else:
+            rvol = 1.0
+
+        # Evaluate Canonical Decision Pipeline for symbol
+        canonical_dec = evaluate_canonical_decision(
+            symbol=candle.symbol,
+            current_price=candle.close,
+            candles_5m=c_dicts,
+            vwap=vwap,
+            rvol=rvol,
+            as_of=candle.timestamp,
+        )
+
+        # 1. Candidate C5 Frozen Benchmark
+        # Universe: ("HDFCBANK", "BHARTIARTL"), Window: 10:00:00 to 14:30:00 IST
+        c5_eligible_symbol = candle.symbol in ("HDFCBANK", "BHARTIARTL")
+        c5_eligible_time = time(10, 0) <= candle_time <= time(14, 30)
+
+        if not c5_eligible_symbol:
+            c5_outcome = {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": "SYMBOL_EXCLUDED_FROM_C5",
+            }
+        elif not c5_eligible_time:
+            c5_outcome = {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": "OUTSIDE_C5_SESSION_WINDOW",
+            }
+        elif canonical_dec.is_actionable:
+            c5_outcome = {
+                "is_eligible": True,
+                "signal": canonical_dec.display_signal,
+                "direction": canonical_dec.direction,
+                "entry": canonical_dec.entry_reference,
+                "stop_loss": canonical_dec.stop_loss,
+                "target": canonical_dec.target_price,
+                "risk_reward": canonical_dec.risk_reward,
+            }
+        else:
+            c5_outcome = {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": canonical_dec.decision_state,
+                "blocking_reasons": list(canonical_dec.blocking_reasons),
+            }
+
+        # 2. Candidate C6 Primary Challenger (Regime-Gated)
+        # Inherits C5; rejects if Point-in-Time NIFTY 50 is BEAR_TREND (session return <= -0.25%)
+        if not c5_outcome.get("is_eligible", False):
+            c6_outcome = dict(c5_outcome)
+        else:
+            nifty_candles = [c for c in self._completed_candles if "NIFTY" in c.symbol]
+            is_nifty_bear = False
+            nifty_ret_pct = 0.0
+            if nifty_candles:
+                nifty_open = nifty_candles[0].open
+                nifty_close = nifty_candles[-1].close
+                if nifty_open > 0:
+                    nifty_ret = (nifty_close - nifty_open) / nifty_open
+                    nifty_ret_pct = round(nifty_ret * 100, 2)
+                    if nifty_ret <= -0.0025:
+                        is_nifty_bear = True
+
+            if is_nifty_bear:
+                c6_outcome = {
+                    "is_eligible": False,
+                    "signal": "WAIT",
+                    "filter_veto": "C6_BEAR_TREND_VETO",
+                    "nifty_return_pct": nifty_ret_pct,
+                }
+            else:
+                c6_outcome = dict(c5_outcome)
+
+        # 3. Candidate C9 Experimental Challenger (Composite Filtered)
+        # Inherits C6; requires Obstacle Clearance >= 2.0R and Entry before 13:00 IST
+        if not c6_outcome.get("is_eligible", False):
+            c9_outcome = dict(c6_outcome)
+        else:
+            obs_r = canonical_dec.obstacle_clearance_r or 0.0
+            if obs_r < 2.0:
+                c9_outcome = {
+                    "is_eligible": False,
+                    "signal": "WAIT",
+                    "filter_veto": "C9_OBSTACLE_CLEARANCE_VETO",
+                    "obstacle_clearance_r": obs_r,
+                }
+            elif candle_time >= time(13, 0):
+                c9_outcome = {
+                    "is_eligible": False,
+                    "signal": "WAIT",
+                    "filter_veto": "C9_TIMING_VETO",
+                    "entry_time": str(candle_time),
+                }
+            else:
+                c9_outcome = dict(c6_outcome)
 
         candidate_inputs = {"C5": snapshot, "C6": snapshot, "C9": snapshot}
         candidate_outcomes = {
-            "C5": {"is_eligible": False, "signal": "WAIT"},
-            "C6": {"is_eligible": False, "signal": "WAIT"},
-            "C9": {"is_eligible": False, "signal": "WAIT"},
+            "C5": c5_outcome,
+            "C6": c6_outcome,
+            "C9": c9_outcome,
         }
+
+        # Update candidate signal status accounting
+        for cid, out in candidate_outcomes.items():
+            if out.get("is_eligible"):
+                self._candidate_signal_status[cid] = CandidateSignalStatus.SIGNAL_GENERATED
+                self._candidate_rejection_reasons[cid] = None
+            else:
+                self._candidate_signal_status[cid] = CandidateSignalStatus.NO_SIGNAL_GENERATED
+                self._candidate_rejection_reasons[cid] = out.get("filter_veto") or out.get("reason")
+
+        # Persist canonical decision record
+        try:
+            dec_dict = canonical_dec.to_dict()
+            self.storage_dir.mkdir(parents=True, exist_ok=True)
+            with open(self.storage_dir / "canonical_decisions.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(dec_dict) + "\n")
+            runtime_dec_dir = Path(".stock_bot_runtime/decisions")
+            runtime_dec_dir.mkdir(parents=True, exist_ok=True)
+            with open(runtime_dec_dir / "canonical_decisions.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(dec_dict) + "\n")
+        except Exception as exc:
+            logger.error("Failed to append canonical decision: %s", exc)
 
         parity_rec = self.parity_auditor.record_and_verify_decision(
             decision_id=decision_id,
