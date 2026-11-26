@@ -355,7 +355,8 @@ def evaluate_premarket_readiness(
     pid_file = runtime_dir / "daily_observation_scheduler.pid"
     if pid_file.exists():
         try:
-            pid = int(pid_file.read_text().strip())
+            raw_lines = pid_file.read_text().strip().splitlines()
+            pid = int(raw_lines[0].strip()) if raw_lines else -1
             # Check if process is alive
             is_alive = False
             try:
