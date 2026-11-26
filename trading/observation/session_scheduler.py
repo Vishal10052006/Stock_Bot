@@ -285,7 +285,7 @@ class ObservationSessionScheduler:
             else:
                 reason = f"BLOCKED: Preflight failed with {len(blockers)} blocker(s)"
                 op_action = "Resolve preflight diagnostic blockers"
-            start_t = None
+            start_t = rec.start_time
 
         new_rec = ScheduledSessionRecord(
             session_id=rec.session_id,
@@ -327,6 +327,8 @@ class ObservationSessionScheduler:
         session_id: str,
         state: SessionLifecycleState,
         reason: str = "",
+        *,
+        received_bars: int | None = None,
     ) -> ScheduledSessionRecord:
         """Transition session to an explicit lifecycle state."""
         rec = self._sessions.get(session_id)
@@ -343,7 +345,7 @@ class ObservationSessionScheduler:
             preflight_blockers=rec.preflight_blockers,
             start_time=rec.start_time,
             end_time=rec.end_time,
-            received_bars=rec.received_bars,
+            received_bars=received_bars if received_bars is not None else rec.received_bars,
             expected_bars=rec.expected_bars,
             qualification_reason=reason or rec.qualification_reason,
             operator_action_required=rec.operator_action_required,

@@ -583,6 +583,8 @@ class AuthoritativeMarketDataPipeline:
         closed_candle = self.aggregators[symbol].update(market_event)
         if closed_candle is not None:
             self._handle_completed_candle(symbol, closed_candle)
+        elif self._accepted_tick_count % 250 == 0:
+            self._persist_recovery_checkpoint(checkpoint_status="ACTIVE_OBSERVATION")
 
         return prov_rec
 

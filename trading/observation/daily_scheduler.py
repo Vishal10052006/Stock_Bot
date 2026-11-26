@@ -234,10 +234,10 @@ class DailyObservationScheduler:
         self.clock = clock or SystemClock()
         if universe is not None:
             self.universe = tuple(universe)
-        elif os.getenv("STOCK_BOT_OBSERVATION_UNIVERSE", "").strip().upper() in ("FULL", "11", "EVALUATION"):
-            self.universe = tuple(FULL_11_INSTRUMENT_UNIVERSE)
-        else:
+        elif os.getenv("STOCK_BOT_OBSERVATION_UNIVERSE", "").strip().upper() in ("DEFAULT", "LEGACY", "5"):
             self.universe = tuple(DEFAULT_UNIVERSE)
+        else:
+            self.universe = tuple(FULL_11_INSTRUMENT_UNIVERSE)
         self.feed_factory = feed_factory
         self.notification_sink = notification_sink
 
@@ -278,6 +278,9 @@ class DailyObservationScheduler:
         self._loop_tick_count: int = 0
         self._stall_threshold_seconds: float = 60.0
         self._recovery_generation: int = int(os.getenv("STOCK_BOT_RECOVERY_GENERATION", "0"))
+        self._last_preflight_retry_monotonic: float | None = None
+        self._transient_retry_cooldown_seconds: float = 30.0
+        self._operator_retry_cooldown_seconds: float = 300.0
         self.active_pipeline: AuthoritativeMarketDataPipeline | None = None
         self.active_feed: Any | None = None
 
@@ -490,6 +493,7 @@ class DailyObservationScheduler:
         session_id: str,
     ) -> PreflightAuditResult:
         """Conduct strict 8-dimension preflight verification before any observation."""
+        load_environment()
         now_dt = self.clock.now(IST)
         evaluated_at = now_dt.isoformat()
         blockers: list[str] = []
@@ -610,7 +614,10 @@ class DailyObservationScheduler:
 
         # If failed, ensure incident is recorded and preserved
         if not passed:
+            self._last_preflight_retry_monotonic = time_mod.monotonic()
             self._handle_preflight_failure(sched_rec, blockers, is_udapi1221, outbound_ip)
+        else:
+            self._last_preflight_retry_monotonic = None
 
         self.persist_telemetry(
             session_id=session_id,
@@ -1053,14 +1060,37 @@ class DailyObservationScheduler:
             )
             self.ledger.append_session(evidence_rec)
 
+        disk_symbol_counts = {s: 0 for s in self.universe}
+        if candles_file.exists():
+            try:
+                with open(candles_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if not line.strip():
+                            continue
+                        sym = json.loads(line).get("symbol")
+                        if sym in disk_symbol_counts:
+                            disk_symbol_counts[sym] += 1
+            except Exception:
+                pass
+        disk_tick_count = self._loop_tick_count
+        ticks_file = session_storage / "observation_ticks.jsonl"
+        if ticks_file.exists():
+            try:
+                with open(ticks_file, "r", encoding="utf-8") as f:
+                    disk_tick_count = max(disk_tick_count, sum(1 for line in f if line.strip()))
+            except Exception:
+                pass
+
         self.persist_telemetry(
             session_id=s_id,
             target_date=target_date.isoformat(),
             connection_state="DISCONNECTED",
             lifecycle_state=lifecycle_state.value,
+            candle_counts_by_symbol=disk_symbol_counts,
             received_bars=received_bars,
             expected_bars=expected_bars,
             database_status="COMMITTED_SEALED",
+            raw_accepted_tick_count=disk_tick_count,
         )
 
         return final_rec
@@ -1348,7 +1378,7 @@ class DailyObservationScheduler:
                                 str(exc),
                                 timestamp_iso=self.clock.now(timezone.utc).isoformat(),
                             )
-                            # Reconnect
+                            # Reconnect with persistent retry (do not break loop before 15:30 IST)
                             try:
                                 reconnected = feed._reconnect() if hasattr(feed, "_reconnect") else False
                                 if reconnected:
@@ -1358,13 +1388,27 @@ class DailyObservationScheduler:
                                     feed.subscribe(self.universe)
                                     ws = getattr(feed, "_ws", None)
                                 else:
-                                    logger.error("Reconnection failed for session %s", s_id)
-                                    break
+                                    logger.warning("Reconnection attempt failed for session %s; will retry in next loop tick", s_id)
+                                    ws = None
+                                    time_mod.sleep(2.0)
                             except Exception as rec_exc:
-                                logger.error("Error during reconnect: %s", rec_exc)
-                                break
+                                logger.warning("Error during reconnect for session %s: %s; will retry", s_id, rec_exc)
+                                ws = None
+                                time_mod.sleep(2.0)
                 else:
-                    time_mod.sleep(0.5)
+                    # WebSocket is None: persistent retry backoff until market close
+                    time_mod.sleep(3.0)
+                    if feed is not None and hasattr(feed, "_reconnect"):
+                        try:
+                            if feed._reconnect():
+                                self.active_pipeline.continuity_tracker.record_reconnection(
+                                    self.clock.now(timezone.utc).isoformat()
+                                )
+                                feed.subscribe(self.universe)
+                                ws = getattr(feed, "_ws", None)
+                                logger.info("Successfully reconnected feed for session %s", s_id)
+                        except Exception as rec_err:
+                            logger.debug("Background reconnect probe: %s", rec_err)
 
                 # Periodic Telemetry Update from Active Pipeline
                 pipe_snap = self.active_pipeline.get_telemetry_snapshot()
@@ -1395,18 +1439,19 @@ class DailyObservationScheduler:
 
         # Check premature sealing guard
         now_dt = self.clock.now(IST)
+        pipe_snap = self.active_pipeline.get_telemetry_snapshot()
+        received_bars = pipe_snap["total_completed_candles"]
         if enforce_market_close and target_date == now_dt.date() and now_dt.time() < REGULAR_MARKET_CLOSE:
             logger.warning("Session %s interrupted before 15:30 IST market close. Transitioning to DEGRADED without premature sealing.", s_id)
             self.session_scheduler.transition_to_state(
                 s_id,
                 SessionLifecycleState.DEGRADED,
                 reason=f"Observation loop interrupted before 15:30 IST market close ({now_dt.time()}). Awaiting recovery.",
+                received_bars=received_bars,
             )
             return self.session_scheduler._sessions[s_id]
 
         # 5. Finalize Session Outcome
-        pipe_snap = self.active_pipeline.get_telemetry_snapshot()
-        received_bars = pipe_snap["total_completed_candles"]
         completeness_pct = (received_bars / max_bars * 100.0) if max_bars > 0 else 0.0
 
         if completeness_pct >= 95.0 and (not enforce_market_close or now_dt.time() >= REGULAR_MARKET_CLOSE):
@@ -1423,6 +1468,19 @@ class DailyObservationScheduler:
             qualification_reason=reason,
             expected_bars=max_bars,
         )
+
+        evidence_artifacts: dict[str, str] = {}
+        for fpath in (
+            self.active_pipeline.ticks_path,
+            self.active_pipeline.rejected_ticks_path,
+            self.active_pipeline.candles_path,
+            self.active_pipeline.parity_records_path,
+        ):
+            if fpath.exists():
+                try:
+                    evidence_artifacts[str(fpath)] = hashlib.sha256(fpath.read_bytes()).hexdigest()
+                except Exception:
+                    pass
 
         evidence_rec = SessionEvidenceRecord(
             session_id=s_id,
@@ -1456,12 +1514,7 @@ class DailyObservationScheduler:
             operational_incidents=(),
             qualification_status=q_status,
             qualification_reason=reason,
-            evidence_artifacts={
-                str(self.active_pipeline.ticks_path): "observation_ticks",
-                str(self.active_pipeline.rejected_ticks_path): "rejected_ticks",
-                str(self.active_pipeline.candles_path): "observation_candles",
-                str(self.active_pipeline.parity_records_path): "candidate_parity_records",
-            },
+            evidence_artifacts=evidence_artifacts,
         )
         self.ledger.append_session(evidence_rec)
 
@@ -1476,6 +1529,27 @@ class DailyObservationScheduler:
     # ------------------------------------------------------------------------
     # Periodic Tick & Daemon Loop
     # ------------------------------------------------------------------------
+
+    @staticmethod
+    def _is_transient_preflight_blocker(blockers: Sequence[str]) -> bool:
+        """Identify whether preflight blockers represent transient transport/outage errors vs permanent/operator holds."""
+        if not blockers:
+            return False
+        permanent_markers = (
+            "UDAPI1221",
+            "static IP",
+            "AUTH_EXPIRED",
+            "TOKEN_MISSING",
+            "not configured in environment",
+            "STOCK_BOT_LIVE_BROKER_ENABLED",
+            "allow_resize",
+            "holdout",
+            "not an active NSE trading day",
+        )
+        for blocker in blockers:
+            if any(marker.lower() in blocker.lower() for marker in permanent_markers):
+                return False
+        return True
 
     def evaluate_tick(
         self,
@@ -1494,6 +1568,8 @@ class DailyObservationScheduler:
             "action": "STANDBY",
             "active_session": None,
         }
+
+        is_daemon_mode = max_seconds is None and max_frames is None
 
         # Check if currently inside regular market window on a trading day
         if self.is_trading_day(cur_date) and REGULAR_MARKET_OPEN <= cur_time < REGULAR_MARKET_CLOSE:
@@ -1517,18 +1593,33 @@ class DailyObservationScheduler:
                 )
             )
 
-            if can_resume:
+            should_retry_blocked = False
+            if existing is not None and existing.lifecycle_state == SessionLifecycleState.BLOCKED:
+                is_transient = self._is_transient_preflight_blocker(existing.preflight_blockers)
+                elapsed = (
+                    (time_mod.monotonic() - self._last_preflight_retry_monotonic)
+                    if self._last_preflight_retry_monotonic is not None
+                    else float("inf")
+                )
+                if is_transient and elapsed >= self._transient_retry_cooldown_seconds:
+                    should_retry_blocked = True
+                elif not is_transient and self._last_preflight_retry_monotonic is not None and elapsed >= self._operator_retry_cooldown_seconds:
+                    should_retry_blocked = True
+
+            if can_resume or should_retry_blocked:
                 is_resume = existing is not None and existing.lifecycle_state in (
                     SessionLifecycleState.ACTIVE_OBSERVATION,
                     SessionLifecycleState.DEGRADED,
                     SessionLifecycleState.RECONNECTING,
                     SessionLifecycleState.INCOMPLETE,
                     SessionLifecycleState.COMPLETED,
+                    SessionLifecycleState.BLOCKED,
                 )
                 status_result["action"] = "RESUMING_OBSERVATION" if is_resume else "STARTING_OBSERVATION"
                 rec = self.execute_session(
                     cur_date,
                     s_id,
+                    enforce_market_close=is_daemon_mode,
                     max_seconds=max_seconds,
                     max_frames=max_frames,
                 )
@@ -1539,6 +1630,30 @@ class DailyObservationScheduler:
             else:
                 status_result["action"] = "ALREADY_COMPLETED_TODAY"
                 status_result["active_session"] = existing.as_dict()
+        elif self.is_trading_day(cur_date) and cur_time >= REGULAR_MARKET_CLOSE:
+            s_id = self.compute_session_id(cur_date)
+            existing = self.session_scheduler._sessions.get(s_id)
+            has_disk_candles = (self.production_dir / s_id / "observation_candles.jsonl").exists()
+            needs_post_market_seal = (
+                existing is not None
+                and existing.lifecycle_state not in (SessionLifecycleState.VALID, SessionLifecycleState.COMPLETED)
+                and (
+                    existing.lifecycle_state in (
+                        SessionLifecycleState.ACTIVE_OBSERVATION,
+                        SessionLifecycleState.DEGRADED,
+                        SessionLifecycleState.RECONNECTING,
+                        SessionLifecycleState.RUNNING,
+                        SessionLifecycleState.INCOMPLETE,
+                    )
+                    or (existing.lifecycle_state == SessionLifecycleState.BLOCKED and (existing.received_bars > 0 or has_disk_candles))
+                )
+            )
+            if needs_post_market_seal:
+                final_rec = self.reconcile_and_seal_session(cur_date, session_id=s_id, enforce_market_close=True)
+                status_result["action"] = "POST_MARKET_RECONCILED"
+                status_result["active_session"] = final_rec.as_dict()
+            else:
+                status_result["action"] = "WAITING_FOR_MARKET_WINDOW"
         else:
             status_result["action"] = "WAITING_FOR_MARKET_WINDOW"
 
@@ -1547,19 +1662,53 @@ class DailyObservationScheduler:
             active_session=status_result.get("active_session"),
         )
 
-        # Update real-time telemetry
+        # Update real-time telemetry (preserving active pipeline or disk metrics instead of zeroing)
         s_id = self.compute_session_id(cur_date)
         is_market_active = self.is_trading_day(cur_date) and REGULAR_MARKET_OPEN <= cur_time < REGULAR_MARKET_CLOSE
         existing_rec = self.session_scheduler._sessions.get(s_id)
-        self.persist_telemetry(
-            session_id=s_id,
-            target_date=cur_date.isoformat(),
-            connection_state="CONNECTED" if is_market_active else "STANDBY",
-            lifecycle_state=(existing_rec.lifecycle_state.value if existing_rec else SessionLifecycleState.PRE_MARKET.value),
-            received_bars=existing_rec.received_bars if existing_rec else 0,
-            expected_bars=existing_rec.expected_bars if existing_rec else (len(self.universe) * 75),
-            database_status="COMMITTED_OK",
-        )
+        if self.active_pipeline is not None and self.active_pipeline.session_id == s_id:
+            pipe_snap = self.active_pipeline.get_telemetry_snapshot()
+            self.persist_telemetry(
+                session_id=s_id,
+                target_date=cur_date.isoformat(),
+                connection_state="CONNECTED" if (is_market_active and self.active_feed and getattr(self.active_feed, "connected", False)) else "STANDBY",
+                lifecycle_state=(existing_rec.lifecycle_state.value if existing_rec else SessionLifecycleState.PRE_MARKET.value),
+                candle_counts_by_symbol=pipe_snap["completed_candle_count_by_symbol"],
+                received_bars=pipe_snap["total_completed_candles"],
+                expected_bars=existing_rec.expected_bars if existing_rec else (len(self.universe) * 75),
+                database_status="COMMITTED_OK",
+                symbol_freshness=pipe_snap["symbol_freshness"],
+                latency_statistics=pipe_snap["latency_statistics"],
+                candidate_signal_accounting=pipe_snap["candidate_signal_accounting"],
+                rejected_tick_count_by_reason=pipe_snap["rejected_tick_count_by_reason"],
+                raw_accepted_tick_count=pipe_snap["raw_accepted_tick_count"],
+            )
+        else:
+            disk_counts = {s: 0 for s in self.universe}
+            disk_bars = existing_rec.received_bars if existing_rec else 0
+            disk_ticks = self._loop_tick_count
+            rec_state_file = self.production_dir / s_id / "recovery_state.json"
+            if rec_state_file.exists():
+                try:
+                    rs_data = json.loads(rec_state_file.read_text(encoding="utf-8"))
+                    c_map = rs_data.get("completed_candles_by_symbol", {})
+                    for s in self.universe:
+                        disk_counts[s] = int(c_map.get(s, 0))
+                    disk_bars = max(disk_bars, int(rs_data.get("total_completed_candles", 0)))
+                    disk_ticks = max(disk_ticks, int(rs_data.get("accepted_ticks_count", 0)))
+                except Exception:
+                    pass
+            self.persist_telemetry(
+                session_id=s_id,
+                target_date=cur_date.isoformat(),
+                connection_state="CONNECTED" if is_market_active else "STANDBY",
+                lifecycle_state=(existing_rec.lifecycle_state.value if existing_rec else SessionLifecycleState.PRE_MARKET.value),
+                candle_counts_by_symbol=disk_counts,
+                received_bars=disk_bars,
+                expected_bars=existing_rec.expected_bars if existing_rec else (len(self.universe) * 75),
+                database_status="COMMITTED_OK",
+                raw_accepted_tick_count=disk_ticks,
+            )
         return status_result
 
     def run_daemon(
