@@ -1,0 +1,283 @@
+"""Tests for the 3D Daily Workflow Tracking Read Model, API, and Desktop UI."""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+from pathlib import Path
+from urllib.request import urlopen
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from desktop.application import DesktopApplication, JarvisDesktopApplication, UnifiedDesktopApplication
+from desktop.server import create_desktop_server
+from desktop.workflow_read_model import build_daily_workflow_state
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+@pytest.fixture
+def populated_runtime(tmp_path: Path):
+    rt = tmp_path / ".stock_bot_runtime"
+    pdir = tmp_path / "paper" / "sessions"
+    snap_path = rt / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json"
+
+    now_iso = "2026-11-25T11:30:00+05:30"
+    _write_json(
+        rt / "daily_observation_status.json",
+        {
+            "status": "ACTIVE",
+            "pid": 4321,
+            "is_locked": True,
+            "last_heartbeat": now_iso,
+        },
+    )
+    _write_json(
+        rt / "daily_observation_telemetry.json",
+        {
+            "connection_state": "CONNECTED",
+            "lifecycle_state": "ACTIVE_OBSERVATION",
+            "tick_count": 1540,
+            "received_bars": 28,
+            "expected_bars": 375,
+        },
+    )
+    _write_json(
+        rt / "research" / "checkpoints.json",
+        {
+            "livemint-markets": {
+                "consecutive_failures": 0,
+                "total_documents_ingested": 1200,
+                "last_attempt_at": now_iso,
+            },
+            "google-news-reliance": {
+                "consecutive_failures": 0,
+                "total_documents_ingested": 800,
+                "last_attempt_at": now_iso,
+            },
+        },
+    )
+    _write_jsonl(
+        rt / "research" / "research_events.jsonl",
+        [
+            {
+                "event_id": "EV-1",
+                "symbol": "RELIANCE",
+                "available_at": now_iso,
+                "importance": 0.85,
+                "attributes": {
+                    "title": "Reliance expands green energy capex guidance",
+                    "source_id": "livemint-markets",
+                    "category": "GUIDANCE_OUTLOOK",
+                    "sentiment_label": "POSITIVE",
+                },
+            }
+        ],
+    )
+    _write_jsonl(
+        rt / "outcome_detection" / "learning_experiences.jsonl",
+        [
+            {
+                "experience_id": "EXP-TCS-1",
+                "symbol": "TCS",
+                "market_regime": "RANGE_BOUND",
+                "outcome": "SL_BREACHED",
+                "learning_eligibility": "ELIGIBLE",
+                "responsible_component": "ANALYSIS_ENGINE",
+                "failure_categories": ["MARKET_REGIME_MISMATCH"],
+                "original_prediction_error": {"what_went_wrong": "Momentum stalled in range-bound session"},
+                "actual_market_movement": {"entry_reference": 3500.0, "observed_price": 3480.0},
+                "timestamp": now_iso,
+            }
+        ],
+    )
+    _write_jsonl(
+        rt / "registered_hypotheses.jsonl",
+        [
+            {
+                "hypothesis_id": "HYP-2026-VWAP-SLOPE",
+                "research_question": "Does 15m VWAP slope filter improve win rate?",
+                "baseline_version": "phase9-logistic-v1",
+                "candidate_version": "phase9-xgb-v2",
+                "test_design": "WALK_FORWARD",
+                "status": "REJECTED",
+                "decision_reasons": ["Expectancy did not beat baseline"],
+            }
+        ],
+    )
+    _write_json(
+        pdir / "scheduler_state.json",
+        {
+            "sessions": {
+                "SESSION-20261125-STAGE-B": {
+                    "lifecycle_state": "ACTIVE_OBSERVATION",
+                    "preflight_passed": True,
+                    "preflight_blockers": [],
+                    "received_bars": 28,
+                    "expected_bars": 375,
+                }
+            }
+        },
+    )
+    _write_json(
+        snap_path,
+        {
+            "timestamp": now_iso,
+            "publisher": {"heartbeat": now_iso, "pid": 999},
+            "market": {"symbol": "RELIANCE", "price": 1375.5},
+            "prediction": {
+                "predicted_class": "LONG_SUCCESS",
+                "model_version": "phase9-logistic-v1",
+                "calibration_version": "isotonic-v1",
+                "probabilities": {"LONG_SUCCESS": 0.62, "SHORT_SUCCESS": 0.14, "NO_EDGE": 0.24},
+            },
+            "final_trade_setup": {"symbol": "RELIANCE", "status": "VALID_SETUP"},
+            "risk": {"status": "APPROVED", "kill_switch": "INACTIVE"},
+            "views": {
+                "scanner": {
+                    "rows": [{"symbol": "RELIANCE"}],
+                    "summary": {"total_scanned": 6, "valid_opportunities": 1},
+                }
+            },
+            "maahi": {
+                "subsystems": {
+                    "live_market_feed": {"status": "HEALTHY", "latency_ms": 11.4, "last_successful_update": now_iso},
+                    "universe_scanner": {"status": "HEALTHY"},
+                    "candle_aggregator": {"status": "LIVE", "timeframe": "5m", "last_valid_candle": now_iso},
+                    "screen_intelligence": {"status": "READY"},
+                    "news_monitoring": {"overview": {"overall_health": "HEALTHY"}, "diagnostics": {"overall_status": "CLEAR"}},
+                }
+            },
+        },
+    )
+    return rt, pdir, snap_path
+
+
+def test_workflow_phase_windows_and_subparts(populated_runtime) -> None:
+    rt, pdir, snap_path = populated_runtime
+
+    # 1. 09:05 IST -> Data Collecting active & Working (Green)
+    dc = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=pdir,
+        snapshot_path=snap_path,
+        now=datetime(2026, 11, 25, 9, 5, tzinfo=IST),
+    )
+    assert dc["current_phase_id"] == "data_collecting"
+    assert dc["data_collecting_working"] is True
+    assert dc["data_collecting_sign"] == "WORKING"
+    node1 = next(n for n in dc["nodes"] if n["id"] == "data_collecting")
+    assert node1["badge_tone"] == "green"
+    assert len(node1["subparts"]) == 4
+
+    # 2. 11:30 IST -> Active Market Session with 8 codebase subparts
+    am = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=pdir,
+        snapshot_path=snap_path,
+        now=datetime(2026, 11, 25, 11, 30, tzinfo=IST),
+    )
+    assert am["current_phase_id"] == "active_market"
+    node2 = next(n for n in am["nodes"] if n["id"] == "active_market")
+    assert node2["is_active"] is True
+    assert len(node2["subparts"]) == 8
+    assert node2["indicators"]["symbols_scanned"] == 6
+    assert node2["indicators"]["valid_setups"] == 1
+
+    # 3. 15:45 IST -> Post-Market Processing shows WRAPPING UP (ACTIVE)
+    pm = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=pdir,
+        snapshot_path=snap_path,
+        now=datetime(2026, 11, 25, 15, 45, tzinfo=IST),
+    )
+    assert pm["current_phase_id"] == "post_market"
+    node3 = next(n for n in pm["nodes"] if n["id"] == "post_market")
+    assert node3["is_active"] is True
+    assert "WRAPPING UP" in node3["activity_label"]
+
+    # 4. 20:00 IST -> Self-Learning Phase shows both trade setup & internet learning
+    sl = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=pdir,
+        snapshot_path=snap_path,
+        now=datetime(2026, 11, 25, 20, 0, tzinfo=IST),
+    )
+    assert sl["current_phase_id"] == "self_learning"
+    node4 = next(n for n in sl["nodes"] if n["id"] == "self_learning")
+    assert node4["is_active"] is True
+    assert node4["learning_from_trade_setups"]["total_experiences"] == 1
+    assert node4["learning_from_trade_setups"]["top_failure_categories"][0]["category"] == "MARKET_REGIME_MISMATCH"
+    assert node4["learning_from_internet"]["total_documents_ingested"] == 2000
+    assert node4["learning_from_internet"]["total_extracted_events"] == 1
+    assert node4["learning_from_internet"]["recent_insights"][0]["symbol"] == "RELIANCE"
+    assert dc["power_off_advisory"]["safe_to_off"] is False
+    assert dc["power_off_advisory"]["verdict"] == "DO NOT OFF"
+    assert am["power_off_advisory"]["safe_to_off"] is False
+    assert pm["power_off_advisory"]["safe_to_off"] is False
+    assert sl["power_off_advisory"]["safe_to_off"] is True
+    assert sl["power_off_advisory"]["verdict"] == "SAFE TO OFF"
+
+
+def test_data_collecting_not_working_when_collectors_offline(tmp_path: Path) -> None:
+    empty_rt = tmp_path / "empty_rt"
+    empty_pdir = tmp_path / "empty_pdir"
+    state = build_daily_workflow_state(
+        runtime_root=empty_rt,
+        paper_dir=empty_pdir,
+        snapshot_path=tmp_path / "missing_snap.json",
+        now=datetime(2026, 11, 25, 9, 5, tzinfo=IST),
+    )
+    assert state["data_collecting_working"] is False
+    assert state["data_collecting_sign"] == "NOT WORKING"
+    node1 = next(n for n in state["nodes"] if n["id"] == "data_collecting")
+    assert node1["badge_tone"] == "red"
+
+
+def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path) -> None:
+    # Ensure base and Jarvis desktop view counts remain untouched
+    assert len(DesktopApplication().snapshot().views) == 11
+    assert len(JarvisDesktopApplication().snapshot().views) == 13
+    assert "workflow" in UnifiedDesktopApplication().snapshot().views
+
+    server = create_desktop_server(
+        host="127.0.0.1",
+        port=0,
+        desktop_app=UnifiedDesktopApplication(),
+        snapshot_path=tmp_path / "missing_snap.json",
+    )
+    port = server.server_address[1]
+    import threading
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/api/workflow?sim_time=09:05") as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            assert data["current_phase_id"] == "data_collecting"
+            assert data["live_broker_locked"] is True
+            assert len(data["nodes"]) == 4
+            assert len(data["flow_links"]) == 4
+
+        with urlopen(f"http://127.0.0.1:{port}/") as resp:
+            assert resp.status == 200
+            html = resp.read().decode("utf-8")
+            assert "renderWorkflow" in html
+            assert "wf-card-3d" in html
+            assert "wf-path-flow" in html
+            assert "drawWorkflowConnectors" in html
+            assert "LIVE BROKER: LOCKED" in html
+    finally:
+        server.shutdown()
+        server.server_close()
