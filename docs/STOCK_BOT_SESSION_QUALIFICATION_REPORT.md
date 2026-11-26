@@ -17,6 +17,7 @@ This authoritative register tracks every production prospective observation sess
 | `SESSION-20261119-STAGE-B` | 2026-11-19 | 5 Symbols | 75 | 375 | 20.0% | G1-G2 Fail, G3-G7 Pass | `INCOMPLETE` | 0 | 0 |
 | `SESSION-20261120-STAGE-B` | 2026-11-20 | 5 Symbols | 145 | 375 | 38.67% | G1-G2 Fail, G3-G7 Pass | `INCOMPLETE` | 0 | 0 |
 | `SESSION-20261123-STAGE-B` | 2026-11-23 | 5 Symbols | 0 | 375 | 0.0% | G1-G2 Fail, G3-G5 Not Eval, G6 Pass, G7 Not Eval | **`AUDIT_BLOCKED`** | 0 | 0 |
+| `SESSION-20261125-STAGE-B` | 2026-11-25 | 5 Symbols | 5 | 375 | 1.33% | G1-G2 Fail, G3-G7 Pass | **`INCOMPLETE`** | 0 | 0 |
 
 ---
 
