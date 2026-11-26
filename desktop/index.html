@@ -753,6 +753,664 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   True Isometric 3D PCB Workflow Tracking Dashboard
+   ============================================================================ */
+.wf-shell {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid rgba(0, 255, 136, 0.24);
+  background:
+    radial-gradient(ellipse at 25% 15%, rgba(0, 255, 136, 0.08) 0%, transparent 48%),
+    radial-gradient(ellipse at 80% 85%, rgba(56, 189, 248, 0.07) 0%, transparent 48%),
+    linear-gradient(180deg, #07090e 0%, #040508 100%);
+  padding: 16px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.wf-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(11, 14, 22, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 12px;
+}
+.wf-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wf-pulse-orb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #00ff88;
+  box-shadow: 0 0 12px #00ff88, 0 0 24px rgba(0, 255, 136, 0.6);
+  animation: wfPulseOrb 1.8s infinite ease-in-out;
+  flex-shrink: 0;
+}
+.wf-pulse-orb.off {
+  background: #ff3b4e;
+  box-shadow: 0 0 12px #ff3b4e;
+}
+@keyframes wfPulseOrb {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.32); opacity: 0.72; }
+}
+.wf-controls-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wf-pill-btn {
+  background: rgba(16, 20, 31, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  font-family: ui-monospace, monospace;
+}
+.wf-pill-btn:hover {
+  border-color: #00ff88;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.25);
+}
+.wf-pill-btn.active {
+  background: rgba(0, 255, 136, 0.15);
+  border-color: #00ff88;
+  color: #00ff88;
+  box-shadow: 0 0 14px rgba(0, 255, 136, 0.3);
+}
+.wf-banner-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.wf-kpi-glass {
+  background: rgba(13, 16, 25, 0.76);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wf-kpi-glass.is-green {
+  border-color: rgba(0, 255, 136, 0.5);
+  background: linear-gradient(135deg, rgba(0, 255, 136, 0.11) 0%, rgba(10, 14, 21, 0.88) 100%);
+  box-shadow: 0 0 22px rgba(0, 255, 136, 0.14);
+}
+.wf-kpi-glass.is-red {
+  border-color: rgba(255, 59, 78, 0.5);
+  background: linear-gradient(135deg, rgba(255, 59, 78, 0.11) 0%, rgba(10, 14, 21, 0.88) 100%);
+}
+.wf-kpi-glass.is-amber {
+  border-color: rgba(255, 214, 10, 0.5);
+  background: linear-gradient(135deg, rgba(255, 214, 10, 0.11) 0%, rgba(10, 14, 21, 0.88) 100%);
+}
+.wf-kpi-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.wf-kpi-val {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Isometric 3D Viewport & Board */
+.wf-stage-viewport {
+  position: relative;
+  width: 100%;
+  height: 730px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 255, 136, 0.18);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(0, 255, 136, 0.08) 0%, rgba(6, 9, 15, 0.96) 58%),
+    #04060a;
+  perspective: 2200px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wf-stage-viewport:active {
+  cursor: grabbing;
+}
+.wf-hud-hint {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 20;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: #94a3b8;
+  background: rgba(8, 11, 18, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 5px 10px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.wf-hud-legend {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: #cbd5e1;
+  background: rgba(8, 11, 18, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 5px 12px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.wf-stage-3d {
+  position: relative;
+  width: 1340px;
+  height: 900px;
+  flex-shrink: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.wf-stage-3d.dragging {
+  transition: none;
+}
+.wf-iso-board {
+  position: relative;
+  width: 1340px;
+  height: 900px;
+  transform-style: preserve-3d;
+  border-radius: 22px;
+  background-color: rgba(8, 12, 19, 0.94);
+  background-image:
+    linear-gradient(rgba(0, 255, 136, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 136, 0.14) 1px, transparent 1px),
+    linear-gradient(rgba(0, 255, 136, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 136, 0.05) 1px, transparent 1px);
+  background-size: 160px 160px, 160px 160px, 40px 40px, 40px 40px;
+  border: 2px solid rgba(0, 255, 136, 0.25);
+  box-shadow:
+    0 0 80px rgba(0, 255, 136, 0.1),
+    inset 0 0 90px rgba(0, 0, 0, 0.85);
+}
+/* Board 3D slab thickness */
+.wf-iso-board::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -18px;
+  height: 18px;
+  background: linear-gradient(180deg, #0b1615 0%, #04070a 100%);
+  border: 1px solid rgba(0, 255, 136, 0.22);
+  transform-origin: top center;
+  transform: rotateX(-90deg);
+}
+.wf-iso-board::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  right: -18px;
+  width: 18px;
+  background: linear-gradient(90deg, #091312 0%, #030508 100%);
+  border: 1px solid rgba(0, 255, 136, 0.18);
+  transform-origin: left center;
+  transform: rotateY(90deg);
+}
+
+/* PCB Isometric SVG Layer */
+.wf-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 1340px;
+  height: 900px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 3;
+  transform: translateZ(3px);
+}
+.wf-path-base {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.26);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.wf-path-active {
+  fill: none;
+  stroke: #00ff88;
+  stroke-width: 3.4;
+  filter: url(#wfNeonGlow);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.wf-path-flow {
+  fill: none;
+  stroke: #b7ffdd;
+  stroke-width: 3.6;
+  stroke-dasharray: 12 16;
+  animation: wfDashFlow 1.05s linear infinite;
+  filter: url(#wfNeonGlow);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.wf-path-branch {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.25);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.wf-path-branch.working {
+  stroke: rgba(0, 255, 136, 0.72);
+  stroke-width: 2.4;
+  filter: url(#wfNeonGlow);
+}
+.wf-path-branch.locked {
+  stroke: rgba(255, 214, 10, 0.65);
+  stroke-width: 2.2;
+}
+.wf-path-branch.blocked {
+  stroke: rgba(255, 59, 78, 0.75);
+  stroke-width: 2.4;
+}
+.wf-path-feedback {
+  fill: none;
+  stroke: rgba(56, 189, 248, 0.45);
+  stroke-width: 2.2;
+  stroke-dasharray: 7 7;
+  animation: wfDashFlow 2.1s linear infinite;
+}
+.wf-path-feedback.active {
+  stroke: #00ff88;
+  stroke-width: 2.8;
+  filter: url(#wfNeonGlow);
+}
+@keyframes wfDashFlow {
+  to { stroke-dashoffset: -56; }
+}
+
+/* True 3D Extruded Isometric Main Platforms */
+.wf-card-3d {
+  position: absolute;
+  transform-style: preserve-3d;
+  cursor: pointer;
+  z-index: 8;
+  transition: transform 0.24s ease;
+  transform: translateZ(0px);
+}
+.wf-card-3d:hover {
+  transform: translateZ(10px);
+}
+.wf-card-3d.is-active {
+  transform: translateZ(8px);
+}
+.wf-card-shadow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.78);
+  filter: blur(10px);
+  transform: translateZ(1px);
+  pointer-events: none;
+}
+.wf-card-3d.is-active .wf-card-shadow {
+  background: rgba(0, 255, 136, 0.28);
+  filter: blur(16px);
+}
+.wf-wall-s {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  background: linear-gradient(180deg, #161d2c 0%, #090d14 100%);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  transform-origin: bottom center;
+  transform: rotateX(-90deg);
+  pointer-events: none;
+}
+.wf-wall-e {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  background: linear-gradient(90deg, #121826 0%, #070a10 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  transform-origin: right center;
+  transform: rotateY(90deg);
+  pointer-events: none;
+}
+.wf-card-3d.is-active .wf-wall-s {
+  background: linear-gradient(180deg, #065f46 0%, #03261c 100%);
+  border-color: rgba(0, 255, 136, 0.75);
+}
+.wf-card-3d.is-active .wf-wall-e {
+  background: linear-gradient(90deg, #064e3b 0%, #021c15 100%);
+  border-color: rgba(0, 255, 136, 0.65);
+}
+.wf-card-3d.is-blocked .wf-wall-s,
+.wf-card-3d.is-blocked .wf-wall-e {
+  background: linear-gradient(180deg, #7f1d1d 0%, #2b0909 100%);
+  border-color: rgba(255, 59, 78, 0.7);
+}
+.wf-deck {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: linear-gradient(145deg, rgba(22, 28, 42, 0.94) 0%, rgba(10, 13, 21, 0.97) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transform: translateZ(24px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.wf-card-3d.is-active .wf-deck {
+  border-color: #00ff88;
+  background: linear-gradient(145deg, rgba(11, 42, 31, 0.95) 0%, rgba(7, 15, 17, 0.97) 100%);
+  box-shadow:
+    0 0 28px rgba(0, 255, 136, 0.35),
+    inset 0 1px 0 rgba(0, 255, 136, 0.55);
+}
+.wf-card-3d.is-selected .wf-deck {
+  outline: 2.5px solid #ffd60a;
+  outline-offset: 3px;
+}
+.wf-card-3d.is-blocked .wf-deck {
+  border-color: #ff3b4e;
+  box-shadow: 0 0 22px rgba(255, 59, 78, 0.28);
+}
+
+/* True 3D Extruded Satellite Sub-Blocks */
+.wf-sat-3d {
+  position: absolute;
+  transform-style: preserve-3d;
+  cursor: pointer;
+  z-index: 6;
+  transition: transform 0.2s ease;
+  transform: translateZ(0px);
+}
+.wf-sat-3d:hover {
+  transform: translateZ(8px);
+}
+.wf-sat-shadow {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.72);
+  filter: blur(6px);
+  transform: translateZ(1px);
+  pointer-events: none;
+}
+.wf-sat-wall-s {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 13px;
+  background: #101624;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  transform-origin: bottom center;
+  transform: rotateX(-90deg);
+  pointer-events: none;
+}
+.wf-sat-wall-e {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 13px;
+  background: #0c111c;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  transform-origin: right center;
+  transform: rotateY(90deg);
+  pointer-events: none;
+}
+.wf-sat-3d.working .wf-sat-wall-s,
+.wf-sat-3d.working .wf-sat-wall-e {
+  background: #064e3b;
+  border-color: rgba(0, 255, 136, 0.65);
+}
+.wf-sat-3d.locked .wf-sat-wall-s,
+.wf-sat-3d.locked .wf-sat-wall-e {
+  background: #713f12;
+  border-color: rgba(255, 214, 10, 0.55);
+}
+.wf-sat-3d.blocked .wf-sat-wall-s,
+.wf-sat-3d.blocked .wf-sat-wall-e {
+  background: #7f1d1d;
+  border-color: rgba(255, 59, 78, 0.65);
+}
+.wf-sat-deck {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: linear-gradient(155deg, rgba(16, 21, 33, 0.94) 0%, rgba(8, 11, 18, 0.98) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  transform: translateZ(13px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.wf-sat-3d.working .wf-sat-deck {
+  border-color: rgba(0, 255, 136, 0.78);
+  box-shadow: 0 0 16px rgba(0, 255, 136, 0.2), inset 0 1px 0 rgba(0, 255, 136, 0.35);
+}
+.wf-sat-3d.locked .wf-sat-deck {
+  border-color: rgba(255, 214, 10, 0.72);
+  box-shadow: 0 0 14px rgba(255, 214, 10, 0.16);
+}
+.wf-sat-3d.blocked .wf-sat-deck {
+  border-color: rgba(255, 59, 78, 0.8);
+  box-shadow: 0 0 14px rgba(255, 59, 78, 0.22);
+}
+.wf-sat-3d.is-selected .wf-sat-deck {
+  outline: 2px solid #ffd60a;
+  outline-offset: 2px;
+}
+
+.wf-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.wf-node-time {
+  font-size: 9.5px;
+  font-weight: 800;
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+.wf-node-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  margin-top: 2px;
+  line-height: 1.15;
+}
+.wf-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.wf-status-pill.green {
+  background: rgba(0, 255, 136, 0.18);
+  border: 1px solid #00ff88;
+  color: #00ff88;
+  box-shadow: 0 0 12px rgba(0, 255, 136, 0.32);
+}
+.wf-status-pill.teal {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+}
+.wf-status-pill.amber {
+  background: rgba(255, 214, 10, 0.15);
+  border: 1px solid rgba(255, 214, 10, 0.55);
+  color: #ffd60a;
+}
+.wf-status-pill.red {
+  background: rgba(255, 59, 78, 0.18);
+  border: 1px solid #ff3b4e;
+  color: #ff3b4e;
+  box-shadow: 0 0 12px rgba(255, 59, 78, 0.25);
+}
+.wf-status-pill.muted {
+  background: rgba(100, 116, 139, 0.16);
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  color: #94a3b8;
+}
+.wf-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+}
+.wf-dot.pulse {
+  box-shadow: 0 0 8px currentColor;
+  animation: wfPulseOrb 1.3s infinite ease-in-out;
+}
+.wf-node-summary {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.wf-node-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  font-family: ui-monospace, monospace;
+  color: #00ff88;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 5px;
+}
+.wf-sat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+}
+.wf-sat-name {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wf-sat-state {
+  font-size: 8.5px;
+  font-weight: 900;
+  font-family: ui-monospace, monospace;
+  flex-shrink: 0;
+}
+.wf-sat-metric {
+  font-size: 9.5px;
+  color: #94a3b8;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wf-learning-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .wf-learning-split {
+    grid-template-columns: 1fr;
+  }
+}
+.wf-learning-box {
+  background: rgba(6, 9, 15, 0.86);
+  border: 1px solid rgba(0, 255, 136, 0.24);
+  border-radius: 10px;
+  padding: 12px;
+}
+.wf-learning-box h4 {
+  margin: 0 0 8px 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #00ff88;
+  font-weight: 800;
+}
+.wf-learning-item {
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.4;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.wf-learning-item:last-child {
+  border-bottom: none;
+}
+.wf-inspector {
+  margin-top: 14px;
+  border-radius: 14px;
+  background: rgba(10, 13, 20, 0.92);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(0, 255, 136, 0.3);
+  padding: 16px 18px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+}
 </style>
 </head>
 <body>
@@ -790,13 +1448,15 @@ const DEFAULT={
   memory:{status:"UNAVAILABLE",record_count:0,category_counts:{},health:{}},
   health:{status:"UNKNOWN",services:[],snapshot_available:false,snapshot_freshness:"MISSING",snapshot_path:null,live_broker_locked:true,authority:"OBSERVATION_ONLY",checked_at:null,details:{}},
   notifications:{status:"EMPTY",notifications:[],total_count:0,authority:"OBSERVATION_ONLY"},
-  observation:{status:"SUSTAINED_QUALIFICATION_IN_PROGRESS",summary:{},sessions:[],incidents:[]}
+  observation:{status:"SUSTAINED_QUALIFICATION_IN_PROGRESS",summary:{},sessions:[],incidents:[]},
+  workflow:{status:"LOADING",nodes:[],flow_links:[],data_collecting_working:false,data_collecting_sign:"LOADING",current_phase_id:"self_learning"}
  }
 };
 const snapshot=window.STOCK_BOT_SNAPSHOT||DEFAULT;
 if(!snapshot.views) snapshot.views={};
 if(!snapshot.views.observation) snapshot.views.observation=DEFAULT.views.observation;
-const allNames=[["scanner","Stock Scanner"],["market","Market Dashboard"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"]];
+if(!snapshot.views.workflow) snapshot.views.workflow=DEFAULT.views.workflow;
+const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"]];
 const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
 
 function getInitialActiveView() {
@@ -905,6 +1565,14 @@ const RefreshManager = {
         }
       }
     }, 1500);
+
+    // 3D Workflow Flow live sync (~5s when active and in LIVE IST mode)
+    if (this.workflowIntervalId) clearInterval(this.workflowIntervalId);
+    this.workflowIntervalId = setInterval(() => {
+      if (active === "workflow" && !this.hidden && !workflowState.simTime) {
+        loadWorkflowData();
+      }
+    }, 5000);
   },
 
   async fetchEndpoint(endpoint, key) {
@@ -6846,8 +7514,867 @@ function renderPrediction(v){
  return banner + metaGrid + provTable + rawJsonCard;
 }
 
+const workflowState = {
+ selectedNodeId: null,
+ selectedSubId: null,
+ simTime: null,
+ rotX: 56,
+ rotZ: -38,
+ panX: 0,
+ panY: -20,
+ scale: 0.76,
+ preset: "iso",
+ dragging: false,
+ dragMode: "pan",
+ dragStartX: 0,
+ dragStartY: 0,
+ dragBasePanX: 0,
+ dragBasePanY: -20,
+ dragBaseRotX: 56,
+ dragBaseRotZ: -38,
+ userZoomed: false,
+ loading: false,
+ error: null
+};
+
+// Isometric PCB board coordinates (1340x900 board) for the 4 main platforms & branching sub-blocks
+const WF_ISO_LAYOUT = {
+ main: {
+  data_collecting: { x: 280, y: 145, w: 250, h: 145 },
+  active_market:   { x: 695, y: 195, w: 265, h: 150 },
+  post_market:     { x: 785, y: 565, w: 255, h: 145 },
+  self_learning:   { x: 250, y: 560, w: 270, h: 150 }
+ },
+ branches: {
+  data_collecting: [
+   { x: 35,  y: 42,  w: 198, h: 66 },
+   { x: 35,  y: 128, w: 198, h: 66 },
+   { x: 35,  y: 214, w: 198, h: 66 },
+   { x: 285, y: 36,  w: 225, h: 66 }
+  ],
+  active_market: [
+   { x: 565,  y: 36,  w: 185, h: 66 },
+   { x: 770,  y: 36,  w: 185, h: 66 },
+   { x: 975,  y: 36,  w: 185, h: 66 },
+   { x: 1030, y: 130, w: 205, h: 66 },
+   { x: 1030, y: 220, w: 205, h: 66 },
+   { x: 1030, y: 310, w: 205, h: 66 },
+   { x: 795,  y: 382, w: 200, h: 66 },
+   { x: 570,  y: 382, w: 200, h: 66 }
+  ],
+  post_market: [
+   { x: 1090, y: 495, w: 210, h: 66 },
+   { x: 1090, y: 582, w: 210, h: 66 },
+   { x: 1090, y: 669, w: 210, h: 66 },
+   { x: 815,  y: 755, w: 215, h: 66 }
+  ],
+  self_learning: [
+   { x: 25,  y: 475, w: 198, h: 68 },
+   { x: 25,  y: 564, w: 198, h: 68 },
+   { x: 25,  y: 653, w: 198, h: 68 },
+   { x: 245, y: 760, w: 215, h: 68 },
+   { x: 485, y: 760, w: 225, h: 68 }
+  ]
+ }
+};
+
+function fitWorkflowScale() {
+ if (workflowState.userZoomed) return;
+ const vp = document.getElementById("wf-stage-viewport");
+ if (!vp) return;
+ const w = vp.clientWidth || 1200;
+ const base = workflowState.preset === "top" ? 0.72 : workflowState.preset === "steep" ? 0.74 : 0.76;
+ const fit = Number(Math.max(0.50, Math.min(base, (w - 48) / 1620)).toFixed(2));
+ if (fit !== workflowState.scale) {
+  workflowState.scale = fit;
+  applyWorkflowTransform(false);
+ }
+}
+
+function setWorkflowCamera(preset) {
+ workflowState.preset = preset;
+ workflowState.userZoomed = false;
+ if (preset === "iso") {
+  workflowState.rotX = 56;
+  workflowState.rotZ = -38;
+  workflowState.panX = 0;
+  workflowState.panY = -20;
+  workflowState.scale = 0.76;
+ } else if (preset === "steep") {
+  workflowState.rotX = 62;
+  workflowState.rotZ = -45;
+  workflowState.panX = 0;
+  workflowState.panY = -10;
+  workflowState.scale = 0.74;
+ } else {
+  workflowState.rotX = 0;
+  workflowState.rotZ = 0;
+  workflowState.panX = 0;
+  workflowState.panY = 0;
+  workflowState.scale = 0.72;
+ }
+ fitWorkflowScale();
+ applyWorkflowTransform(true);
+ document.querySelectorAll(".wf-cam-btn").forEach(btn => {
+  btn.classList.toggle("active", btn.dataset.preset === preset);
+ });
+}
+
+function adjustWorkflowZoom(delta) {
+ workflowState.userZoomed = true;
+ workflowState.scale = Math.max(0.45, Math.min(1.25, Number((workflowState.scale + delta).toFixed(2))));
+ applyWorkflowTransform(true);
+}
+
+function applyWorkflowTransform(smooth) {
+ const el = document.getElementById("wf-stage-3d");
+ if (!el) return;
+ el.classList.toggle("dragging", !smooth);
+ el.style.transform = `translate3d(${workflowState.panX}px, ${workflowState.panY}px, 0px) scale(${workflowState.scale}) rotateX(${workflowState.rotX}deg) rotateZ(${workflowState.rotZ}deg)`;
+}
+
+function selectWorkflowNode(nodeId, subId) {
+ workflowState.selectedNodeId = nodeId;
+ workflowState.selectedSubId = subId || null;
+ const wf = (snapshot.views && snapshot.views.workflow) || {};
+ document.querySelectorAll(".wf-card-3d").forEach(c => {
+  c.classList.toggle("is-selected", c.dataset.nodeId === nodeId);
+ });
+ document.querySelectorAll(".wf-sat-3d").forEach(s => {
+  s.classList.toggle("is-selected", Boolean(subId && s.dataset.subId === subId));
+ });
+ const insp = document.getElementById("wf-inspector-slot");
+ if (insp) {
+  safeSetInnerHTML(insp, renderWorkflowInspector(wf, nodeId, subId));
+ }
+}
+
+function setWorkflowSimTime(simTime) {
+ workflowState.simTime = simTime || null;
+ loadWorkflowData();
+}
+
+function synthesizeWorkflowFromLegacyEndpoints(snap, sched, intel, resData, simTime) {
+ const now = new Date();
+ const istParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+ }).format(now).split(":");
+ let hh = parseInt(istParts[0], 10) || 0;
+ let mm = parseInt(istParts[1], 10) || 0;
+ if (simTime) {
+  const sp = String(simTime).split(":");
+  if (sp.length >= 2) {
+   hh = Math.max(0, Math.min(23, parseInt(sp[0], 10) || 0));
+   mm = Math.max(0, Math.min(59, parseInt(sp[1], 10) || 0));
+  }
+ }
+ const mins = hh * 60 + mm;
+ const inCollect = mins >= 540 && mins < 555;
+ const pastCollect = mins >= 555;
+ const inMarket = mins >= 555 && mins < 930;
+ const pastMarket = mins >= 930;
+ const inPost = mins >= 930 && mins < 990;
+ const pastPost = mins >= 990;
+
+ const currentPhaseId = inCollect ? "data_collecting" : (inMarket ? "active_market" : (inPost ? "post_market" : "self_learning"));
+ const views = (snap && snap.views) || {};
+ const mkt = views.market || {};
+ const sc = views.scanner || {};
+ const scSum = sc.summary || {};
+ const pred = views.prediction || {};
+ const risk = views.risk || {};
+ const screen = views.screen || {};
+ const health = views.health || {};
+ const schedLocked = Boolean(sched && sched.is_locked);
+ const resItems = Array.isArray(resData && resData.items) ? resData.items : (Array.isArray((views.research || {}).items) ? views.research.items : []);
+ const dcWorking = schedLocked || Boolean(health.snapshot_available) || resItems.length > 0;
+ const recMetrics = (intel && intel.recommendation_level_metrics) || {};
+ const patterns = Array.isArray(intel && intel.recurring_error_patterns) ? intel.recurring_error_patterns : [];
+ const cands = Array.isArray(intel && intel.candidate_improvements) ? intel.candidate_improvements : [];
+
+ const n1 = {
+  id: "data_collecting", order: 1, title: "Data Collecting & Pre-Open", window: "09:00 AM – 09:15 AM IST",
+  phase_state: inCollect ? "ACTIVE" : (pastCollect ? "COMPLETED" : "WAITING"),
+  is_active: inCollect || (dcWorking && !pastCollect), is_working: dcWorking,
+  collecting_sign: dcWorking ? "WORKING" : "NOT WORKING", badge_tone: dcWorking ? "green" : "red",
+  status_text: dcWorking ? "DATA COLLECTING WORKING" : "DATA COLLECTING NOT WORKING",
+  summary: `Live collector sync (${resItems.length} research items, scheduler ${schedLocked ? "locked" : "standby"}).`,
+  indicators: { internet_feeds: String((resData && resData.sources_available ? resData.sources_available.length : 0) || 12), tick_count: 0 },
+  subparts: [
+   { id: "pre_open_orchestrator", name: "PRE_OPEN Orchestrator & Safety", module: "maahi/lifecycle.py::_run_pre_open", status: dcWorking ? "WORKING" : "STANDBY", metric: "Asia/Kolkata", detail: "Credentials, clock & broker lock" },
+   { id: "observation_preflight", name: "8-Point Observation Preflight", module: "trading/observation/daily_scheduler.py", status: schedLocked ? "WORKING" : "STANDBY", metric: sched && sched.pid ? `PID ${sched.pid}` : "STANDBY", detail: "Exclusive flock & Upstox preflight" },
+   { id: "internet_news_collector", name: "Internet News Collector", module: "research/live/runtime.py", status: resItems.length > 0 ? "WORKING" : "STANDBY", metric: `${resItems.length} items`, detail: "Live RSS & corporate filings" },
+   { id: "market_feed_warmup", name: "Upstox V3 & Snapshot Publisher", module: "scripts/publish_live_review_snapshot.py", status: health.snapshot_available ? "WORKING" : "STANDBY", metric: health.snapshot_freshness || "SNAPSHOT", detail: "Operator snapshot stream" }
+  ]
+ };
+
+ const n2 = {
+  id: "active_market", order: 2, title: "Active Market Session", window: "09:15 AM – 15:30 PM IST",
+  phase_state: inMarket ? "ACTIVE" : (pastMarket ? "COMPLETED" : "WAITING"),
+  is_active: inMarket, is_working: inMarket, badge_tone: inMarket ? "green" : (pastMarket ? "teal" : "amber"),
+  status_text: inMarket ? "ACTIVE MARKET SESSION (09:15–15:30 IST)" : (pastMarket ? "SESSION CLOSED AT 15:30 IST" : "AWAITING 09:15 IST"),
+  summary: `8-stage causal pipeline across ${scSum.total_scanned || (sc.rows || []).length || 6} NSE instruments (${scSum.valid_opportunities || 0} valid setups).`,
+  indicators: { symbols_scanned: scSum.total_scanned || (sc.rows || []).length || 0, valid_setups: scSum.valid_opportunities || 0 },
+  subparts: [
+   { id: "stage_data_ingest", name: "Stage 1 · Live Market Vision", module: "trading/observation/authoritative_pipeline.py", status: mkt.feed_status === "CONNECTED" ? "WORKING" : "STANDBY", metric: mkt.feed_status || "STANDBY", detail: "Upstox V3 ticks" },
+   { id: "stage_candles", name: "Stage 2 · 1m/5m Candle Aggregator", module: "market/candles/multi_timeframe.py", status: mkt.freshness_state === "LIVE" ? "WORKING" : "STANDBY", metric: mkt.timeframe || "5m", detail: mkt.freshness_reason || "OHLCV bars" },
+   { id: "stage_analysis", name: "Stage 3 · Indicators & Structure", module: "market/indicators/engine.py", status: mkt.symbol ? "WORKING" : "STANDBY", metric: `${mkt.symbol || "—"} ${mkt.price != null ? "₹" + mkt.price : ""}`, detail: "EMA, VWAP, RSI, S/R zones" },
+   { id: "stage_news_gate", name: "Stage 4 · M3 News Risk Gate", module: "trading/risk/news_risk_gate.py", status: "WORKING", metric: ((mkt.news_risk || {}).risk_gate_status) || "CLEAR", detail: "Adverse event screening" },
+   { id: "stage_prediction", name: "Stage 5 · ML Prediction Engine", module: "ml/prediction/inference.py", status: pred.predicted_class ? "WORKING" : "STANDBY", metric: pred.predicted_class || "NO_EDGE", detail: pred.model_version || "phase9-logistic-v1" },
+   { id: "stage_scanner_strategy", name: "Stage 6 · NSE Universe Scanner", module: "scripts/publish_live_review_snapshot.py", status: (sc.rows || []).length ? "WORKING" : "STANDBY", metric: `${(sc.rows || []).length} symbols`, detail: `${scSum.valid_opportunities || 0} valid setups` },
+   { id: "stage_risk_safety", name: "Stage 7 · Risk & Broker Lock", module: "trading/risk/engine.py", status: "LOCKED", metric: `${risk.status || "WAIT"} · 0 Orders`, detail: "STOCK_BOT_LIVE_BROKER_ENABLED=false" },
+   { id: "stage_screen_outcome", name: "Stage 8 · Screen & Outcomes", module: "screen_observer/service.py", status: screen.capture_status === "READY" ? "WORKING" : "STANDBY", metric: screen.capture_status || "STANDBY", detail: "OCR & target/SL tracking" }
+  ]
+ };
+
+ const n3 = {
+  id: "post_market", order: 3, title: "Post-Market Processing", window: "15:30 PM – 16:30 PM IST",
+  phase_state: inPost ? "WRAPPING_UP" : (pastPost ? "COMPLETED" : "IDLE"),
+  is_active: inPost, is_working: inPost, activity_label: inPost ? "WRAPPING UP (ACTIVE)" : (pastPost ? "IDLE • COMPLETED TODAY" : "IDLE (AWAITING 15:30 IST)"),
+  badge_tone: inPost ? "green" : (pastPost ? "teal" : "muted"),
+  status_text: inPost ? "ACTIVELY WRAPPING UP (15:30–16:30 IST)" : "IDLE",
+  summary: "7-gate session reconciliation and immutable SessionEvidenceLedger sealing.",
+  indicators: { bars_reconciled: "Session Ledger" },
+  subparts: [
+   { id: "finalize_active_workers", name: "Stop Live Workers", module: "maahi/lifecycle.py::_run_market_close", status: inPost ? "WORKING" : (pastPost ? "COMPLETED" : "IDLE"), metric: inPost ? "ACTIVE" : "IDLE", detail: "Prevent closed candles from live use" },
+   { id: "seven_gate_reconcile", name: "7-Gate Reconciliation", module: "trading/observation/daily_scheduler.py", status: inPost ? "WORKING" : (pastPost ? "COMPLETED" : "IDLE"), metric: "7 Gates", detail: "Continuity, completeness, broker lock" },
+   { id: "ledger_seal", name: "Evidence Ledger Seal", module: "trading/observation/session_ledger.py", status: pastPost ? "COMPLETED" : "IDLE", metric: "SHA-256", detail: "Immutable session seal" },
+   { id: "journal_outcome_sync", name: "Journal & Paper Sync", module: "journal/manual_review.py", status: pastPost ? "COMPLETED" : "IDLE", metric: "OBSERVATION_ONLY", detail: "Reconcile manual & paper outcomes" }
+  ]
+ };
+
+ const n4 = {
+  id: "self_learning", order: 4, title: "Self-Learning Phase", window: "16:30 PM – 08:30 AM IST (Continuous)",
+  phase_state: currentPhaseId === "self_learning" ? "ACTIVE" : "CONTINUOUS",
+  is_active: currentPhaseId === "self_learning", is_working: true, badge_tone: "green",
+  status_text: "SELF-LEARNING ACTIVE",
+  summary: `Learning from ${recMetrics.total_recommendations || 0} trade setups & ${resItems.length} internet catalysts.`,
+  learning_from_trade_setups: {
+   total_experiences: recMetrics.total_recommendations || 0,
+   eligible_defect_experiences: recMetrics.stop_loss_breaches || 0,
+   top_failure_categories: Object.entries((intel && intel.failure_category_distribution) || {}).map(([category, count]) => ({ category, count })),
+   recent_lessons: patterns.slice(0, 4).map(p => ({ symbol: (p.relevant_symbols || []).join(","), outcome: p.primary_failure_category, responsible_component: p.responsible_component, lesson: p.title })),
+   hypotheses: cands.slice(0, 3).map(c => ({ hypothesis_id: c.candidate_id, challenger: c.title, design: c.experiment_stage, status: c.status }))
+  },
+  learning_from_internet: {
+   active_sources_count: (resData && resData.sources_available ? resData.sources_available.length : 0) || 12,
+   total_documents_ingested: resItems.length,
+   total_extracted_events: resItems.length,
+   recent_insights: resItems.slice(0, 6).map(it => ({ symbol: (it.symbols && it.symbols[0]) || "MACRO", category: it.claim_type || "NEWS", sentiment: it.sentiment_label || "NEUTRAL", title: it.title, source: it.source || "internet" }))
+  },
+  subparts: [
+   { id: "trade_setup_experiences", name: "Daily Trade Setup Diagnosis", module: "trade_intelligence/experience_memory.py", status: "WORKING", metric: `${recMetrics.total_recommendations || 0} setups`, detail: `${recMetrics.stop_loss_breaches || 0} SL breaches analyzed` },
+   { id: "repeated_mistake_detector", name: "Repeated Mistake Detector", module: "trade_intelligence/pattern_detection.py", status: "WORKING", metric: `${patterns.length} patterns`, detail: "Cluster-penalized error patterns" },
+   { id: "night_research_engine", name: "Night Research Engine", module: "maahi/night_research.py", status: currentPhaseId === "self_learning" ? "WORKING" : "STANDBY", metric: `${cands.length} candidates`, detail: "SL-26 promotion governance" },
+   { id: "internet_knowledge_ingest", name: "Internet News Extraction", module: "research/events/extractor.py", status: resItems.length > 0 ? "WORKING" : "STANDBY", metric: `${resItems.length} live docs`, detail: "RSS, Exchange, RBI & SEBI feeds" }
+  ]
+ };
+
+ const inWaitBuffer = mins >= 990 && mins < 995;
+ const safeToOff = !(mins >= 510 && mins < 995);
+ const powerOffAdvisory = {
+  safe_to_off: safeToOff,
+  verdict: safeToOff ? "SAFE TO OFF" : (inPost || inWaitBuffer ? "WAIT (RECONCILING)" : "DO NOT OFF"),
+  tone: safeToOff ? "green" : (inPost || inWaitBuffer ? "amber" : "red"),
+  headline: safeToOff
+   ? "Daily cycle & 16:30 Night Research window complete"
+   : (inCollect || (mins >= 510 && mins < 540)
+    ? "Pre-Open & Data Collecting active (08:30–09:15 IST)"
+    : (inMarket ? "Active NSE Market Session running (09:15–15:30 IST)" : "Post-Market reconciliation & 16:30 Night Research window")),
+  safe_window: safeToOff ? "Safe now → 08:30 IST next trading day" : "After 16:35 IST – 08:30 IST next trading day",
+  shutdown_note: "Use normal OS Shut Down (SIGTERM) or scripts/stop_daily_observation_scheduler.sh so 60s RSS/snapshot loops & SQLite WAL flush cleanly."
+ };
+
+ return {
+  status: "READY",
+  clock_display_ist: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} IST` + (simTime ? " (PREVIEW)" : " (CLIENT SYNC — RESTART SERVER FOR /api/workflow)"),
+  current_phase_id: currentPhaseId,
+  current_activity: n1.id === currentPhaseId ? "Collecting pre-open feeds" : (n2.id === currentPhaseId ? "Active 8-stage trading session" : (n3.id === currentPhaseId ? "Wrapping up post-market reconciliation" : "Self-Learning from trade setups & internet data")),
+  data_collecting_working: dcWorking,
+  data_collecting_sign: dcWorking ? "WORKING" : "NOT WORKING",
+  power_off_advisory: powerOffAdvisory,
+  nodes: [n1, n2, n3, n4],
+  flow_links: [
+   { id: "link_collect_to_market", active: currentPhaseId === "data_collecting" || currentPhaseId === "active_market", completed: pastCollect },
+   { id: "link_market_to_post", active: currentPhaseId === "active_market" || currentPhaseId === "post_market", completed: pastPost },
+   { id: "link_post_to_learning", active: currentPhaseId === "post_market" || currentPhaseId === "self_learning", completed: false },
+   { id: "link_learning_to_collect", active: currentPhaseId === "self_learning" || currentPhaseId === "data_collecting", is_feedback: true }
+  ]
+ };
+}
+
+async function loadWorkflowData() {
+ if (workflowState.loading) return;
+ workflowState.loading = true;
+ try {
+  const qs = workflowState.simTime ? ("?sim_time=" + encodeURIComponent(workflowState.simTime)) : "";
+  let data = null;
+  const res = await fetch("/api/workflow" + qs);
+  if (res.ok) {
+   data = await res.json();
+  } else {
+   // Graceful client synthesis when server has not yet been restarted with /api/workflow
+   const [snapR, schedR, intelR, resR] = await Promise.all([
+    fetch("/api/snapshot").then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch("/api/observation/scheduler").then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch("/api/intelligence/workspace").then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch("/api/research").then(r => r.ok ? r.json() : null).catch(() => null)
+   ]);
+   if (snapR || schedR || intelR || resR) {
+    data = synthesizeWorkflowFromLegacyEndpoints(snapR, schedR, intelR, resR, workflowState.simTime);
+   }
+  }
+  if (data && Array.isArray(data.nodes) && data.nodes.length) {
+   if (!snapshot.views) snapshot.views = {};
+   snapshot.views.workflow = data;
+   workflowState.error = null;
+   if (!workflowState.selectedNodeId) {
+    workflowState.selectedNodeId = data.current_phase_id || "active_market";
+   }
+   if (active === "workflow") {
+    const viewContainer = document.querySelector("#main > .view.active");
+    const newInner = '<h2 style="margin-bottom:14px">' + esc(names.find(x => x[0] === "workflow")[1]) + '</h2>' + renderWorkflow(data);
+    if (viewContainer) {
+     safeSetInnerHTML(viewContainer, newInner);
+    }
+    setTimeout(drawWorkflowConnectors, 25);
+   }
+  } else {
+   workflowState.error = "Unable to fetch /api/workflow (HTTP " + res.status + "). Restart desktop.server to enable the live endpoint.";
+   if (active === "workflow") {
+    const viewContainer = document.querySelector("#main > .view.active");
+    if (viewContainer) {
+     safeSetInnerHTML(viewContainer, '<h2 style="margin-bottom:14px">' + esc(names.find(x => x[0] === "workflow")[1]) + '</h2>' + renderWorkflow((snapshot.views && snapshot.views.workflow) || {}));
+    }
+   }
+  }
+ } catch(e) {
+  workflowState.error = e.message || "Failed to load workflow state";
+  if (active === "workflow") {
+   const viewContainer = document.querySelector("#main > .view.active");
+   if (viewContainer) {
+    safeSetInnerHTML(viewContainer, '<h2 style="margin-bottom:14px">' + esc(names.find(x => x[0] === "workflow")[1]) + '</h2>' + renderWorkflow((snapshot.views && snapshot.views.workflow) || {}));
+   }
+  }
+ } finally {
+  workflowState.loading = false;
+ }
+}
+
+function wfChipClass(st) {
+ const s = String(st || "").toUpperCase();
+ if (s === "WORKING" || s === "ACTIVE" || s === "HEALTHY" || s === "COMPLETED") return "working";
+ if (s === "LOCKED" || s === "PERMISSION_DENIED") return "locked";
+ if (s === "BLOCKED" || s === "FAILED" || s === "NOT_WORKING" || s === "OFFLINE") return "blocked";
+ return "standby";
+}
+
+function wfChipColor(st) {
+ const cls = wfChipClass(st);
+ if (cls === "working") return "#00ff88";
+ if (cls === "locked") return "#ffd60a";
+ if (cls === "blocked") return "#ff3b4e";
+ return "#38bdf8";
+}
+
+function wfBuildSatelliteList(node) {
+ const subparts = Array.isArray(node.subparts) ? node.subparts : [];
+ if (node.id !== "self_learning") return subparts;
+ const ts = node.learning_from_trade_setups || {};
+ const net = node.learning_from_internet || {};
+ const lessons = Array.isArray(ts.recent_lessons) ? ts.recent_lessons : [];
+ const insights = Array.isArray(net.recent_insights) ? net.recent_insights : [];
+ const topFail = (ts.top_failure_categories && ts.top_failure_categories[0]) ? ts.top_failure_categories[0].category : "None";
+ const latestLesson = lessons[0] ? `${lessons[0].symbol} ${lessons[0].outcome}` : "Monitoring setups";
+ const latestInsight = insights[0] ? `${insights[0].symbol}: ${String(insights[0].title || "").slice(0, 26)}` : "Polling 12 feeds";
+
+ return [
+  subparts[0] || { id: "trade_setup_experiences", name: "Trade Setup Experiences", status: "WORKING", metric: `${ts.total_experiences || 0} exp`, module: "trade_intelligence/", detail: latestLesson },
+  subparts[1] || { id: "repeated_mistake_detector", name: "Failure Pattern Detector", status: "WORKING", metric: `Top: ${topFail}`, module: "trade_intelligence/pattern_detection.py", detail: latestLesson },
+  subparts[2] || { id: "night_research_engine", name: "Night Research Engine", status: "WORKING", metric: `${(ts.hypotheses || []).length} hypotheses`, module: "maahi/night_research.py", detail: ts.latest_night_research_outcome || "STANDBY" },
+  {
+   id: "internet_docs_wing",
+   name: "Internet Feeds & Web Docs",
+   module: "research/live/runtime.py",
+   status: (net.total_documents_ingested || 0) > 0 ? "WORKING" : "STANDBY",
+   metric: `${net.active_sources_count || 0} feeds · ${Number(net.total_documents_ingested || 0).toLocaleString()} docs`,
+   detail: "Live RSS, NSE/BSE, RBI & SEBI ingestion"
+  },
+  {
+   id: "internet_insights_wing",
+   name: "Extracted Web Catalysts",
+   module: "research/events/extractor.py",
+   status: (net.total_extracted_events || 0) > 0 ? "WORKING" : "STANDBY",
+   metric: `${Number(net.total_extracted_events || 0).toLocaleString()} events · ${latestInsight}`,
+   detail: insights[0] ? insights[0].title : "Awaiting structured news events"
+  }
+ ];
+}
+
+function renderWorkflowIsoMainPlatform(node, selectedId) {
+ const pos = WF_ISO_LAYOUT.main[node.id];
+ if (!pos) return "";
+ const isAct = Boolean(node.is_active || node.is_working);
+ const isSel = node.id === selectedId;
+ const tone = node.badge_tone || (isAct ? "green" : "muted");
+ const isBlocked = tone === "red" || String(node.phase_state || "").includes("BLOCKED");
+ const pillLabel =
+  node.id === "data_collecting" ? (node.collecting_sign || (node.is_working ? "WORKING" : "NOT WORKING")) :
+  node.id === "post_market" ? (node.activity_label || node.phase_state || "IDLE") :
+  (node.phase_state || (isAct ? "ACTIVE" : "STANDBY"));
+
+ const footRight = node.id === "data_collecting"
+  ? `${(node.indicators || {}).internet_feeds || "—"} feeds · ${(node.indicators || {}).tick_count || 0} ticks`
+  : node.id === "active_market"
+  ? `${(node.indicators || {}).symbols_scanned || 0} symbols · ${(node.indicators || {}).valid_setups || 0} setups`
+  : node.id === "post_market"
+  ? `${(node.indicators || {}).bars_reconciled || "Pending"}`
+  : `${((node.learning_from_trade_setups || {}).total_experiences || 0)} exp · ${Number((node.learning_from_internet || {}).total_documents_ingested || 0).toLocaleString()} web`;
+
+ return `<div class="wf-card-3d ${isAct ? "is-active" : ""} ${isSel ? "is-selected" : ""} ${isBlocked ? "is-blocked" : ""}" id="wf-node-${esc(node.id)}" data-node-id="${esc(node.id)}" style="left:${pos.x}px;top:${pos.y}px;width:${pos.w}px;height:${pos.h}px;" onclick="event.stopPropagation();selectWorkflowNode('${esc(node.id)}')">` +
+  '<div class="wf-card-shadow"></div>' +
+  '<div class="wf-wall-s"></div>' +
+  '<div class="wf-wall-e"></div>' +
+  '<div class="wf-deck">' +
+   '<div class="wf-card-head">' +
+    '<div>' +
+     '<div class="wf-node-time">NODE ' + esc(node.order) + ' · ' + esc(node.window) + '</div>' +
+     '<div class="wf-node-title">' + esc(node.title) + '</div>' +
+    '</div>' +
+    '<span class="wf-status-pill ' + esc(tone) + '"><span class="wf-dot ' + (isAct ? "pulse" : "") + '"></span>' + esc(pillLabel) + '</span>' +
+   '</div>' +
+   '<div class="wf-node-summary">' + esc(node.summary) + '</div>' +
+   '<div class="wf-node-foot"><span>' + esc((node.subparts || []).length) + ' BRANCHES</span><span>' + esc(footRight) + '</span></div>' +
+  '</div>' +
+ '</div>';
+}
+
+function renderWorkflowIsoSatellites(node, selectedSubId) {
+ const positions = WF_ISO_LAYOUT.branches[node.id] || [];
+ const sats = wfBuildSatelliteList(node);
+ return sats.map((sp, idx) => {
+  const pos = positions[idx];
+  if (!pos) return "";
+  const cCls = wfChipClass(sp.status);
+  const cCol = wfChipColor(sp.status);
+  const satId = `${node.id}__${sp.id || idx}`;
+  const isSel = selectedSubId === satId;
+  return `<div class="wf-sat-3d ${cCls} ${isSel ? "is-selected" : ""}" id="wf-sat-${esc(satId)}" data-sub-id="${esc(satId)}" style="left:${pos.x}px;top:${pos.y}px;width:${pos.w}px;height:${pos.h}px;" title="${esc((sp.module || "") + " — " + (sp.detail || ""))}" onclick="event.stopPropagation();selectWorkflowNode('${esc(node.id)}','${esc(satId)}')">` +
+   '<div class="wf-sat-shadow"></div>' +
+   '<div class="wf-sat-wall-s"></div>' +
+   '<div class="wf-sat-wall-e"></div>' +
+   '<div class="wf-sat-deck">' +
+    '<div class="wf-sat-top">' +
+     '<span class="wf-sat-name">' + esc(sp.name) + '</span>' +
+     '<span class="wf-sat-state" style="color:' + cCol + ';">● ' + esc(sp.status) + '</span>' +
+    '</div>' +
+    '<div class="wf-sat-metric">' + esc(sp.metric || sp.detail || "—") + '</div>' +
+   '</div>' +
+  '</div>';
+ }).join("");
+}
+
+function renderWorkflowInspector(wf, selectedId, selectedSubId) {
+ const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
+ const node = nodes.find(n => n.id === selectedId) || nodes[0];
+ if (!node) return "";
+ const subparts = Array.isArray(node.subparts) ? node.subparts : [];
+
+ let deepDiveHtml = "";
+ if (node.id === "self_learning") {
+  const ts = node.learning_from_trade_setups || {};
+  const net = node.learning_from_internet || {};
+  const lessons = Array.isArray(ts.recent_lessons) ? ts.recent_lessons : [];
+  const hyps = Array.isArray(ts.hypotheses) ? ts.hypotheses : [];
+  const insights = Array.isArray(net.recent_insights) ? net.recent_insights : [];
+  const srcs = Array.isArray(net.sources_summary) ? net.sources_summary : [];
+
+  deepDiveHtml = '<div class="wf-learning-split">' +
+   '<div class="wf-learning-box">' +
+    '<h4>📊 Learning from Daily Trade Setups (' + esc(ts.total_experiences || 0) + ' experiences)</h4>' +
+    (lessons.map(l =>
+     '<div class="wf-learning-item">' +
+      '<div style="display:flex;justify-content:space-between;"><b>' + esc(l.symbol) + ' · ' + esc(l.outcome) + '</b><span class="muted" style="font-size:10px;">' + esc(l.responsible_component) + '</span></div>' +
+      '<div style="color:#94a3b8;font-size:11px;margin-top:2px;">' + esc(l.lesson) + '</div>' +
+     '</div>'
+    ).join("") || '<div class="wf-learning-item muted">No recent setup lessons.</div>') +
+    (hyps.length ? '<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;"><b style="color:#ffd60a;">Night Research Hypotheses:</b> ' +
+     hyps.map(h => '<div style="margin-top:4px;"><code>' + esc(h.hypothesis_id) + '</code> (' + esc(h.challenger) + ' · ' + esc(h.design) + ') → <b style="color:#38bdf8;">' + esc(h.status) + '</b></div>').join("") +
+    '</div>' : '') +
+   '</div>' +
+   '<div class="wf-learning-box">' +
+    '<h4>🌐 Learning from Internet Data (' + esc(Number(net.total_documents_ingested || 0).toLocaleString()) + ' docs · ' + esc(Number(net.total_extracted_events || 0).toLocaleString()) + ' events)</h4>' +
+    (insights.map(ins =>
+     '<div class="wf-learning-item">' +
+      '<div style="display:flex;justify-content:space-between;"><b style="color:#38bdf8;">' + esc(ins.symbol) + ' · ' + esc(ins.category) + '</b><span class="badge ' + (ins.sentiment === "POSITIVE" ? "badge-ok" : (ins.sentiment === "NEGATIVE" ? "badge-bad" : "badge-muted")) + '" style="font-size:9px;padding:1px 6px;">' + esc(ins.sentiment) + '</span></div>' +
+      '<div style="color:#e2e8f0;font-size:11px;margin-top:2px;">' + esc(ins.title) + '</div>' +
+      '<div class="muted" style="font-size:10px;">Source: ' + esc(ins.source) + '</div>' +
+     '</div>'
+    ).join("") || '<div class="wf-learning-item muted">No internet insights extracted yet.</div>') +
+    (srcs.length ? '<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);font-size:10.5px;color:#94a3b8;"><b>Active Internet Feeds:</b> ' +
+     srcs.slice(0, 6).map(s => esc(s.source_id) + ' (' + s.docs_ingested + ')').join(" · ") +
+    '</div>' : '') +
+   '</div>' +
+  '</div>';
+ }
+
+ const pwrInsp = wf.power_off_advisory || {};
+ const pwrBanner = pwrInsp.verdict ? (
+  '<div style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid ' +
+   (pwrInsp.tone === "green" ? "rgba(0,255,136,0.35)" : (pwrInsp.tone === "red" ? "rgba(255,59,78,0.4)" : "rgba(255,214,10,0.4)")) +
+   ';background:rgba(10,14,21,0.85);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;">' +
+   '<div><b style="color:' + (pwrInsp.tone === "green" ? "#00ff88" : (pwrInsp.tone === "red" ? "#ff3b4e" : "#ffd60a")) + ';">LAPTOP POWER ADVISORY — ' + esc(pwrInsp.verdict) + ':</b> ' +
+    '<span style="color:#e2e8f0;">' + esc(pwrInsp.headline || "") + '</span> ' +
+    '<span class="muted">(' + esc(pwrInsp.safe_window || "") + ')</span></div>' +
+   '<div class="muted" style="font-size:10.5px;">' + esc(pwrInsp.shutdown_note || "") + '</div>' +
+  '</div>'
+ ) : "";
+
+ return '<div class="wf-inspector">' +
+  '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
+   '<div>' +
+    '<div style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;">ISOMETRIC NODE INSPECTOR · ' + esc(node.window) + '</div>' +
+    '<h3 style="margin:2px 0 0 0;font-size:16px;color:#ffffff;">' + esc(node.title) + ' — ' + esc(node.status_text) + '</h3>' +
+   '</div>' +
+   '<span class="wf-status-pill ' + esc(node.badge_tone || "muted") + '">' + esc(node.phase_state) + '</span>' +
+  '</div>' +
+  '<div style="overflow-x:auto;">' +
+   '<table class="table" style="margin-top:6px;">' +
+    '<thead><tr><th>Subpart / Branch</th><th>Codebase Module</th><th>Status</th><th>Live Metric</th><th>Operational Detail</th></tr></thead>' +
+    '<tbody>' +
+     subparts.map(sp => {
+      const cCol = wfChipColor(sp.status);
+      const isRowSel = selectedSubId && selectedSubId.endsWith("__" + sp.id);
+      return '<tr style="' + (isRowSel ? "background:rgba(0,255,136,0.09);" : "") + '">' +
+       '<td><b>' + esc(sp.name) + '</b></td>' +
+       '<td><code style="font-size:11px;color:#93c5fd;">' + esc(sp.module) + '</code></td>' +
+       '<td><span style="color:' + cCol + ';font-weight:800;font-family:ui-monospace,monospace;font-size:11px;">● ' + esc(sp.status) + '</span></td>' +
+       '<td style="font-family:ui-monospace,monospace;font-size:11.5px;">' + esc(sp.metric) + '</td>' +
+       '<td style="font-size:11.5px;color:#cbd5e1;">' + esc(sp.detail) + '</td>' +
+      '</tr>';
+     }).join("") +
+    '</tbody>' +
+   '</table>' +
+  '</div>' +
+  deepDiveHtml +
+  pwrBanner +
+ '</div>';
+}
+
+function wfPcbPath(x1, y1, x2, y2, axisFirst) {
+ const dx = x2 - x1;
+ const dy = y2 - y1;
+ if (Math.abs(dx) < 2 || Math.abs(dy) < 2) {
+  return `M ${x1} ${y1} L ${x2} ${y2}`;
+ }
+ const ch = Math.min(16, Math.abs(dx) * 0.4, Math.abs(dy) * 0.4);
+ const sx = dx > 0 ? 1 : -1;
+ const sy = dy > 0 ? 1 : -1;
+ if (axisFirst === "x") {
+  const mx = x1 + dx * 0.55;
+  return `M ${x1} ${y1} L ${mx - sx * ch} ${y1} L ${mx} ${y1 + sy * ch} L ${mx} ${y2 - sy * ch} L ${mx + sx * ch} ${y2} L ${x2} ${y2}`;
+ }
+ const my = y1 + dy * 0.55;
+ return `M ${x1} ${y1} L ${x1} ${my - sy * ch} L ${x1 + sx * ch} ${my} L ${x2 - sx * ch} ${my} L ${x2} ${my + sy * ch} L ${x2} ${y2}`;
+}
+
+function drawWorkflowConnectors() {
+ const svg = document.getElementById("wf-svg-layer");
+ if (!svg) return;
+
+ const wf = (snapshot.views && snapshot.views.workflow) || {};
+ const links = Array.isArray(wf.flow_links) ? wf.flow_links : [];
+ const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
+ const M = WF_ISO_LAYOUT.main;
+
+ const defs = '<defs>' +
+  '<filter id="wfNeonGlow" x="-30%" y="-30%" width="160%" height="160%">' +
+   '<feGaussianBlur stdDeviation="3.8" result="blur"/>' +
+   '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+  '</filter>' +
+  '<marker id="wfArrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+   '<path d="M 0 1 L 10 5 L 0 9 z" fill="#00ff88"/>' +
+  '</marker>' +
+  '<marker id="wfArrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+   '<path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>' +
+  '</marker>' +
+ '</defs>';
+
+ let html = defs;
+
+ // 1. Branching PCB traces from each main 3D platform to its satellite 3D sub-blocks
+ for (const node of nodes) {
+  const m = M[node.id];
+  const sats = wfBuildSatelliteList(node);
+  const bList = WF_ISO_LAYOUT.branches[node.id] || [];
+  if (!m) continue;
+  const mcx = m.x + m.w / 2;
+  const mcy = m.y + m.h / 2;
+
+  sats.forEach((sp, idx) => {
+   const b = bList[idx];
+   if (!b) return;
+   const bcx = b.x + b.w / 2;
+   const bcy = b.y + b.h / 2;
+
+   // Anchor cleanly to nearest edge of main platform and satellite block
+   let x1 = mcx, y1 = mcy, x2 = bcx, y2 = bcy, axis = "x";
+   if (bcx + b.w / 2 < m.x) {
+    x1 = m.x; y1 = Math.max(m.y + 18, Math.min(m.y + m.h - 18, bcy));
+    x2 = b.x + b.w; y2 = bcy; axis = "x";
+   } else if (bcx - b.w / 2 > m.x + m.w) {
+    x1 = m.x + m.w; y1 = Math.max(m.y + 18, Math.min(m.y + m.h - 18, bcy));
+    x2 = b.x; y2 = bcy; axis = "x";
+   } else if (bcy < m.y) {
+    x1 = Math.max(m.x + 22, Math.min(m.x + m.w - 22, bcx)); y1 = m.y;
+    x2 = bcx; y2 = b.y + b.h; axis = "y";
+   } else {
+    x1 = Math.max(m.x + 22, Math.min(m.x + m.w - 22, bcx)); y1 = m.y + m.h;
+    x2 = bcx; y2 = b.y; axis = "y";
+   }
+
+   const d = wfPcbPath(x1, y1, x2, y2, axis);
+   const cls = wfChipClass(sp.status);
+   const col = wfChipColor(sp.status);
+   html += `<path d="${d}" class="wf-path-branch ${cls}"/>`;
+   if (cls === "working" && node.is_active) {
+    html += `<path d="${d}" class="wf-path-flow" style="stroke-width:2;opacity:0.75;"/>`;
+   }
+   html += `<circle cx="${x1}" cy="${y1}" r="3.5" fill="${col}"/>`;
+   html += `<circle cx="${x2}" cy="${y2}" r="3.5" fill="${col}"/>`;
+  });
+ }
+
+ // 2. Primary 4-Node Isometric PCB Highway (1 -> 2 -> 3 -> 4 -> 1)
+ const highways = [
+  {
+   id: "link_collect_to_market",
+   d: wfPcbPath(M.data_collecting.x + M.data_collecting.w, M.data_collecting.y + M.data_collecting.h * 0.5, M.active_market.x, M.active_market.y + M.active_market.h * 0.45, "x"),
+   lx: 612,
+   ly: 215,
+   label: "09:15 OPEN"
+  },
+  {
+   id: "link_market_to_post",
+   d: wfPcbPath(M.active_market.x + M.active_market.w * 0.55, M.active_market.y + M.active_market.h, M.post_market.x + M.post_market.w * 0.45, M.post_market.y, "y"),
+   lx: 900,
+   ly: 472,
+   label: "15:30 CLOSE"
+  },
+  {
+   id: "link_post_to_learning",
+   d: wfPcbPath(M.post_market.x, M.post_market.y + M.post_market.h * 0.5, M.self_learning.x + M.self_learning.w, M.self_learning.y + M.self_learning.h * 0.52, "x"),
+   lx: 652,
+   ly: 622,
+   label: "16:30 LEARN"
+  },
+  {
+   id: "link_learning_to_collect",
+   d: wfPcbPath(M.self_learning.x + M.self_learning.w * 0.5, M.self_learning.y, M.data_collecting.x + M.data_collecting.w * 0.48, M.data_collecting.y + M.data_collecting.h, "y"),
+   lx: 398,
+   ly: 425,
+   label: "OVERNIGHT FEEDBACK",
+   feedback: true
+  }
+ ];
+
+ for (const hw of highways) {
+  const linkObj = links.find(l => l.id === hw.id) || {};
+  const isActive = Boolean(linkObj.active);
+  const isCompleted = Boolean(linkObj.completed);
+  const marker = (isActive || isCompleted) ? "url(#wfArrowGreen)" : "url(#wfArrowMuted)";
+
+  html += `<path d="${hw.d}" class="wf-path-base" marker-end="${marker}"/>`;
+  if (hw.feedback) {
+   html += `<path d="${hw.d}" class="wf-path-feedback ${isActive ? "active" : ""}" marker-end="${marker}"/>`;
+   if (isActive) {
+    html += `<circle r="4.5" fill="#00ff88" filter="url(#wfNeonGlow)"><animateMotion dur="2.2s" repeatCount="indefinite" path="${hw.d}"/></circle>`;
+   }
+  } else if (isActive) {
+   html += `<path d="${hw.d}" class="wf-path-active" marker-end="url(#wfArrowGreen)"/>`;
+   html += `<path d="${hw.d}" class="wf-path-flow"/>`;
+   html += `<circle r="5" fill="#ffffff" filter="url(#wfNeonGlow)"><animateMotion dur="1.7s" repeatCount="indefinite" path="${hw.d}"/></circle>`;
+  } else if (isCompleted) {
+   html += `<path d="${hw.d}" class="wf-path-active" style="opacity:0.6;" marker-end="url(#wfArrowGreen)"/>`;
+  }
+
+  html += `<g transform="translate(${hw.lx}, ${hw.ly})">` +
+   `<rect x="-64" y="-11" width="128" height="22" rx="11" fill="rgba(5,8,14,0.94)" stroke="${isActive ? "#00ff88" : "rgba(148,163,184,0.35)"}" stroke-width="1.2"/>` +
+   `<text text-anchor="middle" dominant-baseline="central" fill="${isActive ? "#00ff88" : "#94a3b8"}" font-size="9.5" font-weight="900" font-family="ui-monospace, monospace">${esc(hw.label)}</text>` +
+  `</g>`;
+ }
+
+ svg.setAttribute("viewBox", "0 0 1340 900");
+ svg.innerHTML = html;
+}
+
+function initWorkflowDragHandlers() {
+ const vp = document.getElementById("wf-stage-viewport");
+ if (!vp || vp.dataset.dragBound === "1") return;
+ vp.dataset.dragBound = "1";
+ vp.addEventListener("mousedown", (e) => {
+  if (e.target.closest(".wf-card-3d") || e.target.closest(".wf-sat-3d")) return;
+  workflowState.dragging = true;
+  workflowState.dragMode = e.shiftKey ? "orbit" : "pan";
+  workflowState.dragStartX = e.clientX;
+  workflowState.dragStartY = e.clientY;
+  workflowState.dragBasePanX = workflowState.panX;
+  workflowState.dragBasePanY = workflowState.panY;
+  workflowState.dragBaseRotX = workflowState.rotX;
+  workflowState.dragBaseRotZ = workflowState.rotZ;
+ });
+ vp.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  adjustWorkflowZoom(e.deltaY < 0 ? 0.05 : -0.05);
+ }, { passive: false });
+ window.addEventListener("mousemove", (e) => {
+  if (!workflowState.dragging) return;
+  const dx = e.clientX - workflowState.dragStartX;
+  const dy = e.clientY - workflowState.dragStartY;
+  if (workflowState.dragMode === "orbit") {
+   workflowState.rotZ = Math.max(-65, Math.min(20, workflowState.dragBaseRotZ + dx * 0.14));
+   workflowState.rotX = Math.max(15, Math.min(72, workflowState.dragBaseRotX - dy * 0.14));
+  } else {
+   workflowState.panX = Math.max(-360, Math.min(360, workflowState.dragBasePanX + dx));
+   workflowState.panY = Math.max(-280, Math.min(280, workflowState.dragBasePanY + dy));
+  }
+  applyWorkflowTransform(false);
+ });
+ window.addEventListener("mouseup", () => {
+  if (workflowState.dragging) {
+   workflowState.dragging = false;
+   applyWorkflowTransform(true);
+  }
+ });
+}
+
+function renderWorkflow(v) {
+ const wf = (v && Array.isArray(v.nodes) && v.nodes.length) ? v : (DEFAULT.views.workflow || {});
+ const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
+ const n1 = nodes.find(n => n.id === "data_collecting");
+ const n2 = nodes.find(n => n.id === "active_market");
+ const n3 = nodes.find(n => n.id === "post_market");
+ const n4 = nodes.find(n => n.id === "self_learning");
+
+ const selectedId = workflowState.selectedNodeId || wf.current_phase_id || "active_market";
+ const selectedSubId = workflowState.selectedSubId;
+ const dcWorking = Boolean(wf.data_collecting_working);
+ const dcSign = wf.data_collecting_sign || (dcWorking ? "WORKING" : "NOT WORKING");
+ const simTime = workflowState.simTime;
+
+ const topBar = '<div class="wf-topbar">' +
+  '<div class="wf-title-group">' +
+   '<div class="wf-pulse-orb ' + (dcWorking ? "" : "off") + '"></div>' +
+   '<div>' +
+    '<div style="font-size:13px;font-weight:900;color:#ffffff;letter-spacing:0.04em;">STOCK_BOT ISOMETRIC 3D EXECUTION CIRCUIT</div>' +
+    '<div style="font-size:11px;color:#94a3b8;">' + esc(wf.clock_display_ist || "Asia/Kolkata") + ' · ' + esc(wf.current_activity || "Initializing isometric pipeline...") + '</div>' +
+   '</div>' +
+  '</div>' +
+  '<div class="wf-controls-bar">' +
+   '<button class="wf-pill-btn ' + (!simTime ? "active" : "") + '" onclick="setWorkflowSimTime(null)">● LIVE IST</button>' +
+   '<button class="wf-pill-btn ' + (simTime === "09:05" ? "active" : "") + '" onclick="setWorkflowSimTime(\'09:05\')">09:05 Collect</button>' +
+   '<button class="wf-pill-btn ' + (simTime === "11:30" ? "active" : "") + '" onclick="setWorkflowSimTime(\'11:30\')">11:30 Market</button>' +
+   '<button class="wf-pill-btn ' + (simTime === "15:45" ? "active" : "") + '" onclick="setWorkflowSimTime(\'15:45\')">15:45 Post-Mkt</button>' +
+   '<button class="wf-pill-btn ' + (simTime === "20:00" ? "active" : "") + '" onclick="setWorkflowSimTime(\'20:00\')">20:00 Learn</button>' +
+   '<span style="color:#334155;">|</span>' +
+   '<button class="wf-pill-btn wf-cam-btn ' + (workflowState.preset === "iso" ? "active" : "") + '" data-preset="iso" onclick="setWorkflowCamera(\'iso\')">Isometric 3D</button>' +
+   '<button class="wf-pill-btn wf-cam-btn ' + (workflowState.preset === "steep" ? "active" : "") + '" data-preset="steep" onclick="setWorkflowCamera(\'steep\')">Steep Iso</button>' +
+   '<button class="wf-pill-btn wf-cam-btn ' + (workflowState.preset === "flat" ? "active" : "") + '" data-preset="flat" onclick="setWorkflowCamera(\'flat\')">Top PCB</button>' +
+   '<button class="wf-pill-btn" onclick="adjustWorkflowZoom(0.08)" title="Zoom In">+</button>' +
+   '<button class="wf-pill-btn" onclick="adjustWorkflowZoom(-0.08)" title="Zoom Out">−</button>' +
+   '<button class="wf-pill-btn" onclick="loadWorkflowData()">↻ Sync</button>' +
+  '</div>' +
+ '</div>';
+
+ const postNode = n3 || {};
+ const learnNode = n4 || {};
+ const pwr = wf.power_off_advisory || {};
+ const pwrTone = pwr.tone || (pwr.safe_to_off ? "green" : "amber");
+ const pwrClass = pwrTone === "green" ? "is-green" : (pwrTone === "red" ? "is-red" : "is-amber");
+ const pwrColor = pwrTone === "green" ? "#00ff88" : (pwrTone === "red" ? "#ff3b4e" : "#ffd60a");
+ const bannerStrip = '<div class="wf-banner-strip">' +
+  '<div class="wf-kpi-glass ' + (dcWorking ? "is-green" : "is-red") + '">' +
+   '<span class="wf-kpi-label">Data Collecting (09:00–09:15)</span>' +
+   '<span class="wf-kpi-val" style="color:' + (dcWorking ? "#00ff88" : "#ff3b4e") + ';">' +
+    '<span class="wf-dot ' + (dcWorking ? "pulse" : "") + '"></span>' + esc(dcSign) +
+   '</span>' +
+  '</div>' +
+  '<div class="wf-kpi-glass is-green">' +
+   '<span class="wf-kpi-label">Currently Executing Phase</span>' +
+   '<span class="wf-kpi-val" style="color:#00ff88;">' + esc((nodes.find(n => n.id === wf.current_phase_id) || {}).title || wf.current_phase_id || "—") + '</span>' +
+  '</div>' +
+  '<div class="wf-kpi-glass">' +
+   '<span class="wf-kpi-label">Post-Market (15:30–16:30)</span>' +
+   '<span class="wf-kpi-val" style="color:' + (postNode.is_active ? "#00ff88" : "#cbd5e1") + ';">' + esc(postNode.activity_label || "IDLE") + '</span>' +
+  '</div>' +
+  '<div class="wf-kpi-glass">' +
+   '<span class="wf-kpi-label">Self-Learning Knowledge</span>' +
+   '<span class="wf-kpi-val" style="color:#38bdf8;">' + esc(((learnNode.learning_from_trade_setups || {}).total_experiences || 0) + " Setups · " + Number((learnNode.learning_from_internet || {}).total_documents_ingested || 0).toLocaleString() + " Web Docs") + '</span>' +
+  '</div>' +
+  '<div class="wf-kpi-glass ' + pwrClass + '" title="' + esc((pwr.headline || "") + " — " + (pwr.shutdown_note || "")) + '">' +
+   '<span class="wf-kpi-label">Laptop Power Off</span>' +
+   '<span class="wf-kpi-val" style="color:' + pwrColor + ';">' +
+    '<span class="wf-dot ' + (pwrTone !== "amber" ? "pulse" : "") + '" style="background:' + pwrColor + ';"></span>' + esc(pwr.verdict || "CHECK SCHEDULE") +
+   '</span>' +
+   '<span style="font-size:10px;color:#94a3b8;line-height:1.25;">' + esc(pwr.safe_window || "Safe: 16:35–08:30 IST") + '</span>' +
+  '</div>' +
+ '</div>';
+
+ if (!nodes.length) {
+  if (workflowState.error) {
+   return '<div class="wf-shell">' + topBar + bannerStrip +
+    '<div class="card" style="text-align:center;padding:36px;border-color:rgba(255,59,78,0.45);">' +
+     '<div style="font-size:22px;margin-bottom:8px;">⚠️</div>' +
+     '<div style="font-weight:800;font-size:15px;color:#ff8a96;">Workflow Telemetry Unavailable</div>' +
+     '<p class="muted" style="margin-top:8px;">' + esc(workflowState.error) + '</p>' +
+     '<div style="margin-top:16px;"><button class="wf-cam-btn active" onclick="loadWorkflowData()">↻ Retry Sync</button></div>' +
+    '</div></div>';
+  }
+  return '<div class="wf-shell">' + topBar + bannerStrip +
+   '<div class="card" style="text-align:center;padding:36px;">' +
+    '<div style="font-size:22px;margin-bottom:8px;">⚡</div>' +
+    '<div style="font-weight:800;font-size:15px;">Initializing True Isometric 3D Board...</div>' +
+    '<p class="muted" style="margin-top:6px;">Syncing live telemetry from MaahiLifecycleOrchestrator, DailyObservationScheduler, TradeSetupOutcomeEngine, and LiveResearchRuntime.</p>' +
+   '</div></div>';
+ }
+
+ const platformsHtml = [n1, n2, n3, n4].filter(Boolean).map(n =>
+  renderWorkflowIsoMainPlatform(n, selectedId) + renderWorkflowIsoSatellites(n, selectedSubId)
+ ).join("");
+
+ const stageHtml = '<div class="wf-stage-viewport" id="wf-stage-viewport">' +
+  '<div class="wf-hud-hint">Drag to Pan · Shift+Drag to Orbit 3D · Scroll to Zoom · Click any 3D Platform or Branch to Inspect</div>' +
+  '<div class="wf-hud-legend">' +
+   '<span style="color:#00ff88;">● WORKING / ACTIVE</span>' +
+   '<span style="color:#38bdf8;">● STANDBY</span>' +
+   '<span style="color:#ffd60a;">● LOCKED</span>' +
+   '<span style="color:#ff3b4e;">● BLOCKED</span>' +
+  '</div>' +
+  '<div class="wf-stage-3d" id="wf-stage-3d" style="transform: translate3d(' + workflowState.panX + 'px, ' + workflowState.panY + 'px, 0px) scale(' + workflowState.scale + ') rotateX(' + workflowState.rotX + 'deg) rotateZ(' + workflowState.rotZ + 'deg);">' +
+   '<div class="wf-iso-board">' +
+    '<svg class="wf-svg-layer" id="wf-svg-layer"></svg>' +
+    platformsHtml +
+   '</div>' +
+  '</div>' +
+ '</div>';
+
+ setTimeout(function() {
+  fitWorkflowScale();
+  initWorkflowDragHandlers();
+  drawWorkflowConnectors();
+ }, 30);
+
+ return '<div class="wf-shell" id="workflow-dashboard-root">' +
+  topBar +
+  bannerStrip +
+  stageHtml +
+  '<div id="wf-inspector-slot">' + renderWorkflowInspector(wf, selectedId, selectedSubId) + '</div>' +
+ '</div>';
+}
+
 function render(id){
  const v=(snapshot.views||{})[id]||{};
+ if(id==="workflow") return renderWorkflow(v);
  if(id==="scanner") return renderScanner(v);
  if(id==="market") return renderMarketDashboard(v);
  if(id==="prediction") return renderPrediction(v);
@@ -8521,6 +10048,7 @@ function select(id){
   RefreshManager.lastViewData[id] = JSON.stringify((snapshot.views||{})[id] || {});
  }
  if(id==="observation") setTimeout(loadObservationData,50);
+ if(id==="workflow") setTimeout(function(){ loadWorkflowData(); drawWorkflowConnectors(); }, 30);
  if(id==="replay"){
   setTimeout(loadReplaySessions,50);
   if((snapshot.views.replay||{}).status === "PLAYING" && !replayTimer) startReplayTimer();
@@ -9553,6 +11081,8 @@ async function refreshSnapshot(){
       }
      } else if (cur === "scanner" && document.getElementById("scanner-view")) {
       updateScannerDOM(snapshot.views.scanner || {});
+     } else if (cur === "workflow" && workflowState.simTime) {
+      // Preserve interactive time-window simulation preview without overwriting from live snapshot
      } else {
       const viewData = snapshot.views[cur];
       const viewDataStr = JSON.stringify(viewData || {});
@@ -9568,6 +11098,7 @@ async function refreshSnapshot(){
          mainEl.innerHTML = '<div class="view active">' + newInner + '</div>';
         }
        }
+       if (cur === "workflow") setTimeout(drawWorkflowConnectors, 25);
       }
      }
     }
@@ -9589,6 +11120,9 @@ window.addEventListener("hashchange", () => {
  if (hash && names.some(x => x[0] === hash) && hash !== active) {
   select(hash);
  }
+});
+window.addEventListener("resize", () => {
+ if (active === "workflow") drawWorkflowConnectors();
 });
 </script>
 </body>

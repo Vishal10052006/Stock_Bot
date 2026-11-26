@@ -220,6 +220,8 @@ class DesktopApplication:
             order.insert(0, ("live_review", "Live Market Review"))
         if include_observation:
             order.append(("observation", "Controlled Observation"))
+        if include_unified:
+            order.append(("workflow", "3D Workflow Flow"))
         if include_health:
             order.append(("health", "System Health"))
         if include_jarvis:
@@ -518,6 +520,10 @@ class DesktopApplication:
             else:
                 from desktop.read_models import build_controlled_observation_workspace
                 views["observation"] = build_controlled_observation_workspace()
+
+        if self.include_unified:
+            from desktop.workflow_read_model import build_daily_workflow_state
+            views["workflow"] = build_daily_workflow_state(snapshot_path=eff_path)
 
         # Preserve exact active view ordering for navigation and views consistency
         ordered_views = {

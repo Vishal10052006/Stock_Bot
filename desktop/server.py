@@ -2665,6 +2665,18 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, health)
                 return
 
+            if route == "/api/workflow":
+                from desktop.workflow_read_model import build_daily_workflow_state
+                query_params = parse_qs(parsed_url.query)
+                sim_time = query_params.get("sim_time", [None])[0]
+                target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
+                wf_state = build_daily_workflow_state(
+                    snapshot_path=target_snap_path,
+                    sim_time=sim_time,
+                )
+                self._send_json(200, wf_state)
+                return
+
             self._send_json(404, {"error": "Route not found"})
         except (BrokenPipeError, ConnectionResetError):
             pass
