@@ -108,9 +108,14 @@ def _format_age(age_sec: float | None) -> str:
     return f"{age_sec / 3600:.1f}h ago"
 
 
-def _resolve_now_ist(now: datetime | None = None, sim_time: str | None = None) -> tuple[datetime, bool]:
-    """Return `(now_ist, is_simulated_time)` supporting optional `HH:MM` preview override."""
-    base = now.astimezone(IST) if now is not None else datetime.now(IST)
+def _resolve_now_ist(now: datetime | None = None, sim_time: str | None = None) -> tuple[datetime, datetime, bool]:
+    """Return `(phase_now_ist, age_ref_ist, is_simulated_time)`.
+
+    When `sim_time` (`HH:MM`) is supplied in interactive preview mode (`now is None`),
+    `phase_now_ist` shifts to the previewed time window while `age_ref_ist` keeps the
+    real wall-clock IST timestamp so live collectors are never falsely marked stale.
+    """
+    real_base = now.astimezone(IST) if now is not None else datetime.now(IST)
     if sim_time:
         parts = sim_time.strip().split(":")
         if len(parts) >= 2:
@@ -118,15 +123,16 @@ def _resolve_now_ist(now: datetime | None = None, sim_time: str | None = None) -
                 hour = max(0, min(23, int(parts[0])))
                 minute = max(0, min(59, int(parts[1])))
                 second = max(0, min(59, int(parts[2]))) if len(parts) >= 3 else 0
-                return base.replace(hour=hour, minute=minute, second=second, microsecond=0), True
+                return real_base.replace(hour=hour, minute=minute, second=second, microsecond=0), real_base, True
             except ValueError:
                 pass
-    return base, False
+    return real_base, real_base, False
 
 
 def _collect_data_collecting_node(
     *,
     now_ist: datetime,
+    age_ref_ist: datetime | None = None,
     is_trading_day: bool,
     in_window: bool,
     past_window: bool,
@@ -139,6 +145,7 @@ def _collect_data_collecting_node(
     snapshot: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """Build Node 1 (09:00-09:15 IST Data Collecting) with clear Working/Not Working status."""
+    ref_now = age_ref_ist or now_ist
     today_str = now_ist.date().isoformat()
     session_id = f"SESSION-{now_ist.strftime('%Y%m%d')}-STAGE-B"
 
@@ -163,21 +170,34 @@ def _collect_data_collecting_node(
         if att_dt and (latest_research_dt is None or att_dt > latest_research_dt):
             latest_research_dt = att_dt
 
-    research_age_sec = _age_seconds(latest_research_dt, now_ist)
+    research_age_sec = _age_seconds(latest_research_dt, ref_now)
     research_working = total_sources > 0 and healthy_sources > 0 and (
         research_age_sec is None or research_age_sec <= 900.0
     )
 
     # 2. Daily Observation Scheduler Daemon Health
-    sched_active = bool(obs_status and obs_status.get("status") == "ACTIVE" and obs_status.get("is_locked"))
-    sched_hb_dt = _parse_iso((obs_status or {}).get("last_heartbeat"))
-    sched_hb_age = _age_seconds(sched_hb_dt, now_ist)
+    # During ACTIVE_OBSERVATION (09:15-15:30), daily_scheduler updates daily_observation_telemetry.json
+    # rather than rewriting daily_observation_status.json, so check the freshest heartbeat across both.
+    telem_pid = (obs_telemetry or {}).get("pid")
+    telem_lifecycle = (obs_telemetry or {}).get("lifecycle_state", "UNKNOWN")
+    sched_active = bool(obs_status and obs_status.get("status") == "ACTIVE" and obs_status.get("is_locked")) or (
+        telem_lifecycle == "ACTIVE_OBSERVATION" and telem_pid is not None
+    )
+    hb_candidates = [
+        _parse_iso((obs_status or {}).get("last_heartbeat")),
+        _parse_iso((obs_telemetry or {}).get("last_transport_heartbeat")),
+        _parse_iso((obs_telemetry or {}).get("last_tick_timestamp")),
+        _parse_iso((obs_telemetry or {}).get("updated_at")),
+    ]
+    valid_hbs = [dt for dt in hb_candidates if dt is not None]
+    sched_hb_dt = max(valid_hbs) if valid_hbs else None
+    sched_hb_age = _age_seconds(sched_hb_dt, ref_now)
     sched_fresh = sched_active and (sched_hb_age is None or sched_hb_age <= 120.0)
 
     # 3. Snapshot Publisher Heartbeat
     pub = (snapshot or {}).get("publisher") or {}
     pub_dt = _parse_iso(pub.get("heartbeat") or pub.get("published_at") or (snapshot or {}).get("timestamp"))
-    pub_age = _age_seconds(pub_dt, now_ist)
+    pub_age = _age_seconds(pub_dt, ref_now)
     pub_working = bool(pub) and (pub_age is None or pub_age <= 180.0)
 
     # 4. Pre-Open & Preflight Checks
@@ -187,7 +207,6 @@ def _collect_data_collecting_node(
     preflight_passed = today_sched_rec.get("preflight_passed")
     preflight_blockers = list(today_sched_rec.get("preflight_blockers") or [])
     telem_conn = (obs_telemetry or {}).get("connection_state", "UNKNOWN")
-    telem_lifecycle = (obs_telemetry or {}).get("lifecycle_state", "UNKNOWN")
     tick_count = int((obs_telemetry or {}).get("tick_count", 0) or 0)
 
     # Clear "Data Collecting Working vs Not Working" verdict
@@ -218,7 +237,8 @@ def _collect_data_collecting_node(
         phase_state = "WAITING"
         window_status_text = "SCHEDULED 09:00 IST"
 
-    token_configured = bool(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip())
+    token_configured = bool(os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()) or telem_conn == "CONNECTED"
+    cred_label = "OK (Env)" if os.getenv("UPSTOX_ACCESS_TOKEN", "").strip() else ("OK (Feed Connected)" if telem_conn == "CONNECTED" else "MISSING")
     broker_locked = os.getenv("STOCK_BOT_LIVE_BROKER_ENABLED", "false").lower() != "true"
 
     subparts = [
@@ -228,14 +248,14 @@ def _collect_data_collecting_node(
             "module": "maahi/lifecycle.py::_run_pre_open",
             "status": "WORKING" if pre_open_outcome == "SUCCESS" else ("BLOCKED" if pre_open_outcome == "FAILED" else ("ACTIVE" if in_window else "STANDBY")),
             "metric": pre_open_outcome or ("IN_PROGRESS" if in_window else "SCHEDULED"),
-            "detail": f"Credentials: {'OK' if token_configured else 'MISSING'} · Clock: Asia/Kolkata · Broker Lock: {'ENFORCED' if broker_locked else 'VIOLATION'}",
+            "detail": f"Credentials: {cred_label} · Clock: Asia/Kolkata · Broker Lock: {'ENFORCED' if broker_locked else 'VIOLATION'}",
         },
         {
             "id": "observation_preflight",
             "name": "8-Point Observation Preflight & Lock",
             "module": "trading/observation/daily_scheduler.py::run_preflight",
             "status": "WORKING" if sched_fresh and preflight_passed is not False else ("BLOCKED" if preflight_passed is False else ("ACTIVE" if sched_fresh else "OFFLINE")),
-            "metric": f"PID {(obs_status or {}).get('pid', '—')} · {_format_age(sched_hb_age)}",
+            "metric": f"PID {(obs_telemetry or {}).get('pid') or (obs_status or {}).get('pid', '—')} · {_format_age(sched_hb_age)}",
             "detail": preflight_blockers[0] if preflight_blockers else f"Daemon locked={bool((obs_status or {}).get('is_locked'))} · State={telem_lifecycle}",
         },
         {
@@ -368,7 +388,11 @@ def _collect_active_market_node(
             "name": "Stage 2 · 1m/5m Candle Aggregator & Integrity",
             "module": "market/candles/multi_timeframe.py",
             "status": _norm_status(candle_sub.get("status"), "STANDBY"),
-            "metric": f"{recv_bars}/{exp_bars} bars · TF {candle_sub.get('timeframe', '5m')}",
+            "metric": (
+                f"{recv_bars}/{exp_bars} bars · TF {candle_sub.get('timeframe', '5m')}"
+                if recv_bars > 0 or not in_window
+                else f"0/{exp_bars} bars (Warming 5m · {tick_count:,} ticks)"
+            ),
             "detail": candle_sub.get("last_failure_reason") or f"Last valid candle: {candle_sub.get('last_valid_candle', '—')}",
         },
         {
@@ -845,19 +869,19 @@ def _compute_power_off_advisory(
         verdict = "DO NOT OFF"
         tone = "red"
         headline = "Active lifecycle job executing — power off would interrupt writes"
-        safe_window = "Wait until active job completes (after 16:35 IST)"
+        safe_window = "Safe after 16:35 IST (post NIGHT_RESEARCH)"
     elif in_pre_open or in_data_collecting:
         safe_to_off = False
         verdict = "DO NOT OFF"
         tone = "red"
         headline = "Pre-Open & Data Collecting window (08:30–09:15 IST)"
-        safe_window = "After 16:35 IST – 08:30 IST next trading day"
+        safe_window = "Safe: 16:35 IST – 08:30 IST"
     elif in_active_market:
         safe_to_off = False
         verdict = "DO NOT OFF"
         tone = "red"
         headline = "Active NSE Market Session running (09:15–15:30 IST)"
-        safe_window = "After 16:35 IST – 08:30 IST next trading day"
+        safe_window = "Safe: 16:35 IST – 08:30 IST"
     elif in_post_market:
         safe_to_off = False
         verdict = "DO NOT OFF"
@@ -910,7 +934,7 @@ def build_daily_workflow_state(
     pdir = Path(paper_dir or "paper/sessions")
     snap_p = Path(snapshot_path) if snapshot_path else (rt / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json")
 
-    now_ist, is_sim_time = _resolve_now_ist(now=now, sim_time=sim_time)
+    now_ist, age_ref_ist, is_sim_time = _resolve_now_ist(now=now, sim_time=sim_time)
     today_date = now_ist.date()
     today_str = today_date.isoformat()
     cur_t = now_ist.time()
@@ -973,6 +997,7 @@ def build_daily_workflow_state(
 
     node1 = _collect_data_collecting_node(
         now_ist=now_ist,
+        age_ref_ist=age_ref_ist,
         is_trading_day=is_trading_day,
         in_window=in_data_collecting,
         past_window=past_data_collecting,

@@ -883,7 +883,7 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 .wf-stage-viewport {
   position: relative;
   width: 100%;
-  height: 730px;
+  height: clamp(470px, 60vh, 660px);
   border-radius: 16px;
   border: 1px solid rgba(0, 255, 136, 0.18);
   background:
@@ -7583,8 +7583,15 @@ function fitWorkflowScale() {
  const vp = document.getElementById("wf-stage-viewport");
  if (!vp) return;
  const w = vp.clientWidth || 1200;
- const base = workflowState.preset === "top" ? 0.72 : workflowState.preset === "steep" ? 0.74 : 0.76;
- const fit = Number(Math.max(0.50, Math.min(base, (w - 48) / 1620)).toFixed(2));
+ const h = vp.clientHeight || 620;
+ const radZ = Math.abs(workflowState.rotZ || 0) * Math.PI / 180;
+ const radX = Math.abs(workflowState.rotX || 0) * Math.PI / 180;
+ const projW = 1360 * Math.cos(radZ) + 920 * Math.sin(radZ);
+ const projH = Math.max(240, (1360 * Math.sin(radZ) + 920 * Math.cos(radZ)) * Math.cos(radX));
+ const fitW = (w - 40) / projW;
+ const fitH = (h - 46) / projH;
+ const maxPreset = workflowState.preset === "flat" ? 0.78 : (workflowState.preset === "steep" ? 0.76 : 0.78);
+ const fit = Number(Math.max(0.42, Math.min(maxPreset, fitW, fitH)).toFixed(2));
  if (fit !== workflowState.scale) {
   workflowState.scale = fit;
   applyWorkflowTransform(false);
@@ -8224,6 +8231,7 @@ function initWorkflowDragHandlers() {
   workflowState.dragBaseRotZ = workflowState.rotZ;
  });
  vp.addEventListener("wheel", (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
   adjustWorkflowZoom(e.deltaY < 0 ? 0.05 : -0.05);
  }, { passive: false });
@@ -8282,6 +8290,7 @@ function renderWorkflow(v) {
    '<button class="wf-pill-btn wf-cam-btn ' + (workflowState.preset === "flat" ? "active" : "") + '" data-preset="flat" onclick="setWorkflowCamera(\'flat\')">Top PCB</button>' +
    '<button class="wf-pill-btn" onclick="adjustWorkflowZoom(0.08)" title="Zoom In">+</button>' +
    '<button class="wf-pill-btn" onclick="adjustWorkflowZoom(-0.08)" title="Zoom Out">−</button>' +
+   '<button class="wf-pill-btn" onclick="setWorkflowCamera(workflowState.preset)" title="Fit & Reset Camera">Fit</button>' +
    '<button class="wf-pill-btn" onclick="loadWorkflowData()">↻ Sync</button>' +
   '</div>' +
  '</div>';
@@ -8343,7 +8352,7 @@ function renderWorkflow(v) {
  ).join("");
 
  const stageHtml = '<div class="wf-stage-viewport" id="wf-stage-viewport">' +
-  '<div class="wf-hud-hint">Drag to Pan · Shift+Drag to Orbit 3D · Scroll to Zoom · Click any 3D Platform or Branch to Inspect</div>' +
+  '<div class="wf-hud-hint">Drag to Pan · Shift+Drag to Orbit 3D · Ctrl+Scroll or +/− to Zoom · Click Platform or Branch to Inspect</div>' +
   '<div class="wf-hud-legend">' +
    '<span style="color:#00ff88;">● WORKING / ACTIVE</span>' +
    '<span style="color:#38bdf8;">● STANDBY</span>' +
