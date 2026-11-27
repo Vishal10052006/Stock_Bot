@@ -125,6 +125,47 @@ def test_canonical_decisions_persisted_to_disk(test_pipeline: AuthoritativeMarke
     dec = lines[0]
     assert dec["symbol"] == "HDFCBANK"
     assert "decision_id" in dec
-    assert "direction" in dec
+    assert dec["direction"] in ("LONG", "SHORT", "NO_TRADE")
     assert "decision_status" in dec
     assert dec["live_broker_locked"] is True
+
+
+def test_phase9_ml_inference_produces_non_fallback_probabilities(test_pipeline: AuthoritativeMarketDataPipeline) -> None:
+    """With >= 21 warmup bars and NIFTY 50 context, real Phase 9 probabilities replace 0.333 fallback."""
+    from datetime import timedelta
+
+    base_ts = datetime(2026, 11, 26, 9, 15, 0, tzinfo=IST)
+    for i in range(25):
+        t = base_ts + timedelta(minutes=5 * i)
+        nifty_c = Candle(
+            symbol="NIFTY 50",
+            exchange="NSE",
+            timeframe_minutes=5,
+            timestamp=t,
+            open=25800.0 + i * 2.0,
+            high=25810.0 + i * 2.0,
+            low=25795.0 + i * 2.0,
+            close=25805.0 + i * 2.0,
+            volume=100000.0 + i * 500.0,
+        )
+        hdfc_c = Candle(
+            symbol="HDFCBANK",
+            exchange="NSE",
+            timeframe_minutes=5,
+            timestamp=t,
+            open=850.0 + i * 0.5,
+            high=852.0 + i * 0.5,
+            low=849.0 + i * 0.5,
+            close=851.0 + i * 0.5,
+            volume=20000.0 + i * 300.0,
+        )
+        test_pipeline._completed_candles.extend([nifty_c, hdfc_c])
+
+    test_pipeline._evaluate_candidate_parity(test_pipeline._completed_candles[-1])
+
+    dec_file = test_pipeline.storage_dir / "canonical_decisions.jsonl"
+    lines = [json.loads(l) for l in dec_file.read_text().splitlines() if l.strip()]
+    last_dec = lines[-1]
+    assert last_dec["symbol"] == "HDFCBANK"
+    assert abs((last_dec["p_long"] + last_dec["p_short"] + last_dec["p_no_edge"]) - 1.0) < 1e-4
+    assert not (last_dec["p_long"] == 0.333 and last_dec["p_short"] == 0.333 and last_dec["p_no_edge"] == 0.334)

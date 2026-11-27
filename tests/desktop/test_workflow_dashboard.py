@@ -245,6 +245,75 @@ def test_data_collecting_not_working_when_collectors_offline(tmp_path: Path) -> 
     assert node1["badge_tone"] == "red"
 
 
+def test_sim_time_does_not_stale_live_collectors_and_telemetry_hb_keeps_preflight_online(
+    populated_runtime, monkeypatch
+) -> None:
+    rt, pdir, snap_path = populated_runtime
+    # Live wall clock is 09:18:50 IST; obs_status heartbeat froze at 09:14:59 before ACTIVE_OBSERVATION,
+    # while daily_observation_telemetry + checkpoints + snapshot updated at 09:18:40 IST.
+    real_now = datetime(2026, 11, 26, 9, 18, 50, tzinfo=IST)
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_now.astimezone(tz) if tz else real_now.replace(tzinfo=None)
+
+    _write_json(
+        rt / "daily_observation_status.json",
+        {
+            "status": "ACTIVE",
+            "pid": 12745,
+            "is_locked": True,
+            "last_heartbeat": "2026-11-26T09:14:59+05:30",
+        },
+    )
+    _write_json(
+        rt / "daily_observation_telemetry.json",
+        {
+            "pid": 12745,
+            "connection_state": "CONNECTED",
+            "lifecycle_state": "ACTIVE_OBSERVATION",
+            "last_transport_heartbeat": "2026-11-26T09:18:45+05:30",
+            "last_tick_timestamp": "2026-11-26T09:18:45+05:30",
+            "tick_count": 2634,
+            "received_bars": 0,
+            "expected_bars": 825,
+            "updated_at": "2026-11-26T09:18:45+05:30",
+        },
+    )
+    _write_json(
+        rt / "research" / "checkpoints.json",
+        {
+            "livemint-markets": {
+                "consecutive_failures": 0,
+                "total_documents_ingested": 31271,
+                "last_attempt_at": "2026-11-26T09:18:20+05:30",
+            },
+        },
+    )
+    snap_existing = json.loads(snap_path.read_text(encoding="utf-8"))
+    snap_existing["timestamp"] = "2026-11-26T09:18:40+05:30"
+    snap_existing["publisher"]["heartbeat"] = "2026-11-26T09:18:40+05:30"
+    _write_json(snap_path, snap_existing)
+
+    monkeypatch.delenv("UPSTOX_ACCESS_TOKEN", raising=False)
+    monkeypatch.setattr("desktop.workflow_read_model.datetime", _FixedDatetime)
+    preview = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=pdir,
+        snapshot_path=snap_path,
+        sim_time="11:30",
+    )
+    assert preview["current_phase_id"] == "active_market"
+    assert preview["data_collecting_working"] is True
+    assert preview["data_collecting_sign"] == "WORKING"
+    n1_subs = {sp["id"]: sp for sp in preview["nodes"][0]["subparts"]}
+    assert n1_subs["observation_preflight"]["status"] == "WORKING"
+    assert n1_subs["internet_news_collector"]["status"] == "WORKING"
+    assert n1_subs["market_feed_warmup"]["status"] == "WORKING"
+    assert "OK (Feed Connected)" in n1_subs["pre_open_orchestrator"]["detail"]
+
+
 def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path) -> None:
     # Ensure base and Jarvis desktop view counts remain untouched
     assert len(DesktopApplication().snapshot().views) == 11
