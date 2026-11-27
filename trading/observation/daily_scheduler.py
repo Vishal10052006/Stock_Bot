@@ -732,11 +732,11 @@ class DailyObservationScheduler:
         uptime = round(time_mod.monotonic() - self._start_monotonic, 1)
         cpu_pct, mem_rss = get_process_resource_metrics()
 
-        # Check stall detection: based on transport heartbeat pulse, not quiet instruments
+        # Check stall detection: only flag stalls during active market observation, never post-market STANDBY
         stalled_seconds = 0.0
         stalled = False
         heartbeat_ref = self._last_heartbeat_time or self._last_tick_time
-        if heartbeat_ref is not None:
+        if heartbeat_ref is not None and lifecycle_state in ("ACTIVE_OBSERVATION", "RECONNECTING"):
             delta_s = (now - heartbeat_ref).total_seconds()
             stalled_seconds = max(0.0, delta_s)
             if delta_s > self._stall_threshold_seconds:

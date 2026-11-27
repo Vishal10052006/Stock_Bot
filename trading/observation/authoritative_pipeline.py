@@ -252,9 +252,36 @@ class AuthoritativeMarketDataPipeline:
         self._start_monotonic = time_mod.monotonic()
         self._start_time = datetime.now(timezone.utc)
         self._is_active = False
+        self._prediction_bundle: dict[str, Any] | None = None
+        self._prediction_bundle_loaded = False
 
         # Recover committed state upon restart (Task 2 Requirement 10)
         self._recover_persisted_state()
+
+    def _get_prediction_bundle(self) -> dict[str, Any] | None:
+        """Lazy-load and SHA-verify the fitted Phase 9 calibrated logistic bundle once."""
+        if self._prediction_bundle_loaded:
+            return self._prediction_bundle
+        self._prediction_bundle_loaded = True
+        artifact_path = Path(
+            os.getenv("STOCK_BOT_MODEL_ARTIFACT", "data/models/phase9/phase9_logistic_v1.pkl")
+        )
+        if not artifact_path.exists():
+            return None
+        try:
+            from ml.prediction.artifacts import load_prediction_artifact
+
+            expected_sha = os.getenv(
+                "STOCK_BOT_MODEL_SHA256",
+                "2e61b7716570e0455959791bf473947f4fefa67325fb6f4230e2ca13edbf0c32",
+            ).strip() or None
+            art, _ = load_prediction_artifact(artifact_path, expected_sha256=expected_sha)
+            if isinstance(art, dict) and all(k in art for k in ("model", "preprocessor")):
+                self._prediction_bundle = art
+        except Exception as exc:
+            logger.warning("Could not load Phase 9 prediction bundle: %s", exc)
+            self._prediction_bundle = None
+        return self._prediction_bundle
 
     @property
     def accepted_tick_count(self) -> int:
@@ -671,6 +698,59 @@ class AuthoritativeMarketDataPipeline:
         else:
             rvol = 1.0
 
+        # Run causal Phase 9 ML inference when warmup history (>= 21 bars) and NIFTY 50 context exist
+        p_long_val: float | None = None
+        p_short_val: float | None = None
+        p_no_edge_val: float | None = None
+        bundle = self._get_prediction_bundle()
+        if bundle is not None and "NIFTY" not in candle.symbol and len(closed_sym_candles) >= 21:
+            nifty_closed = [
+                c for c in self._completed_candles
+                if "NIFTY" in c.symbol and c.timestamp <= candle.timestamp
+            ]
+            if len(nifty_closed) >= 21:
+                try:
+                    import pandas as pd
+                    from trading.ab30_pipeline import build_market_analysis_and_prediction
+
+                    sym_df = pd.DataFrame(c_dicts)
+                    sym_df["timestamp"] = pd.to_datetime(sym_df["timestamp"], utc=True)
+
+                    nifty_dicts = [
+                        {
+                            "timestamp": nc.timestamp.isoformat(),
+                            "open": nc.open,
+                            "high": nc.high,
+                            "low": nc.low,
+                            "close": nc.close,
+                            "volume": nc.volume,
+                        }
+                        for nc in nifty_closed
+                    ]
+                    nifty_df = pd.DataFrame(nifty_dicts)
+                    nifty_df["timestamp"] = pd.to_datetime(nifty_df["timestamp"], utc=True)
+                    nifty_df = nifty_df.sort_values("timestamp", kind="stable").reset_index(drop=True)
+                    ret = nifty_df["close"].pct_change()
+                    nifty_df["return_1"] = ret
+                    nifty_df["return_3"] = nifty_df["close"].pct_change(3)
+                    nifty_df["return_12"] = nifty_df["close"].pct_change(12)
+                    nifty_df["volatility_20"] = ret.rolling(20).std().fillna(0.0)
+
+                    _, pred_ctx = build_market_analysis_and_prediction(
+                        sym_df,
+                        symbol=candle.symbol,
+                        model=bundle["model"],
+                        preprocessor=bundle["preprocessor"],
+                        calibrator=bundle.get("calibrator"),
+                        market_context=nifty_df,
+                    )
+                    probs = pred_ctx.probabilities.iloc[0]
+                    p_long_val = float(probs["LONG_SUCCESS"])
+                    p_short_val = float(probs["SHORT_SUCCESS"])
+                    p_no_edge_val = float(probs["NO_EDGE"])
+                except Exception as exc:
+                    logger.debug("Phase 9 live inference skipped for %s at %s: %s", candle.symbol, candle.timestamp, exc)
+
         # Evaluate Canonical Decision Pipeline for symbol
         canonical_dec = evaluate_canonical_decision(
             symbol=candle.symbol,
@@ -678,6 +758,9 @@ class AuthoritativeMarketDataPipeline:
             candles_5m=c_dicts,
             vwap=vwap,
             rvol=rvol,
+            p_long=p_long_val,
+            p_short=p_short_val,
+            p_no_edge=p_no_edge_val,
             as_of=candle.timestamp,
         )
 
