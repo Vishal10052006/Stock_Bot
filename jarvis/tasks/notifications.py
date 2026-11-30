@@ -6,12 +6,15 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 import hashlib
+import html
 import json
 from pathlib import Path
+import os
 import re
 import sqlite3
 from threading import RLock
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
+import urllib.request
 import uuid
 
 from jarvis.config import DEFAULT_NOTIFICATION_DB_PATH
@@ -526,6 +529,96 @@ class PersistentNotificationStore:
 
 
 NotificationStore = PersistentNotificationStore
+
+
+def _default_http_post(url: str, payload: bytes, timeout_seconds: float) -> int:
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "StockBot-Notifier/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        return int(getattr(resp, "status", 200))
+
+
+class TelegramBotSink:
+    """Delivers selected notifications to Telegram via the official Bot API."""
+
+    def __init__(
+        self,
+        bot_token: str,
+        chat_id: str,
+        *,
+        enabled: bool = True,
+        allowed_types: Sequence[NotificationType] | None = None,
+        timeout_seconds: float = 10.0,
+        api_base_url: str = "https://api.telegram.org",
+        transport: Callable[[str, bytes, float], int] | None = None,
+    ) -> None:
+        self._bot_token = bot_token.strip()
+        self._chat_id = str(chat_id).strip()
+        self._enabled = bool(enabled)
+        self._allowed_types = frozenset(
+            allowed_types
+            if allowed_types is not None
+            else (NotificationType.DECISION_ALERT, NotificationType.MARKET_ALERT)
+        )
+        self._timeout_seconds = float(timeout_seconds)
+        self._api_base_url = api_base_url.rstrip("/")
+        self._transport = transport or _default_http_post
+
+    @classmethod
+    def from_env(cls) -> TelegramBotSink | None:
+        """Build a Telegram sink from environment variables if configured and enabled."""
+        enabled_raw = os.environ.get("STOCK_BOT_TELEGRAM_ENABLED", "true").strip().lower()
+        if enabled_raw in {"0", "false", "no", "off"}:
+            return None
+        bot_token = (
+            os.environ.get("TELEGRAM_BOT_TOKEN")
+            or os.environ.get("STOCK_BOT_TELEGRAM_BOT_TOKEN")
+            or ""
+        ).strip()
+        chat_id = (
+            os.environ.get("TELEGRAM_CHAT_ID")
+            or os.environ.get("STOCK_BOT_TELEGRAM_CHAT_ID")
+            or ""
+        ).strip()
+        if not bot_token or not chat_id:
+            return None
+        return cls(bot_token=bot_token, chat_id=chat_id, enabled=True)
+
+    def deliver(self, notification: Notification) -> bool:
+        if not self._enabled or not self._bot_token or not self._chat_id:
+            return False
+        if notification.metadata.get("telegram") is False:
+            return False
+        if (
+            notification.notification_type not in self._allowed_types
+            and notification.metadata.get("telegram") is not True
+        ):
+            return False
+
+        title_escaped = html.escape(notification.title)
+        msg_escaped = html.escape(notification.message)
+        text = f"<b>{title_escaped}</b>\n{msg_escaped}".strip()
+        payload = json.dumps(
+            {
+                "chat_id": self._chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+        ).encode("utf-8")
+        url = f"{self._api_base_url}/bot{self._bot_token}/sendMessage"
+        try:
+            status = self._transport(url, payload, self._timeout_seconds)
+            return 200 <= int(status) < 300
+        except Exception:
+            return False
 
 
 class NotificationManager:
