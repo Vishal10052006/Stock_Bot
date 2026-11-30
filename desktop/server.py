@@ -161,6 +161,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
     scheduler_adapter: Any | None = None
     memory_service: Any | None = None
     notification_sink: Any | None = None
+    accept_trade_notifier: Any | None = None
     stt_service: Any | None = None
     tts_service: Any | None = None
     max_image_upload_bytes: int = DEFAULT_MAX_IMAGE_UPLOAD_BYTES
@@ -683,7 +684,13 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     timeframe=tf_param,
                     observed_at=resolved_obs_at,
                 )
-                self._send_json(200, market_state.as_dict())
+                market_payload = market_state.as_dict()
+                if self.accept_trade_notifier is not None:
+                    try:
+                        self.accept_trade_notifier.process_market_state(market_payload)
+                    except Exception:
+                        pass
+                self._send_json(200, market_payload)
                 return
 
             if route == "/api/market/pinned":
@@ -3506,6 +3513,44 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(503, {"error": "Notification sink unavailable"})
                 return
 
+            if route == "/api/notifications/test-telegram":
+                import uuid
+                from jarvis.tasks.notifications import (
+                    Notification,
+                    NotificationSeverity,
+                    NotificationType,
+                    TelegramBotSink,
+                )
+
+                sink = TelegramBotSink.from_env()
+                if sink is None:
+                    self._send_json(
+                        400,
+                        {
+                            "ok": False,
+                            "error": "Telegram not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.",
+                        },
+                    )
+                    return
+
+                payload = self._request_json()
+                test_msg = str(
+                    payload.get("message")
+                    or "Test alert from STOCK_BOT: Telegram ACCEPT TRADE notifications are active."
+                ).strip()
+                notif = Notification(
+                    notification_id=f"notif_{uuid.uuid4().hex[:12]}",
+                    notification_type=NotificationType.DECISION_ALERT,
+                    severity=NotificationSeverity.INFO,
+                    title="STOCK_BOT TELEGRAM TEST",
+                    message=test_msg,
+                    timestamp=datetime.now(timezone.utc),
+                    metadata={"telegram": True, "test": True},
+                )
+                delivered = sink.deliver(notif)
+                self._send_json(200 if delivered else 502, {"ok": delivered, "notification": notif.as_dict()})
+                return
+
             if route == "/api/review":
                 payload = self._request_json()
                 action = str(payload.get("action", "")).strip().upper()
@@ -4205,6 +4250,7 @@ def create_desktop_server(
     scheduler_adapter: Any | None = None,
     memory_service: Any | None = None,
     notification_sink: Any | None = None,
+    accept_trade_notifier: Any | None = None,
     stt_service: Any | None = None,
     tts_service: Any | None = None,
     voice_session_manager: Any | None = None,
@@ -4419,6 +4465,17 @@ def create_desktop_server(
         except Exception:
             pass
 
+    active_accept_notifier = accept_trade_notifier
+    if active_accept_notifier is None and active_task_svc is not None:
+        notif_mgr_ref = getattr(active_task_svc, "_notification_manager", None)
+        if notif_mgr_ref is not None:
+            try:
+                from desktop.accept_trade_notifier import AcceptTradeNotifier
+
+                active_accept_notifier = AcceptTradeNotifier(notif_mgr_ref)
+            except Exception:
+                active_accept_notifier = None
+
     handler_class = type(
         "ConfiguredDesktopHandler",
         (DesktopHandler,),
@@ -4433,6 +4490,7 @@ def create_desktop_server(
             "scheduler_adapter": scheduler_adapter,
             "memory_service": active_mem_svc,
             "notification_sink": active_notif_sink,
+            "accept_trade_notifier": active_accept_notifier,
             "stt_service": stt_service,
             "tts_service": tts_service,
             "voice_session_manager": voice_session_manager,
@@ -4507,7 +4565,11 @@ if __name__ == "__main__":
     from jarvis.system import TelemetryConfig, TelemetryService
     from jarvis.tasks.daemon import BackgroundTaskDaemon, TaskDaemonConfig
     from jarvis.tasks.journal import TaskJournal
-    from jarvis.tasks.notifications import NotificationManager, PersistentNotificationStore
+    from jarvis.tasks.notifications import (
+        NotificationManager,
+        PersistentNotificationStore,
+        TelegramBotSink,
+    )
     from jarvis.tasks.service import TaskService
 
     parser = argparse.ArgumentParser(description="Run Jarvis Desktop Server")
@@ -4530,7 +4592,14 @@ if __name__ == "__main__":
     mem_svc = MemoryService(store=mem_store, audit_log=audit)
     journal = TaskJournal(DEFAULT_TASK_DB_PATH)
     notif_store = PersistentNotificationStore(DEFAULT_NOTIFICATION_DB_PATH)
-    notif_mgr = NotificationManager(sinks=[notif_store])
+    notif_sinks: list[Any] = [notif_store]
+    telegram_sink = TelegramBotSink.from_env()
+    if telegram_sink is not None:
+        notif_sinks.append(telegram_sink)
+        print("Telegram ACCEPT TRADE notifications: ENABLED")
+    else:
+        print("Telegram ACCEPT TRADE notifications: disabled (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env to enable)")
+    notif_mgr = NotificationManager(sinks=notif_sinks)
     task_svc = TaskService(journal=journal, audit_log=audit, notification_manager=notif_mgr)
     orch = JarvisOrchestrator(
         tool_registry=tools,
@@ -4570,6 +4639,9 @@ if __name__ == "__main__":
         audit_log=audit,
         monitoring=monitoring_rt,
     )
+    from desktop.accept_trade_notifier import AcceptTradeNotifier
+
+    accept_notifier = AcceptTradeNotifier(notif_mgr)
     server = create_desktop_server(
         host=args.host,
         port=args.port,
@@ -4581,6 +4653,7 @@ if __name__ == "__main__":
         task_daemon=daemon,
         memory_service=mem_svc,
         notification_sink=notif_store,
+        accept_trade_notifier=accept_notifier,
         telemetry_service=telem_svc,
         journal_path=DEFAULT_JOURNAL_PATH if DEFAULT_JOURNAL_PATH.exists() else None,
         timeline_reader=timeline_reader,
@@ -4588,12 +4661,47 @@ if __name__ == "__main__":
         monitoring_runtime=monitoring_rt,
         screen_service=get_shared_screen_service(),
     )
+
+    import threading
+
+    stop_accept_watcher = threading.Event()
+
+    def _accept_trade_watch_loop() -> None:
+        from desktop.read_models import build_market_dashboard
+
+        last_obs_key: Any = None
+        while not stop_accept_watcher.wait(5.0):
+            try:
+                snap_data, _ = bridge.read_snapshot()
+                if not isinstance(snap_data, dict):
+                    continue
+                obs_key = snap_data.get("observed_at") or snap_data.get("timestamp")
+                if obs_key is not None and obs_key == last_obs_key:
+                    continue
+                last_obs_key = obs_key
+                market_state = build_market_dashboard(
+                    market=snap_data,
+                    monitoring=monitoring_rt,
+                    observed_at=obs_key,
+                )
+                accept_notifier.process_market_state(market_state.as_dict())
+            except Exception:
+                pass
+
+    accept_watcher_thread = threading.Thread(
+        target=_accept_trade_watch_loop,
+        name="accept-trade-telegram-watcher",
+        daemon=True,
+    )
+    accept_watcher_thread.start()
+
     print(f"Jarvis Desktop Server running at http://{args.host}:{args.port}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down server...")
     finally:
+        stop_accept_watcher.set()
         daemon.stop(timeout=5.0)
         server.server_close()
 
