@@ -40,9 +40,11 @@ from trade_intelligence.pattern_detection import RepeatedMistakeDetector
 logger = logging.getLogger(__name__)
 
 DEFAULT_RUNTIME_DIR = Path(".stock_bot_runtime/autonomous_learning")
+DEFAULT_LIVE_DATASETS_DIR = Path(".stock_bot_runtime/live_datasets")
 DEFAULT_ACCEPTED_TRADES_PATH = Path(".stock_bot_runtime/journal/accepted_trades/accepted_trades.jsonl")
 DEFAULT_OUTCOME_EXPERIENCES_PATH = Path(".stock_bot_runtime/outcome_detection/learning_experiences.jsonl")
-DEFAULT_BACKTEST_DATASET_PATH = Path("data/paper/strategy_ready_20260803_20260915.parquet")
+DEFAULT_BACKTEST_DATASET_PATH = Path("data/paper/strategy_ready_20260803_20260915_v2.parquet")
+DEFAULT_FALLBACK_DATASET_PATH = Path("data/paper/strategy_ready_20260803_20260915.parquet")
 
 ADVERSE_KEYWORDS = (
     "slump", "crash", "plunge", "downgrade", "penalty", "fraud", "sebi notice",
@@ -142,21 +144,27 @@ class AutonomousBackgroundLearner:
         accepted_trades_path: Path | str | None = None,
         outcome_experiences_path: Path | str | None = None,
         dataset_path: Path | str | None = None,
+        live_datasets_dir: Path | str | None = None,
         experience_memory: ExperienceLearningMemory | None = None,
         mistake_detector: RepeatedMistakeDetector | None = None,
         news_fetcher: Callable[[Sequence[str]], list[dict[str, Any]]] | None = None,
         strategy_suite: Sequence[StrategySpec] | None = None,
         friction_bps: float = 14.0,
+        max_internet_symbols: int = 25,
     ) -> None:
         self.runtime_dir = Path(runtime_dir or DEFAULT_RUNTIME_DIR)
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
         self.status_path = self.runtime_dir / "status.json"
         self.state_path = self.runtime_dir / "learner_state.json"
         self.internet_insights_path = self.runtime_dir / "internet_insights.jsonl"
+        self.symbol_risk_path = self.runtime_dir / "symbol_risk_adjustments.json"
 
         self.accepted_trades_path = Path(accepted_trades_path or DEFAULT_ACCEPTED_TRADES_PATH)
         self.outcome_experiences_path = Path(outcome_experiences_path or DEFAULT_OUTCOME_EXPERIENCES_PATH)
+        self._explicit_dataset_path = Path(dataset_path) if dataset_path is not None else None
         self.dataset_path = Path(dataset_path or DEFAULT_BACKTEST_DATASET_PATH)
+        self.live_datasets_dir = Path(live_datasets_dir or DEFAULT_LIVE_DATASETS_DIR)
+        self.max_internet_symbols = max(1, int(max_internet_symbols))
 
         self.experience_memory = experience_memory or ExperienceLearningMemory()
         self.mistake_detector = mistake_detector or RepeatedMistakeDetector()
@@ -243,10 +251,18 @@ class AutonomousBackgroundLearner:
             internet_summary = (
                 self._learn_from_internet(target_symbols)
                 if include_internet
-                else {"status": "SKIPPED", "fetched_count": 0, "new_insights": 0, "symbol_bias": {}, "recent_headlines": []}
+                else {
+                    "status": "SKIPPED",
+                    "fetched_count": 0,
+                    "new_insights": 0,
+                    "symbol_bias": {},
+                    "symbol_risk_adjustments": {},
+                    "recent_headlines": [],
+                }
             )
             outcome_summary = self._learn_from_trade_outcomes()
-            backtest_results = self._run_multi_strategy_backtests(market_df=market_df)
+            resolved_df, dataset_info = self._resolve_market_dataframe(market_df=market_df)
+            backtest_results = self._run_multi_strategy_backtests(market_df=resolved_df)
             selection = self._select_best_strategies(
                 backtest_results=backtest_results,
                 outcome_summary=outcome_summary,
@@ -268,6 +284,7 @@ class AutonomousBackgroundLearner:
                 "started_at": started_at.isoformat(),
                 "completed_at": completed_at.isoformat(),
                 "duration_ms": round((completed_at - started_at).total_seconds() * 1000.0, 2),
+                "dataset_info": dataset_info,
                 "internet_learning": internet_summary,
                 "sl_target_learning": outcome_summary,
                 "backtest_leaderboard": selection["leaderboard"],
@@ -284,13 +301,14 @@ class AutonomousBackgroundLearner:
     # ------------------------------------------------------------------
 
     def _learn_from_internet(self, symbols: Sequence[str]) -> dict[str, Any]:
-        """Fetch internet RSS/news feeds and extract symbol catalysts and shock signals."""
+        """Fetch internet RSS/news feeds, classify catalysts/events, and derive symbol risk adjustments."""
         raw_items: list[dict[str, Any]] = []
         errors: list[str] = []
+        scoped_symbols = tuple(dict.fromkeys(str(s).strip().upper() for s in symbols if str(s).strip()))[: self.max_internet_symbols]
 
         if self._custom_news_fetcher is not None:
             try:
-                raw_items = list(self._custom_news_fetcher(symbols))
+                raw_items = list(self._custom_news_fetcher(scoped_symbols))
             except Exception as exc:
                 errors.append(str(exc))
         else:
@@ -299,11 +317,11 @@ class AutonomousBackgroundLearner:
 
                 end_dt = datetime.now(timezone.utc)
                 start_dt = end_dt - timedelta(days=7)
-                providers = get_default_indian_news_providers(symbols[:6])
+                providers = get_default_indian_news_providers(scoped_symbols)
                 for provider in providers:
                     try:
-                        docs = provider.fetch(symbols=tuple(symbols[:6]), start=start_dt, end=end_dt)
-                        for doc in docs[:8]:
+                        docs = provider.fetch(symbols=scoped_symbols, start=start_dt, end=end_dt)
+                        for doc in docs[:15]:
                             raw_items.append({
                                 "title": getattr(doc, "title", ""),
                                 "summary": getattr(doc, "summary", "") or getattr(doc, "content", "")[:240],
@@ -317,28 +335,62 @@ class AutonomousBackgroundLearner:
             except Exception as exc:
                 errors.append(str(exc))
 
+        extractor = None
+        try:
+            from research.events.extractor import FinancialEventExtractor
+            extractor = FinancialEventExtractor()
+        except Exception:
+            extractor = None
+
         seen_hashes: set[str] = set(self._state.get("seen_news_hashes", []))
         new_insights: list[dict[str, Any]] = []
         symbol_scores: dict[str, list[float]] = {}
+        symbol_catalysts: dict[str, list[str]] = {}
 
         for item in raw_items:
             title = str(item.get("title", "")).strip()
             if not title:
                 continue
             digest = hashlib.sha256(title.lower().encode("utf-8")).hexdigest()[:16]
-            text_lower = f"{title} {item.get('summary', '')}".lower()
+            summary = str(item.get("summary", "") or "")
+            text_lower = f"{title} {summary}".lower()
 
             bull_hits = sum(1 for kw in BULLISH_KEYWORDS if kw in text_lower)
             bear_hits = sum(1 for kw in ADVERSE_KEYWORDS if kw in text_lower)
             sentiment_score = float(bull_hits - bear_hits)
 
             matched_syms = [str(s).upper() for s in item.get("symbols", []) if s]
-            for sym in symbols:
-                if sym.upper() in title.upper() and sym.upper() not in matched_syms:
-                    matched_syms.append(sym.upper())
+            for sym in scoped_symbols:
+                if sym in title.upper() and sym not in matched_syms:
+                    matched_syms.append(sym)
+
+            extracted_events: list[str] = []
+            if extractor is not None:
+                try:
+                    from research.contracts.models import ResearchDocument
+                    now_utc = datetime.now(timezone.utc)
+                    doc = ResearchDocument(
+                        document_id=f"NETDOC-{digest}",
+                        source_id=str(item.get("source_id", "internet")),
+                        url=str(item.get("url", "") or f"https://local.news/{digest}"),
+                        title=title,
+                        content=f"{title}\n{summary}".strip(),
+                        published_at=now_utc,
+                        available_at=now_utc,
+                        symbols=tuple(matched_syms),
+                    )
+                    events = extractor.extract(doc)
+                    for ev in events:
+                        ev_name = getattr(getattr(ev, "event_type", None), "value", str(getattr(ev, "event_type", "")))
+                        if ev_name:
+                            extracted_events.append(ev_name)
+                except Exception:
+                    pass
 
             for sym in matched_syms or ["MARKET"]:
                 symbol_scores.setdefault(sym, []).append(sentiment_score)
+                if extracted_events:
+                    symbol_catalysts.setdefault(sym, []).extend(extracted_events)
 
             if digest not in seen_hashes:
                 seen_hashes.add(digest)
@@ -349,6 +401,7 @@ class AutonomousBackgroundLearner:
                     "url": item.get("url", ""),
                     "symbols": matched_syms or ["MARKET"],
                     "sentiment_score": sentiment_score,
+                    "catalyst_events": sorted(set(extracted_events)),
                     "bias": "BULLISH" if sentiment_score > 0 else ("ADVERSE" if sentiment_score < 0 else "NEUTRAL"),
                     "ingested_at": datetime.now(timezone.utc).isoformat(),
                 }
@@ -365,16 +418,75 @@ class AutonomousBackgroundLearner:
             for sym, scores in symbol_scores.items()
             if scores
         }
+        symbol_risk_adjustments = self._build_symbol_risk_adjustments(symbol_bias, symbol_catalysts)
+        self._save_symbol_risk_adjustments(symbol_risk_adjustments)
 
         recent_headlines = self._read_recent_jsonl(self.internet_insights_path, limit=8)
         return {
             "status": "OK" if raw_items or not errors else "OFFLINE_DEGRADED",
+            "symbols_scanned": len(scoped_symbols),
             "fetched_count": len(raw_items),
             "new_insights": len(new_insights),
             "total_stored_insights": self._count_jsonl(self.internet_insights_path),
             "symbol_bias": symbol_bias,
+            "symbol_risk_adjustments": symbol_risk_adjustments,
             "recent_headlines": recent_headlines,
             "errors": errors[:3],
+        }
+
+    @staticmethod
+    def _build_symbol_risk_adjustments(
+        symbol_bias: Mapping[str, float],
+        symbol_catalysts: Mapping[str, Sequence[str]],
+    ) -> dict[str, dict[str, Any]]:
+        """Translate internet sentiment & catalysts into actionable sizing/SL/veto multipliers."""
+        adjustments: dict[str, dict[str, Any]] = {}
+        for sym, bias in symbol_bias.items():
+            catalysts = sorted(set(symbol_catalysts.get(sym, ())))
+            if bias <= -2.0:
+                size_mult, sl_factor, veto = 0.0, 0.50, True
+            elif bias < 0.0:
+                size_mult, sl_factor, veto = 0.50, 0.75, False
+            elif bias >= 1.5:
+                size_mult, sl_factor, veto = 1.15, 1.00, False
+            else:
+                size_mult, sl_factor, veto = 1.00, 1.00, False
+
+            adjustments[sym] = {
+                "symbol": sym,
+                "bias": bias,
+                "position_size_multiplier": size_mult,
+                "sl_tightening_factor": sl_factor,
+                "veto_new_longs": veto,
+                "catalyst_events": catalysts,
+            }
+        return adjustments
+
+    def _save_symbol_risk_adjustments(self, adjustments: Mapping[str, Any]) -> None:
+        payload = {
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "adjustments": dict(adjustments),
+        }
+        self.symbol_risk_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    def get_symbol_risk_adjustment(self, symbol: str) -> dict[str, Any]:
+        """Return the latest internet-derived risk adjustment for a symbol."""
+        norm = symbol.strip().upper()
+        if self.symbol_risk_path.exists():
+            try:
+                data = json.loads(self.symbol_risk_path.read_text(encoding="utf-8"))
+                adj = data.get("adjustments", {}).get(norm)
+                if isinstance(adj, dict):
+                    return adj
+            except Exception:
+                pass
+        return {
+            "symbol": norm,
+            "bias": 0.0,
+            "position_size_multiplier": 1.0,
+            "sl_tightening_factor": 1.0,
+            "veto_new_longs": False,
+            "catalyst_events": [],
         }
 
     # ------------------------------------------------------------------
@@ -535,17 +647,88 @@ class AutonomousBackgroundLearner:
     # 3. Multi-Strategy Backtesting
     # ------------------------------------------------------------------
 
+    def ingest_market_data(self, new_bars: pd.DataFrame) -> Path:
+        """Append new session bars to the rolling live dataset so backtests adapt to recent regimes."""
+        if new_bars is None or new_bars.empty:
+            raise ValueError("new_bars must be a non-empty DataFrame")
+        self.live_datasets_dir.mkdir(parents=True, exist_ok=True)
+        rolling_path = self.live_datasets_dir / "rolling_market_data.parquet"
+        if rolling_path.exists():
+            existing = pd.read_parquet(rolling_path)
+            combined = pd.concat([existing, new_bars], ignore_index=True)
+        else:
+            combined = new_bars.copy()
+        if "symbol" in combined.columns and "timestamp" in combined.columns:
+            combined = combined.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
+            combined = combined.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
+        combined.to_parquet(rolling_path, index=False)
+        return rolling_path
+
+    def _resolve_market_dataframe(
+        self,
+        *,
+        market_df: pd.DataFrame | None = None,
+    ) -> tuple[pd.DataFrame | None, dict[str, Any]]:
+        """Discover and merge historical + live rolling datasets dynamically."""
+        if market_df is not None:
+            info = self._summarize_dataframe(market_df, sources=["in_memory_dataframe"])
+            return market_df, info
+
+        candidate_paths: list[Path] = []
+        if self._explicit_dataset_path is not None:
+            if self._explicit_dataset_path.exists():
+                candidate_paths.append(self._explicit_dataset_path)
+        else:
+            if self.dataset_path.exists():
+                candidate_paths.append(self.dataset_path)
+            elif DEFAULT_FALLBACK_DATASET_PATH.exists():
+                candidate_paths.append(DEFAULT_FALLBACK_DATASET_PATH)
+
+        if self.live_datasets_dir.exists():
+            live_parquets = sorted(self.live_datasets_dir.glob("*.parquet"), key=lambda p: p.stat().st_mtime)
+            candidate_paths.extend(p for p in live_parquets if p not in candidate_paths)
+
+        frames: list[pd.DataFrame] = []
+        used_sources: list[str] = []
+        for path in candidate_paths:
+            try:
+                part = pd.read_parquet(path)
+                if part is not None and not part.empty and {"symbol", "timestamp", "close"}.issubset(part.columns):
+                    frames.append(part)
+                    used_sources.append(str(path))
+            except Exception as exc:
+                logger.warning("Skipping unreadable backtest dataset %s: %s", path, exc)
+
+        if not frames:
+            return None, {"sources": [], "rows": 0, "symbols": 0, "start": None, "end": None}
+
+        combined = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+        combined = combined.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
+        combined = combined.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
+        return combined, self._summarize_dataframe(combined, sources=used_sources)
+
+    @staticmethod
+    def _summarize_dataframe(df: pd.DataFrame, *, sources: list[str]) -> dict[str, Any]:
+        start_ts = str(df["timestamp"].min()) if "timestamp" in df.columns and not df.empty else None
+        end_ts = str(df["timestamp"].max()) if "timestamp" in df.columns and not df.empty else None
+        n_syms = int(df["symbol"].nunique()) if "symbol" in df.columns else 0
+        return {
+            "sources": sources,
+            "rows": int(len(df)),
+            "symbols": n_syms,
+            "start": start_ts,
+            "end": end_ts,
+        }
+
     def _run_multi_strategy_backtests(
         self,
         *,
         market_df: pd.DataFrame | None = None,
     ) -> list[dict[str, Any]]:
-        """Backtest all candidate strategies across available historical data with 14.0 bps friction."""
+        """Backtest all candidate strategies across dynamically resolved market data with 14.0 bps friction."""
         df = market_df
         if df is None:
-            if not self.dataset_path.exists():
-                return []
-            df = pd.read_parquet(self.dataset_path)
+            df, _ = self._resolve_market_dataframe(market_df=None)
 
         if df is None or df.empty:
             return []
@@ -558,7 +741,7 @@ class AutonomousBackgroundLearner:
         return results
 
     def _simulate_strategy(self, df: pd.DataFrame, spec: StrategySpec) -> dict[str, Any]:
-        """Simulate a strategy deterministically with SL, Target, max-hold exit, and 14 bps friction."""
+        """Simulate a strategy deterministically using intrabar High/Low (or ATR conservative) + gap slippage."""
         friction_frac = self.friction_bps / 10_000.0
         capital = 100_000.0
         equity = capital
@@ -570,8 +753,17 @@ class AutonomousBackgroundLearner:
         target_hits = 0
         regime_stats: dict[str, dict[str, float]] = {}
 
+        has_ohlc = {"high", "low"}.issubset(df.columns)
+        has_open = "open" in df.columns
+        has_atr = "atr_14" in df.columns
+        sim_mode = "INTRABAR_OHLC" if has_ohlc else ("ATR_CONSERVATIVE" if has_atr else "CLOSE_ONLY")
+
         for _, sym_df in df.groupby("symbol", sort=False):
             closes = sym_df["close"].to_numpy(dtype=float)
+            opens = sym_df["open"].to_numpy(dtype=float) if has_open else closes
+            highs = sym_df["high"].to_numpy(dtype=float) if has_ohlc else closes
+            lows = sym_df["low"].to_numpy(dtype=float) if has_ohlc else closes
+            atrs = sym_df["atr_14"].to_numpy(dtype=float) if has_atr else np.zeros(len(closes))
             regimes = sym_df["regime"].astype(str).to_numpy() if "regime" in sym_df.columns else np.array(["UNKNOWN"] * len(closes))
             probs = sym_df["regime_probability"].to_numpy(dtype=float) if "regime_probability" in sym_df.columns else np.ones(len(closes))
             vwap_dist = sym_df["vwap_distance_pct"].to_numpy(dtype=float) if "vwap_distance_pct" in sym_df.columns else np.zeros(len(closes))
@@ -608,18 +800,42 @@ class AutonomousBackgroundLearner:
                 hit_type = "TIME"
 
                 for j in range(i + 1, exit_idx + 1):
-                    step_ret = ((closes[j] - entry_px) / entry_px) * signal_dir
-                    if step_ret <= -spec.stop_loss_pct:
+                    # 1. Check opening gap beyond SL (no artificial clamping of gap losses)
+                    gap_ret = ((opens[j] - entry_px) / entry_px) * signal_dir
+                    if gap_ret <= -spec.stop_loss_pct:
+                        raw_ret = gap_ret
+                        hit_type = "SL"
+                        exit_idx = j
+                        break
+
+                    # 2. Intrabar adverse/favorable excursion
+                    if has_ohlc:
+                        adverse_px = lows[j] if signal_dir > 0 else highs[j]
+                        favorable_px = highs[j] if signal_dir > 0 else lows[j]
+                    elif has_atr:
+                        # Conservative intrabar wick estimate when only close + atr_14 exist
+                        wick = 0.25 * max(0.0, float(atrs[j]))
+                        adverse_px = (closes[j] - wick) if signal_dir > 0 else (closes[j] + wick)
+                        favorable_px = closes[j]
+                    else:
+                        adverse_px = closes[j]
+                        favorable_px = closes[j]
+
+                    adverse_ret = ((adverse_px - entry_px) / entry_px) * signal_dir
+                    favorable_ret = ((favorable_px - entry_px) / entry_px) * signal_dir
+
+                    # Worst-case conservative ordering: SL checked before Target on the same bar
+                    if adverse_ret <= -spec.stop_loss_pct:
                         raw_ret = -spec.stop_loss_pct
                         hit_type = "SL"
                         exit_idx = j
                         break
-                    if step_ret >= spec.target_pct:
+                    if favorable_ret >= spec.target_pct:
                         raw_ret = spec.target_pct
                         hit_type = "TARGET"
                         exit_idx = j
                         break
-                    raw_ret = step_ret
+                    raw_ret = ((closes[j] - entry_px) / entry_px) * signal_dir
 
                 net_ret = raw_ret - friction_frac
                 r_mult = net_ret / spec.stop_loss_pct if spec.stop_loss_pct > 0 else 0.0
@@ -667,6 +883,7 @@ class AutonomousBackgroundLearner:
             "setup_family": spec.setup_family,
             "description": spec.description,
             "preferred_regime": spec.preferred_regime,
+            "simulation_mode": sim_mode,
             "stop_loss_pct": round(spec.stop_loss_pct * 100.0, 2),
             "target_pct": round(spec.target_pct * 100.0, 2),
             "total_trades": total_trades,
