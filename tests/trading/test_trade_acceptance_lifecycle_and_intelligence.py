@@ -433,3 +433,35 @@ class TestDesktopServerApiIntegration:
         assert "renderTargetReportHTML" in html
         assert "setLifecycleTab" in html
         assert "toggleTradeAudit" in html
+
+
+def test_pre_entry_historical_tick_is_ignored(tmp_path: Path):
+    svc = TradeLifecycleService(storage_dir=tmp_path)
+    trade = svc.accept_trade(
+        {
+            "symbol": "HDFCBANK",
+            "direction": "SHORT",
+            "entry": 862.98,
+            "stop_loss": 867.72,
+            "target_1": 858.24,
+            "target_2": 853.50,
+            "setup_status": "CONFIRMED SETUP",
+        },
+        execution_details={
+            "actual_entry_price": 862.98,
+            "actual_quantity": 100.0,
+            "executed_at": "2026-12-01T04:25:04+00:00",
+        },
+    )
+    # A stale historical tick from weeks earlier (even if below target_2) must be ignored
+    updated = svc.update_price_and_evaluate(
+        "HDFCBANK",
+        810.50,
+        timestamp="2026-11-12T10:00:00+05:30",
+    )
+    assert updated == []
+    active = [t for t in svc.get_active_trades() if t.trade_id == trade.trade_id]
+    assert len(active) == 1
+    assert active[0].current_trade_status == TradeLifecycleStatus.ACCEPTED
+    assert active[0].target_hit_report is None
+

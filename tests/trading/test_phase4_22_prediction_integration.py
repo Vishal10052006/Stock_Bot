@@ -169,3 +169,92 @@ def test_phase9_ml_inference_produces_non_fallback_probabilities(test_pipeline: 
     assert last_dec["symbol"] == "HDFCBANK"
     assert abs((last_dec["p_long"] + last_dec["p_short"] + last_dec["p_no_edge"]) - 1.0) < 1e-4
     assert not (last_dec["p_long"] == 0.333 and last_dec["p_short"] == 0.333 and last_dec["p_no_edge"] == 0.334)
+
+
+def test_c9_unconstrained_clearance_not_coerced_to_zero_and_telemetry_persists(
+    test_pipeline: AuthoritativeMarketDataPipeline,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """None obstacle_clearance_r (open air) must pass C9 >= 2.0R and not be erased by later TCS bars."""
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from trading.market_structure.contracts import MarketStructureDecisionStatus
+
+    base_ts = datetime(2026, 12, 3, 9, 15, 0, tzinfo=IST)
+    for i in range(25):
+        t = base_ts + timedelta(minutes=5 * i)
+        test_pipeline._completed_candles.append(
+            Candle(
+                symbol="NIFTY 50",
+                exchange="NSE",
+                timeframe_minutes=5,
+                timestamp=t,
+                open=25800.0,
+                high=25810.0,
+                low=25795.0,
+                close=25805.0,
+                volume=100000.0,
+            )
+        )
+        test_pipeline._completed_candles.append(
+            Candle(
+                symbol="HDFCBANK",
+                exchange="NSE",
+                timeframe_minutes=5,
+                timestamp=t,
+                open=1600.0 + i * 2.0,
+                high=1602.0 + i * 2.0,
+                low=1599.0 + i * 2.0,
+                close=1601.0 + i * 2.0,
+                volume=20000.0 + i * 500.0,
+            )
+        )
+
+    mock_eval = SimpleNamespace(
+        entry_eligible=True,
+        decision_status=MarketStructureDecisionStatus.ENTRY_ELIGIBLE,
+        nearest_support=None,
+        nearest_resistance=None,
+        structural_stop_loss=1640.0,
+        structural_target=1670.0,
+        distance_to_resistance_pts=None,  # No overhead resistance obstacle!
+        distance_to_support_pts=25.0,
+        risk_to_reward_ratio=2.0,
+        volume_status="EXPANDING",
+        relative_volume=1.5,
+        explanation="Breakout confirmed with unconstrained upside.",
+        blocking_reasons=(),
+    )
+    monkeypatch.setattr(
+        "trading.market_structure.service.MarketStructureService.evaluate",
+        lambda self, **kwargs: mock_eval,
+    )
+
+    # Evaluate HDFCBANK at 11:15 IST (eligible for C5/C6/C9)
+    hdfc_bar = test_pipeline._completed_candles[-1]
+    test_pipeline._evaluate_candidate_parity(hdfc_bar)
+
+    c9_out = test_pipeline._parity_records[-1].candidate_outcomes["C9"]
+    assert c9_out["is_eligible"] is True
+    assert c9_out["obstacle_clearance_r"] is None
+
+    # Now evaluate excluded symbol TCS; cumulative C9 SIGNAL_GENERATED must stay preserved
+    tcs_bar = Candle(
+        symbol="TCS",
+        exchange="NSE",
+        timeframe_minutes=5,
+        timestamp=hdfc_bar.timestamp,
+        open=2600.0,
+        high=2605.0,
+        low=2598.0,
+        close=2602.0,
+        volume=15000.0,
+    )
+    test_pipeline._completed_candles.append(tcs_bar)
+    test_pipeline._evaluate_candidate_parity(tcs_bar)
+
+    acct = test_pipeline.get_telemetry_snapshot()["candidate_signal_accounting"]
+    assert acct["C9"]["status"] == "SIGNAL_GENERATED"
+    assert acct["C9"]["rejection_reason"] is None
+    assert acct["C9"]["eligible_count"] == 1
+    assert acct["C9"]["last_signal_symbol"] == "HDFCBANK"

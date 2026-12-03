@@ -138,3 +138,67 @@ def test_post_market_evaluate_tick_reconciles_and_hashes_artifacts(tmp_path: Pat
     assert tel["candle_counts_by_symbol"]["HDFCBANK"] == 1
     assert tel["candle_counts_by_symbol"]["TCS"] == 1
     assert tel["raw_accepted_tick_count"] == 42
+
+
+def test_reconcile_rolls_up_c9_signals_and_syncs_isolated_shadow_ledger(tmp_path: Path) -> None:
+    session_date = date(2026, 12, 3)
+    shadow_dir = tmp_path / "shadow"
+    sched = DailyObservationScheduler(
+        repo_root=tmp_path,
+        production_dir=tmp_path / "production_observation",
+        storage_path=tmp_path / "scheduler_state.json",
+        ledger_path=tmp_path / "session_evidence_ledger.jsonl",
+        incidents_path=tmp_path / "operational_incidents.json",
+        status_path=tmp_path / "daily_observation_status.json",
+        lock_path=tmp_path / "daily.lock",
+        pid_path=tmp_path / "daily.pid",
+        telemetry_path=tmp_path / "daily_observation_telemetry.json",
+        events_log_path=tmp_path / "events.jsonl",
+        shadow_dir=shadow_dir,
+        clock=_FixedClock(datetime(2026, 12, 3, 15, 35, 0, tzinfo=IST)),
+    )
+    s_id = sched.compute_session_id(session_date)
+    s_dir = tmp_path / "production_observation" / s_id
+    s_dir.mkdir(parents=True)
+
+    (s_dir / "observation_candles.jsonl").write_text('{"symbol":"HDFCBANK"}\n', encoding="utf-8")
+    (s_dir / "observation_ticks.jsonl").write_text('{"tick":1}\n', encoding="utf-8")
+    (s_dir / "candidate_parity_records.jsonl").write_text(
+        json.dumps({
+            "decision_id": "DEC-C9-001",
+            "symbol": "HDFCBANK",
+            "source_candle_timestamp": "2026-12-03T11:15:00+05:30",
+            "candidate_outcomes": {
+                "C5": {"is_eligible": True, "direction": "LONG", "entry": 1650.0, "stop_loss": 1640.0, "target": 1670.0, "risk_reward": 2.0},
+                "C6": {"is_eligible": True, "direction": "LONG", "entry": 1650.0, "stop_loss": 1640.0, "target": 1670.0, "risk_reward": 2.0},
+                "C9": {"is_eligible": True, "direction": "LONG", "entry": 1650.0, "stop_loss": 1640.0, "target": 1670.0, "risk_reward": 2.0},
+            },
+        }) + "\n",
+        encoding="utf-8",
+    )
+    (s_dir / "canonical_decisions.jsonl").write_text(
+        json.dumps({"decision_id": "DEC-C9-001", "symbol": "HDFCBANK", "is_actionable": False, "decision_status": "NO_TRADE"}) + "\n"
+        + json.dumps({"decision_id": "DEC-TCS-002", "symbol": "TCS", "is_actionable": False, "decision_status": "BLOCKED"}) + "\n",
+        encoding="utf-8",
+    )
+
+    sched.session_scheduler.schedule_session(session_date, session_id=s_id, expected_bars=825)
+    sched.session_scheduler.transition_to_state(
+        s_id,
+        SessionLifecycleState.ACTIVE_OBSERVATION,
+        reason="Active test",
+        received_bars=804,
+    )
+    (s_dir / "recovery_state.json").write_text(json.dumps({"accepted_ticks_count": 100, "total_completed_candles": 804}), encoding="utf-8")
+
+    sched.reconcile_and_seal_session(session_date, session_id=s_id, enforce_market_close=True)
+
+    ledger_rec = next(s for s in sched.ledger.sessions if s.session_id == s_id)
+    assert ledger_rec.risk_approvals_count == 1
+    assert ledger_rec.risk_rejections_count == 1
+    assert ledger_rec.paper_lifecycle_events_count == 3
+
+    c9_shadow = json.loads((shadow_dir / "c9_shadow_ledger.json").read_text(encoding="utf-8"))
+    assert c9_shadow["prospective_session_count"] == 1
+    assert c9_shadow["prospective_trade_count"] == 1
+    assert c9_shadow["orders"][0]["decision_id"] == "DEC-C9-001"
