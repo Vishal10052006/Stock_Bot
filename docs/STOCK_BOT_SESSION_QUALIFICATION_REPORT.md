@@ -20,6 +20,9 @@ This authoritative register tracks every production prospective observation sess
 | `SESSION-20261125-STAGE-B` | 2026-11-25 | 5 Symbols | 5 | 375 | 1.33% | G1-G2 Fail, G3-G7 Pass | **`INCOMPLETE`** | 0 | 0 |
 | `SESSION-20261126-STAGE-B` | 2026-11-26 | 11 Symbols | 804 | 825 | 97.45% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
 | `SESSION-20261127-STAGE-B` | 2026-11-27 | 11 Symbols | 804 | 825 | 97.45% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
+| `SESSION-20261130-STAGE-B` | 2026-11-30 | 11 Symbols | 804 | 825 | 97.45% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
+| `SESSION-20261201-STAGE-B` | 2026-12-01 | 11 Symbols | 804 | 825 | 97.45% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
+| `SESSION-20261202-STAGE-B` | 2026-12-02 | 11 Symbols | 749 | 825 | 90.79% | G1-G2 Fail, G3-G7 Pass | **`INCOMPLETE`** | 0 | 0 |
 
 ---
 
@@ -63,6 +66,6 @@ To receive prospective credit toward candidate promotion, an observation session
 
 - **Production Champion:** `v2.5-prod-champion` **LOCKED AND IMMUTABLE**
 - **Candidate C5 Historical Benchmark:** 31 historical sessions preserved and frozen
-- **Candidate C6 Challenger Counter:** **2 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`)
+- **Candidate C6 Challenger Counter:** **4 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`, `SESSION-20261130-STAGE-B`, `SESSION-20261201-STAGE-B`)
 - **Candidate C9 Experimental Counter:** **0 / 50 prospective trades**
-- **Next Action:** Continue unattended daily prospective observation starting Monday, November 30, 2026 (`SESSION-20261130-STAGE-B`).
+- **Next Action:** Continue unattended daily prospective observation starting Thursday, December 3, 2026 (`SESSION-20261203-STAGE-B`; ensure host boot before 09:10 IST).

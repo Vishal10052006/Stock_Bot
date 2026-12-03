@@ -1,108 +1,67 @@
-# STOCK_BOT — BLOCK 5 FINAL SETTLEMENT & PERFORMANCE AUDIT REPORT
+# STOCK_BOT — BLOCK 5 FINAL SETTLEMENT & PERFORMANCE REPORT
 
-**Settlement Status:** `PENDING_HOLDING_PERIOD_COMPLETION` (`NON_SETTLED`)  
+**Settlement Status:** `SETTLED` (`N = 5` Settled Blocks)  
 **Maturity Timestamp:** 2026-11-26 15:30:00 IST  
-**Current Evaluation Timestamp:** 2026-11-22 21:48:00 IST  
-**Interlock Verdict:** `can_settle = false` (Strictly Blocked by BlockSettlementGate)  
+**Settlement Timestamp:** `2026-11-30T17:22:10.084243+05:30`  
+**Interlock Verdict:** `can_settle = true` (All 7 `BlockSettlementGate` Checks Passed)  
 **Authoritative Horizon:** 2026-11-19 09:15:00 IST to 2026-11-26 15:30:00 IST  
+**Governance Flags:** `OBSERVATION_ONLY=true`, `STOCK_BOT_LIVE_BROKER_ENABLED=false`, `PRICE_REFERENCE_ONLY=true`
 
 ---
 
-## 1. NON-SETTLEMENT DECLARATION & PROTOCOL GOVERNANCE
+## 1. IMMUTABLE GOVERNANCE & GATE VERIFICATION
 
-Under Phase 5.2 protocol rules, this report formally records that **Block 5 is currently non-settled and actively progressing through its prospective 5-session holding period**.
+`BlockSettlementGate.evaluate_settlement_readiness()` passed all 7 mandatory fail-closed checks with zero blockers:
 
-> [!IMPORTANT]
-> In accordance with the immutable prospective evaluation mandate, settlement calculations and performance attribution can only be executed **after the completion of Session 5 at 15:30:00 IST on Thursday, November 26, 2026**. Zero synthetic fills, fabricated prices, interpolated candles, or premature equity curves are permitted.
-
----
-
-## 2. BLOCK 5 HOLDING HORIZON & CALENDAR TRACKER
-
-Block 5 spans 5 genuine NSE trading sessions across 8 calendar days:
-
-| Session # | Calendar Date | Market Segment | Execution Role | Status |
-|---|---|---|---|---|
-| **Session 1** | Thursday, 2026-11-19 | Regular Cash (09:15–15:30) | Modeled Entry at 09:15:00 Open | **ELAPSED** |
-| **Session 2** | Friday, 2026-11-20 | Regular Cash (09:15–15:30) | Intraday Observation Day 2 | **ELAPSED** |
-| **Weekend** | Saturday, 2026-11-21 | Market Closed | Non-Trading Interlude | **ELAPSED** |
-| **Weekend** | Sunday, 2026-11-22 | Market Closed | Non-Trading Interlude (Today) | **ELAPSED** |
-| **Session 3** | Monday, 2026-11-23 | Regular Cash (09:15–15:30) | Intraday Observation Day 3 | **PENDING** |
-| **Holiday** | Tuesday, 2026-11-24 | **GURUNANAK JAYANTI** | **OFFICIAL NSE HOLIDAY — EXCLUDED** | **EXCLUDED** |
-| **Session 4** | Wednesday, 2026-11-25 | Regular Cash (09:15–15:30) | Intraday Observation Day 4 | **PENDING** |
-| **Session 5** | Thursday, 2026-11-26 | Regular Cash (09:15–15:30) | Modeled Exit at 15:30:00 Close | **PENDING** |
+| Gate # | Gate Name | Verification Result | Status |
+|---|---|---|---|
+| 1 | `GATE_1_PREDICTION_LEDGER_IMMUTABILITY` | `docs/BLOCK_05_PREDICTION_LEDGER.csv` SHA-256 == `384862c8b31c785c00bd01b1d5626d3d56bc9fac88b343606a1faff8b1a74230` | **PASS** |
+| 2 | `GATE_2_FROZEN_MODEL_IMMUTABILITY` | All 5 canonical models in `data/models/phase5_frozen/` byte-verified | **PASS** |
+| 3 | `GATE_3_MATURITY_CLOCK_PASSED` | Evaluation time `2026-11-30T17:22:09.160533+05:30` >= `2026-11-26T15:30:00+05:30` | **PASS** |
+| 4 | `GATE_4_SESSION_SCHEDULE_PASSED` | Exact 5 NSE sessions (`2026-11-19`, `20`, `23`, `25`, `26`); holiday `2026-11-24` excluded | **PASS** |
+| 5 | `GATE_5_DATA_COVERAGE_PASSED` | 11 / 11 instruments x 375 bars = **4,125 authentic Upstox 5-min bars** (`chunk_19`) | **PASS** |
+| 6 | `GATE_6_BROKER_SAFETY_LOCKED` | `STOCK_BOT_LIVE_BROKER_ENABLED=false` | **PASS** |
+| 7 | `GATE_7_PROMOTION_GATE_CORRECTLY_LOCKED` | Settled blocks incremented `N=4 -> N=5` (40 required for promotion) | **PASS** |
 
 ---
 
-## 3. SETTLEMENT INTERLOCK GATE AUDIT
+## 2. AUTHORITATIVE INSTRUMENT PRICES & GROSS RETURNS (NOV 19 OPEN -> NOV 26 CLOSE)
 
-The `BlockSettlementGate` evaluates 7 deterministic criteria prior to authorizing settlement:
-
-| Gate # | Audit Gate Name | Condition Required | Current Evaluation | Gate Result |
-|---|---|---|---|---|
-| 1 | **Prediction Ledger Hash** | SHA-256 == `384862c8b31c...` | `384862c8b31c785c00bd01b1d5626d3d56bc9fac88b343606a1faff8b1a74230` | **PASS** |
-| 2 | **Frozen Model Hashes** | 5 canonical models unchanged | All 5 SHA-256 hashes byte-verified | **PASS** |
-| 3 | **Maturity Clock Gate** | $T_{\text{now}} \ge$ `2026-11-26T15:30:00+05:30` | `2026-11-22T21:48:00+05:30` < `2026-11-26T15:30:00+05:30` | **FAIL-CLOSED (BLOCKED)** |
-| 4 | **Session Schedule Gate** | Exactly 5 trading sessions | 2 completed, 3 pending | **FAIL-CLOSED (BLOCKED)** |
-| 5 | **Data Coverage Gate** | Complete 5-minute bar coverage | Active prospective collection | **FAIL-CLOSED (BLOCKED)** |
-| 6 | **Physical Broker Lock** | `STOCK_BOT_LIVE_BROKER_ENABLED=false` | Confirmed disabled at runtime and env | **PASS** |
-| 7 | **Model Promotion Lock** | Minimum 40 settled blocks | 4 blocks settled; Block 5 in progress | **FAIL-CLOSED (BLOCKED)** |
-
-**Deterministic Gate Conclusion:** `can_settle = false`. Any invocation of settlement routines raises `BlockSettlementBlockedError`.
-
----
-
-## 4. CANONICAL MODEL & PREDICTION INTEGRITY BASELINE
-
-All five candidate models remain permanently frozen in `data/models/phase5_frozen/`:
-
-```
-Candidate 1 (Ridge 5d):
-  Path: data/models/phase5_frozen/candidate1_ridge_5d.joblib
-  SHA-256: dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538
-
-Candidate 2 (Logistic 5d):
-  Path: data/models/phase5_frozen/candidate2_logistic_5d.joblib
-  SHA-256: bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3
-
-Candidate 3 (HistGBM 5d):
-  Path: data/models/phase5_frozen/candidate3_histgbm_5d.joblib
-  SHA-256: 2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76
-
-Candidate 4 (Family E Relative Strength):
-  Path: data/models/phase5_frozen/candidate4_family_e_rel_strength.json
-  SHA-256: 5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3
-
-Candidate 5 (Downside Risk Logistic):
-  Path: data/models/phase5_frozen/candidate5_downside_risk_logistic.joblib
-  SHA-256: 7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac
-
-Block 5 Prediction Ledger:
-  Path: docs/BLOCK_05_PREDICTION_LEDGER.csv
-  SHA-256: 384862c8b31c785c00bd01b1d5626d3d56bc9fac88b343606a1faff8b1a74230
-```
+| Symbol | Entry (Nov 19 09:15 Open) | Exit (Nov 26 15:30 Close) | 5-Session Min Low | Gross Return | Realized MAE | C5 P(Downside) |
+|---|---:|---:|---:|---:|---:|---:|
+| **AXISBANK** | ₹1,366.00 | ₹1,408.00 | ₹1,357.00 | +3.0747% | -0.66% | 0.535549 |
+| **BHARTIARTL** | ₹2,145.50 | ₹2,102.50 | ₹2,097.10 | -2.0042% | -2.26% | 0.500353 |
+| **HDFCBANK** | ₹807.20 | ₹862.00 | ₹804.20 | +6.7889% | -0.37% | 0.593969 |
+| **ICICIBANK** | ₹1,601.00 | ₹1,611.00 | ₹1,585.50 | +0.6246% | -0.97% | 0.588118 |
+| **INFY** | ₹1,096.30 | ₹1,183.00 | ₹1,072.60 | +7.9084% | -2.16% | 0.505773 |
+| **ITC** | ₹296.80 | ₹307.00 | ₹294.30 | +3.4367% | -0.84% | 0.619866 |
+| **LT** | ₹4,158.00 | ₹4,132.10 | ₹4,099.90 | -0.6229% | -1.40% | 0.458825 |
+| **RELIANCE** | ₹1,361.90 | ₹1,396.20 | ₹1,346.90 | +2.5185% | -1.10% | 0.547912 |
+| **SBIN** | ₹1,148.00 | ₹1,136.65 | ₹1,127.90 | -0.9887% | -1.75% | 0.735627 |
+| **TCS** | ₹2,367.00 | ₹2,640.30 | ₹2,317.00 | +11.5463% | -2.11% | 0.483215 |
+| **NIFTY 50** | 25,186.80 | 25,884.50 | — | +2.7701% | — | — |
 
 ---
 
-## 5. POST-SETTLEMENT PROTOCOL (SCHEDULED FOR 2026-11-26 15:30 IST)
+## 3. PORTFOLIO NET RETURNS & EQUITY PROGRESSION (SCENARIO A: 32.11 BPS)
 
-Upon completion of Session 5, the automated reconciliation engine will execute the following verified sequence:
+Scenario A statutory transaction costs (STT 20.00 bps on sells, Stamp Duty 1.50 bps on buys, Exchange/SEBI turnover fees, 18% GST on exchange/SEBI/brokerage, total frozen baseline **32.11 bps** = `0.003211`) applied to all active equity deployments; 100% Cash allocations incur `0.00 bps`.
 
-1. **Authoritative Exit Ingestion:** Capture official NSE 15:30:00 IST closing prices for all universe instruments.
-2. **Gross Return Calculation:** Compute exact percentage change from entry price (Session 1 09:15 open) to exit price (Session 5 15:30 close).
-3. **Statutory Transaction Cost Deduction (Scenario A):**
-   - STT: 20.00 bps (0.200%) on sell transactions.
-   - Stamp Duty: 1.50 bps (0.015%) on buy transactions.
-   - Exchange Turnover Fee: 3.45 bps (0.0345%) applied dual-sided.
-   - SEBI Turnover Fee: 0.10 bps (0.0010%) applied dual-sided.
-   - Brokerage: Zero / ₹20 flat rate modeled.
-   - GST: 18.00% applied exclusively to (Exchange Turnover Fee + SEBI Turnover Fee + Brokerage). GST is strictly not levied on STT or Stamp Duty.
-4. **Portfolio Net Return Attribution:**
-   - Candidate 1 Unfiltered Top-2 Portfolio.
-   - Candidate 1 Downside-Filtered Top-2 Portfolio.
-   - Equal-Weight Cash Benchmark.
-   - Nifty 50 Index Reference.
-5. **Equity Progression Update:**
-   $$\text{equity}[b] = \text{equity}[b-1] \times (1 + \text{net\_return}[b])$$
-   Opening capital: ₹10,000,000.
-6. **Block Advancement:** Increment total settled blocks from $N=4$ to $N=5$ and unlock Block 6 observation intake.
+| Portfolio | Block 5 Allocation | Gross Return | Scenario A Cost | Net Return | Opening Equity (Post-B4) | Closing Equity (Post-B5) | Cumulative TWR (vs ₹10M) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Candidate_1_Ridge_Top2_Unfiltered** | INFY + RELIANCE (50% / 50%) | +5.2135% | 32.11 bps | **+4.8924%** | ₹11,400,979.75 | **₹11,958,758.97** | **+19.5876%** |
+| **Candidate_1_Downside_Filtered** | 100% Cash (C5 Veto) | +0.0000% | 0.00 bps | **+0.0000%** | ₹11,516,808.92 | **₹11,516,808.92** | **+15.1681%** |
+| **Benchmark_EqualWeight_Universe** | 10 Pilot Equities (10% each) | +3.2282% | 32.11 bps | **+2.9071%** | ₹10,934,872.13 | **₹11,252,762.99** | **+12.5276%** |
+| **Benchmark_NIFTY_50** | NIFTY 50 Index | +2.7701% | 32.11 bps | **+2.4490%** | ₹10,902,316.32 | **₹11,169,314.24** | **+11.6931%** |
+
+### Key Observations
+- **Candidate 1 Unfiltered Top-2 (`INFY` + `RELIANCE`):** Delivered **+5.2135%** gross (**+4.8924%** net after 32.11 bps), outperforming `NIFTY 50` (**+2.4490%** net) by **+2.4434%** (+244.3 bps) and `Equal-Weight Cash Benchmark` (**+2.9071%** net).
+- **Candidate 1 Downside-Filtered Top-2:** Both `INFY` (`P(downside) = 0.505773 >= 0.50`) and `RELIANCE` (`P(downside) = 0.547912 >= 0.50`) triggered the Candidate 5 defensive risk veto, resulting in **100% Cash** (`0.0000%` net).
+- **Settled Block Counter:** Incremented from **N = 4** to **N = 5** (35 additional blocks required before promotion gate eligibility at N = 40).
+
+---
+
+## 4. ARTIFACTS & LINEAGE
+- Outcome Ledger: [BLOCK_05_OUTCOME_LEDGER.csv](file:///home/vishal-rajbans/STOCK_MODEL/Stock_Bot/docs/BLOCK_05_OUTCOME_LEDGER.csv)
+- Prediction Ledger (Immutable): [BLOCK_05_PREDICTION_LEDGER.csv](file:///home/vishal-rajbans/STOCK_MODEL/Stock_Bot/docs/BLOCK_05_PREDICTION_LEDGER.csv) (`384862c8b31c785c00bd01b1d5626d3d56bc9fac88b343606a1faff8b1a74230`)
+- Market Data Chunk 19: `paper/sessions/H16_DATA/raw_chunks/*_chunk_19_2026-11-19_2026-11-26.json`
