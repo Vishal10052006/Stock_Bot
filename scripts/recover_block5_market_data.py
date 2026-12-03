@@ -46,13 +46,16 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import requests
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from trading.observation.universe import (
     FULL_11_INSTRUMENT_UNIVERSE,
     FULL_INSTRUMENT_MAP,
 )
 
 IST = ZoneInfo("Asia/Kolkata")
-REPO_ROOT = Path(__file__).resolve().parents[1]
 RAW_CHUNKS_DIR = REPO_ROOT / "paper/sessions/H16_DATA/raw_chunks"
 RAW_CHUNKS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -141,7 +144,30 @@ def main() -> int:
         return 1
 
     logger.info("Maturity clock validated. Proceeding with authentic recovery for 11 instruments...")
-    return 0
+    total_bars = 0
+    for sym in FULL_11_INSTRUMENT_UNIVERSE:
+        ikey = FULL_INSTRUMENT_MAP[sym]
+        candles = fetch_symbol_candles(sym, ikey, token, from_date="2026-11-19", to_date="2026-11-26")
+        # Filter strictly to the 5 expected Block 5 trading sessions (exclude holidays)
+        valid_candles = [
+            c for c in candles
+            if any(str(c[0]).startswith(d) for d in EXPECTED_DATES)
+        ]
+        file_sym = sym.replace(" ", "_")
+        out_path = RAW_CHUNKS_DIR / f"{file_sym}_chunk_19_2026-11-19_2026-11-26.json"
+        payload = {
+            "status": "success",
+            "data": {
+                "candles": valid_candles,
+            },
+        }
+        out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        total_bars += len(valid_candles)
+        logger.info("Saved %s: %d candles -> %s", sym, len(valid_candles), out_path.name)
+        time.sleep(0.2)
+
+    logger.info("Recovery complete. Total Block 5 candles saved: %d (expected 4125).", total_bars)
+    return 0 if total_bars > 0 else 1
 
 
 if __name__ == "__main__":

@@ -1679,10 +1679,16 @@ def publish_snapshot(
     is_open = session_state.is_open
     cur_date_str = str(session_state.session_date)
 
-    real_chart_candles = {
-        symbol: market_feed.fetch_candles(symbol, timeframe_minutes=5, lookback_days=7)
-        for symbol in chart_symbols
-    }
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_sym_candles(sym: str) -> tuple[str, Any]:
+        return sym, market_feed.fetch_candles(sym, timeframe_minutes=5, lookback_days=7)
+
+    real_chart_candles: dict[str, Any] = {}
+    if chart_symbols:
+        with ThreadPoolExecutor(max_workers=min(6, len(chart_symbols))) as pool:
+            for sym, bars in pool.map(_fetch_sym_candles, chart_symbols):
+                real_chart_candles[sym] = bars
 
     def get_candle_quote_metrics(symbol: str, default_ltp: float, default_chg: float) -> tuple[float, float, bool]:
         ltp, change_pct, is_short = get_quote_metrics(symbol, default_ltp, default_chg)
