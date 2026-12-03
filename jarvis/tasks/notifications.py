@@ -545,6 +545,53 @@ def _default_http_post(url: str, payload: bytes, timeout_seconds: float) -> int:
         return int(getattr(resp, "status", 200))
 
 
+def _default_http_multipart(url: str, body: bytes, content_type: str, timeout_seconds: float) -> int:
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": content_type,
+            "User-Agent": "StockBot-Notifier/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        return int(getattr(resp, "status", 200))
+
+
+def _build_telegram_photo_multipart(
+    chat_id: str,
+    caption: str,
+    image_bytes: bytes,
+    filename: str = "chart.png",
+) -> tuple[bytes, str]:
+    boundary = f"----StockBotBoundary{uuid.uuid4().hex}"
+    parts: list[bytes] = []
+    fields = (
+        ("chat_id", chat_id),
+        ("caption", caption[:1024]),
+        ("parse_mode", "HTML"),
+    )
+    for name, value in fields:
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="photo"; filename="{filename}"\r\n'
+            f"Content-Type: image/png\r\n\r\n"
+        ).encode("utf-8")
+        + image_bytes
+        + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    )
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
 class TelegramBotSink:
     """Delivers selected notifications to Telegram via the official Bot API."""
 
@@ -558,6 +605,7 @@ class TelegramBotSink:
         timeout_seconds: float = 10.0,
         api_base_url: str = "https://api.telegram.org",
         transport: Callable[[str, bytes, float], int] | None = None,
+        photo_transport: Callable[[str, bytes, str, float], int] | None = None,
     ) -> None:
         self._bot_token = bot_token.strip()
         self._chat_id = str(chat_id).strip()
@@ -570,6 +618,7 @@ class TelegramBotSink:
         self._timeout_seconds = float(timeout_seconds)
         self._api_base_url = api_base_url.rstrip("/")
         self._transport = transport or _default_http_post
+        self._photo_transport = photo_transport or _default_http_multipart
 
     @classmethod
     def from_env(cls) -> TelegramBotSink | None:
@@ -604,7 +653,23 @@ class TelegramBotSink:
 
         title_escaped = html.escape(notification.title)
         msg_escaped = html.escape(notification.message)
-        text = f"<b>{title_escaped}</b>\n{msg_escaped}".strip()
+        text = f"<b>{title_escaped}</b>\n\n{msg_escaped}".strip()
+
+        image_bytes = notification.metadata.get("image_bytes")
+        if isinstance(image_bytes, (bytes, bytearray)) and len(image_bytes) > 0:
+            photo_url = f"{self._api_base_url}/bot{self._bot_token}/sendPhoto"
+            body, content_type = _build_telegram_photo_multipart(
+                self._chat_id,
+                text,
+                bytes(image_bytes),
+            )
+            try:
+                status = self._photo_transport(photo_url, body, content_type, self._timeout_seconds)
+                if 200 <= int(status) < 300:
+                    return True
+            except Exception:
+                pass
+
         payload = json.dumps(
             {
                 "chat_id": self._chat_id,

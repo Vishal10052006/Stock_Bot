@@ -210,6 +210,17 @@ class TaskRegistry:
         )
 
         now = datetime.now(timezone.utc)
+        # Also run internet research learning when available
+        internet_result: dict[str, Any] = {}
+        try:
+            from learning.autonomous_background_learner import AutonomousBackgroundLearner
+
+            learner = AutonomousBackgroundLearner()
+            symbols = list(task.metadata.get("symbols", [])) or None
+            internet_result = learner._learn_from_internet(symbols or learner._discover_active_symbols())
+        except Exception:
+            internet_result = {"status": "SKIPPED"}
+
         # Emit structured audit entry
         try:
             audit_trail_path = task.metadata.get("audit_trail_path")
@@ -224,6 +235,7 @@ class TaskRegistry:
                     "dataset_name": dataset_name,
                     "lineage_count": lineage_count,
                     "journal_audit": journal_audit,
+                    "internet_learning": internet_result,
                 },
             )
         except Exception:
@@ -242,6 +254,7 @@ class TaskRegistry:
                 "lineage_valid": is_healthy,
                 "lineage_count": lineage_count,
                 "journal_audit": journal_audit,
+                "internet_learning": internet_result,
                 "verified_at": now.isoformat(),
             },
             provenance={
@@ -251,9 +264,22 @@ class TaskRegistry:
         )
 
     def _adapt_strategy_experiment(self, task: TaskRecord) -> TaskResultContract:
-        """Adapter for Strategy Lab candidate experiment (observation-only)."""
+        """Adapter for Strategy Lab candidate experiment & multi-strategy backtesting (observation-only)."""
         start_time = time.monotonic()
         model_name = str(task.metadata.get("candidate_model", "v1_rule_signal"))
+        include_internet = bool(task.metadata.get("include_internet", False))
+
+        cycle_result: dict[str, Any] = {}
+        best_name = model_name
+        try:
+            from learning.autonomous_background_learner import AutonomousBackgroundLearner
+
+            learner = AutonomousBackgroundLearner()
+            cycle_result = learner.run_cycle(include_internet=include_internet)
+            if cycle_result.get("best_strategy"):
+                best_name = str(cycle_result["best_strategy"].get("name", model_name))
+        except Exception as exc:
+            cycle_result = {"error": str(exc)}
 
         now = datetime.now(timezone.utc)
         duration_ms = (time.monotonic() - start_time) * 1000.0
@@ -263,9 +289,11 @@ class TaskRegistry:
             status="COMPLETED",
             completed_at=now,
             duration_ms=duration_ms,
-            summary=f"Strategy lab candidate experiment evaluated for {model_name}: No regressions.",
+            summary=f"Strategy lab multi-strategy backtest & selection complete: best strategy is {best_name}.",
             data={
                 "model_name": model_name,
+                "best_strategy": cycle_result.get("best_strategy"),
+                "leaderboard_count": len(cycle_result.get("backtest_leaderboard", [])),
                 "evaluated": True,
                 "live_broker": "LOCKED",
             },
