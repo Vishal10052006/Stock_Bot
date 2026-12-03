@@ -18,8 +18,11 @@ from learning.autonomous_background_learner import AutonomousBackgroundLearner, 
 from learning.runtime_maintenance import rotate_runtime_logs
 from trade_intelligence.experience_memory import ExperienceLearningMemory
 from trade_intelligence.pattern_detection import RepeatedMistakeDetector
-from trading.paper.session_backfill import backfill_missing_session_bars
-from trading.risk.graded_downside_gate import evaluate_graded_downside_allocation
+from trading.paper.session_backfill import backfill_missing_session_bars, heal_incomplete_sessions
+from trading.risk.graded_downside_gate import (
+    evaluate_graded_downside_allocation,
+    fit_probability_calibrator,
+)
 
 
 def test_dynamic_dataset_ingestion_and_intrabar_gap_sl(tmp_path: Path) -> None:
@@ -198,3 +201,56 @@ def test_runtime_log_rotation_compresses_and_prunes(tmp_path: Path) -> None:
     gz_files = list(decisions.glob("canonical_decisions.*.jsonl.gz"))
     assert len(gz_files) == 2
     assert len(report.pruned_archives) == 1
+
+
+def test_walk_forward_oos_scoring_and_platt_calibrator(tmp_path: Path) -> None:
+    # 1. Rolling walk-forward OOS scoring on >= 60 bars
+    ts = pd.date_range("2026-11-01 09:15:00", periods=80, freq="5min", tz="Asia/Kolkata")
+    closes = [100.0 + (i * 0.25 if i % 4 != 0 else -0.1) for i in range(80)]
+    df = pd.DataFrame({
+        "timestamp": ts,
+        "symbol": ["TCS"] * 80,
+        "open": [c - 0.1 for c in closes],
+        "high": [c + 0.6 for c in closes],
+        "low": [c - 0.3 for c in closes],
+        "close": closes,
+        "regime": ["TREND_UP"] * 80,
+        "regime_probability": [0.85] * 80,
+        "higher_high": [i % 3 == 0 for i in range(80)],
+        "higher_low": [True] * 80,
+    })
+
+    learner = AutonomousBackgroundLearner(
+        runtime_dir=tmp_path / "rt" / "autonomous_learning",
+        accepted_trades_path=tmp_path / "a.jsonl",
+        outcome_experiences_path=tmp_path / "o.jsonl",
+        experience_memory=ExperienceLearningMemory(storage_path=tmp_path / "m.jsonl"),
+        mistake_detector=RepeatedMistakeDetector(storage_path=tmp_path / "k.json"),
+        news_fetcher=lambda syms: [],
+        rotate_every_n_cycles=1,
+    )
+    res = learner.run_cycle(symbols=["TCS"], market_df=df, include_internet=False)
+    assert res["maintenance"] is not None
+    assert any(item["oos_folds"] > 0 for item in res["backtest_leaderboard"])
+
+    # 2. Platt calibrator fitting
+    calibrator = fit_probability_calibrator(
+        probs=[0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9],
+        outcomes=[0, 0, 0, 1, 1, 1, 1],
+    )
+    assert calibrator.transform(0.85) > calibrator.transform(0.25)
+
+    # 3. Auto-loaded internet risk adjustment from symbol_risk_adjustments.json
+    risk_file = tmp_path / "symbol_risk_adjustments.json"
+    risk_file.write_text(
+        '{"adjustments": {"TCS": {"veto_new_longs": false, "position_size_multiplier": 0.5, "sl_tightening_factor": 0.75}}}',
+        encoding="utf-8",
+    )
+    decision = evaluate_graded_downside_allocation(
+        symbol="TCS",
+        downside_prob=0.20,
+        calibrator=calibrator,
+        symbol_risk_path=risk_file,
+    )
+    assert decision.allocation_multiplier == 0.5
+    assert decision.sl_tightening_factor == 0.75

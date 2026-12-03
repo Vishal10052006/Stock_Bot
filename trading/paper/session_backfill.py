@@ -147,3 +147,37 @@ def backfill_missing_session_bars(
         completeness_pct=completeness,
         status=status,
     )
+
+
+def heal_incomplete_sessions(
+    session_bars_by_symbol: dict[str, pd.DataFrame],
+    *,
+    instrument_keys: dict[str, str],
+    session_date: str,
+    provider: HistoricalCandleProvider,
+    expected_bars: int = 375,
+    use_intraday: bool = True,
+) -> tuple[dict[str, pd.DataFrame], dict[str, SessionBackfillResult]]:
+    """Backfill all incomplete symbols in a session without failing on individual errors."""
+    healed: dict[str, pd.DataFrame] = {}
+    reports: dict[str, SessionBackfillResult] = {}
+    for sym, df in session_bars_by_symbol.items():
+        ikey = instrument_keys.get(sym)
+        if not ikey:
+            healed[sym] = df
+            continue
+        try:
+            merged, rep = backfill_missing_session_bars(
+                df,
+                symbol=sym,
+                instrument_key=ikey,
+                session_date=session_date,
+                provider=provider,
+                expected_bars=expected_bars,
+                use_intraday=use_intraday,
+            )
+            healed[sym] = merged
+            reports[sym] = rep
+        except Exception:
+            healed[sym] = df
+    return healed, reports

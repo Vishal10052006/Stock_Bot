@@ -151,6 +151,7 @@ class AutonomousBackgroundLearner:
         strategy_suite: Sequence[StrategySpec] | None = None,
         friction_bps: float = 14.0,
         max_internet_symbols: int = 25,
+        rotate_every_n_cycles: int = 24,
     ) -> None:
         self.runtime_dir = Path(runtime_dir or DEFAULT_RUNTIME_DIR)
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +166,7 @@ class AutonomousBackgroundLearner:
         self.dataset_path = Path(dataset_path or DEFAULT_BACKTEST_DATASET_PATH)
         self.live_datasets_dir = Path(live_datasets_dir or DEFAULT_LIVE_DATASETS_DIR)
         self.max_internet_symbols = max(1, int(max_internet_symbols))
+        self.rotate_every_n_cycles = max(0, int(rotate_every_n_cycles))
 
         self.experience_memory = experience_memory or ExperienceLearningMemory()
         self.mistake_detector = mistake_detector or RepeatedMistakeDetector()
@@ -273,6 +275,20 @@ class AutonomousBackgroundLearner:
             cycle_count = int(self._state.get("cycle_count", 0)) + 1
             self._state["cycle_count"] = cycle_count
             self._state["last_run_at"] = completed_at.isoformat()
+
+            maintenance_info: dict[str, Any] | None = None
+            if self.rotate_every_n_cycles > 0 and (cycle_count % self.rotate_every_n_cycles == 0):
+                try:
+                    from learning.runtime_maintenance import rotate_runtime_logs
+                    rep = rotate_runtime_logs(self.runtime_dir.parent, max_file_mb=250.0, keep_archives=5)
+                    maintenance_info = {
+                        "rotated_files": list(rep.rotated_files),
+                        "pruned_archives": list(rep.pruned_archives),
+                        "bytes_reclaimed_estimate": rep.bytes_reclaimed_estimate,
+                    }
+                except Exception as exc:
+                    maintenance_info = {"error": str(exc)}
+
             self._save_state()
 
             status_payload: dict[str, Any] = {
@@ -291,6 +307,7 @@ class AutonomousBackgroundLearner:
                 "best_strategy": selection["best_strategy"],
                 "regime_winners": selection["regime_winners"],
                 "recommendations": selection["recommendations"],
+                "maintenance": maintenance_info,
             }
             self._last_status = status_payload
             self._save_status(status_payload)
@@ -725,7 +742,7 @@ class AutonomousBackgroundLearner:
         *,
         market_df: pd.DataFrame | None = None,
     ) -> list[dict[str, Any]]:
-        """Backtest all candidate strategies across dynamically resolved market data with 14.0 bps friction."""
+        """Backtest all candidate strategies across dynamically resolved market data + walk-forward OOS windows."""
         df = market_df
         if df is None:
             df, _ = self._resolve_market_dataframe(market_df=None)
@@ -734,11 +751,71 @@ class AutonomousBackgroundLearner:
             return []
 
         df = df.sort_values(["symbol", "timestamp"]).reset_index(drop=True)
+        oos_windows = self._build_oos_windows(df)
         results: list[dict[str, Any]] = []
         for spec in self.strategy_suite:
             metrics = self._simulate_strategy(df, spec)
+            oos_metrics = self._evaluate_walk_forward_oos(df, spec, oos_windows)
+            metrics.update(oos_metrics)
             results.append(metrics)
         return results
+
+    @staticmethod
+    def _build_oos_windows(df: pd.DataFrame) -> tuple[Any, ...]:
+        """Generate chronological purged walk-forward windows when enough bars exist."""
+        try:
+            from backtesting.walk_forward import generate_windows
+
+            deduped = df.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
+            if len(deduped) < 30:
+                return ()
+            return generate_windows(deduped, folds=3, train_ratio=0.55, test_ratio=0.15, purge_minutes=15)
+        except Exception:
+            return ()
+
+    def _evaluate_walk_forward_oos(
+        self,
+        df: pd.DataFrame,
+        spec: StrategySpec,
+        windows: tuple[Any, ...],
+    ) -> dict[str, Any]:
+        """Score a strategy across out-of-sample walk-forward test windows."""
+        if not windows:
+            return {
+                "oos_folds": 0,
+                "oos_positive_fold_pct": 0.0,
+                "oos_avg_sharpe": 0.0,
+                "oos_avg_return_pct": 0.0,
+            }
+
+        ts_utc = pd.to_datetime(df["timestamp"], utc=True)
+        fold_sharpes: list[float] = []
+        fold_returns: list[float] = []
+        for win in windows:
+            mask = (ts_utc >= win.test_start) & (ts_utc <= win.test_end)
+            test_df = df.loc[mask]
+            if test_df.empty:
+                continue
+            res = self._simulate_strategy(test_df, spec)
+            if res["total_trades"] > 0:
+                fold_sharpes.append(float(res["sharpe_ratio"]))
+                fold_returns.append(float(res["net_return_pct"]))
+
+        if not fold_returns:
+            return {
+                "oos_folds": 0,
+                "oos_positive_fold_pct": 0.0,
+                "oos_avg_sharpe": 0.0,
+                "oos_avg_return_pct": 0.0,
+            }
+
+        pos_pct = (sum(1 for r in fold_returns if r > 0.0) / len(fold_returns)) * 100.0
+        return {
+            "oos_folds": len(fold_returns),
+            "oos_positive_fold_pct": round(pos_pct, 2),
+            "oos_avg_sharpe": round(sum(fold_sharpes) / len(fold_sharpes), 3),
+            "oos_avg_return_pct": round(sum(fold_returns) / len(fold_returns), 3),
+        }
 
     def _simulate_strategy(self, df: pd.DataFrame, spec: StrategySpec) -> dict[str, Any]:
         """Simulate a strategy deterministically using intrabar High/Low (or ATR conservative) + gap slippage."""
@@ -975,12 +1052,18 @@ class AutonomousBackgroundLearner:
             if res["total_trades"] == 0:
                 composite = -999.0
             else:
+                oos_bonus = 0.0
+                if res.get("oos_folds", 0) > 0:
+                    oos_bonus = (float(res.get("oos_avg_sharpe", 0.0)) * 15.0) + (
+                        (float(res.get("oos_positive_fold_pct", 0.0)) / 100.0) * 10.0
+                    )
                 composite = (
                     (res["sharpe_ratio"] * 25.0)
                     + ((res["profit_factor"] - 1.0) * 30.0)
                     + (res["net_return_pct"] * 2.0)
                     + (res["win_rate_pct"] * 0.25)
                     - (res["max_drawdown_pct"] * 1.5)
+                    + oos_bonus
                     - mistake_penalty
                 )
             entry = dict(res)
