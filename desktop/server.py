@@ -188,9 +188,21 @@ class DesktopHandler(BaseHTTPRequestHandler):
     experiment_orchestrator: Any | None = None
     paper_bridge: Any | None = None
     autonomous_engine: Any | None = None
+    autonomous_learner: Any | None = None
     trading_assistant_service: Any | None = None
     trade_lifecycle_service: Any | None = None
     outcome_detection_engine: Any | None = None
+
+    def _get_autonomous_learner(self) -> Any:
+        if getattr(self, "autonomous_learner", None) is not None:
+            return self.autonomous_learner
+        try:
+            from learning.autonomous_background_learner import AutonomousBackgroundLearner
+            learner = AutonomousBackgroundLearner()
+            self.autonomous_learner = learner
+            return learner
+        except Exception:
+            return None
 
     def _get_outcome_engine(self) -> Any:
         if getattr(self, "outcome_detection_engine", None) is not None:
@@ -673,9 +685,20 @@ class DesktopHandler(BaseHTTPRequestHandler):
                         snap_data = None
 
                 eff_monitoring = self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None)
-                from desktop.read_models import build_market_dashboard
+                from desktop.read_models import build_market_dashboard, build_stock_scanner
                 resolved_market = snap_data if isinstance(snap_data, dict) else None
                 resolved_obs_at = snap_data.get("observed_at") or snap_data.get("timestamp") if isinstance(snap_data, dict) else None
+
+                if self.accept_trade_notifier is not None and isinstance(snap_data, dict):
+                    try:
+                        from desktop.accept_trade_notifier import extract_scanner_source
+
+                        scanner_source = extract_scanner_source(snap_data)
+                        if scanner_source is not None:
+                            scanner_payload = build_stock_scanner(scanner_source).as_dict()
+                            self.accept_trade_notifier.process_scanner_state(scanner_payload)
+                    except Exception:
+                        pass
 
                 market_state = build_market_dashboard(
                     market=resolved_market,
@@ -685,9 +708,20 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     observed_at=resolved_obs_at,
                 )
                 market_payload = market_state.as_dict()
+                try:
+                    from market.monitoring_watchlist import get_current_session_date, get_monitoring_watchlist_service
+
+                    pinned_recs = get_monitoring_watchlist_service().get_pinned_records(
+                        session_date=get_current_session_date()
+                    )
+                    market_payload["pinned_symbols"] = [r.symbol for r in pinned_recs]
+                except Exception:
+                    pass
                 if self.accept_trade_notifier is not None:
                     try:
-                        self.accept_trade_notifier.process_market_state(market_payload)
+                        charts_map = (snap_data.get("views") or {}).get("charts") if isinstance(snap_data, dict) else None
+                        self.accept_trade_notifier.process_market_state(market_payload, charts=charts_map)
+                        market_payload["alerted_setups"] = self.accept_trade_notifier.get_active_alerted_setups()
                     except Exception:
                         pass
                 self._send_json(200, market_payload)
@@ -1236,6 +1270,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 from jarvis.settings.preferences import PreferencesManager
                 mgr = PreferencesManager()
                 self._send_json(200, mgr.get_preferences().as_dict())
+                return
+
+            if route == "/api/autonomous-learning/status":
+                learner = self._get_autonomous_learner()
+                if learner is None:
+                    self._send_json(500, {"error": "AutonomousBackgroundLearner unavailable"})
+                    return
+                self._send_json(200, learner.get_status())
                 return
 
             if route == "/api/strategy_lab":
@@ -2797,6 +2839,23 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": f"Failed creating hypothesis: {exc}"})
                 return
 
+            if route == "/api/autonomous-learning/run":
+                learner = self._get_autonomous_learner()
+                if learner is None:
+                    self._send_json(500, {"error": "AutonomousBackgroundLearner unavailable"})
+                    return
+                try:
+                    payload = self._read_json_body()
+                except Exception:
+                    payload = {}
+                include_internet = bool(payload.get("include_internet", True)) if isinstance(payload, dict) else True
+                try:
+                    result = learner.run_cycle(include_internet=include_internet)
+                    self._send_json(200, result)
+                except Exception as exc:
+                    self._send_json(500, {"error": f"Autonomous learning cycle failed: {exc}"})
+                return
+
             if route.startswith("/api/hypotheses/") and route.endswith("/backtest"):
                 parts = route[len("/api/hypotheses/"):].strip("/").split("/")
                 hypo_id = parts[0]
@@ -4279,6 +4338,7 @@ def create_desktop_server(
     assessment_engine: Any | None = None,
     governance_store: Any | None = None,
     autonomous_engine: Any | None = None,
+    autonomous_learner: Any | None = None,
     max_image_upload_bytes: int | None = None,
     max_frame_dimension: int | None = None,
 ) -> ThreadingHTTPServer:
@@ -4518,6 +4578,7 @@ def create_desktop_server(
             "assessment_engine": assessment_engine,
             "governance_store": governance_store,
             "autonomous_engine": autonomous_engine,
+            "autonomous_learner": autonomous_learner,
             "max_image_upload_bytes": max_image_upload_bytes if max_image_upload_bytes is not None else DEFAULT_MAX_IMAGE_UPLOAD_BYTES,
             "max_frame_dimension": max_frame_dimension if max_frame_dimension is not None else DEFAULT_MAX_FRAME_DIMENSION,
         },
@@ -4536,6 +4597,7 @@ def create_desktop_server(
     setattr(server, "assessment_store", assessment_store)
     setattr(server, "assessment_engine", assessment_engine)
     setattr(server, "governance_store", governance_store)
+    setattr(server, "autonomous_learner", autonomous_learner)
     return server
 
 
@@ -4640,6 +4702,10 @@ if __name__ == "__main__":
         monitoring=monitoring_rt,
     )
     from desktop.accept_trade_notifier import AcceptTradeNotifier
+    from learning.autonomous_background_learner import AutonomousBackgroundLearner
+
+    autonomous_learner = AutonomousBackgroundLearner()
+    autonomous_learner.start_background_loop(interval_seconds=900.0, run_immediately=True)
 
     accept_notifier = AcceptTradeNotifier(notif_mgr)
     server = create_desktop_server(
@@ -4660,6 +4726,7 @@ if __name__ == "__main__":
         replay_controller=replay_controller,
         monitoring_runtime=monitoring_rt,
         screen_service=get_shared_screen_service(),
+        autonomous_learner=autonomous_learner,
     )
 
     import threading
@@ -4667,11 +4734,18 @@ if __name__ == "__main__":
     stop_accept_watcher = threading.Event()
 
     def _accept_trade_watch_loop() -> None:
-        from desktop.read_models import build_market_dashboard
+        from desktop.accept_trade_notifier import extract_scanner_source
+        from desktop.read_models import build_market_dashboard, build_stock_scanner
 
         last_obs_key: Any = None
-        while not stop_accept_watcher.wait(5.0):
+        last_mtime_ns: int | None = None
+        while not stop_accept_watcher.wait(0.25):
             try:
+                if target_snapshot_path.exists():
+                    cur_mtime = target_snapshot_path.stat().st_mtime_ns
+                    if last_mtime_ns is not None and cur_mtime == last_mtime_ns:
+                        continue
+                    last_mtime_ns = cur_mtime
                 snap_data, _ = bridge.read_snapshot()
                 if not isinstance(snap_data, dict):
                     continue
@@ -4679,12 +4753,17 @@ if __name__ == "__main__":
                 if obs_key is not None and obs_key == last_obs_key:
                     continue
                 last_obs_key = obs_key
+                scanner_source = extract_scanner_source(snap_data)
+                if scanner_source is not None:
+                    scanner_payload = build_stock_scanner(scanner_source).as_dict()
+                    accept_notifier.process_scanner_state(scanner_payload)
                 market_state = build_market_dashboard(
                     market=snap_data,
                     monitoring=monitoring_rt,
                     observed_at=obs_key,
                 )
-                accept_notifier.process_market_state(market_state.as_dict())
+                charts_map = (snap_data.get("views") or {}).get("charts") if isinstance(snap_data, dict) else None
+                accept_notifier.process_market_state(market_state.as_dict(), charts=charts_map)
             except Exception:
                 pass
 
@@ -4702,6 +4781,7 @@ if __name__ == "__main__":
         print("\nShutting down server...")
     finally:
         stop_accept_watcher.set()
+        autonomous_learner.stop_background_loop(timeout=5.0)
         daemon.stop(timeout=5.0)
         server.server_close()
 

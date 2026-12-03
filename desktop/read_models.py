@@ -1641,10 +1641,14 @@ def build_market_dashboard(
             if is_blocked_by_obstacle:
                 setup_status = ms_eval.decision_status.value
                 is_confirmed = False
-            elif is_confirmed:
-                setup_status = "CONFIRMED SETUP"
             elif not ms_eval.entry_eligible:
                 setup_status = ms_eval.decision_status.value
+                is_confirmed = False
+            elif relative_volume is not None and relative_volume < 0.80:
+                setup_status = "WAITING_FOR_VOLUME_CONFIRMATION"
+                is_confirmed = False
+            elif is_confirmed:
+                setup_status = "CONFIRMED SETUP"
         else:
             is_confirmed = False
     except Exception as exc:
@@ -1675,9 +1679,10 @@ def build_market_dashboard(
         reward_dist = abs(target_2 - entry_p)
         rr_val = round(reward_dist / risk_dist, 2) if risk_dist > 0 else 1.0
 
-    # FIX 1: Conditional Entry Zone Labelling
+    # FIX 1: Conditional Entry Zone Labelling (scale band proportionally so tight-risk stocks like ITC don't overlap SL/T1)
     if is_confirmed and entry_p:
-        entry_zone_str = str(_get(v1_sig, "entry_zone") or _get(final_setup_obj, "entry_zone") or f"₹{entry_p - 1.5:.2f} – ₹{entry_p + 1.5:.2f}")
+        _ez_half = min(1.5, max(0.25, round(abs(entry_p - sl_p) * 0.25, 2))) if sl_p else 1.5
+        entry_zone_str = str(_get(v1_sig, "entry_zone") or _get(final_setup_obj, "entry_zone") or f"₹{entry_p - _ez_half:.2f} – ₹{entry_p + _ez_half:.2f}")
     else:
         entry_zone_str = "CONDITIONAL REFERENCE — NOT APPROVED"
 
@@ -1791,13 +1796,18 @@ def build_market_dashboard(
                         MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE,
                         MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE,
                     )
+                    m_rvol = _finite(_get(m_v1_sig, "rvol"))
                     if is_m_blocked:
                         m_status = m_ms_eval.decision_status.value
                         m_is_confirmed = False
-                    elif m_status == "CONFIRMED SETUP":
-                        m_is_confirmed = True
                     elif not m_ms_eval.entry_eligible:
                         m_status = m_ms_eval.decision_status.value
+                        m_is_confirmed = False
+                    elif m_rvol is not None and m_rvol < 0.80:
+                        m_status = "WAITING_FOR_VOLUME_CONFIRMATION"
+                        m_is_confirmed = False
+                    elif m_status == "CONFIRMED SETUP":
+                        m_is_confirmed = True
                 else:
                     m_is_confirmed = False
             except Exception as exc:
@@ -1826,7 +1836,8 @@ def build_market_dashboard(
                 m_rr = round(rewdist / rdist, 2) if rdist > 0 else 1.0
 
             if m_is_confirmed and m_entry:
-                m_zone = str(_get(m_v1_sig, "entry_zone") or f"₹{m_entry - 1.5:.2f} – ₹{m_entry + 1.5:.2f}")
+                _m_ez_half = min(1.5, max(0.25, round(abs(m_entry - m_sl) * 0.25, 2))) if m_sl else 1.5
+                m_zone = str(_get(m_v1_sig, "entry_zone") or f"₹{m_entry - _m_ez_half:.2f} – ₹{m_entry + _m_ez_half:.2f}")
             else:
                 m_zone = "CONDITIONAL REFERENCE — NOT APPROVED"
 

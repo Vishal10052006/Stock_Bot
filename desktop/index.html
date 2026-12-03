@@ -1411,6 +1411,144 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
   padding: 16px 18px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
 }
+.wf-workspace-split {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-height: 0;
+  transition: gap 0.2s ease;
+}
+.wf-workspace-split.has-side {
+  gap: 14px;
+}
+.wf-workspace-split .wf-stage-viewport {
+  flex: 1;
+  min-width: 0;
+}
+.wf-side-drawer {
+  display: none;
+  width: 410px;
+  min-width: 360px;
+  max-width: 44vw;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 255, 136, 0.28);
+  background: rgba(10, 14, 22, 0.96);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
+  flex-direction: column;
+}
+.wf-side-drawer.open {
+  display: flex;
+  height: clamp(470px, 60vh, 660px);
+}
+.wf-side-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(6, 9, 15, 0.88);
+  flex-shrink: 0;
+}
+.wf-side-close {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wf-side-close:hover {
+  background: rgba(255, 59, 78, 0.2);
+  border-color: rgba(255, 59, 78, 0.5);
+  color: #ffffff;
+}
+.wf-side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wf-side-focus {
+  border-radius: 12px;
+  border: 1px solid rgba(0, 255, 136, 0.4);
+  background: linear-gradient(180deg, rgba(0, 255, 136, 0.09) 0%, rgba(10, 15, 24, 0.92) 100%);
+  padding: 12px 14px;
+}
+.wf-side-item {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 20, 32, 0.72);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.wf-side-item:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(18, 25, 40, 0.9);
+}
+.wf-side-item.is-selected {
+  border-color: rgba(0, 255, 136, 0.65);
+  background: rgba(0, 255, 136, 0.08);
+}
+.wf-shell.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  border-radius: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  border: none;
+}
+.wf-shell.is-fullscreen .wf-topbar,
+.wf-shell.is-fullscreen .wf-banner-strip {
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+.wf-shell.is-fullscreen .wf-workspace-split {
+  flex: 1;
+  min-height: 0;
+}
+.wf-shell.is-fullscreen .wf-stage-viewport,
+.wf-shell.is-fullscreen .wf-side-drawer.open {
+  height: 100%;
+  min-height: 0;
+}
+.wf-shell.is-fullscreen .wf-side-drawer.open {
+  width: 450px;
+}
+.wf-shell.is-fullscreen #wf-inspector-slot {
+  display: none;
+}
+@media (max-width: 1024px) {
+  .wf-workspace-split.has-side {
+    flex-direction: column;
+  }
+  .wf-side-drawer.open {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 460px;
+  }
+}
 </style>
 </head>
 <body>
@@ -3540,10 +3678,13 @@ const MultiStockDecisionManager = {
     const setupSt = String(setup.setup_status || "").toUpperCase();
     const isBlocked = setupSt.includes("BLOCKED") || setupSt.includes("REJECT") || setupSt.includes("NO_TRADE") || setupSt.includes("WAIT");
     const isConfirmed = setupSt.includes("CONFIRMED") || setupSt.includes("APPROVED") || setupSt.includes("ELIGIBLE") || setupSt === "VALID_SETUP";
-    return (dir === "LONG" || dir === "SHORT" || dir === "BUY" || dir === "SELL") &&
+    const liveActive = (dir === "LONG" || dir === "SHORT" || dir === "BUY" || dir === "SELL") &&
       isConfirmed && !isBlocked &&
       setup.entry != null && Number(setup.entry) > 0 &&
       setup.stop_loss != null && Number(setup.stop_loss) > 0;
+    if (liveActive) return true;
+    const alerted = (window.__lastMarketDashboardState && window.__lastMarketDashboardState.alerted_setups && window.__lastMarketDashboardState.alerted_setups[sym]) || null;
+    return Boolean(alerted && alerted.entry > 0 && alerted.stop_loss > 0);
   },
 
   sortSymbolsByPriority(symbolsList, setupsMap) {
@@ -3710,6 +3851,10 @@ const MultiStockDecisionManager = {
 
   renderCenterHTML(v) {
     window.__lastMarketDashboardState = v;
+    if (v && Array.isArray(v.pinned_symbols)) {
+      this.pinnedSymbols = new Set(v.pinned_symbols.map(s => String(s).toUpperCase()));
+      this.syncMonitoredSymbols();
+    }
     const multiSetups = (v && v.multi_trade_setups) ? v.multi_trade_setups : {};
     const fullSetupsMap = {};
     for (const [sym, setup] of Object.entries(multiSetups)) {
@@ -4616,8 +4761,10 @@ const MultiStockDecisionManager = {
     sym = String(sym).trim().toUpperCase();
     const stState = window.__lastMarketDashboardState || {};
     const setups = stState.multi_trade_setups || {};
-    const setup = setups[sym];
-    if (!setup) return;
+    const alerted = (stState.alerted_setups && stState.alerted_setups[sym]) || null;
+    const rawSetup = setups[sym] || alerted;
+    if (!rawSetup) return;
+    const setup = (alerted && (!rawSetup.entry || !rawSetup.target_1)) ? Object.assign({}, rawSetup, alerted) : rawSetup;
     this.pendingAcceptSetup = setup;
 
     const el = document.getElementById("accept-trade-modal-dialog");
@@ -6653,6 +6800,61 @@ function renderScreenObserver(v){
  return toolbar + errBanner + topGrid + visualCard + discTable + valCard + privacyNotice;
 }
 
+function loadAutonomousLearningStatus(){
+ const body = document.getElementById("auto-learn-body");
+ const badge = document.getElementById("auto-learn-badge");
+ if(!body) return;
+ fetch("/api/autonomous-learning/status")
+  .then(r => r.json())
+  .then(d => renderAutonomousLearningBody(d, body, badge))
+  .catch(() => { if(body) body.innerHTML = '<span class="muted">Autonomous learning status unavailable.</span>'; });
+}
+
+function triggerAutonomousLearningRun(){
+ const body = document.getElementById("auto-learn-body");
+ const badge = document.getElementById("auto-learn-badge");
+ if(badge){ badge.className = "badge badge-warn"; badge.textContent = "RUNNING BACKTESTS..."; }
+ fetch("/api/autonomous-learning/run", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({include_internet:true})})
+  .then(r => r.json())
+  .then(d => renderAutonomousLearningBody(d, body, badge))
+  .catch(err => { if(body) body.innerHTML = '<span class="bad">Run failed: ' + esc(String(err)) + '</span>'; });
+}
+
+function renderAutonomousLearningBody(d, body, badge){
+ if(!body) return;
+ if(badge){
+  const active = d.background_loop_active;
+  badge.className = "badge " + (active ? "badge-ok" : "badge-warn");
+  badge.textContent = (active ? "BACKGROUND ACTIVE" : "STANDBY") + " · CYCLE #" + (d.cycle_count || 0);
+ }
+ const best = d.best_strategy;
+ const inet = d.internet_learning || {};
+ const slt = d.sl_target_learning || {};
+ const lb = Array.isArray(d.backtest_leaderboard) ? d.backtest_leaderboard : [];
+ const recs = Array.isArray(d.recommendations) ? d.recommendations : [];
+ let html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">' +
+  '<div style="background:#0f172a;padding:10px;border-radius:6px;border:1px solid #1e293b;"><div class="muted">Auto-Picked Best Strategy</div><div style="font-weight:700;color:#4ade80;margin-top:4px;">' + esc(best ? best.name : "Pending first cycle") + '</div></div>' +
+  '<div style="background:#0f172a;padding:10px;border-radius:6px;border:1px solid #1e293b;"><div class="muted">Internet Insights Stored</div><div style="font-weight:700;color:#38bdf8;margin-top:4px;">' + esc(inet.total_stored_insights != null ? inet.total_stored_insights : 0) + ' (' + esc(inet.status || "PENDING") + ')</div></div>' +
+  '<div style="background:#0f172a;padding:10px;border-radius:6px;border:1px solid #1e293b;"><div class="muted">SL vs Target Hits</div><div style="font-weight:700;color:#fbbf24;margin-top:4px;">SL: ' + esc(slt.total_sl_hits || 0) + ' · Target: ' + esc(slt.total_target_hits || 0) + ' (' + esc(slt.win_rate_pct || 0) + '% WR)</div></div>' +
+  '<div style="background:#0f172a;padding:10px;border-radius:6px;border:1px solid #1e293b;"><div class="muted">Last Cycle</div><div style="font-weight:700;color:#e2e8f0;margin-top:4px;">' + esc(d.completed_at || "Not run yet") + '</div></div>' +
+  '</div>';
+ if(recs.length > 0){
+  html += '<ul style="margin:0 0 12px 0;padding-left:18px;color:#93c5fd;">' + recs.map(r => '<li>' + esc(r) + '</li>').join("") + '</ul>';
+ }
+ if(lb.length > 0){
+  html += '<table class="table"><thead><tr><th>Rank</th><th>Strategy</th><th>Trades</th><th>Win %</th><th>Profit Factor</th><th>Net Return %</th><th>Max DD %</th><th>Sharpe</th><th>Score</th></tr></thead><tbody>' +
+   lb.map(s => '<tr><td><b>#' + esc(s.rank) + '</b></td><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.total_trades) + '</td><td>' + esc(s.win_rate_pct) + '%</td><td>' + esc(s.profit_factor) + '</td><td style="color:' + (s.net_return_pct >= 0 ? "#4ade80" : "#f87171") + ';">' + esc(s.net_return_pct) + '%</td><td>' + esc(s.max_drawdown_pct) + '%</td><td>' + esc(s.sharpe_ratio) + '</td><td><b>' + esc(s.composite_score) + '</b></td></tr>').join("") +
+   '</tbody></table>';
+ }
+ const headlines = Array.isArray(inet.recent_headlines) ? inet.recent_headlines : [];
+ if(headlines.length > 0){
+  html += '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;"><div class="muted" style="margin-bottom:6px;">Latest Internet Insights Learned</div><ul style="margin:0;padding-left:18px;color:#cbd5e1;">' +
+   headlines.slice(0, 5).map(h => '<li><span class="badge ' + (h.bias === "BULLISH" ? "badge-ok" : (h.bias === "ADVERSE" ? "badge-bad" : "badge-muted")) + '">' + esc(h.bias) + '</span> <b>[' + esc((h.symbols || []).join(", ")) + ']</b> ' + esc(h.title) + '</li>').join("") +
+   '</ul></div>';
+ }
+ body.innerHTML = html;
+}
+
 function renderModelTelemetry(v){
  const st = v.status || "NO_TELEMETRY";
  const modelVer = v.model_version || "—";
@@ -6844,13 +7046,27 @@ function renderModelTelemetry(v){
    '</div></div>';
  }
 
- // 8. Raw Metrics Inspector
+ // 8. Autonomous Background Learning & Strategy Leaderboard
+ const autoLearnCard = '<div class="card" style="margin-bottom:14px;border:1px solid #1e3a5f;background:#0b1322;">' +
+  '<div class="section-title">' +
+   '<h3>Autonomous Background Learning &amp; Best Strategy Selector</h3>' +
+   '<div style="display:flex;gap:8px;align-items:center;">' +
+    '<span id="auto-learn-badge" class="badge badge-ok">BACKGROUND ACTIVE</span>' +
+    '<button class="btn" style="padding:4px 10px;font-size:11px;background:#1e40af;border-color:#3b82f6;color:#eff6ff;" onclick="triggerAutonomousLearningRun()">▶ Run Cycle Now</button>' +
+   '</div>' +
+  '</div>' +
+  '<div id="auto-learn-body" style="margin-top:10px;font-size:12px;color:#cbd5e1;">Loading autonomous learning, SL/Target intelligence, internet insights, and backtest leaderboard...</div>' +
+  '</div>';
+
+ setTimeout(function() { if (typeof loadAutonomousLearningStatus === "function") loadAutonomousLearningStatus(); }, 10);
+
+ // 9. Raw Metrics Inspector
  const rawMetricsCard = '<div class="card">' +
   '<div class="section-title"><h3>Raw Telemetry Metrics &amp; Diagnostic Payload</h3><span class="badge badge-muted">JSON PAYLOAD</span></div>' +
   '<pre style="max-height:260px;overflow:auto;background:#080d1a;padding:12px;border-radius:8px;font-size:12px;">' + esc(JSON.stringify(metrics, null, 2)) + '</pre>' +
   '</div>';
 
- return topControls + statusBanner + topGrid + probsCard + healthCard + alertsCard + diagCard + rawMetricsCard;
+ return topControls + statusBanner + topGrid + probsCard + healthCard + alertsCard + diagCard + autoLearnCard + rawMetricsCard;
 }
 
 let paperFilterSymbol = "";
@@ -7517,6 +7733,8 @@ function renderPrediction(v){
 const workflowState = {
  selectedNodeId: null,
  selectedSubId: null,
+ sideOpen: false,
+ isFullscreen: false,
  simTime: null,
  rotX: 56,
  rotZ: -38,
@@ -7590,8 +7808,9 @@ function fitWorkflowScale() {
  const projH = Math.max(240, (1360 * Math.sin(radZ) + 920 * Math.cos(radZ)) * Math.cos(radX));
  const fitW = (w - 40) / projW;
  const fitH = (h - 46) / projH;
- const maxPreset = workflowState.preset === "flat" ? 0.78 : (workflowState.preset === "steep" ? 0.76 : 0.78);
- const fit = Number(Math.max(0.42, Math.min(maxPreset, fitW, fitH)).toFixed(2));
+ const baseMax = workflowState.preset === "flat" ? 0.78 : (workflowState.preset === "steep" ? 0.76 : 0.78);
+ const maxPreset = workflowState.isFullscreen ? 1.18 : baseMax;
+ const fit = Number(Math.max(0.38, Math.min(maxPreset, fitW, fitH)).toFixed(2));
  if (fit !== workflowState.scale) {
   workflowState.scale = fit;
   applyWorkflowTransform(false);
@@ -7643,6 +7862,8 @@ function applyWorkflowTransform(smooth) {
 function selectWorkflowNode(nodeId, subId) {
  workflowState.selectedNodeId = nodeId;
  workflowState.selectedSubId = subId || null;
+ const wasOpen = workflowState.sideOpen;
+ workflowState.sideOpen = true;
  const wf = (snapshot.views && snapshot.views.workflow) || {};
  document.querySelectorAll(".wf-card-3d").forEach(c => {
   c.classList.toggle("is-selected", c.dataset.nodeId === nodeId);
@@ -7650,10 +7871,80 @@ function selectWorkflowNode(nodeId, subId) {
  document.querySelectorAll(".wf-sat-3d").forEach(s => {
   s.classList.toggle("is-selected", Boolean(subId && s.dataset.subId === subId));
  });
+ const split = document.getElementById("wf-workspace-split");
+ const drawer = document.getElementById("wf-side-drawer");
+ if (split) split.classList.add("has-side");
+ if (drawer) {
+  drawer.classList.add("open");
+  safeSetInnerHTML(drawer, renderWorkflowSideDetail(wf, nodeId, subId));
+ }
  const insp = document.getElementById("wf-inspector-slot");
  if (insp) {
   safeSetInnerHTML(insp, renderWorkflowInspector(wf, nodeId, subId));
  }
+ if (!wasOpen) {
+  workflowState.userZoomed = false;
+  setTimeout(fitWorkflowScale, 240);
+ }
+}
+
+function closeWorkflowSideDetail() {
+ workflowState.sideOpen = false;
+ const split = document.getElementById("wf-workspace-split");
+ const drawer = document.getElementById("wf-side-drawer");
+ if (split) split.classList.remove("has-side");
+ if (drawer) drawer.classList.remove("open");
+ workflowState.userZoomed = false;
+ setTimeout(fitWorkflowScale, 240);
+}
+
+function syncWorkflowFullscreenUI() {
+ const root = document.getElementById("workflow-dashboard-root");
+ const btn = document.getElementById("wf-fullscreen-btn");
+ if (root) root.classList.toggle("is-fullscreen", workflowState.isFullscreen);
+ if (btn) {
+  btn.classList.toggle("active", workflowState.isFullscreen);
+  btn.textContent = workflowState.isFullscreen ? "✕ Exit Full" : "⛶ Full Screen";
+ }
+ workflowState.userZoomed = false;
+ setTimeout(fitWorkflowScale, 80);
+}
+
+function toggleWorkflowFullscreen() {
+ const next = !workflowState.isFullscreen;
+ workflowState.isFullscreen = next;
+ if (next) {
+  const el = document.documentElement;
+  if (el && el.requestFullscreen && !document.fullscreenElement) {
+   el.requestFullscreen().catch(() => {});
+  }
+ } else if (document.fullscreenElement && document.exitFullscreen) {
+  document.exitFullscreen().catch(() => {});
+ }
+ syncWorkflowFullscreenUI();
+}
+
+if (!window.__wfFullscreenBound) {
+ window.__wfFullscreenBound = true;
+ document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && workflowState.isFullscreen) {
+   workflowState.isFullscreen = false;
+   syncWorkflowFullscreenUI();
+  } else if (document.fullscreenElement && workflowState.isFullscreen) {
+   syncWorkflowFullscreenUI();
+  }
+ });
+ window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && workflowState.isFullscreen && !document.fullscreenElement) {
+   workflowState.isFullscreen = false;
+   syncWorkflowFullscreenUI();
+  }
+ });
+ window.addEventListener("resize", () => {
+  if (active === "workflow" && !workflowState.userZoomed) {
+   fitWorkflowScale();
+  }
+ });
 }
 
 function setWorkflowSimTime(simTime) {
@@ -7981,6 +8272,82 @@ function renderWorkflowIsoSatellites(node, selectedSubId) {
  }).join("");
 }
 
+function renderWorkflowSideDetail(wf, selectedId, selectedSubId) {
+ const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
+ const node = nodes.find(n => n.id === selectedId) || nodes[0];
+ if (!node) return '<div class="wf-side-body muted">Click any platform or branch to inspect details.</div>';
+ const subparts = Array.isArray(node.subparts) ? node.subparts : [];
+ const focusedSub = selectedSubId
+  ? subparts.find(sp => `${node.id}__${sp.id}` === selectedSubId || selectedSubId.endsWith("__" + sp.id))
+  : null;
+
+ let focusedHtml = "";
+ if (focusedSub) {
+  const fCol = wfChipColor(focusedSub.status);
+  focusedHtml = '<div class="wf-side-focus">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">' +
+    '<span style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;">SELECTED SECTION DETAIL</span>' +
+    '<span style="color:' + fCol + ';font-weight:800;font-family:ui-monospace,monospace;font-size:11px;">● ' + esc(focusedSub.status) + '</span>' +
+   '</div>' +
+   '<div style="font-size:15px;font-weight:800;color:#ffffff;margin-bottom:6px;">' + esc(focusedSub.name) + '</div>' +
+   '<div style="font-size:11px;color:#93c5fd;font-family:ui-monospace,monospace;margin-bottom:8px;word-break:break-word;">Module: ' + esc(focusedSub.module || "—") + '</div>' +
+   '<div style="font-size:12px;font-family:ui-monospace,monospace;color:#f8fafc;background:rgba(4,6,10,0.65);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px 10px;margin-bottom:8px;">' +
+    '<div style="font-size:9.5px;color:#94a3b8;text-transform:uppercase;margin-bottom:2px;">Live Metric</div>' +
+    esc(focusedSub.metric || "—") +
+   '</div>' +
+   '<div style="font-size:12px;color:#cbd5e1;line-height:1.45;">' + esc(focusedSub.detail || "No additional operational detail.") + '</div>' +
+  '</div>';
+ } else {
+  focusedHtml = '<div class="wf-side-focus">' +
+   '<div style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:4px;">PHASE OVERVIEW</div>' +
+   '<div style="font-size:12px;color:#cbd5e1;line-height:1.45;">' + esc(node.summary || "Click any branch below or on the 3D board to inspect section-level metrics.") + '</div>' +
+  '</div>';
+ }
+
+ let learningHtml = "";
+ if (node.id === "self_learning") {
+  const ts = node.learning_from_trade_setups || {};
+  const net = node.learning_from_internet || {};
+  const lessons = Array.isArray(ts.recent_lessons) ? ts.recent_lessons.slice(0, 3) : [];
+  const insights = Array.isArray(net.recent_insights) ? net.recent_insights.slice(0, 3) : [];
+  if (lessons.length || insights.length) {
+   learningHtml = '<div style="margin-top:4px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">' +
+    '<div style="font-size:10px;font-weight:800;color:#38bdf8;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:6px;">RECENT LEARNING HIGHLIGHTS</div>' +
+    lessons.map(l => '<div class="wf-side-item" style="cursor:default;margin-bottom:6px;"><div style="font-size:11.5px;font-weight:700;color:#fff;">' + esc(l.symbol) + ' · ' + esc(l.outcome) + '</div><div style="font-size:11px;color:#94a3b8;margin-top:2px;">' + esc(l.lesson) + '</div></div>').join("") +
+    insights.map(ins => '<div class="wf-side-item" style="cursor:default;margin-bottom:6px;"><div style="font-size:11.5px;font-weight:700;color:#38bdf8;">' + esc(ins.symbol) + ' · ' + esc(ins.category) + '</div><div style="font-size:11px;color:#cbd5e1;margin-top:2px;">' + esc(ins.title) + '</div></div>').join("") +
+   '</div>';
+  }
+ }
+
+ const subListHtml = subparts.map((sp, idx) => {
+  const cCol = wfChipColor(sp.status);
+  const satId = `${node.id}__${sp.id || idx}`;
+  const isSel = selectedSubId && (selectedSubId === satId || selectedSubId.endsWith("__" + sp.id));
+  return '<div class="wf-side-item ' + (isSel ? "is-selected" : "") + '" onclick="selectWorkflowNode(\'' + esc(node.id) + '\',\'' + esc(satId) + '\')">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+    '<span style="font-size:12px;font-weight:700;color:#f8fafc;">' + esc(sp.name) + '</span>' +
+    '<span style="color:' + cCol + ';font-weight:800;font-family:ui-monospace,monospace;font-size:10.5px;flex-shrink:0;">● ' + esc(sp.status) + '</span>' +
+   '</div>' +
+   '<div style="font-size:11px;font-family:ui-monospace,monospace;color:#94a3b8;margin-top:3px;">' + esc(sp.metric || "—") + '</div>' +
+  '</div>';
+ }).join("");
+
+ return '<div class="wf-side-head">' +
+  '<div>' +
+   '<div style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;">NODE ' + esc(node.order) + ' · ' + esc(node.window) + '</div>' +
+   '<div style="font-size:15px;font-weight:800;color:#ffffff;margin-top:2px;">' + esc(node.title) + '</div>' +
+   '<div style="font-size:11px;color:#94a3b8;margin-top:2px;">' + esc(node.status_text) + '</div>' +
+  '</div>' +
+  '<button class="wf-side-close" onclick="closeWorkflowSideDetail()" title="Close Side Detail">✕</button>' +
+ '</div>' +
+ '<div class="wf-side-body">' +
+  focusedHtml +
+  '<div style="font-size:10px;font-weight:800;color:#94a3b8;letter-spacing:0.08em;text-transform:uppercase;margin-top:4px;">ALL BRANCHES (' + subparts.length + ')</div>' +
+  subListHtml +
+  learningHtml +
+ '</div>';
+}
+
 function renderWorkflowInspector(wf, selectedId, selectedSubId) {
  const nodes = Array.isArray(wf.nodes) ? wf.nodes : [];
  const node = nodes.find(n => n.id === selectedId) || nodes[0];
@@ -8292,6 +8659,7 @@ function renderWorkflow(v) {
    '<button class="wf-pill-btn" onclick="adjustWorkflowZoom(-0.08)" title="Zoom Out">−</button>' +
    '<button class="wf-pill-btn" onclick="setWorkflowCamera(workflowState.preset)" title="Fit & Reset Camera">Fit</button>' +
    '<button class="wf-pill-btn" onclick="loadWorkflowData()">↻ Sync</button>' +
+   '<button class="wf-pill-btn ' + (workflowState.isFullscreen ? "active" : "") + '" id="wf-fullscreen-btn" onclick="toggleWorkflowFullscreen()" title="Toggle Full Screen (Esc to exit)">' + (workflowState.isFullscreen ? "✕ Exit Full" : "⛶ Full Screen") + '</button>' +
   '</div>' +
  '</div>';
 
@@ -8367,16 +8735,23 @@ function renderWorkflow(v) {
   '</div>' +
  '</div>';
 
+ const splitHtml = '<div class="wf-workspace-split ' + (workflowState.sideOpen ? "has-side" : "") + '" id="wf-workspace-split">' +
+  stageHtml +
+  '<aside class="wf-side-drawer ' + (workflowState.sideOpen ? "open" : "") + '" id="wf-side-drawer">' +
+   renderWorkflowSideDetail(wf, selectedId, selectedSubId) +
+  '</aside>' +
+ '</div>';
+
  setTimeout(function() {
   fitWorkflowScale();
   initWorkflowDragHandlers();
   drawWorkflowConnectors();
  }, 30);
 
- return '<div class="wf-shell" id="workflow-dashboard-root">' +
+ return '<div class="wf-shell ' + (workflowState.isFullscreen ? "is-fullscreen" : "") + '" id="workflow-dashboard-root">' +
   topBar +
   bannerStrip +
-  stageHtml +
+  splitHtml +
   '<div id="wf-inspector-slot">' + renderWorkflowInspector(wf, selectedId, selectedSubId) + '</div>' +
  '</div>';
 }
