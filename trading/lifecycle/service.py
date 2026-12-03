@@ -360,10 +360,16 @@ class TradeLifecycleService:
                 ):
                     continue
 
-                # Compute holding duration
+                # Compute holding duration and ignore historical/stale ticks older than trade entry
                 try:
                     entry_dt = datetime.fromisoformat(t.executed_at or t.accepted_at)
                     now_dt = datetime.fromisoformat(now_iso)
+                    if entry_dt.tzinfo is None:
+                        entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                    if now_dt.tzinfo is None:
+                        now_dt = now_dt.replace(tzinfo=timezone.utc)
+                    if now_dt < entry_dt:
+                        continue
                     holding_mins = max(0.0, round((now_dt - entry_dt).total_seconds() / 60.0, 1))
                 except Exception:
                     holding_mins = t.holding_duration_minutes

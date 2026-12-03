@@ -369,7 +369,8 @@ def evaluate_canonical_decision(
         final_state = "ENTRY_BLOCKED_BY_OBSTACLE"
         final_status = "BLOCKED"
         risk_st = "BLOCKED"
-        risk_rsn = f"Entry blocked: Available obstacle clearance ({obstacle_clearance_r:.2f}R) is below required {min_obstacle_clearance_r:.2f}R threshold."
+        obs_str = f"{obstacle_clearance_r:.2f}R" if obstacle_clearance_r is not None else "N/A"
+        risk_rsn = f"Entry blocked: Available obstacle clearance ({obs_str}) is below required {min_obstacle_clearance_r:.2f}R threshold."
         trigger_st = "BLOCKED"
         disp_sig = "WAIT"
         is_actionable = False
@@ -407,7 +408,8 @@ def evaluate_canonical_decision(
         final_state = "QUALIFIED_SETUP"
         final_status = "QUALIFIED_ACTIONABLE"
         risk_st = "APPROVED"
-        risk_rsn = f"Risk limits satisfied ({rr_calculated:.2f}R efficiency, {obstacle_clearance_r:.2f}R obstacle clearance)."
+        obs_str = f"{obstacle_clearance_r:.2f}R" if obstacle_clearance_r is not None else "Unconstrained"
+        risk_rsn = f"Risk limits satisfied ({rr_calculated:.2f}R efficiency, {obs_str} obstacle clearance)."
         trigger_st = "TRIGGERED"
         disp_sig = "BUY" if candidate_dir == "LONG" else "SELL"
         is_actionable = True

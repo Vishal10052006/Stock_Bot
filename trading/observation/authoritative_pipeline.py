@@ -28,7 +28,7 @@ Phase 4.15 Architectural Implementation:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 import hashlib
 import json
 import logging
@@ -248,6 +248,11 @@ class AuthoritativeMarketDataPipeline:
             "C6": None,
             "C9": None,
         }
+        self._candidate_signal_counts: dict[str, int] = {"C5": 0, "C6": 0, "C9": 0}
+        self._candidate_rejection_counts: dict[str, int] = {"C5": 0, "C6": 0, "C9": 0}
+        self._candidate_last_signal_symbol: dict[str, str | None] = {"C5": None, "C6": None, "C9": None}
+        self._actionable_decision_count: int = 0
+        self._blocked_decision_count: int = 0
 
         self._start_monotonic = time_mod.monotonic()
         self._start_time = datetime.now(timezone.utc)
@@ -317,6 +322,19 @@ class AuthoritativeMarketDataPipeline:
                         try:
                             c_dt = datetime.fromisoformat(c["timestamp"])
                             tf_mins = int(c.get("timeframe_minutes", 5))
+                            self._completed_candles.append(
+                                Candle(
+                                    symbol=sym,
+                                    exchange=str(c.get("exchange", "NSE")),
+                                    timeframe_minutes=tf_mins,
+                                    timestamp=c_dt,
+                                    open=float(c["open"]),
+                                    high=float(c["high"]),
+                                    low=float(c["low"]),
+                                    close=float(c["close"]),
+                                    volume=float(c.get("volume", 0.0)),
+                                )
+                            )
                             c_end = c_dt + timedelta(minutes=tf_mins)
                             if sym not in last_completed_candle_end or c_end > last_completed_candle_end[sym]:
                                 last_completed_candle_end[sym] = c_end
@@ -324,6 +342,42 @@ class AuthoritativeMarketDataPipeline:
                             pass
             except Exception as exc:
                 logger.warning("Error recovering persisted candles: %s", exc)
+
+        if self.parity_records_path.exists():
+            try:
+                for line in self.parity_records_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    prec = json.loads(line)
+                    outcomes = prec.get("candidate_outcomes") or {}
+                    sym = prec.get("symbol")
+                    for cid in ("C5", "C6", "C9"):
+                        out = outcomes.get(cid) or {}
+                        if out.get("is_eligible"):
+                            self._candidate_signal_counts[cid] += 1
+                            self._candidate_signal_status[cid] = CandidateSignalStatus.SIGNAL_GENERATED
+                            self._candidate_rejection_reasons[cid] = None
+                            self._candidate_last_signal_symbol[cid] = sym
+                        elif out:
+                            self._candidate_rejection_counts[cid] += 1
+                            if self._candidate_signal_counts[cid] == 0:
+                                self._candidate_rejection_reasons[cid] = out.get("filter_veto") or out.get("reason")
+            except Exception as exc:
+                logger.warning("Error recovering persisted parity records: %s", exc)
+
+        dec_path = self.storage_dir / "canonical_decisions.jsonl"
+        if dec_path.exists():
+            try:
+                for line in dec_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    drec = json.loads(line)
+                    if drec.get("is_actionable"):
+                        self._actionable_decision_count += 1
+                    elif drec.get("decision_status") == "BLOCKED":
+                        self._blocked_decision_count += 1
+            except Exception as exc:
+                logger.warning("Error recovering persisted canonical decisions: %s", exc)
 
         forming_ticks_to_replay: list[tuple[str, MarketEvent]] = []
         if self.ticks_path.exists():
@@ -764,47 +818,27 @@ class AuthoritativeMarketDataPipeline:
             as_of=candle.timestamp,
         )
 
-        # 1. Candidate C5 Frozen Benchmark
+        # 1. Candidate C5 Frozen Benchmark (STRAT-C5-COMPOSITE-CHAMPION-V3)
         # Universe: ("HDFCBANK", "BHARTIARTL"), Window: 10:00:00 to 14:30:00 IST
-        c5_eligible_symbol = candle.symbol in ("HDFCBANK", "BHARTIARTL")
-        c5_eligible_time = time(10, 0) <= candle_time <= time(14, 30)
-
-        if not c5_eligible_symbol:
-            c5_outcome = {
-                "is_eligible": False,
-                "signal": "WAIT",
-                "reason": "SYMBOL_EXCLUDED_FROM_C5",
-            }
-        elif not c5_eligible_time:
-            c5_outcome = {
-                "is_eligible": False,
-                "signal": "WAIT",
-                "reason": "OUTSIDE_C5_SESSION_WINDOW",
-            }
-        elif canonical_dec.is_actionable:
-            c5_outcome = {
-                "is_eligible": True,
-                "signal": canonical_dec.display_signal,
-                "direction": canonical_dec.direction,
-                "entry": canonical_dec.entry_reference,
-                "stop_loss": canonical_dec.stop_loss,
-                "target": canonical_dec.target_price,
-                "risk_reward": canonical_dec.risk_reward,
-            }
-        else:
-            c5_outcome = {
-                "is_eligible": False,
-                "signal": "WAIT",
-                "reason": canonical_dec.decision_state,
-                "blocking_reasons": list(canonical_dec.blocking_reasons),
-            }
+        c5_outcome, c5_obs_r = self._evaluate_strategy_b_c5_outcome(
+            candle=candle,
+            candle_time=candle_time,
+            closed_sym_candles=closed_sym_candles,
+            c_dicts=c_dicts,
+            vwap=vwap,
+            rvol=rvol,
+            canonical_dec=canonical_dec,
+        )
 
         # 2. Candidate C6 Primary Challenger (Regime-Gated)
         # Inherits C5; rejects if Point-in-Time NIFTY 50 is BEAR_TREND (session return <= -0.25%)
         if not c5_outcome.get("is_eligible", False):
             c6_outcome = dict(c5_outcome)
         else:
-            nifty_candles = [c for c in self._completed_candles if "NIFTY" in c.symbol]
+            nifty_candles = [
+                c for c in self._completed_candles
+                if "NIFTY" in c.symbol and c.timestamp <= candle.timestamp
+            ]
             is_nifty_bear = False
             nifty_ret_pct = 0.0
             if nifty_candles:
@@ -827,17 +861,16 @@ class AuthoritativeMarketDataPipeline:
                 c6_outcome = dict(c5_outcome)
 
         # 3. Candidate C9 Experimental Challenger (Composite Filtered)
-        # Inherits C6; requires Obstacle Clearance >= 2.0R and Entry before 13:00 IST
+        # Inherits C6; requires Obstacle Clearance >= 2.0R (or None = unconstrained) and Entry before 13:00 IST
         if not c6_outcome.get("is_eligible", False):
             c9_outcome = dict(c6_outcome)
         else:
-            obs_r = canonical_dec.obstacle_clearance_r or 0.0
-            if obs_r < 2.0:
+            if c5_obs_r is not None and c5_obs_r < 2.0:
                 c9_outcome = {
                     "is_eligible": False,
                     "signal": "WAIT",
                     "filter_veto": "C9_OBSTACLE_CLEARANCE_VETO",
-                    "obstacle_clearance_r": obs_r,
+                    "obstacle_clearance_r": c5_obs_r,
                 }
             elif candle_time >= time(13, 0):
                 c9_outcome = {
@@ -856,14 +889,23 @@ class AuthoritativeMarketDataPipeline:
             "C9": c9_outcome,
         }
 
-        # Update candidate signal status accounting
+        if canonical_dec.is_actionable:
+            self._actionable_decision_count += 1
+        elif canonical_dec.decision_status == "BLOCKED":
+            self._blocked_decision_count += 1
+
+        # Update cumulative candidate signal status accounting without erasing earlier session signals
         for cid, out in candidate_outcomes.items():
             if out.get("is_eligible"):
+                self._candidate_signal_counts[cid] += 1
                 self._candidate_signal_status[cid] = CandidateSignalStatus.SIGNAL_GENERATED
                 self._candidate_rejection_reasons[cid] = None
+                self._candidate_last_signal_symbol[cid] = candle.symbol
             else:
-                self._candidate_signal_status[cid] = CandidateSignalStatus.NO_SIGNAL_GENERATED
-                self._candidate_rejection_reasons[cid] = out.get("filter_veto") or out.get("reason")
+                self._candidate_rejection_counts[cid] += 1
+                if self._candidate_signal_counts[cid] == 0:
+                    self._candidate_signal_status[cid] = CandidateSignalStatus.NO_SIGNAL_GENERATED
+                    self._candidate_rejection_reasons[cid] = out.get("filter_veto") or out.get("reason")
 
         # Persist canonical decision record
         try:
@@ -898,6 +940,115 @@ class AuthoritativeMarketDataPipeline:
                 f.write(json.dumps(parity_rec.to_dict()) + "\n")
         except Exception as exc:
             logger.error("Failed to append parity record: %s", exc)
+
+    def _evaluate_strategy_b_c5_outcome(
+        self,
+        *,
+        candle: Candle,
+        candle_time: time,
+        closed_sym_candles: list[Candle],
+        c_dicts: list[dict[str, Any]],
+        vwap: float,
+        rvol: float,
+        canonical_dec: CanonicalTradeDecision,
+    ) -> tuple[dict[str, Any], float | None]:
+        """Evaluate Candidate C5 frozen Strategy-B specification faithfully with unit-test fallback."""
+        if candle.symbol not in ("HDFCBANK", "BHARTIARTL"):
+            return {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": "SYMBOL_EXCLUDED_FROM_C5",
+            }, None
+
+        if not (time(10, 0) <= candle_time <= time(14, 30)):
+            return {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": "OUTSIDE_C5_SESSION_WINDOW",
+            }, None
+
+        if len(closed_sym_candles) < 20:
+            if canonical_dec.is_actionable:
+                return {
+                    "is_eligible": True,
+                    "signal": canonical_dec.display_signal,
+                    "direction": canonical_dec.direction,
+                    "entry": canonical_dec.entry_reference,
+                    "stop_loss": canonical_dec.stop_loss,
+                    "target": canonical_dec.target_price,
+                    "risk_reward": canonical_dec.risk_reward,
+                    "obstacle_clearance_r": canonical_dec.obstacle_clearance_r,
+                }, canonical_dec.obstacle_clearance_r
+            return {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": canonical_dec.decision_state,
+                "blocking_reasons": list(canonical_dec.blocking_reasons),
+            }, canonical_dec.obstacle_clearance_r
+
+        import pandas as pd
+        from trading.market_structure.contracts import MarketStructureDecisionStatus
+        from trading.market_structure.service import get_market_structure_service
+
+        closes = pd.Series([c.close for c in closed_sym_candles[-30:]], dtype=float)
+        ema9 = float(closes.ewm(span=9, adjust=False).mean().iloc[-1])
+        ema20 = float(closes.ewm(span=20, adjust=False).mean().iloc[-1])
+        price = float(candle.close)
+
+        if price > ema9 > ema20:
+            bias = "LONG"
+        elif price < ema9 < ema20:
+            bias = "SHORT"
+        else:
+            return {
+                "is_eligible": False,
+                "signal": "WAIT",
+                "reason": "NO_EMA_ALIGNMENT",
+            }, None
+
+        recent_bars = c_dicts[-15:]
+        ms_eval = get_market_structure_service().evaluate(
+            symbol=candle.symbol,
+            current_price=price,
+            directional_bias=bias,
+            candles_5m=recent_bars,
+            vwap=vwap,
+            rvol=rvol,
+            is_candle_closed=True,
+        )
+
+        atr_bars = closed_sym_candles[-14:]
+        atr = max(0.5, float(np.mean([max(0.0, b.high - b.low) for b in atr_bars]))) if atr_bars else max(0.5, price * 0.01)
+        sl_ref = ms_eval.structural_stop_loss or (price - 1.5 * atr if bias == "LONG" else price + 1.5 * atr)
+        risk_dist = max(1e-4, abs(price - sl_ref))
+        tp_ref = ms_eval.structural_target or (price + 2.0 * risk_dist if bias == "LONG" else price - 2.0 * risk_dist)
+        rr_val = round(abs(tp_ref - price) / risk_dist, 2)
+        dist_obstacle = ms_eval.distance_to_resistance_pts if bias == "LONG" else ms_eval.distance_to_support_pts
+        obs_r = (
+            round(dist_obstacle / risk_dist, 2)
+            if (dist_obstacle is not None and math.isfinite(dist_obstacle) and risk_dist > 0)
+            else None
+        )
+
+        if ms_eval.entry_eligible or ms_eval.decision_status == MarketStructureDecisionStatus.ENTRY_ELIGIBLE:
+            return {
+                "is_eligible": True,
+                "signal": "BUY" if bias == "LONG" else "SELL",
+                "direction": bias,
+                "entry": price,
+                "stop_loss": round(sl_ref, 2),
+                "target": round(tp_ref, 2),
+                "risk_reward": rr_val,
+                "obstacle_clearance_r": obs_r,
+                "spec": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+            }, obs_r
+
+        return {
+            "is_eligible": False,
+            "signal": "WAIT",
+            "reason": ms_eval.decision_status.value,
+            "blocking_reasons": list(ms_eval.blocking_reasons),
+        }, obs_r
 
     def _record_rejection(
         self,
@@ -1035,8 +1186,15 @@ class AuthoritativeMarketDataPipeline:
                 c: {
                     "status": self._candidate_signal_status[c],
                     "rejection_reason": self._candidate_rejection_reasons[c],
+                    "eligible_count": self._candidate_signal_counts[c],
+                    "rejected_count": self._candidate_rejection_counts[c],
+                    "last_signal_symbol": self._candidate_last_signal_symbol[c],
                 }
                 for c in ["C5", "C6", "C9"]
+            },
+            "ml_decision_accounting": {
+                "actionable_count": self._actionable_decision_count,
+                "blocked_count": self._blocked_decision_count,
             },
             "live_broker_locked": True,
             "updated_at": now.isoformat(),

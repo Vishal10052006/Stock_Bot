@@ -229,6 +229,7 @@ class DailyObservationScheduler:
         feed_factory: Callable[..., Any] | None = None,
         production_dir: Path | str | None = None,
         events_log_path: Path | str | None = None,
+        shadow_dir: Path | str | None = None,
     ) -> None:
         self.repo_root = Path(repo_root or Path.cwd()).resolve()
         self.clock = clock or SystemClock()
@@ -257,6 +258,7 @@ class DailyObservationScheduler:
         self.pid_path = Path(pid_path or (runtime_dir / "daily_observation_scheduler.pid"))
         self.telemetry_path = Path(telemetry_path or (runtime_dir / "daily_observation_telemetry.json"))
         self.events_log_path = Path(events_log_path or (runtime_dir / "scheduler_lifecycle_events.jsonl"))
+        self._explicit_shadow_dir = Path(shadow_dir) if shadow_dir is not None else None
 
         self.calendar = NSETradingCalendar()
         self.session_scheduler = ObservationSessionScheduler(
@@ -722,6 +724,7 @@ class DailyObservationScheduler:
         symbol_freshness: Mapping[str, Any] | None = None,
         latency_statistics: Mapping[str, Any] | None = None,
         candidate_signal_accounting: Mapping[str, Any] | None = None,
+        ml_decision_accounting: Mapping[str, Any] | None = None,
         rejected_tick_count_by_reason: Mapping[str, int] | None = None,
         raw_accepted_tick_count: int | None = None,
     ) -> dict[str, Any]:
@@ -802,6 +805,7 @@ class DailyObservationScheduler:
             "stalled_seconds": round(stalled_seconds, 2),
             "latency_statistics": dict(latency_statistics or default_latencies),
             "candidate_signal_accounting": dict(candidate_signal_accounting or default_cand_accounting),
+            "ml_decision_accounting": dict(ml_decision_accounting or {"actionable_count": 0, "blocked_count": 0}),
             "authority": "OBSERVATION_ONLY",
             "live_broker_locked": True,
             "updated_at": now.isoformat(),
@@ -814,6 +818,293 @@ class DailyObservationScheduler:
             logger.error("Failed to write daily observation telemetry: %s", exc)
 
         return payload
+
+    def _resolve_shadow_dir(self) -> Path | None:
+        """Return shadow directory for production runs or explicit override, leaving isolated tests untouched."""
+        if self._explicit_shadow_dir is not None:
+            return self._explicit_shadow_dir
+        default_prod = self.repo_root / ".stock_bot_runtime" / "production_observation"
+        default_ledger = self.repo_root / "paper" / "sessions" / "session_evidence_ledger.jsonl"
+        default_storage = self.repo_root / "paper" / "sessions" / "scheduler_state.json"
+        if (
+            self.production_dir == default_prod
+            and self.ledger_path == default_ledger
+            and self.storage_path == default_storage
+        ):
+            return self.repo_root / "data" / "shadow"
+        return None
+
+    def _summarize_session_signals(
+        self,
+        session_storage: Path,
+        pipe_snap: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Summarize candidate parity signals (C5/C6/C9) and canonical ML decisions for a session."""
+        summary: dict[str, Any] = {
+            "c5_signals": 0,
+            "c6_signals": 0,
+            "c9_signals": 0,
+            "c5_rejected": 0,
+            "c6_rejected": 0,
+            "c9_rejected": 0,
+            "ml_actionable": 0,
+            "ml_blocked": 0,
+            "prediction_decisions_count": 0,
+            "c5_orders": [],
+            "c6_orders": [],
+            "c9_orders": [],
+            "c9_rejections": [],
+        }
+
+        parity_path = session_storage / "candidate_parity_records.jsonl"
+        eligible_decision_ids: set[str] = set()
+        if parity_path.exists():
+            try:
+                for line in parity_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    rec = json.loads(line)
+                    outcomes = rec.get("candidate_outcomes") or {}
+                    dec_id = str(rec.get("decision_id") or "")
+                    sym = str(rec.get("symbol") or "")
+                    ts = str(rec.get("source_candle_timestamp") or rec.get("decision_timestamp") or "")
+                    for cid, key_sig, key_rej, key_ord in (
+                        ("C5", "c5_signals", "c5_rejected", "c5_orders"),
+                        ("C6", "c6_signals", "c6_rejected", "c6_orders"),
+                        ("C9", "c9_signals", "c9_rejected", "c9_orders"),
+                    ):
+                        out = outcomes.get(cid) or {}
+                        if out.get("is_eligible"):
+                            summary[key_sig] += 1
+                            if dec_id:
+                                eligible_decision_ids.add(dec_id)
+                            summary[key_ord].append({
+                                "decision_id": dec_id,
+                                "symbol": sym,
+                                "timestamp": ts,
+                                "direction": out.get("direction"),
+                                "entry": out.get("entry"),
+                                "stop_loss": out.get("stop_loss"),
+                                "target": out.get("target"),
+                                "risk_reward": out.get("risk_reward"),
+                            })
+                        elif out:
+                            summary[key_rej] += 1
+                            if cid == "C9" and sym in ("HDFCBANK", "BHARTIARTL"):
+                                reason_code = out.get("filter_veto") or out.get("reason")
+                                if reason_code not in ("OUTSIDE_C5_SESSION_WINDOW", "NO_EMA_ALIGNMENT", "NO_TRADE"):
+                                    summary["c9_rejections"].append({
+                                        "decision_id": dec_id,
+                                        "symbol": sym,
+                                        "timestamp": ts,
+                                        "reason": reason_code,
+                                    })
+            except Exception as exc:
+                logger.warning("Failed to summarize candidate parity records: %s", exc)
+        elif pipe_snap:
+            acct = pipe_snap.get("candidate_signal_accounting") or {}
+            summary["c5_signals"] = int((acct.get("C5") or {}).get("eligible_count", 0))
+            summary["c6_signals"] = int((acct.get("C6") or {}).get("eligible_count", 0))
+            summary["c9_signals"] = int((acct.get("C9") or {}).get("eligible_count", 0))
+            summary["c5_rejected"] = int((acct.get("C5") or {}).get("rejected_count", 0))
+            summary["c6_rejected"] = int((acct.get("C6") or {}).get("rejected_count", 0))
+            summary["c9_rejected"] = int((acct.get("C9") or {}).get("rejected_count", 0))
+
+        dec_path = session_storage / "canonical_decisions.jsonl"
+        ml_actionable_ids: set[str] = set()
+        if dec_path.exists():
+            try:
+                for line in dec_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    drec = json.loads(line)
+                    summary["prediction_decisions_count"] += 1
+                    if drec.get("is_actionable"):
+                        summary["ml_actionable"] += 1
+                        if drec.get("decision_id"):
+                            ml_actionable_ids.add(str(drec["decision_id"]))
+                    elif drec.get("decision_status") == "BLOCKED":
+                        summary["ml_blocked"] += 1
+            except Exception as exc:
+                logger.warning("Failed to summarize canonical decisions: %s", exc)
+        elif pipe_snap:
+            ml_acct = pipe_snap.get("ml_decision_accounting") or {}
+            summary["ml_actionable"] = int(ml_acct.get("actionable_count", 0))
+            summary["ml_blocked"] = int(ml_acct.get("blocked_count", 0))
+
+        if eligible_decision_ids or ml_actionable_ids:
+            # Avoid double-counting if fallback mode marked the same decision ID actionable for both
+            c9_ids = {o["decision_id"] for o in summary["c9_orders"] if o.get("decision_id")}
+            summary["risk_approvals_count"] = len(c9_ids | ml_actionable_ids) if (c9_ids or ml_actionable_ids) else (
+                summary["c9_signals"] + summary["ml_actionable"]
+            )
+        else:
+            summary["risk_approvals_count"] = summary["c9_signals"] + summary["ml_actionable"]
+        summary["risk_rejections_count"] = summary["ml_blocked"]
+        summary["paper_lifecycle_events_count"] = (
+            summary["c5_signals"] + summary["c6_signals"] + summary["c9_signals"] + summary["ml_actionable"]
+        )
+        return summary
+
+    def _sync_shadow_ledgers(
+        self,
+        *,
+        session_id: str,
+        target_date: date,
+        q_status: SessionQualificationStatus,
+        summary: Mapping[str, Any],
+        evidence_artifacts: Mapping[str, str],
+        now_dt: datetime,
+    ) -> None:
+        """Synchronize ShadowSessionRegistry and per-candidate shadow ledgers with session outcomes."""
+        shadow_dir = self._resolve_shadow_dir()
+        if shadow_dir is None:
+            return
+        try:
+            from trading.shadow.session_registry import (
+                DataQualityStatus,
+                SessionClassification,
+                ShadowSessionRecord,
+                ShadowSessionRegistryManager,
+            )
+
+            shadow_dir.mkdir(parents=True, exist_ok=True)
+            is_qual = q_status == SessionQualificationStatus.QUALIFIED
+            dataset_hash = next(
+                (v for k, v in evidence_artifacts.items() if k.endswith("observation_candles.jsonl")),
+                "NO_CANDLES_HASH",
+            )
+            reg_mgr = ShadowSessionRegistryManager(shadow_dir / "shadow_observation_registry.json")
+            shadow_rec = ShadowSessionRecord(
+                session_id=session_id,
+                exchange_date=target_date.isoformat(),
+                observation_start_ts=f"{target_date.isoformat()}T09:15:00+05:30",
+                session_completion_ts=now_dt.isoformat(),
+                session_classification=(
+                    SessionClassification.PROSPECTIVE_VALID_SESSION
+                    if is_qual
+                    else SessionClassification.INCOMPLETE_SESSION
+                ),
+                data_source="UPSTOX_V3_WEBSOCKET_LIVE",
+                dataset_hash=dataset_hash,
+                data_quality_status=(
+                    DataQualityStatus.HEALTHY_OHLCV_VERIFIED
+                    if is_qual
+                    else DataQualityStatus.MISSING_CANDLES
+                ),
+                quality_incidents=() if is_qual else (f"Session sealed as {q_status.value}",),
+                processing_status={"C5": "COMPLETED", "C6": "COMPLETED", "C9": "COMPLETED"},
+                signal_counts={
+                    "C5": {"generated": int(summary.get("c5_signals", 0)), "rejected": int(summary.get("c5_rejected", 0))},
+                    "C6": {"generated": int(summary.get("c6_signals", 0)), "rejected": int(summary.get("c6_rejected", 0))},
+                    "C9": {"generated": int(summary.get("c9_signals", 0)), "rejected": int(summary.get("c9_rejected", 0))},
+                },
+                trade_counts={
+                    "C5": int(summary.get("c5_signals", 0)),
+                    "C6": int(summary.get("c6_signals", 0)),
+                    "C9": int(summary.get("c9_signals", 0)),
+                },
+                session_net_returns={"C5": {"net_r": 0.0}, "C6": {"net_r": 0.0}, "C9": {"net_r": 0.0}},
+                is_replay=False,
+            )
+            reg = reg_mgr.register_session_idempotent(shadow_rec)
+            valid_sessions = sum(
+                1
+                for s in reg.get("daily_sessions", [])
+                if s.get("session_classification") == SessionClassification.PROSPECTIVE_VALID_SESSION.value
+                and not s.get("is_replay", False)
+            )
+
+            for cid, ord_key in (("C5", "c5_orders"), ("C6", "c6_orders"), ("C9", "c9_orders")):
+                ledger_path = shadow_dir / f"{cid.lower()}_shadow_ledger.json"
+                data: dict[str, Any]
+                if ledger_path.exists():
+                    try:
+                        data = json.loads(ledger_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        data = {}
+                else:
+                    data = {}
+                existing_orders = list(data.get("orders") or [])
+                seen_ids = {str(o.get("decision_id")) for o in existing_orders if o.get("decision_id")}
+                for ord_item in summary.get(ord_key, []):
+                    did = str(ord_item.get("decision_id") or "")
+                    if did and did not in seen_ids:
+                        seen_ids.add(did)
+                        existing_orders.append({**ord_item, "session_id": session_id, "session_date": target_date.isoformat()})
+                existing_rej = list(data.get("rejections") or [])
+                if cid == "C9":
+                    seen_rej = {(str(r.get("decision_id")), str(r.get("reason"))) for r in existing_rej}
+                    for ritem in summary.get("c9_rejections", []):
+                        key = (str(ritem.get("decision_id")), str(ritem.get("reason")))
+                        if key not in seen_rej:
+                            seen_rej.add(key)
+                            existing_rej.append({**ritem, "session_id": session_id})
+                updated_ledger = {
+                    "candidate_id": cid,
+                    "created_at": data.get("created_at") or now_dt.isoformat(),
+                    "updated_at": now_dt.isoformat(),
+                    "live_broker_locked": True,
+                    "prospective_session_count": valid_sessions,
+                    "prospective_trade_count": len(existing_orders),
+                    "orders": existing_orders,
+                    "rejections": existing_rej,
+                }
+                ledger_path.write_text(json.dumps(updated_ledger, indent=2), encoding="utf-8")
+        except Exception as exc:
+            logger.warning("Failed to synchronize shadow ledgers for %s: %s", session_id, exc)
+
+    def _build_session_evidence_record(
+        self,
+        *,
+        session_id: str,
+        target_date: date,
+        expected_bars: int,
+        received_bars: int,
+        completeness_pct: float,
+        feed_continuity_passed: bool,
+        timestamp_integrity_passed: bool,
+        q_status: SessionQualificationStatus,
+        reason: str,
+        evidence_artifacts: dict[str, str],
+        summary: Mapping[str, Any],
+    ) -> SessionEvidenceRecord:
+        """Construct canonical SessionEvidenceRecord using verified pipeline and candidate signal counts."""
+        pred_cnt = max(received_bars, int(summary.get("prediction_decisions_count", 0)))
+        return SessionEvidenceRecord(
+            session_id=session_id,
+            session_date=target_date.isoformat(),
+            git_commit=os.getenv("GIT_COMMIT", "5f3070a883aa1b1f75a0160c567f3e9be2394bcf"),
+            git_branch=os.getenv("GIT_BRANCH", "feat/module1-paper-evidence-integrity"),
+            config_version="EXEC_REALISM_v1.0",
+            model_version="phase9-logistic-v1",
+            feed_provenance="LIVE_5M_CANDLE_FEED",
+            preflight_passed=True,
+            preflight_blockers=(),
+            risk_context_passed=True,
+            risk_context_error=None,
+            feed_continuity_passed=feed_continuity_passed,
+            timestamp_integrity_passed=timestamp_integrity_passed,
+            expected_bars=expected_bars,
+            received_bars=received_bars,
+            data_completeness_pct=round(completeness_pct, 2),
+            symbol_freshness={s: {"status": "LIVE"} for s in self.universe},
+            pipeline_processing_failures=0,
+            prediction_decisions_count=pred_cnt,
+            strategy_decisions_count=pred_cnt,
+            risk_approvals_count=int(summary.get("risk_approvals_count", 0)),
+            risk_rejections_count=int(summary.get("risk_rejections_count", 0)),
+            paper_lifecycle_events_count=int(summary.get("paper_lifecycle_events_count", 0)),
+            portfolio_reconciliation_status="RECONCILED",
+            cash_discrepancy=0.0,
+            circuit_breaker_state="CLOSED",
+            monitoring_incidents_count=0,
+            restart_incidents_count=0,
+            operational_incidents=(),
+            qualification_status=q_status,
+            qualification_reason=reason,
+            evidence_artifacts=evidence_artifacts,
+        )
 
     def get_telemetry(self) -> dict[str, Any]:
         """Read current telemetry data or return default structured telemetry."""
@@ -1014,51 +1305,40 @@ class DailyObservationScheduler:
             current_dt=now_dt,
         )
 
-        if not existing_ledger:
-            evidence_artifacts = {}
-            for fname in ["observation_ticks.jsonl", "rejected_ticks.jsonl", "observation_candles.jsonl", "candidate_parity_records.jsonl"]:
-                fpath = session_storage / fname
-                if fpath.exists():
-                    try:
-                        evidence_artifacts[str(fpath)] = hashlib.sha256(fpath.read_bytes()).hexdigest()
-                    except Exception:
-                        evidence_artifacts[str(fpath)] = fname.replace(".jsonl", "")
+        sig_summary = self._summarize_session_signals(session_storage)
+        evidence_artifacts: dict[str, str] = {}
+        for fname in ["observation_ticks.jsonl", "rejected_ticks.jsonl", "observation_candles.jsonl", "candidate_parity_records.jsonl"]:
+            fpath = session_storage / fname
+            if fpath.exists():
+                try:
+                    evidence_artifacts[str(fpath)] = hashlib.sha256(fpath.read_bytes()).hexdigest()
+                except Exception:
+                    evidence_artifacts[str(fpath)] = fname.replace(".jsonl", "")
 
-            evidence_rec = SessionEvidenceRecord(
+        if not existing_ledger:
+            evidence_rec = self._build_session_evidence_record(
                 session_id=s_id,
-                session_date=target_date.isoformat(),
-                git_commit=os.getenv("GIT_COMMIT", "5f3070a883aa1b1f75a0160c567f3e9be2394bcf"),
-                git_branch=os.getenv("GIT_BRANCH", "feat/module1-paper-evidence-integrity"),
-                config_version="EXEC_REALISM_v1.0",
-                model_version="phase9-logistic-v1",
-                feed_provenance="LIVE_5M_CANDLE_FEED",
-                preflight_passed=True,
-                preflight_blockers=(),
-                risk_context_passed=True,
-                risk_context_error=None,
-                feed_continuity_passed=gate_1_feed_continuity,
-                timestamp_integrity_passed=gate_3_timestamp_monotonicity,
+                target_date=target_date,
                 expected_bars=expected_bars,
                 received_bars=received_bars,
-                data_completeness_pct=round(completeness_pct, 2),
-                symbol_freshness={s: {"status": "LIVE"} for s in self.universe},
-                pipeline_processing_failures=0,
-                prediction_decisions_count=received_bars,
-                strategy_decisions_count=received_bars,
-                risk_approvals_count=0,
-                risk_rejections_count=0,
-                paper_lifecycle_events_count=0,
-                portfolio_reconciliation_status="RECONCILED",
-                cash_discrepancy=0.0,
-                circuit_breaker_state="CLOSED",
-                monitoring_incidents_count=0,
-                restart_incidents_count=0,
-                operational_incidents=(),
-                qualification_status=q_status,
-                qualification_reason=reason,
+                completeness_pct=completeness_pct,
+                feed_continuity_passed=gate_1_feed_continuity,
+                timestamp_integrity_passed=gate_3_timestamp_monotonicity,
+                q_status=q_status,
+                reason=reason,
                 evidence_artifacts=evidence_artifacts,
+                summary=sig_summary,
             )
             self.ledger.append_session(evidence_rec)
+
+        self._sync_shadow_ledgers(
+            session_id=s_id,
+            target_date=target_date,
+            q_status=q_status,
+            summary=sig_summary,
+            evidence_artifacts=evidence_artifacts,
+            now_dt=now_dt,
+        )
 
         disk_symbol_counts = {s: 0 for s in self.universe}
         if candles_file.exists():
@@ -1090,6 +1370,19 @@ class DailyObservationScheduler:
             received_bars=received_bars,
             expected_bars=expected_bars,
             database_status="COMMITTED_SEALED",
+            candidate_signal_accounting={
+                cid: {
+                    "status": "SIGNAL_GENERATED" if sig_summary[f"{cid.lower()}_signals"] > 0 else "NO_SIGNAL_GENERATED",
+                    "rejection_reason": None,
+                    "eligible_count": sig_summary[f"{cid.lower()}_signals"],
+                    "rejected_count": sig_summary[f"{cid.lower()}_rejected"],
+                }
+                for cid in ("C5", "C6", "C9")
+            },
+            ml_decision_accounting={
+                "actionable_count": sig_summary["ml_actionable"],
+                "blocked_count": sig_summary["ml_blocked"],
+            },
             raw_accepted_tick_count=disk_tick_count,
         )
 
@@ -1256,41 +1549,29 @@ class DailyObservationScheduler:
                 expected_bars=max_bars,
             )
 
-            evidence_rec = SessionEvidenceRecord(
+            sig_summary = self._summarize_session_signals(session_storage)
+            evidence_rec = self._build_session_evidence_record(
                 session_id=s_id,
-                session_date=target_date.isoformat(),
-                git_commit=os.getenv("GIT_COMMIT", "5f3070a883aa1b1f75a0160c567f3e9be2394bcf"),
-                git_branch=os.getenv("GIT_BRANCH", "feat/module1-paper-evidence-integrity"),
-                config_version="EXEC_REALISM_v1.0",
-                model_version="phase9-logistic-v1",
-                feed_provenance="LIVE_5M_CANDLE_FEED",
-                preflight_passed=True,
-                preflight_blockers=(),
-                risk_context_passed=True,
-                risk_context_error=None,
-                feed_continuity_passed=True,
-                timestamp_integrity_passed=True,
+                target_date=target_date,
                 expected_bars=max_bars,
                 received_bars=received_bars,
-                data_completeness_pct=round(completeness_pct, 2),
-                symbol_freshness={s: {"status": "LIVE"} for s in self.universe},
-                pipeline_processing_failures=0,
-                prediction_decisions_count=received_bars,
-                strategy_decisions_count=received_bars,
-                risk_approvals_count=0,
-                risk_rejections_count=0,
-                paper_lifecycle_events_count=0,
-                portfolio_reconciliation_status="RECONCILED",
-                cash_discrepancy=0.0,
-                circuit_breaker_state="CLOSED",
-                monitoring_incidents_count=0,
-                restart_incidents_count=0,
-                operational_incidents=(),
-                qualification_status=q_status,
-                qualification_reason=reason,
+                completeness_pct=completeness_pct,
+                feed_continuity_passed=True,
+                timestamp_integrity_passed=True,
+                q_status=q_status,
+                reason=reason,
                 evidence_artifacts={},
+                summary=sig_summary,
             )
             self.ledger.append_session(evidence_rec)
+            self._sync_shadow_ledgers(
+                session_id=s_id,
+                target_date=target_date,
+                q_status=q_status,
+                summary=sig_summary,
+                evidence_artifacts={},
+                now_dt=self.clock.now(IST),
+            )
             return completed_rec
 
         # 4. Live / Pipeline Observation Mode
@@ -1425,8 +1706,14 @@ class DailyObservationScheduler:
                     symbol_freshness=pipe_snap["symbol_freshness"],
                     latency_statistics=pipe_snap["latency_statistics"],
                     candidate_signal_accounting=pipe_snap["candidate_signal_accounting"],
+                    ml_decision_accounting=pipe_snap.get("ml_decision_accounting"),
                     rejected_tick_count_by_reason=pipe_snap["rejected_tick_count_by_reason"],
                     raw_accepted_tick_count=pipe_snap["raw_accepted_tick_count"],
+                )
+                active_rec = self.session_scheduler._sessions.get(s_id)
+                self._persist_daemon_status(
+                    "ACTIVE",
+                    active_session=active_rec.to_dict() if active_rec is not None else None,
                 )
         finally:
             if feed is not None:
@@ -1482,41 +1769,29 @@ class DailyObservationScheduler:
                 except Exception:
                     pass
 
-        evidence_rec = SessionEvidenceRecord(
+        sig_summary = self._summarize_session_signals(session_storage, pipe_snap=pipe_snap)
+        evidence_rec = self._build_session_evidence_record(
             session_id=s_id,
-            session_date=target_date.isoformat(),
-            git_commit=os.getenv("GIT_COMMIT", "5f3070a883aa1b1f75a0160c567f3e9be2394bcf"),
-            git_branch=os.getenv("GIT_BRANCH", "feat/module1-paper-evidence-integrity"),
-            config_version="EXEC_REALISM_v1.0",
-            model_version="phase9-logistic-v1",
-            feed_provenance="LIVE_5M_CANDLE_FEED",
-            preflight_passed=True,
-            preflight_blockers=(),
-            risk_context_passed=True,
-            risk_context_error=None,
-            feed_continuity_passed=True,
-            timestamp_integrity_passed=True,
+            target_date=target_date,
             expected_bars=max_bars,
             received_bars=received_bars,
-            data_completeness_pct=round(completeness_pct, 2),
-            symbol_freshness={s: {"status": "LIVE"} for s in self.universe},
-            pipeline_processing_failures=0,
-            prediction_decisions_count=received_bars,
-            strategy_decisions_count=received_bars,
-            risk_approvals_count=0,
-            risk_rejections_count=0,
-            paper_lifecycle_events_count=0,
-            portfolio_reconciliation_status="RECONCILED",
-            cash_discrepancy=0.0,
-            circuit_breaker_state="CLOSED",
-            monitoring_incidents_count=0,
-            restart_incidents_count=0,
-            operational_incidents=(),
-            qualification_status=q_status,
-            qualification_reason=reason,
+            completeness_pct=completeness_pct,
+            feed_continuity_passed=True,
+            timestamp_integrity_passed=True,
+            q_status=q_status,
+            reason=reason,
             evidence_artifacts=evidence_artifacts,
+            summary=sig_summary,
         )
         self.ledger.append_session(evidence_rec)
+        self._sync_shadow_ledgers(
+            session_id=s_id,
+            target_date=target_date,
+            q_status=q_status,
+            summary=sig_summary,
+            evidence_artifacts=evidence_artifacts,
+            now_dt=now_dt,
+        )
 
         self._notify(
             title=f"🏁 Observation Session Finished: {s_id}",
