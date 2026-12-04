@@ -187,7 +187,7 @@ class TestWorkflowA_StartupAndHealthPreflight:
 
             service_names = {s["name"] for s in health.services}
             assert "Live Broker Execution Lock" in service_names
-            assert "Jarvis Assistant Orchestrator" in service_names
+            assert "Maahi Assistant Orchestrator" in service_names
             assert "Task Journal & Scheduler" in service_names
             assert "Persistent Memory Store" in service_names
 
