@@ -4622,10 +4622,10 @@ def build_system_health(
         "details": publisher_details,
     })
 
-    # 3. Jarvis Assistant Orchestrator
+    # 3. Maahi Assistant Orchestrator
     orch_healthy = orchestrator is not None and hasattr(orchestrator, "handle_user_turn")
     services.append({
-        "name": "Jarvis Assistant Orchestrator",
+        "name": "Maahi Assistant Orchestrator",
         "status": "HEALTHY" if orch_healthy else "OFFLINE",
         "healthy": orch_healthy,
         "details": "Intent parser, planner, and turn handler online" if orch_healthy else "Orchestrator not attached",

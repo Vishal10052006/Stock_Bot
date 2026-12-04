@@ -4355,7 +4355,7 @@ def create_desktop_server(
         except Exception:
             active_monitoring = None
 
-    app = desktop_app or JarvisDesktopApplication(include_chat=False, monitoring=active_monitoring)
+    app = desktop_app or JarvisDesktopApplication(include_chat=True, monitoring=active_monitoring)
     if getattr(app, "monitoring", None) is None and active_monitoring is not None:
         try:
             app.monitoring = active_monitoring
@@ -4634,7 +4634,7 @@ if __name__ == "__main__":
     )
     from jarvis.tasks.service import TaskService
 
-    parser = argparse.ArgumentParser(description="Run Jarvis Desktop Server")
+    parser = argparse.ArgumentParser(description="Run Maahi Desktop Server")
     parser.add_argument("--host", default="127.0.0.1", help="Loopback host")
     parser.add_argument("--port", type=int, default=8766, help="Port (default: 8766)")
     parser.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT_PATH, help="Path to operator_snapshot.json")
@@ -4774,7 +4774,7 @@ if __name__ == "__main__":
     )
     accept_watcher_thread.start()
 
-    print(f"Jarvis Desktop Server running at http://{args.host}:{args.port}/")
+    print(f"Maahi Desktop Server running at http://{args.host}:{args.port}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

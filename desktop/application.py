@@ -597,8 +597,8 @@ class UnifiedDesktopApplication(DesktopApplication):
             audit_log=audit_log,
             monitoring=monitoring,
         )
-        if ("chat", "Jarvis Assistant") not in self.active_view_order:
-            self.active_view_order = self.active_view_order + (("chat", "Jarvis Assistant"),)
+        if ("chat", "Maahi Assistant") not in self.active_view_order:
+            self.active_view_order = self.active_view_order + (("chat", "Maahi Assistant"),)
             self.shell = DesktopShell(
                 DesktopView(view_id, title, order=index)
                 for index, (view_id, title) in enumerate(self.active_view_order)

@@ -19,7 +19,7 @@ else
 fi
 
 echo "=========================================================="
-echo " Launching Updated Jarvis Desktop Server on port $PORT..."
+echo " Launching Updated Maahi Desktop Server on port $PORT..."
 echo "=========================================================="
 exec "$PYTHON_BIN" desktop/server.py --port "$PORT"
 

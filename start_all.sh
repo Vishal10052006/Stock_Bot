@@ -14,7 +14,7 @@ else
 fi
 
 echo "=========================================================="
-echo "  STOCK_BOT JARVIS — UNIFIED FULL-SYSTEM LAUNCHER"
+echo "  STOCK_BOT MAAHI — UNIFIED FULL-SYSTEM LAUNCHER"
 echo "=========================================================="
 echo "Safety: STOCK_BOT_LIVE_BROKER_ENABLED=false (OBSERVATION ONLY)"
 echo "Port  : $PORT"
@@ -39,7 +39,7 @@ sleep 1
 cleanup() {
     echo ""
     echo "=========================================================="
-    echo " Shutting down STOCK_BOT JARVIS unified stack..."
+    echo " Shutting down STOCK_BOT MAAHI unified stack..."
     echo "=========================================================="
     if [ -n "$PUB_PID" ] && kill -0 "$PUB_PID" 2>/dev/null; then
         kill "$PUB_PID" 2>/dev/null || true
@@ -62,7 +62,7 @@ PUB_PID=$!
 sleep 1
 
 # 3. Start Desktop Server
-echo "Launching Jarvis Desktop Server on http://127.0.0.1:$PORT..."
+echo "Launching Maahi Desktop Server on http://127.0.0.1:$PORT..."
 "$PYTHON_BIN" desktop/server.py --port "$PORT" &
 SERVER_PID=$!
 
@@ -73,7 +73,7 @@ fi
 
 echo ""
 echo "=========================================================="
-echo " STOCK_BOT JARVIS is ONLINE and STREAMING LIVE DATA"
+echo " STOCK_BOT MAAHI is ONLINE and STREAMING LIVE DATA"
 echo " Dashboard UI: http://127.0.0.1:$PORT/"
 echo " Press Ctrl+C to cleanly stop all services."
 echo "=========================================================="
