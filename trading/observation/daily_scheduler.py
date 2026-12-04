@@ -1713,7 +1713,7 @@ class DailyObservationScheduler:
                 active_rec = self.session_scheduler._sessions.get(s_id)
                 self._persist_daemon_status(
                     "ACTIVE",
-                    active_session=active_rec.to_dict() if active_rec is not None else None,
+                    active_session=active_rec.as_dict() if active_rec is not None else None,
                 )
         finally:
             if feed is not None:
