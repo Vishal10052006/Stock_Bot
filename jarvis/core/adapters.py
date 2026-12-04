@@ -502,3 +502,7 @@ def register_all_roadmap_tools(registry: ToolRegistry) -> None:
     from jarvis.integrations.trading_assistant import TradingAssistantAdapter
     TradingAssistantAdapter().register_tools(registry)
 
+    # 19. Quantitative Trading, Research, Backtesting, Paper & Governance Workbench
+    from jarvis.integrations.quant_workbench import QuantWorkbenchAdapter
+    QuantWorkbenchAdapter().register_tools(registry)
+

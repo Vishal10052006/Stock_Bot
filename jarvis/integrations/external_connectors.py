@@ -190,7 +190,7 @@ class ExternalServiceConnectors:
             return info.as_dict()
 
         def notify_handler(params: Mapping[str, Any]) -> dict[str, Any]:
-            subject = str(params.get("subject", "Jarvis Alert")).strip()
+            subject = str(params.get("subject", "Maahi Alert")).strip()
             body = str(params.get("body", "")).strip()
             sev = str(params.get("severity", "INFO")).strip()
             alert = self.send_operator_notification(subject=subject, body=body, severity=sev)

@@ -658,7 +658,7 @@ class Orchestrator:
 
         if intent_type == IntentType.GREETING:
             return (
-                "Hello! I am Jarvis, your autonomous trading and research assistant.\n\n"
+                "Hello! I am Maahi, your autonomous trading and research assistant.\n\n"
                 "Here are some commands you can ask me:\n"
                 "• 'summarize todays market' — Current market session & index summary\n"
                 "• 'research ITC' — Sourced financial research from approved domains\n"

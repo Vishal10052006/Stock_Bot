@@ -55,6 +55,17 @@ _FORBIDDEN_NAME_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
+_ALLOWED_SIMULATED_PAPER_TOOLS = frozenset({"paper.submit_order", "paper.cancel_order"})
+
+
+def is_forbidden_tool_name(tool_name: str) -> bool:
+    """Return True if tool_name matches prohibited live-broker or safety-bypass patterns."""
+    normalized = (tool_name or "").strip().lower()
+    if normalized in _ALLOWED_SIMULATED_PAPER_TOOLS:
+        return False
+    return bool(_FORBIDDEN_NAME_PATTERNS.search(tool_name))
+
+
 _FORBIDDEN_CONTENT_PATTERNS = re.compile(
     r"(place_order|submit_order|modify_order|cancel_order|close_position|"
     r"buy_order|sell_order|broker_trade|live_trade|execute_real_trade|"
@@ -249,7 +260,7 @@ class PermissionManager:
             return decision
 
         # 1. Non-negotiable safety invariant: Broker execution is strictly forbidden
-        if request.tier == PermissionTier.FORBIDDEN or _FORBIDDEN_NAME_PATTERNS.search(tool_name):
+        if request.tier == PermissionTier.FORBIDDEN or is_forbidden_tool_name(tool_name):
             decision = PermissionDecision(
                 request_id=request.request_id,
                 status=PermissionStatus.VIOLATION,
@@ -285,7 +296,10 @@ class PermissionManager:
             )
             return decision
 
-        reason_violation = _scan_for_prohibited_content(request.reason)
+        reason_to_scan = request.reason
+        if tool_name.strip().lower() in _ALLOWED_SIMULATED_PAPER_TOOLS:
+            reason_to_scan = reason_to_scan.replace(tool_name.strip(), "")
+        reason_violation = _scan_for_prohibited_content(reason_to_scan)
         if reason_violation:
             decision = PermissionDecision(
                 request_id=request.request_id,

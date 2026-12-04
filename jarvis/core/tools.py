@@ -18,7 +18,7 @@ from .permissions import (
     PermissionStatus,
     PermissionTier,
     SecurityViolationError,
-    _FORBIDDEN_NAME_PATTERNS,
+    is_forbidden_tool_name,
 )
 
 MAX_TOOL_TIMEOUT_SECONDS: float = 300.0
@@ -114,7 +114,7 @@ class ToolDefinition:
         if self.retry_backoff_seconds < 0.0:
             raise ValueError("retry_backoff_seconds must be non-negative")
         # Enforce non-negotiable safety invariant at registration time
-        if self.tier == PermissionTier.FORBIDDEN or _FORBIDDEN_NAME_PATTERNS.search(self.name):
+        if self.tier == PermissionTier.FORBIDDEN or is_forbidden_tool_name(self.name):
             raise SecurityViolationError(
                 f"Cannot register tool '{self.name}': Direct broker trading or safety bypass is strictly forbidden."
             )
