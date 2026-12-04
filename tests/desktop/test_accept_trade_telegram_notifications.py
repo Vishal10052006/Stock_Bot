@@ -246,6 +246,32 @@ def test_chart_png_render_and_telegram_send_photo() -> None:
     assert "🎯 Target 1:" in emitted[0].message
 
 
+def test_telegram_sink_delivers_to_multiple_targets_including_channel() -> None:
+    sent_chat_ids: list[str] = []
+
+    def fake_transport(url: str, payload: bytes, _t: float) -> int:
+        sent_chat_ids.append(json.loads(payload.decode("utf-8"))["chat_id"])
+        return 200
+
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706,@trade_signal_11",
+        transport=fake_transport,
+    )
+    notif = Notification(
+        notification_id="n_multi_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: TCS",
+        message="Direction: LONG",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "@trade_signal_11"]
+
+
+
     assert len(mem_sink.get_notifications()) == 1
     assert "HDFCBANK" in emitted[0].title
     assert "₹868.26 - ₹871.26" in emitted[0].message
@@ -380,6 +406,32 @@ def test_chart_png_render_and_telegram_send_photo() -> None:
     assert "🎯 Target 1:" in emitted[0].message
 
 
+def test_telegram_sink_delivers_to_multiple_targets_including_channel() -> None:
+    sent_chat_ids: list[str] = []
+
+    def fake_transport(url: str, payload: bytes, _t: float) -> int:
+        sent_chat_ids.append(json.loads(payload.decode("utf-8"))["chat_id"])
+        return 200
+
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706,@trade_signal_11",
+        transport=fake_transport,
+    )
+    notif = Notification(
+        notification_id="n_multi_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: TCS",
+        message="Direction: LONG",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "@trade_signal_11"]
+
+
+
 
 
 
@@ -427,3 +479,33 @@ def test_accept_trade_notifier_filters_low_rvol_ranks_best_trade_and_latches_for
     assert "RELIANCE" in latched
     assert "TCS" not in latched
     assert latched["RELIANCE"]["entry"] == 2900.0
+
+
+def test_accept_trade_notifier_reads_market_structure_relative_volume_and_rejects_chased_entry() -> None:
+    from desktop.accept_trade_notifier import is_best_trade_quality
+
+    # Low RVOL nested under market_structure.relative_volume must still be filtered out
+    low_vol_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 2549.72,
+        "stop_loss": 2534.41,
+        "target_1": 2565.03,
+        "target_2": 2580.34,
+        "price": 2550.00,
+        "market_structure": {"relative_volume": 0.45},
+    }
+    assert is_best_trade_quality(low_vol_setup) is False
+
+    # Chased LTP (2559.00 vs entry 2549.72) degrades live R:R from 2.00 to 0.87 (< 1.25)
+    chased_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 2549.72,
+        "stop_loss": 2534.41,
+        "target_1": 2565.03,
+        "target_2": 2580.34,
+        "price": 2559.00,
+        "market_structure": {"relative_volume": 1.40},
+    }
+    assert is_best_trade_quality(chased_setup) is False

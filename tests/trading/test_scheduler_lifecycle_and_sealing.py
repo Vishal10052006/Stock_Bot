@@ -202,3 +202,75 @@ def test_reconcile_rolls_up_c9_signals_and_syncs_isolated_shadow_ledger(tmp_path
     assert c9_shadow["prospective_session_count"] == 1
     assert c9_shadow["prospective_trade_count"] == 1
     assert c9_shadow["orders"][0]["decision_id"] == "DEC-C9-001"
+
+
+def test_execute_session_live_loop_refreshes_status_with_as_dict(tmp_path: Path) -> None:
+    session_date = date(2026, 12, 4)
+    clock = _FixedClock(datetime(2026, 12, 4, 9, 15, 0, tzinfo=IST))
+
+    class _FakeWs:
+        def settimeout(self, timeout: float) -> None:
+            return None
+
+        def recv(self):
+            clock.set_time(datetime(2026, 12, 4, 15, 31, 0, tzinfo=IST))
+            raise TimeoutError("no frame")
+
+        def close(self) -> None:
+            return None
+
+    class _FakeFeed:
+        connected = True
+        _ws = _FakeWs()
+        _stopping = False
+
+        def subscribe(self, symbols) -> None:
+            return None
+
+        def connect(self) -> None:
+            return None
+
+    sched = DailyObservationScheduler(
+        repo_root=tmp_path,
+        production_dir=tmp_path / "production_observation",
+        storage_path=tmp_path / "scheduler_state.json",
+        ledger_path=tmp_path / "session_evidence_ledger.jsonl",
+        incidents_path=tmp_path / "operational_incidents.json",
+        status_path=tmp_path / "daily_observation_status.json",
+        lock_path=tmp_path / "daily.lock",
+        pid_path=tmp_path / "daily.pid",
+        telemetry_path=tmp_path / "daily_observation_telemetry.json",
+        events_log_path=tmp_path / "events.jsonl",
+        shadow_dir=tmp_path / "shadow",
+        feed_factory=lambda: _FakeFeed(),
+        clock=clock,
+    )
+    sched._is_locked = True
+    s_id = sched.compute_session_id(session_date)
+
+    with patch.object(
+        sched,
+        "run_preflight",
+        return_value=PreflightAuditResult(
+            target_date=session_date.isoformat(),
+            session_id=s_id,
+            evaluated_at=clock.now(IST).isoformat(),
+            passed=True,
+            blockers=(),
+            warnings=(),
+            details={"broker_locked": True, "outbound_ip": "127.0.0.1"},
+        ),
+    ):
+        rec = sched.execute_session(
+            session_date,
+            session_id=s_id,
+            cycles_count=1,
+            cycle_interval_seconds=0.0,
+            enforce_market_close=True,
+            max_bars=825,
+        )
+
+    assert rec.session_id == s_id
+    status_doc = json.loads((tmp_path / "daily_observation_status.json").read_text(encoding="utf-8"))
+    assert status_doc["status"] == "ACTIVE"
+    assert status_doc["active_session"]["session_id"] == s_id

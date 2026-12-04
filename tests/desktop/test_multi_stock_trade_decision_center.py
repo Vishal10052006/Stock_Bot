@@ -258,3 +258,18 @@ class TestAcceptActiveHighlightAndPriority:
         assert "isAcceptActive(sKey, setupsMap)" in content
         assert "⚡ CONFIRMED — READY TO" in content
 
+    def test_frontend_accept_active_does_not_fallback_to_stale_alerted_setups(self) -> None:
+        index_path = Path(__file__).resolve().parents[2] / "desktop" / "index.html"
+        content = index_path.read_text(encoding="utf-8")
+
+        start = content.index("isAcceptActive(sym, setupsMap)")
+        end = content.index("sortSymbolsByPriority(", start)
+        fn_body = content[start:end]
+        assert "alerted_setups" not in fn_body
+        assert "setup.stop_loss != null && Number(setup.stop_loss) > 0" in fn_body
+
+        modal_start = content.index("openAcceptModal(sym)")
+        modal_end = content.index("this.pendingAcceptSetup = setup;", modal_start)
+        modal_body = content[modal_start:modal_end]
+        assert "this.isAcceptActive(sym, setups)" in modal_body
+
