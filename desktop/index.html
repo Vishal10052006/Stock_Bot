@@ -3678,13 +3678,10 @@ const MultiStockDecisionManager = {
     const setupSt = String(setup.setup_status || "").toUpperCase();
     const isBlocked = setupSt.includes("BLOCKED") || setupSt.includes("REJECT") || setupSt.includes("NO_TRADE") || setupSt.includes("WAIT");
     const isConfirmed = setupSt.includes("CONFIRMED") || setupSt.includes("APPROVED") || setupSt.includes("ELIGIBLE") || setupSt === "VALID_SETUP";
-    const liveActive = (dir === "LONG" || dir === "SHORT" || dir === "BUY" || dir === "SELL") &&
+    return (dir === "LONG" || dir === "SHORT" || dir === "BUY" || dir === "SELL") &&
       isConfirmed && !isBlocked &&
       setup.entry != null && Number(setup.entry) > 0 &&
       setup.stop_loss != null && Number(setup.stop_loss) > 0;
-    if (liveActive) return true;
-    const alerted = (window.__lastMarketDashboardState && window.__lastMarketDashboardState.alerted_setups && window.__lastMarketDashboardState.alerted_setups[sym]) || null;
-    return Boolean(alerted && alerted.entry > 0 && alerted.stop_loss > 0);
   },
 
   sortSymbolsByPriority(symbolsList, setupsMap) {
@@ -4761,10 +4758,8 @@ const MultiStockDecisionManager = {
     sym = String(sym).trim().toUpperCase();
     const stState = window.__lastMarketDashboardState || {};
     const setups = stState.multi_trade_setups || {};
-    const alerted = (stState.alerted_setups && stState.alerted_setups[sym]) || null;
-    const rawSetup = setups[sym] || alerted;
-    if (!rawSetup) return;
-    const setup = (alerted && (!rawSetup.entry || !rawSetup.target_1)) ? Object.assign({}, rawSetup, alerted) : rawSetup;
+    const setup = setups[sym];
+    if (!setup || !this.isAcceptActive(sym, setups)) return;
     this.pendingAcceptSetup = setup;
 
     const el = document.getElementById("accept-trade-modal-dialog");
@@ -5481,7 +5476,8 @@ function renderMarketDashboard(v){
 
   // Section 4: Current Market Status Synthesis
   const mStatus = v.market_status || (sess === "CLOSED" ? "MARKET_CLOSED" : "NEUTRAL");
-  const mStatusReasons = Array.isArray(v.market_status_reasons) ? v.market_status_reasons : ["Session closed or awaiting live market stream."];
+  const defaultStatusReason = sess === "OPEN" ? "Live market session active; evaluating directional synthesis." : "Session closed or awaiting live market stream.";
+  const mStatusReasons = (Array.isArray(v.market_status_reasons) && v.market_status_reasons.length > 0) ? v.market_status_reasons : [defaultStatusReason];
   const mStatusCls = "status-" + mStatus.toLowerCase().replace(/_/g, "-");
 
   const statusCard = '<div class="card" id="market-status-card" style="margin-top:14px;">' +

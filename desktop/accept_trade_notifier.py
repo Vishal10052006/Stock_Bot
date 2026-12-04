@@ -68,9 +68,10 @@ def _extract_rvol(setup: Mapping[str, Any]) -> float | None:
             return val
     ms = setup.get("market_structure")
     if isinstance(ms, Mapping):
-        val = _to_float(ms.get("rvol"))
-        if val is not None:
-            return val
+        for key in ("rvol", "relative_volume"):
+            val = _to_float(ms.get(key))
+            if val is not None:
+                return val
     return None
 
 
@@ -110,14 +111,26 @@ def is_best_trade_quality(
     stop_loss = _to_float(setup.get("stop_loss"))
     target_2 = _to_float(setup.get("target_2"))
     target_1 = _to_float(setup.get("target_1"))
+    current_price = _to_float(setup.get("price"))
+    direction = str(setup.get("direction") or setup.get("signal") or "").strip().upper()
     if entry and stop_loss:
         risk = abs(entry - stop_loss)
         if risk > 0:
+            # Check live effective R:R if current_price has already chased past entry
+            ref_price = entry
+            if current_price is not None and current_price > 0:
+                if direction in ("LONG", "BUY") and current_price > entry:
+                    ref_price = current_price
+                elif direction in ("SHORT", "SELL") and current_price < entry:
+                    ref_price = current_price
+            live_risk = abs(ref_price - stop_loss)
+            if live_risk <= 0:
+                return False
             if target_2 is not None and target_2 > 0:
-                if (abs(target_2 - entry) / risk) < min_risk_reward:
+                if (abs(target_2 - ref_price) / live_risk) < min_risk_reward:
                     return False
             elif target_1 is not None and target_1 > 0:
-                if (abs(target_1 - entry) / risk) < 1.0:
+                if (abs(target_1 - ref_price) / live_risk) < 1.0:
                     return False
 
     return True
@@ -294,12 +307,13 @@ class AcceptTradeNotifier:
                 if not active or was_active:
                     continue
 
-                rvol_score = _extract_rvol(setup) or 1.0
+                rvol_val = _extract_rvol(setup)
+                rvol_score = rvol_val if rvol_val is not None else 1.0
                 rr_score = _compute_risk_reward(setup) or 1.5
-                candidates.append(((rvol_score, rr_score), sym, setup))
+                candidates.append(((rvol_score, rr_score), sym, setup, rvol_val))
 
             candidates.sort(key=lambda item: item[0], reverse=True)
-            for idx, ((rvol_score, rr_score), sym, setup) in enumerate(candidates):
+            for idx, ((rvol_score, rr_score), sym, setup, rvol_val) in enumerate(candidates):
                 direction = str(setup.get("direction") or setup.get("signal") or "").strip().upper()
                 status = str(setup.get("setup_status") or "CONFIRMED SETUP").strip()
                 entry = _to_float(setup.get("entry"))
@@ -335,7 +349,8 @@ class AcceptTradeNotifier:
                     if target_2 is not None and target_2 > 0:
                         t_line += f"  |  Target 2: {_format_price(target_2)}"
                     lines.append(t_line)
-                lines.append(f"📊 Quality: R:R 1:{rr_score:.2f}  |  RVOL {rvol_score:.2f}x")
+                rvol_text = f"{rvol_val:.2f}x" if rvol_val is not None else "N/A"
+                lines.append(f"📊 Quality: R:R 1:{rr_score:.2f}  |  RVOL {rvol_text}")
                 lines.append(f"⏰ Alerted: {alert_time_str}")
                 if candle_time_str:
                     lines.append(f"🕯️ Candle: {candle_time_str}")

@@ -1662,6 +1662,17 @@ def build_market_dashboard(
     target_p = _finite(_get(v1_sig, "target")) or _finite(_get(final_setup_obj, "target"))
     rr_val = _finite(_get(v1_sig, "risk_reward")) or _finite(_get(final_setup_obj, "risk_reward"))
 
+    if is_confirmed and entry_p and sl_p and price is not None and price > 0:
+        _risk_dist = abs(entry_p - sl_p)
+        if (trade_dir == "LONG" and price <= sl_p) or (trade_dir == "SHORT" and price >= sl_p):
+            setup_status = "INVALIDATED_SL_BREACHED"
+            is_confirmed = False
+        elif _risk_dist > 0:
+            _chase = (price - entry_p) if trade_dir == "LONG" else (entry_p - price)
+            if _chase > 0.50 * _risk_dist:
+                setup_status = "ENTRY_CHASED_WAIT_PULLBACK"
+                is_confirmed = False
+
     target_1, target_2, target_3 = None, None, None
     if is_confirmed and entry_p and sl_p:
         risk_dist = abs(entry_p - sl_p)
@@ -1696,6 +1707,8 @@ def build_market_dashboard(
         "target_2": target_2,
         "target_3": target_3,
         "risk_reward": rr_val,
+        "rvol": relative_volume,
+        "relative_volume": relative_volume,
         "setup_status": setup_status,
         "is_confirmed": is_confirmed,
         "validity_period": "Intraday Cash Session (valid until 15:15 IST)",
@@ -1776,6 +1789,15 @@ def build_market_dashboard(
 
             m_is_confirmed = str(m_status).strip().upper() in ("CONFIRMED", "CONFIRMED SETUP", "VALID_SETUP", "APPROVED")
 
+            m_rvol = _finite(_get(m_v1_sig, "rvol")) or _finite(_get(m_v1_sig, "relative_volume")) or _finite(m_sc_r.get("rvol")) or _finite(m_sc_r.get("relative_volume"))
+            if m_rvol is None and isinstance(m_ch_c, list) and len(m_ch_c) >= 2:
+                _vols = [_finite(c.get("volume")) for c in m_ch_c[-21:] if isinstance(c, Mapping)]
+                _vols = [v for v in _vols if v is not None and v >= 0]
+                if len(_vols) >= 2:
+                    _avg_v = sum(_vols[:-1]) / max(1, len(_vols[:-1]))
+                    if _avg_v > 0:
+                        m_rvol = round(_vols[-1] / _avg_v, 2)
+
             # Market Structure Gate for multi-stock
             m_ms_eval = None
             try:
@@ -1785,7 +1807,7 @@ def build_market_dashboard(
                     directional_bias=m_dir or "STAND_ASIDE",
                     candles_5m=m_ch_c if isinstance(m_ch_c, list) else None,
                     vwap=_finite(_get(m_v1_sig, "vwap")),
-                    rvol=_finite(_get(m_v1_sig, "rvol")),
+                    rvol=m_rvol,
                     is_candle_closed=True,
                 )
                 if m_dir in ("LONG", "SHORT"):
@@ -1796,7 +1818,6 @@ def build_market_dashboard(
                         MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_OBSTACLE,
                         MarketStructureDecisionStatus.ENTRY_BLOCKED_BY_MARKET_STRUCTURE,
                     )
-                    m_rvol = _finite(_get(m_v1_sig, "rvol"))
                     if is_m_blocked:
                         m_status = m_ms_eval.decision_status.value
                         m_is_confirmed = False
@@ -1817,6 +1838,17 @@ def build_market_dashboard(
             m_sl = _finite(_get(m_v1_sig, "stop_loss"))
             m_target = _finite(_get(m_v1_sig, "target"))
             m_rr = _finite(_get(m_v1_sig, "risk_reward"))
+
+            if m_is_confirmed and m_entry and m_sl and m_price is not None and m_price > 0:
+                _m_rdist = abs(m_entry - m_sl)
+                if (m_dir == "LONG" and m_price <= m_sl) or (m_dir == "SHORT" and m_price >= m_sl):
+                    m_status = "INVALIDATED_SL_BREACHED"
+                    m_is_confirmed = False
+                elif _m_rdist > 0:
+                    _m_chase = (m_price - m_entry) if m_dir == "LONG" else (m_entry - m_price)
+                    if _m_chase > 0.50 * _m_rdist:
+                        m_status = "ENTRY_CHASED_WAIT_PULLBACK"
+                        m_is_confirmed = False
 
             m_t1, m_t2, m_t3 = None, None, None
             if m_is_confirmed and m_entry and m_sl:
@@ -1857,6 +1889,8 @@ def build_market_dashboard(
                 "target_2": m_t2,
                 "target_3": m_t3,
                 "risk_reward": m_rr,
+                "rvol": m_rvol,
+                "relative_volume": m_rvol,
                 "setup_status": m_status,
                 "validity_period": "Intraday Cash Session (valid until 15:15 IST)",
                 "invalidation_conditions": f"Candle close breaking stop-loss ₹{m_sl:.2f} or sudden macro news shock" if m_sl else "No stop-loss defined — setup unconfirmed",
