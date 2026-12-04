@@ -608,7 +608,9 @@ class TelegramBotSink:
         photo_transport: Callable[[str, bytes, str, float], int] | None = None,
     ) -> None:
         self._bot_token = bot_token.strip()
-        self._chat_id = str(chat_id).strip()
+        raw_chats = [c.strip() for c in str(chat_id).split(",") if c.strip()]
+        self._chat_ids: tuple[str, ...] = tuple(raw_chats)
+        self._chat_id = self._chat_ids[0] if self._chat_ids else ""
         self._enabled = bool(enabled)
         self._allowed_types = frozenset(
             allowed_types
@@ -641,7 +643,7 @@ class TelegramBotSink:
         return cls(bot_token=bot_token, chat_id=chat_id, enabled=True)
 
     def deliver(self, notification: Notification) -> bool:
-        if not self._enabled or not self._bot_token or not self._chat_id:
+        if not self._enabled or not self._bot_token or not self._chat_ids:
             return False
         if notification.metadata.get("telegram") is False:
             return False
@@ -654,36 +656,47 @@ class TelegramBotSink:
         title_escaped = html.escape(notification.title)
         msg_escaped = html.escape(notification.message)
         text = f"<b>{title_escaped}</b>\n\n{msg_escaped}".strip()
-
         image_bytes = notification.metadata.get("image_bytes")
-        if isinstance(image_bytes, (bytes, bytearray)) and len(image_bytes) > 0:
-            photo_url = f"{self._api_base_url}/bot{self._bot_token}/sendPhoto"
-            body, content_type = _build_telegram_photo_multipart(
-                self._chat_id,
-                text,
-                bytes(image_bytes),
-            )
-            try:
-                status = self._photo_transport(photo_url, body, content_type, self._timeout_seconds)
-                if 200 <= int(status) < 300:
-                    return True
-            except Exception:
-                pass
+        has_image = isinstance(image_bytes, (bytes, bytearray)) and len(image_bytes) > 0
 
-        payload = json.dumps(
-            {
-                "chat_id": self._chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            }
-        ).encode("utf-8")
-        url = f"{self._api_base_url}/bot{self._bot_token}/sendMessage"
-        try:
-            status = self._transport(url, payload, self._timeout_seconds)
-            return 200 <= int(status) < 300
-        except Exception:
-            return False
+        any_delivered = False
+        for target_chat_id in self._chat_ids:
+            delivered_target = False
+            if has_image:
+                photo_url = f"{self._api_base_url}/bot{self._bot_token}/sendPhoto"
+                body, content_type = _build_telegram_photo_multipart(
+                    target_chat_id,
+                    text,
+                    bytes(image_bytes),
+                )
+                try:
+                    status = self._photo_transport(photo_url, body, content_type, self._timeout_seconds)
+                    if 200 <= int(status) < 300:
+                        delivered_target = True
+                except Exception:
+                    pass
+
+            if not delivered_target:
+                payload = json.dumps(
+                    {
+                        "chat_id": target_chat_id,
+                        "text": text,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    }
+                ).encode("utf-8")
+                url = f"{self._api_base_url}/bot{self._bot_token}/sendMessage"
+                try:
+                    status = self._transport(url, payload, self._timeout_seconds)
+                    if 200 <= int(status) < 300:
+                        delivered_target = True
+                except Exception:
+                    pass
+
+            if delivered_target:
+                any_delivered = True
+
+        return any_delivered
 
 
 class NotificationManager:
