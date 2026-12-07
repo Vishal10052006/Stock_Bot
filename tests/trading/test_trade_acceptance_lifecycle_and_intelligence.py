@@ -157,6 +157,16 @@ class TestPriceLifecycleAndEventMechanics:
         updated = lifecycle_service.update_price_and_evaluate("INFY", 1845.0)
         assert updated[0].current_trade_status == TradeLifecycleStatus.TARGET_1_HIT
         assert updated[0].unrealized_pnl == 225.0
+        assert updated[0].net_pnl == 0.0
+
+        # Price hits Target 2 -> realizes WIN PnL and never downgrades on pullback
+        updated2 = lifecycle_service.update_price_and_evaluate("INFY", 1885.0)
+        assert updated2[0].current_trade_status == TradeLifecycleStatus.TARGET_2_HIT
+        assert updated2[0].realized_pnl == 425.0
+        assert updated2[0].net_pnl == 405.0  # 425 - 20 charges
+
+        updated3 = lifecycle_service.update_price_and_evaluate("INFY", 1850.0)
+        assert updated3[0].current_trade_status == TradeLifecycleStatus.TARGET_2_HIT
 
     def test_ambiguous_ohlc_candle_detection(self, lifecycle_service: TradeLifecycleService):
         setup = {

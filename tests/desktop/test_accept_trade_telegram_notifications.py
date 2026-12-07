@@ -1860,3 +1860,173 @@ def test_accept_trade_notifier_reads_market_structure_relative_volume_and_reject
         "market_structure": {"relative_volume": 1.40},
     }
     assert is_best_trade_quality(chased_setup) is False
+
+
+def test_anti_chase_and_nifty_resistance_guard_blocks_overextended_entries(tmp_path) -> None:
+    from desktop.accept_trade_notifier import (
+        AcceptTradeNotifier,
+        evaluate_entry_quality_guard,
+        is_best_trade_quality,
+    )
+    from jarvis.tasks.journal import TaskJournal
+    from jarvis.tasks.notifications import NotificationManager
+
+    # 1. Vertical 5-bar rally +1.5% above VWAP (like 10:20 EICHERMOT chase) must be blocked
+    extended_candles = [
+        {"open": 8050, "high": 8070, "low": 8045, "close": 8065, "volume": 1000},
+        {"open": 8065, "high": 8095, "low": 8060, "close": 8090, "volume": 1200},
+        {"open": 8090, "high": 8125, "low": 8088, "close": 8120, "volume": 1500},
+        {"open": 8120, "high": 8155, "low": 8118, "close": 8150, "volume": 1700},
+        {"open": 8150, "high": 8192, "low": 8148, "close": 8188, "volume": 2200},
+    ]
+    ext_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 8187.90,
+        "stop_loss": 8138.75,
+        "target_1": 8237.05,
+        "target_2": 8286.20,
+        "price": 8187.90,
+        "rvol": 1.62,
+    }
+    ok_vwap, reason_vwap = evaluate_entry_quality_guard(ext_setup, sym_candles=extended_candles)
+    assert ok_vwap is False
+    assert reason_vwap is not None
+    assert is_best_trade_quality(ext_setup, sym_candles=extended_candles) is False
+
+    # 2. Normal pullback-retest candle near VWAP should PASS when NIFTY is not blocked
+    pullback_candles = [
+        {"open": 8140, "high": 8175, "low": 8135, "close": 8170, "volume": 1500},
+        {"open": 8170, "high": 8176, "low": 8152, "close": 8156, "volume": 900},
+        {"open": 8156, "high": 8168, "low": 8153, "close": 8164, "volume": 1300},
+        {"open": 8164, "high": 8174, "low": 8160, "close": 8172, "volume": 1700},
+    ]
+    pullback_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 8172.00,
+        "stop_loss": 8148.00,
+        "target_1": 8196.00,
+        "target_2": 8220.00,
+        "price": 8172.00,
+        "rvol": 1.50,
+    }
+    assert is_best_trade_quality(pullback_setup, sym_candles=pullback_candles) is True
+
+    # 3. Same pullback setup suppressed by AcceptTradeNotifier when NIFTY 50 presses into ceiling resistance
+    nifty_at_res = [
+        {"open": 25680, "high": 25700, "low": 25675, "close": 25695},
+        {"open": 25695, "high": 25725, "low": 25690, "close": 25720},
+        {"open": 25720, "high": 25750, "low": 25715, "close": 25745},
+        {"open": 25745, "high": 25770, "low": 25740, "close": 25768},
+        {"open": 25768, "high": 25800, "low": 25765, "close": 25792},
+        {"open": 25792, "high": 25798, "low": 25780, "close": 25788},
+        {"open": 25788, "high": 25796, "low": 25782, "close": 25790},
+        {"open": 25790, "high": 25799, "low": 25785, "close": 25795},
+    ]
+    mgr = NotificationManager()
+    notifier = AcceptTradeNotifier(mgr)
+    emitted = notifier.process_market_state(
+        {
+            "multi_trade_setups": {"EICHERMOT": pullback_setup},
+        },
+        charts={"EICHERMOT": pullback_candles, "NIFTY 50": nifty_at_res},
+    )
+    assert emitted == []
+
+    # 4. Verify TaskJournal does not leak SQLite file descriptors across repeated claim polling
+    j = TaskJournal(tmp_path / "tasks.db")
+    for _ in range(40):
+        j.claim_due_tasks_with_lease(limit=2)
+
+
+def test_dec07_eichermot_spike_and_tcs_chop_are_blocked() -> None:
+    from desktop.accept_trade_notifier import (
+        evaluate_entry_quality_guard,
+        is_best_trade_quality,
+    )
+
+    # Actual Dec 7 10:05-10:20 EICHERMOT 4-bar +0.725% vertical chase must be blocked
+    eicher_dec07 = [
+        {"open": 8131.5, "high": 8149.0, "low": 8123.0, "close": 8142.5, "volume": 3274},
+        {"open": 8142.5, "high": 8149.5, "low": 8142.5, "close": 8145.5, "volume": 4683},
+        {"open": 8149.0, "high": 8160.0, "low": 8147.5, "close": 8155.0, "volume": 4321},
+        {"open": 8156.0, "high": 8199.0, "low": 8151.5, "close": 8190.5, "volume": 12384},
+    ]
+    eicher_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED",
+        "entry": 8187.90,
+        "stop_loss": 8138.75,
+        "target_1": 8237.05,
+        "target_2": 8286.20,
+        "price": 8187.90,
+        "rvol": 1.62,
+    }
+    ok_eicher, _ = evaluate_entry_quality_guard(eicher_setup, sym_candles=eicher_dec07)
+    assert ok_eicher is False
+    assert is_best_trade_quality(eicher_setup, sym_candles=eicher_dec07) is False
+
+    # 2-bar >= 0.80% vertical spike must also be blocked
+    two_bar_spike = [
+        {"open": 8120.0, "high": 8125.0, "low": 8115.0, "close": 8118.0, "volume": 2000},
+        {"open": 8118.0, "high": 8160.0, "low": 8118.0, "close": 8155.0, "volume": 6000},
+        {"open": 8155.0, "high": 8195.0, "low": 8153.0, "close": 8190.0, "volume": 9000},
+    ]
+    ok_2bar, _ = evaluate_entry_quality_guard(eicher_setup, sym_candles=two_bar_spike)
+    assert ok_2bar is False
+
+    # Adverse NIFTY / sector regime metadata must block LONG
+    adverse_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED",
+        "entry": 8172.0,
+        "stop_loss": 8148.0,
+        "target_1": 8196.0,
+        "target_2": 8220.0,
+        "price": 8172.0,
+        "rvol": 1.50,
+        "nifty_trend": "BEARISH_PULLBACK",
+    }
+    ok_regime, _ = evaluate_entry_quality_guard(adverse_setup)
+    assert ok_regime is False
+
+    # RANGE_BOUND + low RVOL (like Dec 7 TCS 1.16x) must not qualify as BEST TRADE
+    tcs_chop_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED",
+        "entry": 2645.68,
+        "stop_loss": 2629.80,
+        "target_1": 2661.56,
+        "target_2": 2677.44,
+        "price": 2645.68,
+        "rvol": 1.16,
+        "market_regime": "RANGE_BOUND",
+    }
+    assert is_best_trade_quality(tcs_chop_setup) is False
+
+    # NIFTY 50 two consecutive red bars rejecting intraday high (11:15-11:25 pattern) blocks LONG
+    nifty_two_red = [
+        {"open": 25700, "high": 25720, "low": 25695, "close": 25715},
+        {"open": 25715, "high": 25740, "low": 25710, "close": 25735},
+        {"open": 25735, "high": 25760, "low": 25730, "close": 25755},
+        {"open": 25755, "high": 25780, "low": 25750, "close": 25775},
+        {"open": 25775, "high": 25794.55, "low": 25770, "close": 25786.75},
+        {"open": 25786.55, "high": 25788.75, "low": 25768.0, "close": 25768.80},
+        {"open": 25768.80, "high": 25771.00, "low": 25752.75, "close": 25754.45},
+        {"open": 25754.45, "high": 25756.00, "low": 25740.00, "close": 25745.00},
+    ]
+    ok_nifty, _ = evaluate_entry_quality_guard(
+        {
+            "direction": "LONG",
+            "setup_status": "CONFIRMED",
+            "entry": 2645.0,
+            "stop_loss": 2630.0,
+            "target_1": 2660.0,
+            "target_2": 2675.0,
+            "price": 2645.0,
+            "rvol": 1.5,
+        },
+        nifty_candles=nifty_two_red,
+    )
+    assert ok_nifty is False
