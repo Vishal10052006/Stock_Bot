@@ -469,11 +469,19 @@ class TradeLifecycleService:
                     tgt_price = max(current_price, high or current_price)
                     if t.target_2 > 0 and tgt_price >= t.target_2:
                         target_status = TradeLifecycleStatus.TARGET_2_HIT
+                    elif t.current_trade_status == TradeLifecycleStatus.TARGET_2_HIT:
+                        target_status = TradeLifecycleStatus.TARGET_2_HIT
                     else:
                         target_status = TradeLifecycleStatus.TARGET_1_HIT
 
                     if new_status != target_status:
                         new_status = target_status
+                        if target_status == TradeLifecycleStatus.TARGET_2_HIT or t.target_2 <= 0:
+                            exit_price = tgt_price
+                            exit_ts = now_iso
+                            realized_pnl = round((exit_price - t.actual_entry_price) * remaining_qty, 2)
+                            outcome = TradeOutcome.WIN
+                            unrealized = 0.0
                         events.append(
                             LifecycleEvent(
                                 event_id=f"EVT-{uuid4().hex[:6]}",
@@ -488,11 +496,19 @@ class TradeLifecycleService:
                     tgt_price = min(current_price, low or current_price)
                     if t.target_2 > 0 and tgt_price <= t.target_2:
                         target_status = TradeLifecycleStatus.TARGET_2_HIT
+                    elif t.current_trade_status == TradeLifecycleStatus.TARGET_2_HIT:
+                        target_status = TradeLifecycleStatus.TARGET_2_HIT
                     else:
                         target_status = TradeLifecycleStatus.TARGET_1_HIT
 
                     if new_status != target_status:
                         new_status = target_status
+                        if target_status == TradeLifecycleStatus.TARGET_2_HIT or t.target_2 <= 0:
+                            exit_price = tgt_price
+                            exit_ts = now_iso
+                            realized_pnl = round((t.actual_entry_price - exit_price) * remaining_qty, 2)
+                            outcome = TradeOutcome.WIN
+                            unrealized = 0.0
                         events.append(
                             LifecycleEvent(
                                 event_id=f"EVT-{uuid4().hex[:6]}",
@@ -504,7 +520,14 @@ class TradeLifecycleService:
                             )
                         )
 
-                net_pnl = round(realized_pnl - t.brokerage_and_charges, 2)
+                if realized_pnl != 0.0 or new_status in (
+                    TradeLifecycleStatus.STOP_LOSS_HIT,
+                    TradeLifecycleStatus.TARGET_2_HIT,
+                    TradeLifecycleStatus.CLOSED,
+                ):
+                    net_pnl = round(realized_pnl - t.brokerage_and_charges, 2)
+                else:
+                    net_pnl = 0.0
 
                 updated_trade = AcceptedTradeRecord(
                     trade_id=t.trade_id,
