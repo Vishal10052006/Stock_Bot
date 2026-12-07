@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from threading import RLock
 import time
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from jarvis.tasks.notifications import (
     Notification,
@@ -89,18 +89,180 @@ def _compute_risk_reward(setup: Mapping[str, Any]) -> float | None:
     return None
 
 
+def evaluate_entry_quality_guard(
+    setup: Mapping[str, Any] | None,
+    *,
+    sym_candles: Sequence[Mapping[str, Any]] | None = None,
+    nifty_candles: Sequence[Mapping[str, Any]] | None = None,
+    max_vwap_stretch_pct: float = 0.0075,
+    min_obstacle_r: float = 0.35,
+) -> tuple[bool, str | None]:
+    """Reject chased vertical peaks, zero-room obstacles, adverse regime/index trends, and NIFTY ceiling/floor traps."""
+    if not isinstance(setup, Mapping):
+        return False, "Missing setup payload"
+
+    direction = str(setup.get("direction") or setup.get("signal") or "").strip().upper()
+    entry = _to_float(setup.get("entry"))
+    stop_loss = _to_float(setup.get("stop_loss"))
+    current_price = _to_float(setup.get("price"))
+    if entry is None or stop_loss is None:
+        return True, None
+
+    # 0. Index / Sector alignment check when regime metadata is present
+    nifty_trend = str(setup.get("nifty_trend") or setup.get("nifty_trend_at_entry") or "").strip().upper()
+    sector_trend = str(setup.get("sector_trend") or setup.get("sector_trend_at_entry") or "").strip().upper()
+    if direction in ("LONG", "BUY"):
+        if "BEARISH" in nifty_trend:
+            return False, f"NIFTY trend adverse for LONG ({nifty_trend})"
+        if "LAGGING" in sector_trend:
+            return False, f"Sector trend lagging for LONG ({sector_trend})"
+    elif direction in ("SHORT", "SELL"):
+        if "BULLISH" in nifty_trend:
+            return False, f"NIFTY trend adverse for SHORT ({nifty_trend})"
+        if "LEADING" in sector_trend:
+            return False, f"Sector trend leading for SHORT ({sector_trend})"
+
+    risk = abs(entry - stop_loss)
+    ref_price = entry
+    if current_price is not None and current_price > 0:
+        if direction in ("LONG", "BUY") and current_price > entry:
+            ref_price = current_price
+        elif direction in ("SHORT", "SELL") and current_price < entry:
+            ref_price = current_price
+
+    # 1. Immediate structural obstacle check (insufficient R-room before resistance/support)
+    if risk > 0:
+        if direction in ("LONG", "BUY"):
+            res = setup.get("nearest_resistance")
+            if isinstance(res, Mapping):
+                res_lvl = _to_float(res.get("low") or res.get("level"))
+                if res_lvl is not None and 0 <= (res_lvl - ref_price) / risk < min_obstacle_r:
+                    return False, "Overhead resistance too close (<0.35R room)"
+        elif direction in ("SHORT", "SELL"):
+            sup = setup.get("nearest_support")
+            if isinstance(sup, Mapping):
+                sup_lvl = _to_float(sup.get("high") or sup.get("level"))
+                if sup_lvl is not None and 0 <= (ref_price - sup_lvl) / risk < min_obstacle_r:
+                    return False, "Underlying support too close (<0.35R room)"
+
+    # 2. Overextended VWAP distance / vertical consecutive-bar chase check
+    vwap = _to_float(setup.get("vwap"))
+    if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 2:
+        parsed_bars: list[tuple[float, float, float, float, float]] = []
+        pv_sum = 0.0
+        vol_sum = 0.0
+        for bar in sym_candles:
+            if not isinstance(bar, Mapping):
+                continue
+            o = _to_float(bar.get("open"))
+            h = _to_float(bar.get("high"))
+            l = _to_float(bar.get("low"))
+            c = _to_float(bar.get("close"))
+            v = _to_float(bar.get("volume")) or 0.0
+            if None in (o, h, l, c) or c <= 0:
+                continue
+            parsed_bars.append((o, h, l, c, max(0.0, v)))
+            tp = (h + l + c) / 3.0
+            if v > 0:
+                pv_sum += tp * v
+                vol_sum += v
+        if (vwap is None or vwap <= 0) and vol_sum > 0:
+            vwap = pv_sum / vol_sum
+        if len(parsed_bars) >= 2:
+            consec = 0
+            base_open = parsed_bars[-1][0]
+            for o, _h, _l, c, _v in reversed(parsed_bars[-6:]):
+                if direction in ("LONG", "BUY") and c > o:
+                    consec += 1
+                    base_open = o
+                elif direction in ("SHORT", "SELL") and c < o:
+                    consec += 1
+                    base_open = o
+                else:
+                    break
+            if consec >= 4 and base_open > 0:
+                impulse_pct = abs(parsed_bars[-1][3] - base_open) / base_open
+                if impulse_pct >= 0.0065:
+                    return False, f"Vertical {consec}-bar chase ({impulse_pct * 100:.2f}%) without pullback"
+            if consec >= 2 and base_open > 0:
+                impulse_pct = abs(parsed_bars[-1][3] - base_open) / base_open
+                if impulse_pct >= 0.0080:
+                    return False, f"Vertical {consec}-bar spike ({impulse_pct * 100:.2f}%) without pullback"
+
+    if vwap is not None and vwap > 0:
+        if direction in ("LONG", "BUY"):
+            stretch = (ref_price - vwap) / vwap
+            if stretch > max_vwap_stretch_pct:
+                return False, f"Extended +{stretch * 100:.2f}% above VWAP — wait for pullback"
+        elif direction in ("SHORT", "SELL"):
+            stretch = (vwap - ref_price) / vwap
+            if stretch > max_vwap_stretch_pct:
+                return False, f"Extended -{stretch * 100:.2f}% below VWAP — wait for pullback"
+
+    # 3. Benchmark NIFTY 50 intraday ceiling/floor guard (prevent buying stock into NIFTY resistance)
+    if isinstance(nifty_candles, (list, tuple)) and len(nifty_candles) >= 8:
+        nbars: list[tuple[float, float, float, float]] = []
+        for bar in nifty_candles[-30:]:
+            if not isinstance(bar, Mapping):
+                continue
+            o = _to_float(bar.get("open"))
+            h = _to_float(bar.get("high"))
+            l = _to_float(bar.get("low"))
+            c = _to_float(bar.get("close"))
+            if None in (o, h, l, c) or c <= 0 or h <= 0 or l <= 0:
+                continue
+            nbars.append((o, h, l, c))
+        if len(nbars) >= 8:
+            swing_high = max(b[1] for b in nbars[:-1])
+            swing_low = min(b[2] for b in nbars[:-1])
+            last_o, _last_h, _last_l, last_c = nbars[-1]
+            prev_c = nbars[-2][3]
+            if direction in ("LONG", "BUY") and swing_high > swing_low:
+                near_res = ((swing_high - last_c) / swing_high) <= 0.0008 and ((last_c - swing_low) / swing_low) >= 0.0030
+                rejecting_res = last_c < last_o and last_c < prev_c and ((swing_high - max(b[1] for b in nbars[-2:])) / swing_high) <= 0.0012
+                two_red_off_high = (
+                    len(nbars) >= 3
+                    and last_c < last_o
+                    and nbars[-2][3] < nbars[-2][0]
+                    and last_c < prev_c
+                    and ((swing_high - max(b[1] for b in nbars[-3:])) / swing_high) <= 0.0025
+                )
+                if near_res or rejecting_res or two_red_off_high:
+                    return False, "NIFTY 50 pressing/rejecting intraday resistance"
+            elif direction in ("SHORT", "SELL") and swing_high > swing_low:
+                near_sup = ((last_c - swing_low) / swing_low) <= 0.0008 and ((swing_high - last_c) / swing_high) >= 0.0030
+                bouncing_sup = last_c > last_o and last_c > prev_c and ((min(b[2] for b in nbars[-2:]) - swing_low) / swing_low) <= 0.0012
+                two_green_off_low = (
+                    len(nbars) >= 3
+                    and last_c > last_o
+                    and nbars[-2][3] > nbars[-2][0]
+                    and last_c > prev_c
+                    and ((min(b[2] for b in nbars[-3:]) - swing_low) / swing_low) <= 0.0025
+                )
+                if near_sup or bouncing_sup or two_green_off_low:
+                    return False, "NIFTY 50 pressing/bouncing off intraday support"
+
+    return True, None
+
+
 def is_best_trade_quality(
     setup: Mapping[str, Any] | None,
     *,
     min_rvol: float = 0.80,
     min_risk_reward: float = 1.25,
+    sym_candles: Sequence[Mapping[str, Any]] | None = None,
+    nifty_candles: Sequence[Mapping[str, Any]] | None = None,
 ) -> bool:
-    """Return True only when an active setup meets volume and risk/reward quality thresholds."""
+    """Return True only when an active setup meets volume, risk/reward, and anti-chase thresholds."""
     if not is_accept_active(setup) or not isinstance(setup, Mapping):
         return False
 
     rvol = _extract_rvol(setup)
     if rvol is not None and rvol < min_rvol:
+        return False
+
+    regime = str(setup.get("market_regime") or setup.get("regime") or "").strip().upper()
+    if any(tok in regime for tok in ("RANGE", "SIDEWAYS")) and rvol is not None and rvol < 1.35:
         return False
 
     explicit_rr = _to_float(setup.get("risk_reward"))
@@ -133,7 +295,12 @@ def is_best_trade_quality(
                 if (abs(target_1 - ref_price) / live_risk) < 1.0:
                     return False
 
-    return True
+    guard_ok, _reason = evaluate_entry_quality_guard(
+        setup,
+        sym_candles=sym_candles,
+        nifty_candles=nifty_candles,
+    )
+    return guard_ok
 
 
 def _format_price(val: Any) -> str:
@@ -336,14 +503,33 @@ class AcceptTradeNotifier:
         emitted: list[Notification] = []
         now = self._clock()
 
+        nifty_candles: Sequence[Mapping[str, Any]] | None = None
+        if isinstance(charts, Mapping):
+            raw_nifty = (
+                charts.get("NIFTY 50")
+                or charts.get("NIFTY50")
+                or charts.get("NIFTY")
+                or charts.get("^NSEI")
+            )
+            if isinstance(raw_nifty, (list, tuple)):
+                nifty_candles = raw_nifty
+        if nifty_candles is None:
+            raw_mkt_nifty = market_state.get("nifty_candles")
+            if isinstance(raw_mkt_nifty, (list, tuple)):
+                nifty_candles = raw_mkt_nifty
+
         with self._lock:
             # Rank newly eligible best-trade candidates by (rvol, risk_reward) so best trade goes first
-            candidates: list[tuple[tuple[float, float], str, Mapping[str, Any]]] = []
+            candidates: list[tuple[tuple[float, float], str, Mapping[str, Any], float | None]] = []
             for sym, setup in setups.items():
+                raw_sym_c = charts.get(sym) if isinstance(charts, Mapping) else None
+                sym_candles = raw_sym_c if isinstance(raw_sym_c, (list, tuple)) else None
                 active = is_best_trade_quality(
                     setup,
                     min_rvol=self._min_rvol,
                     min_risk_reward=self._min_risk_reward,
+                    sym_candles=sym_candles,
+                    nifty_candles=nifty_candles,
                 )
                 was_active = self._active_symbols.get(sym, False)
                 self._active_symbols[sym] = active
