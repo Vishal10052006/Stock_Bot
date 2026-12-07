@@ -606,6 +606,7 @@ class TelegramBotSink:
         api_base_url: str = "https://api.telegram.org",
         transport: Callable[[str, bytes, float], int] | None = None,
         photo_transport: Callable[[str, bytes, str, float], int] | None = None,
+        extra_chat_ids_provider: Callable[[], Sequence[str]] | None = None,
     ) -> None:
         self._bot_token = bot_token.strip()
         raw_chats = [c.strip() for c in str(chat_id).split(",") if c.strip()]
@@ -621,6 +622,12 @@ class TelegramBotSink:
         self._api_base_url = api_base_url.rstrip("/")
         self._transport = transport or _default_http_post
         self._photo_transport = photo_transport or _default_http_multipart
+        self._extra_chat_ids_provider = extra_chat_ids_provider
+
+    @property
+    def bot_token(self) -> str:
+        """Return the configured Telegram bot token."""
+        return self._bot_token
 
     @classmethod
     def from_env(cls) -> TelegramBotSink | None:
@@ -640,10 +647,41 @@ class TelegramBotSink:
         ).strip()
         if not bot_token or not chat_id:
             return None
-        return cls(bot_token=bot_token, chat_id=chat_id, enabled=True)
+        extra_provider = None
+        try:
+            from desktop.telegram_bot_listener import TelegramSubscriptionStore
+
+            extra_provider = TelegramSubscriptionStore().list_active_chat_ids
+        except Exception:
+            extra_provider = None
+        return cls(
+            bot_token=bot_token,
+            chat_id=chat_id,
+            enabled=True,
+            extra_chat_ids_provider=extra_provider,
+        )
+
+    def _resolved_chat_ids(self) -> list[str]:
+        targets: list[str] = []
+        seen: set[str] = set()
+        for cid in self._chat_ids:
+            if cid and cid not in seen:
+                seen.add(cid)
+                targets.append(cid)
+        if self._extra_chat_ids_provider is not None:
+            try:
+                for cid in self._extra_chat_ids_provider():
+                    clean = str(cid).strip()
+                    if clean and clean not in seen:
+                        seen.add(clean)
+                        targets.append(clean)
+            except Exception:
+                pass
+        return targets
 
     def deliver(self, notification: Notification) -> bool:
-        if not self._enabled or not self._bot_token or not self._chat_ids:
+        target_chats = self._resolved_chat_ids()
+        if not self._enabled or not self._bot_token or not target_chats:
             return False
         if notification.metadata.get("telegram") is False:
             return False
@@ -660,7 +698,7 @@ class TelegramBotSink:
         has_image = isinstance(image_bytes, (bytes, bytearray)) and len(image_bytes) > 0
 
         any_delivered = False
-        for target_chat_id in self._chat_ids:
+        for target_chat_id in target_chats:
             delivered_target = False
             if has_image:
                 photo_url = f"{self._api_base_url}/bot{self._bot_token}/sendPhoto"

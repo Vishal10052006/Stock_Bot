@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 
 from desktop.accept_trade_notifier import (
@@ -12,6 +12,11 @@ from desktop.accept_trade_notifier import (
     is_accept_active,
 )
 from desktop.chart_snapshot import render_trade_setup_chart_png
+from desktop.telegram_bot_listener import (
+    SUBSCRIPTION_PLANS,
+    TelegramBotResponder,
+    TelegramSubscriberStore,
+)
 from jarvis.tasks.notifications import (
     MemoryNotificationSink,
     Notification,
@@ -271,6 +276,679 @@ def test_telegram_sink_delivers_to_multiple_targets_including_channel() -> None:
     assert sent_chat_ids == ["5064954706", "@trade_signal_11"]
 
 
+def test_multi_user_responder_and_subscriber_broadcast(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    api_calls: list[tuple[str, dict]] = []
+    now_holder = [datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)]
+    sample_state = {
+        "market_session": "LIVE_MARKET_OPEN",
+        "data_freshness": "LIVE",
+        "feed_status": "CONNECTED",
+        "multi_trade_setups": {
+            "ITC": {
+                "direction": "SHORT",
+                "setup_status": "CONFIRMED SETUP",
+                "price": 298.50,
+                "entry": 298.50,
+                "entry_zone": "₹298.10 – ₹299.00",
+                "stop_loss": 300.34,
+                "target_1": 296.76,
+                "target_2": 294.97,
+                "rvol": 1.25,
+            }
+        },
+    }
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        state_provider=lambda: sample_state,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda method, body: (api_calls.append((method, dict(body))), True)[1],
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="TEST_PROVIDER_TOKEN",
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. New user sends /start -> gets 4-plan subscription menu, NOT yet active
+    assert responder.handle_update(
+        {
+            "update_id": 1,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "from": {"id": 999888777, "username": "rahul_trader", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert "999888777" not in store.list_active_chat_ids(now=now_holder[0])
+    assert replies[-1][2] is not None
+    assert len(replies[-1][2]["inline_keyboard"]) == len(SUBSCRIPTION_PLANS)
+
+    # 2. User selects 7-day plan -> invoice sent, pre-checkout approved, payment activates 7 days
+    assert responder.handle_update(
+        {
+            "update_id": 2,
+            "callback_query": {
+                "id": "cq_1",
+                "data": "buy:plan_7d",
+                "message": {"chat": {"id": 999888777, "type": "private"}},
+            },
+        }
+    )
+    assert any(m == "sendInvoice" and b["payload"] == "sub:plan_7d:999888777" for m, b in api_calls)
+
+    assert responder.handle_update(
+        {
+            "update_id": 3,
+            "pre_checkout_query": {"id": "pcq_1", "invoice_payload": "sub:plan_7d:999888777"},
+        }
+    )
+    assert any(m == "answerPreCheckoutQuery" and b["ok"] is True for m, b in api_calls)
+
+    assert responder.handle_update(
+        {
+            "update_id": 4,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "from": {"id": 999888777, "username": "rahul_trader", "first_name": "Rahul"},
+                "successful_payment": {
+                    "invoice_payload": "sub:plan_7d:999888777",
+                    "provider_payment_charge_id": "chg_123",
+                },
+            },
+        }
+    )
+    assert "999888777" in store.list_active_chat_ids(now=now_holder[0])
+    assert "Payment Confirmed" in replies[-1][1]
+
+    # 3. Existing active user sends /start -> NO subscription menu, welcomed back
+    assert responder.handle_update(
+        {
+            "update_id": 5,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert not any(
+        btn.get("callback_data", "").startswith("buy:")
+        for row in (replies[-1][2] or {}).get("inline_keyboard", [])
+        for btn in row
+    )
+    assert "Welcome back" in replies[-1][1]
+
+    # 4. Existing active user queries ITC -> gets live levels
+    assert responder.handle_update(
+        {
+            "update_id": 6,
+            "message": {
+                "chat": {"id": 999888777, "type": "private"},
+                "text": "ITC",
+            },
+        }
+    )
+    assert "ITC" in replies[-1][1]
+    assert "296.76" in replies[-1][1]
+
+    # 5. Automated trade broadcast reaches owner + active subscriber
+    sent_chat_ids: list[str] = []
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706",
+        transport=lambda _u, p, _t: (sent_chat_ids.append(json.loads(p.decode())["chat_id"]), 200)[1],
+        extra_chat_ids_provider=lambda: store.list_active_chat_ids(now=now_holder[0]),
+    )
+    notif = Notification(
+        notification_id="n_bcast_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: ITC",
+        message="Direction: SHORT",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "999888777"]
+
+    # 6. After 7 days + 1 minute -> subscription expires automatically, alerts stop, /start prompts renewal
+    now_holder[0] += timedelta(days=7, minutes=1)
+    assert store.list_active_chat_ids(now=now_holder[0]) == []
+    sent_chat_ids.clear()
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706"]
+
+
+def test_pre_expiry_reminders_5d_1d_and_2h_countdown_timer(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_rem.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # Activate 1-month (30-day) plan -> expires Dec 31 10:00 UTC
+    store.activate_subscription("888777666", "plan_1m", now=now_holder[0])
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 4.5 days left -> sends 5-day reminder once
+    now_holder[0] = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "5d")]
+    assert "4 Days Left" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 20 hours left -> sends 1-day reminder once
+    now_holder[0] = datetime(2026, 12, 30, 14, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "1d")]
+    assert "1 Day" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 1h 45m left -> sends 2-hour live countdown timer
+    now_holder[0] = datetime(2026, 12, 31, 8, 15, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "2h")]
+    assert "Live Timer" in replies[-1][1]
+    assert "01h 45m 00s" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+
+
+def test_force_join_channel_verification_and_skip_if_already_joined(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_fj.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    joined_users: set[str] = {"111222333"}
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        force_join_channel="@trade_withai",
+        channel_url="https://t.me/trade_withai",
+        channel_member_fn=lambda _ch, uid: uid in joined_users,
+    )
+
+    # 1. User who ALREADY joined -> skips Force Join and sees subscription menu immediately
+    assert responder.handle_update(
+        {
+            "update_id": 300,
+            "message": {"chat": {"id": 111222333, "type": "private", "first_name": "JoinedUser"}, "text": "/start"},
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+    # 2. User who has NOT joined -> sees Force Join screen with Join Channel + I Have Joined
+    assert responder.handle_update(
+        {
+            "update_id": 301,
+            "message": {"chat": {"id": 444555666, "type": "private", "first_name": "NewUser"}, "text": "/start"},
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+    kb = replies[-1][2]["inline_keyboard"]
+    assert kb[0][0]["url"] == "https://t.me/trade_withai"
+    assert kb[1][0]["callback_data"] == "verify_channel_join"
+
+    # Clicking "I Have Joined" before actually joining -> stays blocked
+    assert responder.handle_update(
+        {
+            "update_id": 302,
+            "callback_query": {
+                "id": "cq_fj_1",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+
+    # User joins channel -> clicks "I Have Joined" -> subscription menu unlocked
+    joined_users.add("444555666")
+    assert responder.handle_update(
+        {
+            "update_id": 303,
+            "callback_query": {
+                "id": "cq_fj_2",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+
+
+    assert responder.handle_update(
+        {
+            "update_id": 7,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert "renew" in replies[-1][1].lower()
+    assert replies[-1][2] is not None
+
+
+def test_upi_qr_and_utr_manual_verification_approve_and_decline(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_utr.db")
+    replies: list[tuple[str, str]] = []
+    photos: list[tuple[str, bytes, str]] = []
+    fake_qr = tmp_path / "qr.png"
+    fake_qr.write_bytes(b"\x89PNG\r\n\x1a\nfake_qr")
+    now = datetime(2026, 12, 5, 15, 30, tzinfo=timezone.utc)
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt)), True)[1],
+        send_photo_fn=lambda cid, img, cap: (photos.append((cid, img, cap)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="",
+        qr_image_path=fake_qr,
+        clock=lambda: now,
+    )
+
+    # 1. User taps 7-day plan -> bot sends QR image with instructions
+    assert responder.handle_update(
+        {
+            "update_id": 10,
+            "callback_query": {
+                "id": "cq_qr",
+                "data": "buy:plan_7d",
+                "message": {"chat": {"id": 1488040116, "type": "private"}},
+            },
+        }
+    )
+    assert len(photos) == 1
+    assert photos[0][0] == "1488040116"
+    assert "UTR" in photos[0][2]
+
+    # 2. User submits UTR -> pending payment created, admin notified
+    assert responder.handle_update(
+        {
+            "update_id": 11,
+            "message": {
+                "chat": {"id": 1488040116, "type": "private", "first_name": "Aman"},
+                "from": {"id": 1488040116, "username": "aman_fx", "first_name": "Aman"},
+                "text": "434012345678",
+            },
+        }
+    )
+    pending = store.list_payment_requests(status="PENDING")
+    assert len(pending) == 1
+    assert pending[0].utr == "434012345678"
+    assert pending[0].amount_paise == 19900
+    assert any(cid == "5064954706" and "434012345678" in txt for cid, txt in replies)
+
+    # 3. Admin approves -> user activated for 7 days
+    updated_req, sub = store.approve_payment_request(pending[0].request_id, now=now)
+    assert updated_req.status == "APPROVED"
+    assert sub.is_valid_at(now)
+    assert "1488040116" in store.list_active_chat_ids(now=now)
+
+    # 4. Another user submits invalid UTR -> Admin declines
+    req2 = store.submit_payment_request("777666555", "plan_1m", "999900001111", first_name="Test", now=now)
+    declined = store.decline_payment_request(req2.request_id, reason="UTR not found", now=now)
+    assert declined.status == "DECLINED"
+    assert "777666555" not in store.list_active_chat_ids(now=now)
+
+
+def test_early_bird_offer_one_time_and_admin_inline_approval(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_eb.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    photos: list[tuple[str, bytes, str]] = []
+    fake_qr = tmp_path / "qr.png"
+    fake_qr.write_bytes(b"\x89PNG\r\n\x1a\nfake_qr")
+    now_holder = [datetime(2026, 12, 5, 16, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        send_photo_fn=lambda cid, img, cap: (photos.append((cid, img, cap)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="",
+        qr_image_path=fake_qr,
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. New user /start -> Normal menu includes Early Bird Offer (30 Days) — ₹5
+    assert responder.handle_update(
+        {
+            "update_id": 100,
+            "message": {"chat": {"id": 222333444, "type": "private", "first_name": "Neha"}, "text": "/start"},
+        }
+    )
+    menu_rows = replies[-1][2]["inline_keyboard"]
+    assert any(btn.get("callback_data") == "buy:plan_early_bird" and "₹5" in btn["text"] for row in menu_rows for btn in row)
+
+    # 2. User selects Early Bird Offer (₹5) -> QR sent, submits UTR, NOT auto-activated; Admin gets inline Accept button
+    assert responder.handle_update(
+        {
+            "update_id": 101,
+            "callback_query": {
+                "id": "cq_eb",
+                "data": "buy:plan_early_bird",
+                "from": {"id": 222333444, "first_name": "Neha"},
+                "message": {"chat": {"id": 222333444, "type": "private"}},
+            },
+        }
+    )
+    assert len(photos) == 1
+    assert "₹5" in photos[-1][2]
+    # Alphanumeric invalid UTR like "64786yth7656" is rejected with clear error (never "Welcome back")
+    assert responder.handle_update(
+        {
+            "update_id": 1020,
+            "message": {
+                "chat": {"id": 222333444, "type": "private", "first_name": "Neha"},
+                "text": "64786yth7656",
+            },
+        }
+    )
+    assert "Invalid UTR Number" in replies[-1][1]
+    assert "Welcome back" not in replies[-1][1]
+
+    assert responder.handle_update(
+        {
+            "update_id": 102,
+            "message": {
+                "chat": {"id": 222333444, "type": "private", "first_name": "Neha"},
+                "text": "434012345678",
+            },
+        }
+    )
+    assert "222333444" not in store.list_active_chat_ids(now=now_holder[0])
+    admin_msgs = [(c, t, rm) for c, t, rm in replies if c == "5064954706" and rm is not None]
+    assert len(admin_msgs) == 1
+    accept_cb = admin_msgs[0][2]["inline_keyboard"][0][0]["callback_data"]
+    assert accept_cb.startswith("admin_approve:REQ-")
+
+    # 3. Admin clicks Accept -> 1-month (30-day) subscription begins now
+    now_holder[0] += timedelta(minutes=5)
+    assert responder.handle_update(
+        {
+            "update_id": 103,
+            "callback_query": {
+                "id": "cq_adm",
+                "data": accept_cb,
+                "from": {"id": 5064954706},
+                "message": {"chat": {"id": 5064954706, "type": "private"}},
+            },
+        }
+    )
+    assert "222333444" in store.list_active_chat_ids(now=now_holder[0])
+    sub = store.get_user("222333444")
+    assert sub is not None and sub.early_bird_claimed is True
+    assert sub.subscription_expires_at == now_holder[0] + timedelta(days=30)
+
+    # 4. After 30 days -> expired user sees Renew menu WITHOUT Early Bird Offer, and cannot re-claim it
+    now_holder[0] += timedelta(days=30, minutes=1)
+    assert responder.handle_update(
+        {
+            "update_id": 104,
+            "message": {"chat": {"id": 222333444, "type": "private", "first_name": "Neha"}, "text": "/start"},
+        }
+    )
+    renew_rows = replies[-1][2]["inline_keyboard"]
+    assert len(renew_rows) == 4
+    assert all(
+        btn.get("callback_data") not in ("buy:plan_early_bird", "buy:plan_free_trial_30d")
+        for row in renew_rows
+        for btn in row
+    )
+
+    # Even replaying old buy:plan_early_bird callback is blocked
+    assert responder.handle_update(
+        {
+            "update_id": 105,
+            "callback_query": {
+                "id": "cq_eb_retry",
+                "data": "buy:plan_early_bird",
+                "message": {"chat": {"id": 222333444, "type": "private"}},
+            },
+        }
+    )
+    assert any("one-time offer" in txt.lower() for cid, txt, _ in replies if cid == "222333444")
+
+    # 5. Persistent bottom 4-button menu has My Plan, Renew Plan, Transaction History, Help — no Live Signals / Market Status
+    store.activate_subscription("555444333", "plan_1m", provider_charge_id="UTR998877", now=now_holder[0])
+    assert responder.handle_update(
+        {
+            "update_id": 106,
+            "message": {"chat": {"id": 555444333, "type": "private", "first_name": "Kiran"}, "text": "/start"},
+        }
+    )
+    bottom_kb = (replies[-1][2] or {}).get("keyboard", [])
+    flat_btns = [btn for row in bottom_kb for btn in row]
+    btn_texts = [b["text"] for b in flat_btns]
+    assert btn_texts == ["💳 My Plan", "🔄 Renew Plan", "📜 Transaction History", "❓ Help"]
+
+    # Tapping "📜 Transaction History" returns past payment logs
+    assert responder.handle_update(
+        {
+            "update_id": 107,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "📜 Transaction History"},
+        }
+    )
+    assert "Transaction History" in replies[-1][1]
+    assert "UTR998877" in replies[-1][1]
+    assert "1 Month Pro" in replies[-1][1]
+
+    # Tapping "❓ Help" sends direct chat link to @vishal
+    assert responder.handle_update(
+        {
+            "update_id": 108,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "❓ Help"},
+        }
+    )
+    help_inline = (replies[-1][2] or {}).get("inline_keyboard", [])
+    assert help_inline[0][0]["url"] == "https://t.me/vishal"
+
+    # Tapping "💳 My Plan" returns active plan details
+    assert responder.handle_update(
+        {
+            "update_id": 109,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "💳 My Plan"},
+        }
+    )
+    assert "Active Plan" in replies[-1][1]
+
+
+def test_7_day_plan_expires_and_sends_ist_expiry_notice(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_exp.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 5, 17, 10, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. Verify Free Trial 30 Days is first in Normal menu (no 10 Min Test Pass)
+    assert responder.handle_update(
+        {
+            "update_id": 200,
+            "message": {"chat": {"id": 333222111, "type": "private", "first_name": "Tester"}, "text": "/start"},
+        }
+    )
+    rows = replies[-1][2]["inline_keyboard"]
+    assert rows[0][0]["callback_data"] == "buy:plan_early_bird"
+    assert all(btn.get("callback_data") != "buy:plan_test_10m" for row in rows for btn in row)
+
+    # 2. Activate 7-day plan -> expires at now + 7 days
+    sub = store.activate_subscription("333222111", "plan_7d", provider_charge_id="UTR7DAY", now=now_holder[0])
+    assert sub.subscription_expires_at == now_holder[0] + timedelta(days=7)
+
+    sent_chat_ids: list[str] = []
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706",
+        transport=lambda _u, p, _t: (sent_chat_ids.append(json.loads(p.decode())["chat_id"]), 200)[1],
+        extra_chat_ids_provider=lambda: store.list_active_chat_ids(now=now_holder[0]),
+    )
+    notif = Notification(
+        notification_id="n_7d_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: ITC",
+        message="Direction: SHORT",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+
+    # 3. At +6 days -> still active, message IS pushed
+    now_holder[0] += timedelta(days=6)
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "333222111"]
+
+    # 4. At +7 days 5 seconds -> expired, message is NOT pushed, and auto-expiry notice sends with IST details
+    now_holder[0] += timedelta(days=1, seconds=5)
+    notified_expired = responder.notify_expired_subscriptions()
+    assert notified_expired == ["333222111"]
+    assert "Your Subscription Has Expired" in replies[-1][1]
+    assert "7 Days Trial Pass" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+    assert "UTC" not in replies[-1][1]
+    assert len(replies[-1][2]["inline_keyboard"]) == 4
+
+    # Calling notify_expired_subscriptions() again does NOT duplicate the expiry message
+    assert responder.notify_expired_subscriptions() == []
+
+    sent_chat_ids.clear()
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706"]
+
+
+def test_pre_expiry_reminders_5d_1d_and_2h_countdown_timer(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_rem.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # Activate 1-month (30-day) plan -> expires Dec 31 10:00 UTC
+    store.activate_subscription("888777666", "plan_1m", now=now_holder[0])
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 4.5 days left -> sends 5-day reminder once
+    now_holder[0] = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "5d")]
+    assert "4 Days Left" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 20 hours left -> sends 1-day reminder once
+    now_holder[0] = datetime(2026, 12, 30, 14, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "1d")]
+    assert "1 Day" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 1h 45m left -> sends 2-hour live countdown timer
+    now_holder[0] = datetime(2026, 12, 31, 8, 15, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "2h")]
+    assert "Live Timer" in replies[-1][1]
+    assert "01h 45m 00s" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+
+
+def test_force_join_channel_verification_and_skip_if_already_joined(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_fj.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    joined_users: set[str] = {"111222333"}
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        force_join_channel="@trade_withai",
+        channel_url="https://t.me/trade_withai",
+        channel_member_fn=lambda _ch, uid: uid in joined_users,
+    )
+
+    # 1. User who ALREADY joined -> skips Force Join and sees subscription menu immediately
+    assert responder.handle_update(
+        {
+            "update_id": 300,
+            "message": {"chat": {"id": 111222333, "type": "private", "first_name": "JoinedUser"}, "text": "/start"},
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+    # 2. User who has NOT joined -> sees Force Join screen with Join Channel + I Have Joined
+    assert responder.handle_update(
+        {
+            "update_id": 301,
+            "message": {"chat": {"id": 444555666, "type": "private", "first_name": "NewUser"}, "text": "/start"},
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+    kb = replies[-1][2]["inline_keyboard"]
+    assert kb[0][0]["url"] == "https://t.me/trade_withai"
+    assert kb[1][0]["callback_data"] == "verify_channel_join"
+
+    # Clicking "I Have Joined" before actually joining -> stays blocked
+    assert responder.handle_update(
+        {
+            "update_id": 302,
+            "callback_query": {
+                "id": "cq_fj_1",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+
+    # User joins channel -> clicks "I Have Joined" -> subscription menu unlocked
+    joined_users.add("444555666")
+    assert responder.handle_update(
+        {
+            "update_id": 303,
+            "callback_query": {
+                "id": "cq_fj_2",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+
+
+
+
+
+
+
+
+
 
     assert len(mem_sink.get_notifications()) == 1
     assert "HDFCBANK" in emitted[0].title
@@ -429,6 +1107,679 @@ def test_telegram_sink_delivers_to_multiple_targets_including_channel() -> None:
     )
     assert sink.deliver(notif) is True
     assert sent_chat_ids == ["5064954706", "@trade_signal_11"]
+
+
+def test_multi_user_responder_and_subscriber_broadcast(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    api_calls: list[tuple[str, dict]] = []
+    now_holder = [datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)]
+    sample_state = {
+        "market_session": "LIVE_MARKET_OPEN",
+        "data_freshness": "LIVE",
+        "feed_status": "CONNECTED",
+        "multi_trade_setups": {
+            "ITC": {
+                "direction": "SHORT",
+                "setup_status": "CONFIRMED SETUP",
+                "price": 298.50,
+                "entry": 298.50,
+                "entry_zone": "₹298.10 – ₹299.00",
+                "stop_loss": 300.34,
+                "target_1": 296.76,
+                "target_2": 294.97,
+                "rvol": 1.25,
+            }
+        },
+    }
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        state_provider=lambda: sample_state,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda method, body: (api_calls.append((method, dict(body))), True)[1],
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="TEST_PROVIDER_TOKEN",
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. New user sends /start -> gets 4-plan subscription menu, NOT yet active
+    assert responder.handle_update(
+        {
+            "update_id": 1,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "from": {"id": 999888777, "username": "rahul_trader", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert "999888777" not in store.list_active_chat_ids(now=now_holder[0])
+    assert replies[-1][2] is not None
+    assert len(replies[-1][2]["inline_keyboard"]) == len(SUBSCRIPTION_PLANS)
+
+    # 2. User selects 7-day plan -> invoice sent, pre-checkout approved, payment activates 7 days
+    assert responder.handle_update(
+        {
+            "update_id": 2,
+            "callback_query": {
+                "id": "cq_1",
+                "data": "buy:plan_7d",
+                "message": {"chat": {"id": 999888777, "type": "private"}},
+            },
+        }
+    )
+    assert any(m == "sendInvoice" and b["payload"] == "sub:plan_7d:999888777" for m, b in api_calls)
+
+    assert responder.handle_update(
+        {
+            "update_id": 3,
+            "pre_checkout_query": {"id": "pcq_1", "invoice_payload": "sub:plan_7d:999888777"},
+        }
+    )
+    assert any(m == "answerPreCheckoutQuery" and b["ok"] is True for m, b in api_calls)
+
+    assert responder.handle_update(
+        {
+            "update_id": 4,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "from": {"id": 999888777, "username": "rahul_trader", "first_name": "Rahul"},
+                "successful_payment": {
+                    "invoice_payload": "sub:plan_7d:999888777",
+                    "provider_payment_charge_id": "chg_123",
+                },
+            },
+        }
+    )
+    assert "999888777" in store.list_active_chat_ids(now=now_holder[0])
+    assert "Payment Confirmed" in replies[-1][1]
+
+    # 3. Existing active user sends /start -> NO subscription menu, welcomed back
+    assert responder.handle_update(
+        {
+            "update_id": 5,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert not any(
+        btn.get("callback_data", "").startswith("buy:")
+        for row in (replies[-1][2] or {}).get("inline_keyboard", [])
+        for btn in row
+    )
+    assert "Welcome back" in replies[-1][1]
+
+    # 4. Existing active user queries ITC -> gets live levels
+    assert responder.handle_update(
+        {
+            "update_id": 6,
+            "message": {
+                "chat": {"id": 999888777, "type": "private"},
+                "text": "ITC",
+            },
+        }
+    )
+    assert "ITC" in replies[-1][1]
+    assert "296.76" in replies[-1][1]
+
+    # 5. Automated trade broadcast reaches owner + active subscriber
+    sent_chat_ids: list[str] = []
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706",
+        transport=lambda _u, p, _t: (sent_chat_ids.append(json.loads(p.decode())["chat_id"]), 200)[1],
+        extra_chat_ids_provider=lambda: store.list_active_chat_ids(now=now_holder[0]),
+    )
+    notif = Notification(
+        notification_id="n_bcast_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: ITC",
+        message="Direction: SHORT",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "999888777"]
+
+    # 6. After 7 days + 1 minute -> subscription expires automatically, alerts stop, /start prompts renewal
+    now_holder[0] += timedelta(days=7, minutes=1)
+    assert store.list_active_chat_ids(now=now_holder[0]) == []
+    sent_chat_ids.clear()
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706"]
+
+
+def test_pre_expiry_reminders_5d_1d_and_2h_countdown_timer(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_rem.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # Activate 1-month (30-day) plan -> expires Dec 31 10:00 UTC
+    store.activate_subscription("888777666", "plan_1m", now=now_holder[0])
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 4.5 days left -> sends 5-day reminder once
+    now_holder[0] = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "5d")]
+    assert "4 Days Left" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 20 hours left -> sends 1-day reminder once
+    now_holder[0] = datetime(2026, 12, 30, 14, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "1d")]
+    assert "1 Day" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 1h 45m left -> sends 2-hour live countdown timer
+    now_holder[0] = datetime(2026, 12, 31, 8, 15, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "2h")]
+    assert "Live Timer" in replies[-1][1]
+    assert "01h 45m 00s" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+
+
+def test_force_join_channel_verification_and_skip_if_already_joined(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_fj.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    joined_users: set[str] = {"111222333"}
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        force_join_channel="@trade_withai",
+        channel_url="https://t.me/trade_withai",
+        channel_member_fn=lambda _ch, uid: uid in joined_users,
+    )
+
+    # 1. User who ALREADY joined -> skips Force Join and sees subscription menu immediately
+    assert responder.handle_update(
+        {
+            "update_id": 300,
+            "message": {"chat": {"id": 111222333, "type": "private", "first_name": "JoinedUser"}, "text": "/start"},
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+    # 2. User who has NOT joined -> sees Force Join screen with Join Channel + I Have Joined
+    assert responder.handle_update(
+        {
+            "update_id": 301,
+            "message": {"chat": {"id": 444555666, "type": "private", "first_name": "NewUser"}, "text": "/start"},
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+    kb = replies[-1][2]["inline_keyboard"]
+    assert kb[0][0]["url"] == "https://t.me/trade_withai"
+    assert kb[1][0]["callback_data"] == "verify_channel_join"
+
+    # Clicking "I Have Joined" before actually joining -> stays blocked
+    assert responder.handle_update(
+        {
+            "update_id": 302,
+            "callback_query": {
+                "id": "cq_fj_1",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+
+    # User joins channel -> clicks "I Have Joined" -> subscription menu unlocked
+    joined_users.add("444555666")
+    assert responder.handle_update(
+        {
+            "update_id": 303,
+            "callback_query": {
+                "id": "cq_fj_2",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+
+
+    assert responder.handle_update(
+        {
+            "update_id": 7,
+            "message": {
+                "chat": {"id": 999888777, "type": "private", "first_name": "Rahul"},
+                "text": "/start",
+            },
+        }
+    )
+    assert "renew" in replies[-1][1].lower()
+    assert replies[-1][2] is not None
+
+
+def test_upi_qr_and_utr_manual_verification_approve_and_decline(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_utr.db")
+    replies: list[tuple[str, str]] = []
+    photos: list[tuple[str, bytes, str]] = []
+    fake_qr = tmp_path / "qr.png"
+    fake_qr.write_bytes(b"\x89PNG\r\n\x1a\nfake_qr")
+    now = datetime(2026, 12, 5, 15, 30, tzinfo=timezone.utc)
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt)), True)[1],
+        send_photo_fn=lambda cid, img, cap: (photos.append((cid, img, cap)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="",
+        qr_image_path=fake_qr,
+        clock=lambda: now,
+    )
+
+    # 1. User taps 7-day plan -> bot sends QR image with instructions
+    assert responder.handle_update(
+        {
+            "update_id": 10,
+            "callback_query": {
+                "id": "cq_qr",
+                "data": "buy:plan_7d",
+                "message": {"chat": {"id": 1488040116, "type": "private"}},
+            },
+        }
+    )
+    assert len(photos) == 1
+    assert photos[0][0] == "1488040116"
+    assert "UTR" in photos[0][2]
+
+    # 2. User submits UTR -> pending payment created, admin notified
+    assert responder.handle_update(
+        {
+            "update_id": 11,
+            "message": {
+                "chat": {"id": 1488040116, "type": "private", "first_name": "Aman"},
+                "from": {"id": 1488040116, "username": "aman_fx", "first_name": "Aman"},
+                "text": "434012345678",
+            },
+        }
+    )
+    pending = store.list_payment_requests(status="PENDING")
+    assert len(pending) == 1
+    assert pending[0].utr == "434012345678"
+    assert pending[0].amount_paise == 19900
+    assert any(cid == "5064954706" and "434012345678" in txt for cid, txt in replies)
+
+    # 3. Admin approves -> user activated for 7 days
+    updated_req, sub = store.approve_payment_request(pending[0].request_id, now=now)
+    assert updated_req.status == "APPROVED"
+    assert sub.is_valid_at(now)
+    assert "1488040116" in store.list_active_chat_ids(now=now)
+
+    # 4. Another user submits invalid UTR -> Admin declines
+    req2 = store.submit_payment_request("777666555", "plan_1m", "999900001111", first_name="Test", now=now)
+    declined = store.decline_payment_request(req2.request_id, reason="UTR not found", now=now)
+    assert declined.status == "DECLINED"
+    assert "777666555" not in store.list_active_chat_ids(now=now)
+
+
+def test_early_bird_offer_one_time_and_admin_inline_approval(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_eb.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    photos: list[tuple[str, bytes, str]] = []
+    fake_qr = tmp_path / "qr.png"
+    fake_qr.write_bytes(b"\x89PNG\r\n\x1a\nfake_qr")
+    now_holder = [datetime(2026, 12, 5, 16, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        send_photo_fn=lambda cid, img, cap: (photos.append((cid, img, cap)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        payment_provider_token="",
+        qr_image_path=fake_qr,
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. New user /start -> Normal menu includes Early Bird Offer (30 Days) — ₹5
+    assert responder.handle_update(
+        {
+            "update_id": 100,
+            "message": {"chat": {"id": 222333444, "type": "private", "first_name": "Neha"}, "text": "/start"},
+        }
+    )
+    menu_rows = replies[-1][2]["inline_keyboard"]
+    assert any(btn.get("callback_data") == "buy:plan_early_bird" and "₹5" in btn["text"] for row in menu_rows for btn in row)
+
+    # 2. User selects Early Bird Offer (₹5) -> QR sent, submits UTR, NOT auto-activated; Admin gets inline Accept button
+    assert responder.handle_update(
+        {
+            "update_id": 101,
+            "callback_query": {
+                "id": "cq_eb",
+                "data": "buy:plan_early_bird",
+                "from": {"id": 222333444, "first_name": "Neha"},
+                "message": {"chat": {"id": 222333444, "type": "private"}},
+            },
+        }
+    )
+    assert len(photos) == 1
+    assert "₹5" in photos[-1][2]
+    # Alphanumeric invalid UTR like "64786yth7656" is rejected with clear error (never "Welcome back")
+    assert responder.handle_update(
+        {
+            "update_id": 1020,
+            "message": {
+                "chat": {"id": 222333444, "type": "private", "first_name": "Neha"},
+                "text": "64786yth7656",
+            },
+        }
+    )
+    assert "Invalid UTR Number" in replies[-1][1]
+    assert "Welcome back" not in replies[-1][1]
+
+    assert responder.handle_update(
+        {
+            "update_id": 102,
+            "message": {
+                "chat": {"id": 222333444, "type": "private", "first_name": "Neha"},
+                "text": "434012345678",
+            },
+        }
+    )
+    assert "222333444" not in store.list_active_chat_ids(now=now_holder[0])
+    admin_msgs = [(c, t, rm) for c, t, rm in replies if c == "5064954706" and rm is not None]
+    assert len(admin_msgs) == 1
+    accept_cb = admin_msgs[0][2]["inline_keyboard"][0][0]["callback_data"]
+    assert accept_cb.startswith("admin_approve:REQ-")
+
+    # 3. Admin clicks Accept -> 1-month (30-day) subscription begins now
+    now_holder[0] += timedelta(minutes=5)
+    assert responder.handle_update(
+        {
+            "update_id": 103,
+            "callback_query": {
+                "id": "cq_adm",
+                "data": accept_cb,
+                "from": {"id": 5064954706},
+                "message": {"chat": {"id": 5064954706, "type": "private"}},
+            },
+        }
+    )
+    assert "222333444" in store.list_active_chat_ids(now=now_holder[0])
+    sub = store.get_user("222333444")
+    assert sub is not None and sub.early_bird_claimed is True
+    assert sub.subscription_expires_at == now_holder[0] + timedelta(days=30)
+
+    # 4. After 30 days -> expired user sees Renew menu WITHOUT Early Bird Offer, and cannot re-claim it
+    now_holder[0] += timedelta(days=30, minutes=1)
+    assert responder.handle_update(
+        {
+            "update_id": 104,
+            "message": {"chat": {"id": 222333444, "type": "private", "first_name": "Neha"}, "text": "/start"},
+        }
+    )
+    renew_rows = replies[-1][2]["inline_keyboard"]
+    assert len(renew_rows) == 4
+    assert all(
+        btn.get("callback_data") not in ("buy:plan_early_bird", "buy:plan_free_trial_30d")
+        for row in renew_rows
+        for btn in row
+    )
+
+    # Even replaying old buy:plan_early_bird callback is blocked
+    assert responder.handle_update(
+        {
+            "update_id": 105,
+            "callback_query": {
+                "id": "cq_eb_retry",
+                "data": "buy:plan_early_bird",
+                "message": {"chat": {"id": 222333444, "type": "private"}},
+            },
+        }
+    )
+    assert any("one-time offer" in txt.lower() for cid, txt, _ in replies if cid == "222333444")
+
+    # 5. Persistent bottom 4-button menu has My Plan, Renew Plan, Transaction History, Help — no Live Signals / Market Status
+    store.activate_subscription("555444333", "plan_1m", provider_charge_id="UTR998877", now=now_holder[0])
+    assert responder.handle_update(
+        {
+            "update_id": 106,
+            "message": {"chat": {"id": 555444333, "type": "private", "first_name": "Kiran"}, "text": "/start"},
+        }
+    )
+    bottom_kb = (replies[-1][2] or {}).get("keyboard", [])
+    flat_btns = [btn for row in bottom_kb for btn in row]
+    btn_texts = [b["text"] for b in flat_btns]
+    assert btn_texts == ["💳 My Plan", "🔄 Renew Plan", "📜 Transaction History", "❓ Help"]
+
+    # Tapping "📜 Transaction History" returns past payment logs
+    assert responder.handle_update(
+        {
+            "update_id": 107,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "📜 Transaction History"},
+        }
+    )
+    assert "Transaction History" in replies[-1][1]
+    assert "UTR998877" in replies[-1][1]
+    assert "1 Month Pro" in replies[-1][1]
+
+    # Tapping "❓ Help" sends direct chat link to @vishal
+    assert responder.handle_update(
+        {
+            "update_id": 108,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "❓ Help"},
+        }
+    )
+    help_inline = (replies[-1][2] or {}).get("inline_keyboard", [])
+    assert help_inline[0][0]["url"] == "https://t.me/vishal"
+
+    # Tapping "💳 My Plan" returns active plan details
+    assert responder.handle_update(
+        {
+            "update_id": 109,
+            "message": {"chat": {"id": 555444333, "type": "private"}, "text": "💳 My Plan"},
+        }
+    )
+    assert "Active Plan" in replies[-1][1]
+
+
+def test_7_day_plan_expires_and_sends_ist_expiry_notice(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_exp.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 5, 17, 10, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # 1. Verify Free Trial 30 Days is first in Normal menu (no 10 Min Test Pass)
+    assert responder.handle_update(
+        {
+            "update_id": 200,
+            "message": {"chat": {"id": 333222111, "type": "private", "first_name": "Tester"}, "text": "/start"},
+        }
+    )
+    rows = replies[-1][2]["inline_keyboard"]
+    assert rows[0][0]["callback_data"] == "buy:plan_early_bird"
+    assert all(btn.get("callback_data") != "buy:plan_test_10m" for row in rows for btn in row)
+
+    # 2. Activate 7-day plan -> expires at now + 7 days
+    sub = store.activate_subscription("333222111", "plan_7d", provider_charge_id="UTR7DAY", now=now_holder[0])
+    assert sub.subscription_expires_at == now_holder[0] + timedelta(days=7)
+
+    sent_chat_ids: list[str] = []
+    sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="5064954706",
+        transport=lambda _u, p, _t: (sent_chat_ids.append(json.loads(p.decode())["chat_id"]), 200)[1],
+        extra_chat_ids_provider=lambda: store.list_active_chat_ids(now=now_holder[0]),
+    )
+    notif = Notification(
+        notification_id="n_7d_1",
+        notification_type=NotificationType.DECISION_ALERT,
+        severity=NotificationSeverity.INFO,
+        title="ACCEPT TRADE ACTIVE: ITC",
+        message="Direction: SHORT",
+        timestamp=datetime.now(timezone.utc),
+        metadata={"telegram": True},
+    )
+
+    # 3. At +6 days -> still active, message IS pushed
+    now_holder[0] += timedelta(days=6)
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706", "333222111"]
+
+    # 4. At +7 days 5 seconds -> expired, message is NOT pushed, and auto-expiry notice sends with IST details
+    now_holder[0] += timedelta(days=1, seconds=5)
+    notified_expired = responder.notify_expired_subscriptions()
+    assert notified_expired == ["333222111"]
+    assert "Your Subscription Has Expired" in replies[-1][1]
+    assert "7 Days Trial Pass" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+    assert "UTC" not in replies[-1][1]
+    assert len(replies[-1][2]["inline_keyboard"]) == 4
+
+    # Calling notify_expired_subscriptions() again does NOT duplicate the expiry message
+    assert responder.notify_expired_subscriptions() == []
+
+    sent_chat_ids.clear()
+    assert sink.deliver(notif) is True
+    assert sent_chat_ids == ["5064954706"]
+
+
+def test_pre_expiry_reminders_5d_1d_and_2h_countdown_timer(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_rem.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    now_holder = [datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)]
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        clock=lambda: now_holder[0],
+    )
+
+    # Activate 1-month (30-day) plan -> expires Dec 31 10:00 UTC
+    store.activate_subscription("888777666", "plan_1m", now=now_holder[0])
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 4.5 days left -> sends 5-day reminder once
+    now_holder[0] = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "5d")]
+    assert "4 Days Left" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 20 hours left -> sends 1-day reminder once
+    now_holder[0] = datetime(2026, 12, 30, 14, 0, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "1d")]
+    assert "1 Day" in replies[-1][1]
+    assert responder.check_and_send_expiry_reminders() == []
+
+    # Jump to 1h 45m left -> sends 2-hour live countdown timer
+    now_holder[0] = datetime(2026, 12, 31, 8, 15, tzinfo=timezone.utc)
+    assert responder.check_and_send_expiry_reminders() == [("888777666", "2h")]
+    assert "Live Timer" in replies[-1][1]
+    assert "01h 45m 00s" in replies[-1][1]
+    assert "IST" in replies[-1][1]
+
+
+def test_force_join_channel_verification_and_skip_if_already_joined(tmp_path) -> None:
+    store = TelegramSubscriberStore(db_path=tmp_path / "subs_fj.db")
+    replies: list[tuple[str, str, dict | None]] = []
+    joined_users: set[str] = {"111222333"}
+
+    responder = TelegramBotResponder(
+        bot_token="123456:ABC",
+        subscriber_store=store,
+        send_fn=lambda cid, txt, rm=None: (replies.append((cid, txt, dict(rm) if rm else None)), True)[1],
+        api_fn=lambda _m, _b: True,
+        admin_chat_ids={"5064954706"},
+        force_join_channel="@trade_withai",
+        channel_url="https://t.me/trade_withai",
+        channel_member_fn=lambda _ch, uid: uid in joined_users,
+    )
+
+    # 1. User who ALREADY joined -> skips Force Join and sees subscription menu immediately
+    assert responder.handle_update(
+        {
+            "update_id": 300,
+            "message": {"chat": {"id": 111222333, "type": "private", "first_name": "JoinedUser"}, "text": "/start"},
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+    # 2. User who has NOT joined -> sees Force Join screen with Join Channel + I Have Joined
+    assert responder.handle_update(
+        {
+            "update_id": 301,
+            "message": {"chat": {"id": 444555666, "type": "private", "first_name": "NewUser"}, "text": "/start"},
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+    kb = replies[-1][2]["inline_keyboard"]
+    assert kb[0][0]["url"] == "https://t.me/trade_withai"
+    assert kb[1][0]["callback_data"] == "verify_channel_join"
+
+    # Clicking "I Have Joined" before actually joining -> stays blocked
+    assert responder.handle_update(
+        {
+            "update_id": 302,
+            "callback_query": {
+                "id": "cq_fj_1",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Channel Access Required" in replies[-1][1]
+
+    # User joins channel -> clicks "I Have Joined" -> subscription menu unlocked
+    joined_users.add("444555666")
+    assert responder.handle_update(
+        {
+            "update_id": 303,
+            "callback_query": {
+                "id": "cq_fj_2",
+                "data": "verify_channel_join",
+                "from": {"id": 444555666},
+                "message": {"chat": {"id": 444555666, "type": "private"}},
+            },
+        }
+    )
+    assert "Choose a subscription plan" in replies[-1][1]
+
+
+
+
+
+
+
+
 
 
 

@@ -229,6 +229,50 @@ class AcceptTradeNotifier:
         self._last_sent: dict[str, tuple[tuple[Any, ...], float]] = {}
         self._alerted_setups: dict[str, tuple[dict[str, Any], float]] = {}
         self._auto_pinned: set[tuple[str, str]] = set()
+        self._morning_update_dates: set[str] = set()
+
+    def emit_morning_update_if_due(
+        self,
+        market_state: Mapping[str, Any] | None,
+        scanner_state: Mapping[str, Any] | None = None,
+    ) -> Notification | None:
+        """Push a once-per-day Morning Market Update when live market opens."""
+        if not isinstance(market_state, Mapping):
+            return None
+        session_lbl = str(market_state.get("market_session") or market_state.get("session_status") or "").upper()
+        if not any(tok in session_lbl for tok in ("OPEN", "ENTRY_WINDOW", "LIVE_MARKET")):
+            return None
+
+        now_ist = datetime.now(_IST)
+        if not (9 <= now_ist.hour <= 10 and (now_ist.hour > 9 or now_ist.minute >= 0)):
+            return None
+        today_key = now_ist.strftime("%Y-%m-%d")
+
+        with self._lock:
+            if today_key in self._morning_update_dates:
+                return None
+            self._morning_update_dates.add(today_key)
+
+        qualified = extract_qualified_scanner_symbols(scanner_state)
+        picks_str = ", ".join(qualified) if qualified else "Scanning NSE universe..."
+        pinned = market_state.get("pinned_symbols") or []
+        pinned_str = ", ".join(str(s) for s in pinned) if pinned else "None yet"
+
+        msg = (
+            f"📅 <b>Date:</b> {today_key} ({now_ist.strftime('%H:%M IST')})\n"
+            f"🏛️ <b>Session:</b> {session_lbl}\n"
+            f"🎯 <b>Top Scanner Picks:</b> {picks_str}\n"
+            f"📌 <b>Monitored Watchlist:</b> {pinned_str}\n\n"
+            "Automated <b>ACCEPT TRADE</b> alerts are active—no action needed."
+        )
+        return self._notification_manager.emit(
+            NotificationType.MARKET_ALERT,
+            NotificationSeverity.INFO,
+            title="🌅 MORNING MARKET UPDATE — NSE LIVE",
+            message=msg,
+            correlation_id=f"morning_update:{today_key}",
+            metadata={"telegram": True, "event": "morning_update", "date": today_key},
+        )
 
     def get_active_alerted_setups(self) -> dict[str, dict[str, Any]]:
         """Return setups recently alerted to Telegram within the hold window so UI keeps Accept unlocked."""

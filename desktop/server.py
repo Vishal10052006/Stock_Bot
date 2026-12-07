@@ -1048,6 +1048,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, payload)
                 return
 
+            if route == "/api/telegram/payments":
+                from desktop.telegram_bot_listener import TelegramSubscriptionStore
+
+                store = TelegramSubscriptionStore()
+                pending = [r.as_dict() for r in store.list_payment_requests(status="PENDING", limit=100)]
+                all_reqs = [r.as_dict() for r in store.list_payment_requests(limit=100)]
+                history = [r for r in all_reqs if r.get("status") != "PENDING"]
+                users = store.list_all_users()
+                active_cnt = sum(1 for u in users if u.get("is_active"))
+                self._send_json(
+                    200,
+                    {
+                        "pending": pending,
+                        "history": history,
+                        "users": users,
+                        "active_subscribers": active_cnt,
+                    },
+                )
+                return
+
             if route == "/api/notifications/unread-count":
                 count = 0
                 if self.notification_sink and hasattr(self.notification_sink, "unread_count"):
@@ -2307,6 +2327,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, payload)
                 return
 
+            if route == "/api/telegram/payments":
+                from desktop.telegram_bot_listener import TelegramSubscriptionStore
+
+                store = TelegramSubscriptionStore()
+                pending = [r.as_dict() for r in store.list_payment_requests(status="PENDING", limit=100)]
+                all_reqs = [r.as_dict() for r in store.list_payment_requests(limit=100)]
+                history = [r for r in all_reqs if r.get("status") != "PENDING"]
+                users = store.list_all_users()
+                active_cnt = sum(1 for u in users if u.get("is_active"))
+                self._send_json(
+                    200,
+                    {
+                        "pending": pending,
+                        "history": history,
+                        "users": users,
+                        "active_subscribers": active_cnt,
+                    },
+                )
+                return
+
             if route in ("/api/paper/reliability", "/api/paper-trading/reliability"):
                 from desktop.read_models import build_paper_trading_evidence_workspace
                 query_params = parse_qs(parsed_url.query)
@@ -2318,6 +2358,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     "governance": evidence_data.get("governance"),
                 }
                 self._send_json(200, payload)
+                return
+
+            if route == "/api/telegram/payments":
+                from desktop.telegram_bot_listener import TelegramSubscriptionStore
+
+                store = TelegramSubscriptionStore()
+                pending = [r.as_dict() for r in store.list_payment_requests(status="PENDING", limit=100)]
+                all_reqs = [r.as_dict() for r in store.list_payment_requests(limit=100)]
+                history = [r for r in all_reqs if r.get("status") != "PENDING"]
+                users = store.list_all_users()
+                active_cnt = sum(1 for u in users if u.get("is_active"))
+                self._send_json(
+                    200,
+                    {
+                        "pending": pending,
+                        "history": history,
+                        "users": users,
+                        "active_subscribers": active_cnt,
+                    },
+                )
                 return
 
             if route in ("/api/observation/ledger", "/api/observation/sessions"):
@@ -2676,6 +2736,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     "live_broker_locked": True,
                 }
                 self._send_json(200, payload)
+                return
+
+            if route == "/api/telegram/payments":
+                from desktop.telegram_bot_listener import TelegramSubscriptionStore
+
+                store = TelegramSubscriptionStore()
+                pending = [r.as_dict() for r in store.list_payment_requests(status="PENDING", limit=100)]
+                all_reqs = [r.as_dict() for r in store.list_payment_requests(limit=100)]
+                history = [r for r in all_reqs if r.get("status") != "PENDING"]
+                users = store.list_all_users()
+                active_cnt = sum(1 for u in users if u.get("is_active"))
+                self._send_json(
+                    200,
+                    {
+                        "pending": pending,
+                        "history": history,
+                        "users": users,
+                        "active_subscribers": active_cnt,
+                    },
+                )
                 return
 
             if route == "/api/trading/trades":
@@ -3608,6 +3688,88 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 )
                 delivered = sink.deliver(notif)
                 self._send_json(200 if delivered else 502, {"ok": delivered, "notification": notif.as_dict()})
+                return
+
+            if route == "/api/telegram/payments/approve":
+                payload = self._request_json()
+                req_id = str(payload.get("request_id") or "").strip()
+                if not req_id:
+                    self._send_json(400, {"ok": False, "error": "request_id is required"})
+                    return
+                from desktop.telegram_bot_listener import SUBSCRIPTION_PLANS, TelegramBotResponder, TelegramSubscriptionStore
+                from jarvis.tasks.notifications import TelegramBotSink
+
+                store = TelegramSubscriptionStore()
+                try:
+                    updated_req, sub = store.approve_payment_request(req_id)
+                except KeyError as exc:
+                    self._send_json(404, {"ok": False, "error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+
+                sink = TelegramBotSink.from_env()
+                if sink is not None:
+                    from desktop.telegram_bot_listener import format_ist_datetime
+
+                    plan = SUBSCRIPTION_PLANS.get(updated_req.plan_id)
+                    plan_name = plan.title if plan else updated_req.plan_id
+                    exp_str = format_ist_datetime(sub.subscription_expires_at)
+                    responder = TelegramBotResponder(bot_token=sink.bot_token, subscriber_store=store)
+                    responder._default_send(
+                        updated_req.chat_id,
+                        (
+                            f"🎉 <b>Payment Approved!</b>\n\n"
+                            f"✅ <b>Plan:</b> {plan_name} ({updated_req.as_dict()['amount_display']})\n"
+                            f"🧾 <b>UTR:</b> <code>{updated_req.utr}</code>\n"
+                            f"⏳ <b>Valid Until:</b> {exp_str}\n\n"
+                            "You now have full access to live <b>ACCEPT TRADE</b> alerts! Send /signals or /status anytime."
+                        ),
+                    )
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "request": updated_req.as_dict(),
+                        "subscription_expires_at": sub.subscription_expires_at.isoformat() if sub.subscription_expires_at else None,
+                    },
+                )
+                return
+
+            if route == "/api/telegram/payments/decline":
+                payload = self._request_json()
+                req_id = str(payload.get("request_id") or "").strip()
+                reason = str(payload.get("reason") or "UTR could not be verified").strip()
+                if not req_id:
+                    self._send_json(400, {"ok": False, "error": "request_id is required"})
+                    return
+                from desktop.telegram_bot_listener import TelegramBotResponder, TelegramSubscriptionStore
+                from jarvis.tasks.notifications import TelegramBotSink
+
+                store = TelegramSubscriptionStore()
+                try:
+                    updated_req = store.decline_payment_request(req_id, reason=reason)
+                except KeyError as exc:
+                    self._send_json(404, {"ok": False, "error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+
+                sink = TelegramBotSink.from_env()
+                if sink is not None:
+                    responder = TelegramBotResponder(bot_token=sink.bot_token, subscriber_store=store)
+                    responder._default_send(
+                        updated_req.chat_id,
+                        (
+                            f"❌ <b>Payment Verification Declined</b>\n\n"
+                            f"🧾 <b>UTR:</b> <code>{updated_req.utr}</code>\n"
+                            f"📝 <b>Reason:</b> {reason}\n\n"
+                            "Please send /start to select a plan and submit a valid UTR."
+                        ),
+                    )
+                self._send_json(200, {"ok": True, "request": updated_req.as_dict()})
                 return
 
             if route == "/api/review":
@@ -4753,6 +4915,7 @@ if __name__ == "__main__":
                 if obs_key is not None and obs_key == last_obs_key:
                     continue
                 last_obs_key = obs_key
+                scanner_payload: dict[str, Any] | None = None
                 scanner_source = extract_scanner_source(snap_data)
                 if scanner_source is not None:
                     scanner_payload = build_stock_scanner(scanner_source).as_dict()
@@ -4762,8 +4925,10 @@ if __name__ == "__main__":
                     monitoring=monitoring_rt,
                     observed_at=obs_key,
                 )
+                market_dict = market_state.as_dict()
+                accept_notifier.emit_morning_update_if_due(market_dict, scanner_payload)
                 charts_map = (snap_data.get("views") or {}).get("charts") if isinstance(snap_data, dict) else None
-                accept_notifier.process_market_state(market_state.as_dict(), charts=charts_map)
+                accept_notifier.process_market_state(market_dict, charts=charts_map)
             except Exception:
                 pass
 
@@ -4774,6 +4939,37 @@ if __name__ == "__main__":
     )
     accept_watcher_thread.start()
 
+    telegram_poller: Any | None = None
+    if telegram_sink is not None:
+        try:
+            from desktop.read_models import build_market_dashboard
+            from desktop.telegram_bot_listener import (
+                TelegramBotPoller,
+                TelegramBotResponder,
+                TelegramSubscriptionStore,
+            )
+
+            def _telegram_state_provider() -> dict[str, Any]:
+                snap_data, _ = bridge.read_snapshot()
+                obs_key = snap_data.get("observed_at") or snap_data.get("timestamp") if isinstance(snap_data, dict) else None
+                ms = build_market_dashboard(
+                    market=snap_data if isinstance(snap_data, dict) else None,
+                    monitoring=monitoring_rt,
+                    observed_at=obs_key,
+                )
+                return ms.as_dict()
+
+            tg_responder = TelegramBotResponder(
+                bot_token=telegram_sink.bot_token,
+                subscriber_store=TelegramSubscriptionStore(),
+                state_provider=_telegram_state_provider,
+            )
+            telegram_poller = TelegramBotPoller(tg_responder, bot_token=telegram_sink.bot_token)
+            telegram_poller.start()
+            print("Telegram interactive multi-user listener: ENABLED")
+        except Exception as exc:
+            print(f"Telegram interactive listener failed to start: {exc}")
+
     print(f"Maahi Desktop Server running at http://{args.host}:{args.port}/")
     try:
         server.serve_forever()
@@ -4781,6 +4977,8 @@ if __name__ == "__main__":
         print("\nShutting down server...")
     finally:
         stop_accept_watcher.set()
+        if telegram_poller is not None:
+            telegram_poller.stop(timeout=2.0)
         autonomous_learner.stop_background_loop(timeout=5.0)
         daemon.stop(timeout=5.0)
         server.server_close()

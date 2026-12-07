@@ -9890,8 +9890,183 @@ function renderNotifications(v){
    notifsBodyContent+
    '</div>';
 
-  return meta + newsCard + notifsListCard;
+  return meta + TelegramPaymentAdmin.renderCard() + newsCard + notifsListCard;
 }
+
+const TelegramPaymentAdmin = {
+  data: { pending: [], history: [], users: [], active_subscribers: 0 },
+  loading: false,
+  lastFetchedAt: 0,
+  userPage: 0,
+  historyPage: 0,
+  pageSize: 8,
+
+  async fetchPayments(force) {
+    const now = Date.now();
+    if (!force && (this.loading || (now - this.lastFetchedAt < 4000))) return;
+    this.loading = true;
+    try {
+      const res = await fetch("/api/telegram/payments");
+      if (res.ok) {
+        this.data = await res.json();
+        this.lastFetchedAt = Date.now();
+        this.refreshContainer();
+      }
+    } catch (e) {}
+    this.loading = false;
+  },
+
+  setUserPage(p) {
+    const users = Array.isArray(this.data.users) ? this.data.users : [];
+    const totalPages = Math.max(1, Math.ceil(users.length / this.pageSize));
+    this.userPage = Math.max(0, Math.min(totalPages - 1, p));
+    this.refreshContainer();
+  },
+
+  setHistoryPage(p) {
+    const history = Array.isArray(this.data.history) ? this.data.history : [];
+    const totalPages = Math.max(1, Math.ceil(history.length / this.pageSize));
+    this.historyPage = Math.max(0, Math.min(totalPages - 1, p));
+    this.refreshContainer();
+  },
+
+  refreshContainer() {
+    const el = document.getElementById("telegram-payments-body");
+    if (el) safeSetInnerHTML(el, this.renderBodyHTML());
+    const cntEl = document.getElementById("telegram-payments-count");
+    if (cntEl) cntEl.textContent = String((this.data.pending || []).length);
+    const subEl = document.getElementById("telegram-active-subs-count");
+    if (subEl) subEl.textContent = String(this.data.active_subscribers || 0);
+  },
+
+  async approve(reqId) {
+    try {
+      const res = await fetch("/api/telegram/payments/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: reqId })
+      });
+      if (res.ok) {
+        await this.fetchPayments(true);
+      }
+    } catch (e) {}
+  },
+
+  async decline(reqId) {
+    try {
+      const res = await fetch("/api/telegram/payments/decline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: reqId, reason: "UTR not matched" })
+      });
+      if (res.ok) {
+        await this.fetchPayments(true);
+      }
+    } catch (e) {}
+  },
+
+  renderPager(page, totalItems, fnName) {
+    if (totalItems <= this.pageSize) return "";
+    const totalPages = Math.max(1, Math.ceil(totalItems / this.pageSize));
+    const safePage = Math.max(0, Math.min(totalPages - 1, page));
+    return '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px;">' +
+      '<button class="btn" style="padding:3px 10px;font-size:11px;" ' + (safePage <= 0 ? 'disabled ' : '') + 'onclick="TelegramPaymentAdmin.' + fnName + '(' + (safePage - 1) + ')">◀ Prev</button>' +
+      '<span style="font-size:11px;color:#94a3b8;">Page <b>' + (safePage + 1) + '</b> / ' + totalPages + ' (' + totalItems + ')</span>' +
+      '<button class="btn" style="padding:3px 10px;font-size:11px;" ' + (safePage >= totalPages - 1 ? 'disabled ' : '') + 'onclick="TelegramPaymentAdmin.' + fnName + '(' + (safePage + 1) + ')">Next ▶</button>' +
+    '</div>';
+  },
+
+  renderBodyHTML() {
+    const pending = Array.isArray(this.data.pending) ? this.data.pending : [];
+    const history = Array.isArray(this.data.history) ? this.data.history : [];
+    const users = Array.isArray(this.data.users) ? this.data.users : [];
+    let html = "";
+    if (pending.length === 0) {
+      html += '<div style="padding:14px;text-align:center;color:#94a3b8;border:1px dashed #26304a;border-radius:8px;">No pending UTR verification requests right now.</div>';
+    } else {
+      html += pending.map(r => {
+        const userLbl = esc((r.first_name || r.username || r.chat_id) + (r.username ? " (@" + r.username + ")" : ""));
+        return '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 14px;border:1px solid #2b3552;border-radius:8px;background:#0e1422;margin-bottom:8px;">' +
+          '<div style="display:flex;flex-direction:column;gap:4px;">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<span style="font-weight:800;color:#ffd60a;font-size:14px;">' + esc(r.amount_display || ("₹" + r.amount_inr)) + '</span>' +
+              '<span class="badge badge-wait" style="font-size:11px;">' + esc(r.plan_title) + '</span>' +
+              '<span style="font-family:monospace;font-size:12px;background:#1e293b;color:#38bdf8;padding:2px 8px;border-radius:4px;">UTR: ' + esc(r.utr) + '</span>' +
+            '</div>' +
+            '<div style="font-size:12px;color:#cbd5e1;">' +
+              'User: <b>' + userLbl + '</b> · Chat ID: <code>' + esc(r.chat_id) + '</code> · Date: <b>' + esc(r.submitted_date_ist) + '</b> · Time: <b>' + esc(r.submitted_time_ist) + '</b>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<button class="btn" style="background:#059669;border:1px solid #10b981;color:#fff;font-weight:800;padding:6px 14px;font-size:12px;" onclick="TelegramPaymentAdmin.approve(\'' + esc(r.request_id) + '\')">✅ Accept</button>' +
+            '<button class="btn" style="background:#991b1b;border:1px solid #ef4444;color:#fff;font-weight:800;padding:6px 14px;font-size:12px;" onclick="TelegramPaymentAdmin.decline(\'' + esc(r.request_id) + '\')">❌ Decline</button>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    if (users.length > 0) {
+      const uTotalPages = Math.max(1, Math.ceil(users.length / this.pageSize));
+      const uPage = Math.max(0, Math.min(uTotalPages - 1, this.userPage));
+      const uSlice = users.slice(uPage * this.pageSize, (uPage + 1) * this.pageSize);
+      html += '<div style="margin-top:14px;font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;">Registered Users &amp; Chat IDs (' + users.length + ')</div>';
+      html += '<div style="overflow-x:auto;margin-top:6px;border:1px solid #1e293b;border-radius:8px;">' +
+        '<table style="width:100%;border-collapse:collapse;font-size:12px;text-align:left;">' +
+          '<thead><tr style="background:#0e1422;color:#94a3b8;border-bottom:1px solid #1e293b;">' +
+            '<th style="padding:7px 10px;">User</th>' +
+            '<th style="padding:7px 10px;">Chat ID</th>' +
+            '<th style="padding:7px 10px;">Plan</th>' +
+            '<th style="padding:7px 10px;">Status</th>' +
+            '<th style="padding:7px 10px;">Expires (IST)</th>' +
+          '</tr></thead><tbody>' +
+          uSlice.map(u => {
+            const nameLbl = esc((u.first_name || u.username || "User") + (u.username ? " (@" + u.username + ")" : ""));
+            const stCls = u.status === "ACTIVE" ? "badge-approved" : (u.status === "EXPIRED" ? "badge-blocked" : "badge-wait");
+            return '<tr style="border-bottom:1px solid #161d2e;color:#e2e8f0;">' +
+              '<td style="padding:7px 10px;"><b>' + nameLbl + '</b></td>' +
+              '<td style="padding:7px 10px;"><code>' + esc(u.chat_id) + '</code></td>' +
+              '<td style="padding:7px 10px;">' + esc(u.plan_title) + '</td>' +
+              '<td style="padding:7px 10px;"><span class="badge ' + stCls + '" style="font-size:10px;">' + esc(u.status) + '</span></td>' +
+              '<td style="padding:7px 10px;color:#94a3b8;">' + esc(u.expires_ist) + '</td>' +
+            '</tr>';
+          }).join("") +
+          '</tbody></table></div>' +
+          this.renderPager(uPage, users.length, "setUserPage");
+    }
+
+    if (history.length > 0) {
+      const hTotalPages = Math.max(1, Math.ceil(history.length / this.pageSize));
+      const hPage = Math.max(0, Math.min(hTotalPages - 1, this.historyPage));
+      const hSlice = history.slice(hPage * this.pageSize, (hPage + 1) * this.pageSize);
+      html += '<div style="margin-top:14px;font-size:11px;color:#94a3b8;font-weight:700;text-transform:uppercase;">Recent Verification History (' + history.length + ')</div>';
+      html += hSlice.map(r => {
+        const cls = r.status === "APPROVED" ? "badge-approved" : "badge-blocked";
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid #1e293b;font-size:12px;color:#cbd5e1;">' +
+          '<span><b>' + esc(r.first_name || r.chat_id) + '</b> · <code>Chat ID: ' + esc(r.chat_id) + '</code> · ' + esc(r.amount_display) + ' · <code>UTR: ' + esc(r.utr) + '</code> · ' + esc(r.submitted_date_ist) + ' ' + esc(r.submitted_time_ist) + '</span>' +
+          '<span class="badge ' + cls + '" style="font-size:10px;">' + esc(r.status) + '</span>' +
+        '</div>';
+      }).join("") +
+      this.renderPager(hPage, history.length, "setHistoryPage");
+    }
+    return html;
+  },
+
+  renderCard() {
+    setTimeout(() => this.fetchPayments(false), 50);
+    const pendingCnt = (this.data.pending || []).length;
+    const activeSubs = this.data.active_subscribers || 0;
+    return '<div class="card" id="telegram-payments-card" style="margin-top:14px;">' +
+      '<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">' +
+        '<div>' +
+          '<h2 style="font-size:15px;font-weight:800;margin:0;color:#38bdf8;">💳 Telegram UPI Payment Verification (<span id="telegram-payments-count">' + pendingCnt + '</span> Pending)</h2>' +
+          '<div style="font-size:12px;color:#94a3b8;margin-top:2px;">Verify user-submitted UTR numbers to Accept or Decline subscription access · Active Subscribers: <b id="telegram-active-subs-count" style="color:#34d399;">' + activeSubs + '</b></div>' +
+        '</div>' +
+        '<button class="btn" style="padding:5px 12px;font-size:11px;" onclick="TelegramPaymentAdmin.fetchPayments(true)">↻ Refresh</button>' +
+      '</div>' +
+      '<div id="telegram-payments-body">' + this.renderBodyHTML() + '</div>' +
+    '</div>';
+  }
+};
 let timelineState = {
   sessionId: "LOCAL-REVIEW",
   offset: 0,
