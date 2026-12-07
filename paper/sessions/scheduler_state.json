@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04T15:30:00.102569+05:30",
+  "updated_at": "2026-12-07T15:30:00.166412+05:30",
   "active_block_id": 6,
   "active_block_status": "INITIALIZED_AWAITING_HOLDING_PERIOD",
   "active_block_details": {
@@ -395,6 +395,23 @@
       "received_bars": 804,
       "expected_bars": 825,
       "qualification_reason": "QUALIFIED: Full observation reconciled (804/825 bars, 97.5%); zero live broker orders.",
+      "operator_action_required": null,
+      "retry_count": 0,
+      "max_retries": 3
+    },
+    "SESSION-20261207-STAGE-B": {
+      "session_id": "SESSION-20261207-STAGE-B",
+      "target_date": "2026-12-07",
+      "created_at": "2026-12-07T09:15:03.417501+05:30",
+      "lifecycle_state": "COMPLETED",
+      "qualification_status": "QUALIFIED",
+      "preflight_passed": true,
+      "preflight_blockers": [],
+      "start_time": "2026-12-07T09:15:03.418272+05:30",
+      "end_time": "2026-12-07T15:30:00.166345+05:30",
+      "received_bars": 814,
+      "expected_bars": 825,
+      "qualification_reason": "QUALIFIED: Full observation reconciled (814/825 bars, 98.7%); zero live broker orders.",
       "operator_action_required": null,
       "retry_count": 0,
       "max_retries": 3
