@@ -8785,6 +8785,8 @@ const maahiChatState = {
  messages: [],
  loaded: false,
  sending: false,
+ liveUpdates: true,
+ lastSituation: null,
  error: null
 };
 
@@ -8817,6 +8819,8 @@ function renderMaahiChat(v) {
  }
  const quickPrompts = [
   "hello",
+  "I'm bored, how's the market?",
+  "give me a live update",
   "summarize todays market",
   "check system health",
   "show paper portfolio",
@@ -8833,7 +8837,10 @@ function renderMaahiChat(v) {
     '<div style="font-size:15px;font-weight:700;color:#ffd60a;">Maahi — Autonomous Trading &amp; Research Assistant</div>' +
     '<div class="muted" style="font-size:12px;">Connected to STOCK_BOT Orchestrator • Authority: OBSERVATION_ONLY (Live broker locked)</div>' +
    '</div>' +
-   '<button type="button" onclick="loadMaahiChatHistory(true)" style="padding:6px 12px;border-radius:8px;border:1px solid #2a2d3d;background:#141622;color:#e5e7eb;font-size:12px;cursor:pointer;">Refresh History</button>' +
+   '<div style="display:flex;gap:8px;align-items:center;">' +
+    '<button id="maahi-live-toggle" type="button" onclick="toggleMaahiLiveUpdates()" style="padding:6px 12px;border-radius:8px;border:1px solid ' + (maahiChatState.liveUpdates ? '#22c55e' : '#2a2d3d') + ';background:' + (maahiChatState.liveUpdates ? 'rgba(34,197,94,0.12)' : '#141622') + ';color:' + (maahiChatState.liveUpdates ? '#86efac' : '#9ca3af') + ';font-size:12px;cursor:pointer;">Live Updates: ' + (maahiChatState.liveUpdates ? 'ON' : 'OFF') + '</button>' +
+    '<button type="button" onclick="loadMaahiChatHistory(true)" style="padding:6px 12px;border-radius:8px;border:1px solid #2a2d3d;background:#141622;color:#e5e7eb;font-size:12px;cursor:pointer;">Refresh History</button>' +
+   '</div>' +
   '</div>' +
   '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
    '<span class="muted" style="font-size:11px;margin-right:4px;">Quick prompts:</span>' + chipsHtml +
@@ -8898,10 +8905,19 @@ async function sendMaahiMessage(overrideText) {
  maahiChatState.error = null;
  updateMaahiChatDom();
  try {
+  const recentHistory = (maahiChatState.messages || []).slice(-6).map(m => ({
+   role: m.role || "assistant",
+   content: String(m.content || m.response_text || m.text || "")
+  }));
   const res = await fetch("/api/chat", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ message: message, conversation_id: maahiChatState.conversationId })
+   body: JSON.stringify({
+    message: message,
+    conversation_id: maahiChatState.conversationId,
+    conversational: true,
+    history: recentHistory
+   })
   });
   const data = await res.json();
   if (!res.ok) {
@@ -8921,6 +8937,61 @@ async function sendMaahiMessage(overrideText) {
   if (active === "chat") updateMaahiChatDom();
  }
 }
+
+function toggleMaahiLiveUpdates() {
+ maahiChatState.liveUpdates = !maahiChatState.liveUpdates;
+ const btn = document.getElementById("maahi-live-toggle");
+ if (btn) {
+  btn.textContent = "Live Updates: " + (maahiChatState.liveUpdates ? "ON" : "OFF");
+  btn.style.borderColor = maahiChatState.liveUpdates ? "#22c55e" : "#2a2d3d";
+  btn.style.background = maahiChatState.liveUpdates ? "rgba(34,197,94,0.12)" : "#141622";
+  btn.style.color = maahiChatState.liveUpdates ? "#86efac" : "#9ca3af";
+ }
+}
+
+function checkMaahiLiveSituation() {
+ if (!maahiChatState.liveUpdates) return;
+ const views = snapshot.views || {};
+ const market = views.market || {};
+ const scanner = views.scanner || {};
+ const health = views.health || {};
+ const rows = Array.isArray(scanner.rows) ? scanner.rows : [];
+ const recs = Array.isArray(scanner.recommendations) ? scanner.recommendations : (Array.isArray(snapshot.recommendations) ? snapshot.recommendations : []);
+ const sym = market.symbol || (rows[0] && rows[0].symbol) || "NIFTY 50";
+ const price = Number(market.price != null ? market.price : (rows[0] && rows[0].ltp != null ? rows[0].ltp : NaN));
+ const phase = market.session_state || snapshot.session_phase || "OBSERVATION";
+ const cb = health.circuit_breaker || "CLOSED";
+ const recCount = recs.length;
+
+ const prev = maahiChatState.lastSituation;
+ const updates = [];
+ if (!prev) {
+  maahiChatState.lastSituation = { sym, price, phase, cb, recCount };
+  return;
+ }
+ if (phase !== prev.phase) updates.push("Session phase shifted to " + phase + ".");
+ if (cb !== prev.cb) updates.push("Circuit breaker state changed to " + cb + ".");
+ if (recCount > prev.recCount) updates.push(recCount + " active setup(s) detected in scanner.");
+ if (!Number.isNaN(price) && !Number.isNaN(prev.price) && prev.price > 0) {
+  const pct = ((price - prev.price) / prev.price) * 100;
+  if (Math.abs(pct) >= 0.4) {
+   updates.push(sym + " moved " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "% to ₹" + price.toFixed(2) + ".");
+   prev.price = price;
+  }
+ }
+ prev.phase = phase;
+ prev.cb = cb;
+ prev.recCount = recCount;
+ if (updates.length) {
+  maahiChatState.messages.push({
+   role: "assistant",
+   content: "📡 Live Desk Update: " + updates.join(" "),
+   timestamp: new Date().toISOString()
+  });
+  if (active === "chat") updateMaahiChatDom();
+ }
+}
+setInterval(checkMaahiLiveSituation, 15000);
 
 function renderView(id) {
  const targetId = id || active;

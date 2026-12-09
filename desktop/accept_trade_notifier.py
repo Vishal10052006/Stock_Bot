@@ -24,6 +24,29 @@ _BLOCKED_TOKENS = ("BLOCKED", "REJECT", "NO_TRADE", "WAIT")
 _CONFIRMED_TOKENS = ("CONFIRMED", "APPROVED", "ELIGIBLE")
 
 
+def _load_runtime_nifty_candles(max_bars: int = 40) -> list[dict[str, Any]] | None:
+    """Load recent NIFTY 50 5m candles from today's observation ledger when charts omit NIFTY 50."""
+    try:
+        from pathlib import Path
+        import json
+
+        today_tag = datetime.now(_IST).strftime("%Y%m%d")
+        obs_path = Path(f".stock_bot_runtime/production_observation/SESSION-{today_tag}-STAGE-B/observation_candles.jsonl")
+        if not obs_path.exists():
+            return None
+        bars: list[dict[str, Any]] = []
+        with obs_path.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                if '"NIFTY 50"' not in line:
+                    continue
+                rec = json.loads(line)
+                if rec.get("symbol") == "NIFTY 50":
+                    bars.append(rec)
+        return bars[-max_bars:] if bars else None
+    except Exception:
+        return None
+
+
 def _to_float(val: Any) -> float | None:
     if val is None or isinstance(val, bool):
         return None
@@ -148,9 +171,7 @@ def evaluate_entry_quality_guard(
     # 2. Overextended VWAP distance / vertical consecutive-bar chase check
     vwap = _to_float(setup.get("vwap"))
     if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 2:
-        parsed_bars: list[tuple[float, float, float, float, float]] = []
-        pv_sum = 0.0
-        vol_sum = 0.0
+        parsed_bars: list[tuple[float, float, float, float, float, str]] = []
         for bar in sym_candles:
             if not isinstance(bar, Mapping):
                 continue
@@ -159,19 +180,26 @@ def evaluate_entry_quality_guard(
             l = _to_float(bar.get("low"))
             c = _to_float(bar.get("close"))
             v = _to_float(bar.get("volume")) or 0.0
+            ts_raw = str(bar.get("timestamp") or bar.get("candle_timestamp") or bar.get("time") or "")
+            date_prefix = ts_raw[:10] if len(ts_raw) >= 10 and ts_raw[4:5] == "-" else ""
             if None in (o, h, l, c) or c <= 0:
                 continue
-            parsed_bars.append((o, h, l, c, max(0.0, v)))
-            tp = (h + l + c) / 3.0
-            if v > 0:
-                pv_sum += tp * v
-                vol_sum += v
-        if (vwap is None or vwap <= 0) and vol_sum > 0:
-            vwap = pv_sum / vol_sum
+            parsed_bars.append((o, h, l, c, max(0.0, v), date_prefix))
+        if (vwap is None or vwap <= 0) and parsed_bars:
+            latest_date = parsed_bars[-1][5]
+            session_bars = [b for b in parsed_bars if not latest_date or b[5] == latest_date]
+            pv_sum = 0.0
+            vol_sum = 0.0
+            for _o, h, l, c, v, _d in session_bars:
+                if v > 0:
+                    pv_sum += ((h + l + c) / 3.0) * v
+                    vol_sum += v
+            if vol_sum > 0:
+                vwap = pv_sum / vol_sum
         if len(parsed_bars) >= 2:
             consec = 0
             base_open = parsed_bars[-1][0]
-            for o, _h, _l, c, _v in reversed(parsed_bars[-6:]):
+            for o, _h, _l, c, _v, _d in reversed(parsed_bars[-6:]):
                 if direction in ("LONG", "BUY") and c > o:
                     consec += 1
                     base_open = o
@@ -219,6 +247,7 @@ def evaluate_entry_quality_guard(
             prev_c = nbars[-2][3]
             if direction in ("LONG", "BUY") and swing_high > swing_low:
                 near_res = ((swing_high - last_c) / swing_high) <= 0.0008 and ((last_c - swing_low) / swing_low) >= 0.0030
+                overbought_ceiling = ((swing_high - last_c) / swing_high) <= 0.0015 and ((last_c - swing_low) / swing_low) >= 0.0090
                 rejecting_res = last_c < last_o and last_c < prev_c and ((swing_high - max(b[1] for b in nbars[-2:])) / swing_high) <= 0.0012
                 two_red_off_high = (
                     len(nbars) >= 3
@@ -227,10 +256,11 @@ def evaluate_entry_quality_guard(
                     and last_c < prev_c
                     and ((swing_high - max(b[1] for b in nbars[-3:])) / swing_high) <= 0.0025
                 )
-                if near_res or rejecting_res or two_red_off_high:
+                if near_res or overbought_ceiling or rejecting_res or two_red_off_high:
                     return False, "NIFTY 50 pressing/rejecting intraday resistance"
             elif direction in ("SHORT", "SELL") and swing_high > swing_low:
                 near_sup = ((last_c - swing_low) / swing_low) <= 0.0008 and ((swing_high - last_c) / swing_high) >= 0.0030
+                oversold_floor = ((last_c - swing_low) / swing_low) <= 0.0015 and ((swing_high - last_c) / swing_high) >= 0.0090
                 bouncing_sup = last_c > last_o and last_c > prev_c and ((min(b[2] for b in nbars[-2:]) - swing_low) / swing_low) <= 0.0012
                 two_green_off_low = (
                     len(nbars) >= 3
@@ -239,7 +269,7 @@ def evaluate_entry_quality_guard(
                     and last_c > prev_c
                     and ((min(b[2] for b in nbars[-3:]) - swing_low) / swing_low) <= 0.0025
                 )
-                if near_sup or bouncing_sup or two_green_off_low:
+                if near_sup or oversold_floor or bouncing_sup or two_green_off_low:
                     return False, "NIFTY 50 pressing/bouncing off intraday support"
 
     return True, None
@@ -248,7 +278,7 @@ def evaluate_entry_quality_guard(
 def is_best_trade_quality(
     setup: Mapping[str, Any] | None,
     *,
-    min_rvol: float = 0.80,
+    min_rvol: float = 0.55,
     min_risk_reward: float = 1.25,
     sym_candles: Sequence[Mapping[str, Any]] | None = None,
     nifty_candles: Sequence[Mapping[str, Any]] | None = None,
@@ -379,8 +409,9 @@ class AcceptTradeNotifier:
         *,
         cooldown_seconds: float = 300.0,
         alert_hold_seconds: float = 600.0,
-        min_rvol: float = 0.80,
+        min_rvol: float = 0.55,
         min_risk_reward: float = 1.25,
+        strict_quality_gate: bool = True,
         clock: Callable[[], float] | None = None,
         watchlist_service: Any | None = None,
     ) -> None:
@@ -389,6 +420,7 @@ class AcceptTradeNotifier:
         self._alert_hold_seconds = float(alert_hold_seconds)
         self._min_rvol = float(min_rvol)
         self._min_risk_reward = float(min_risk_reward)
+        self._strict_quality_gate = bool(strict_quality_gate)
         self._clock = clock or time.monotonic
         self._watchlist_service = watchlist_service
         self._lock = RLock()
@@ -406,9 +438,21 @@ class AcceptTradeNotifier:
         """Push a once-per-day Morning Market Update when live market opens."""
         if not isinstance(market_state, Mapping):
             return None
-        session_lbl = str(market_state.get("market_session") or market_state.get("session_status") or "").upper()
-        if not any(tok in session_lbl for tok in ("OPEN", "ENTRY_WINDOW", "LIVE_MARKET")):
+        session_lbl = str(
+            market_state.get("market_session")
+            or market_state.get("session_status")
+            or ""
+        ).upper()
+        freshness = str(market_state.get("freshness_state") or market_state.get("data_freshness") or "").upper()
+        feed_st = str(market_state.get("feed_status") or "").upper()
+        if "CLOSED" in session_lbl:
             return None
+        is_open_session = any(tok in session_lbl for tok in ("OPEN", "ENTRY_WINDOW", "LIVE_MARKET"))
+        is_live_connected = (freshness == "LIVE" and feed_st == "CONNECTED")
+        if not is_open_session and not is_live_connected:
+            return None
+        if not session_lbl:
+            session_lbl = "LIVE_MARKET_OPEN"
 
         now_ist = datetime.now(_IST)
         if not (9 <= now_ist.hour <= 10 and (now_ist.hour > 9 or now_ist.minute >= 0)):
@@ -426,11 +470,11 @@ class AcceptTradeNotifier:
         pinned_str = ", ".join(str(s) for s in pinned) if pinned else "None yet"
 
         msg = (
-            f"📅 <b>Date:</b> {today_key} ({now_ist.strftime('%H:%M IST')})\n"
-            f"🏛️ <b>Session:</b> {session_lbl}\n"
-            f"🎯 <b>Top Scanner Picks:</b> {picks_str}\n"
-            f"📌 <b>Monitored Watchlist:</b> {pinned_str}\n\n"
-            "Automated <b>ACCEPT TRADE</b> alerts are active—no action needed."
+            f"📅 Date: {today_key} ({now_ist.strftime('%H:%M IST')})\n"
+            f"🏛️ Session: {session_lbl}\n"
+            f"🎯 Top Scanner Picks: {picks_str}\n"
+            f"📌 Monitored Watchlist: {pinned_str}\n\n"
+            "Automated ACCEPT TRADE alerts are active—no action needed."
         )
         return self._notification_manager.emit(
             NotificationType.MARKET_ALERT,
@@ -517,33 +561,44 @@ class AcceptTradeNotifier:
             raw_mkt_nifty = market_state.get("nifty_candles")
             if isinstance(raw_mkt_nifty, (list, tuple)):
                 nifty_candles = raw_mkt_nifty
+        if nifty_candles is None:
+            nifty_candles = _load_runtime_nifty_candles()
 
         with self._lock:
             # Rank newly eligible best-trade candidates by (rvol, risk_reward) so best trade goes first
-            candidates: list[tuple[tuple[float, float], str, Mapping[str, Any], float | None]] = []
+            candidates: list[tuple[tuple[int, float, float], str, Mapping[str, Any], float | None, bool]] = []
             for sym, setup in setups.items():
                 raw_sym_c = charts.get(sym) if isinstance(charts, Mapping) else None
                 sym_candles = raw_sym_c if isinstance(raw_sym_c, (list, tuple)) else None
-                active = is_best_trade_quality(
+                rvol_val = _extract_rvol(setup)
+                rr_val = _compute_risk_reward(setup)
+                is_best = is_best_trade_quality(
                     setup,
                     min_rvol=self._min_rvol,
                     min_risk_reward=self._min_risk_reward,
                     sym_candles=sym_candles,
                     nifty_candles=nifty_candles,
                 )
+                if self._strict_quality_gate:
+                    active = is_best
+                else:
+                    active = (
+                        is_accept_active(setup)
+                        and (rvol_val is None or rvol_val >= self._min_rvol)
+                        and (rr_val is None or rr_val >= self._min_risk_reward)
+                    )
                 was_active = self._active_symbols.get(sym, False)
                 self._active_symbols[sym] = active
 
                 if not active or was_active:
                     continue
 
-                rvol_val = _extract_rvol(setup)
                 rvol_score = rvol_val if rvol_val is not None else 1.0
-                rr_score = _compute_risk_reward(setup) or 1.5
-                candidates.append(((rvol_score, rr_score), sym, setup, rvol_val))
+                rr_score = rr_val or 1.5
+                candidates.append(((1 if is_best else 0, rvol_score, rr_score), sym, setup, rvol_val, is_best))
 
             candidates.sort(key=lambda item: item[0], reverse=True)
-            for idx, ((rvol_score, rr_score), sym, setup, rvol_val) in enumerate(candidates):
+            for idx, ((_best_flag, rvol_score, rr_score), sym, setup, rvol_val, is_best) in enumerate(candidates):
                 direction = str(setup.get("direction") or setup.get("signal") or "").strip().upper()
                 status = str(setup.get("setup_status") or "CONFIRMED SETUP").strip()
                 entry = _to_float(setup.get("entry"))
@@ -565,7 +620,7 @@ class AcceptTradeNotifier:
                 raw_candle_ts = setup.get("candle_timestamp")
                 candle_time_str = _format_ist_time(raw_candle_ts) if raw_candle_ts else None
                 decision_id = str(setup.get("decision_id") or f"ACCEPT-{sym}")
-                is_top_pick = idx == 0
+                is_top_pick = is_best and idx == 0
                 dir_emoji = "📈" if direction in ("LONG", "BUY") else "📉"
 
                 lines = [

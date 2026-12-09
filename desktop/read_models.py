@@ -1824,7 +1824,7 @@ def build_market_dashboard(
                     elif not m_ms_eval.entry_eligible:
                         m_status = m_ms_eval.decision_status.value
                         m_is_confirmed = False
-                    elif m_rvol is not None and m_rvol < 0.80:
+                    elif m_rvol is not None and m_rvol < 0.55:
                         m_status = "WAITING_FOR_VOLUME_CONFIRMATION"
                         m_is_confirmed = False
                     elif m_status == "CONFIRMED SETUP":
@@ -1849,6 +1849,28 @@ def build_market_dashboard(
                     if _m_chase > 0.50 * _m_rdist:
                         m_status = "ENTRY_CHASED_WAIT_PULLBACK"
                         m_is_confirmed = False
+
+            if m_is_confirmed and m_entry and m_sl:
+                try:
+                    from desktop.accept_trade_notifier import evaluate_entry_quality_guard, _load_runtime_nifty_candles
+                    _guard_ok, _guard_reason = evaluate_entry_quality_guard(
+                        {
+                            "direction": m_dir,
+                            "entry": m_entry,
+                            "stop_loss": m_sl,
+                            "price": m_price,
+                            "vwap": _finite(_get(m_v1_sig, "vwap")),
+                            "nearest_resistance": m_ms_eval.nearest_resistance.as_dict() if (m_ms_eval and m_ms_eval.nearest_resistance) else None,
+                            "nearest_support": m_ms_eval.nearest_support.as_dict() if (m_ms_eval and m_ms_eval.nearest_support) else None,
+                        },
+                        sym_candles=m_ch_c if isinstance(m_ch_c, list) else None,
+                        nifty_candles=charts_all.get("NIFTY 50") or charts_all.get("NIFTY") or _load_runtime_nifty_candles(),
+                    )
+                    if not _guard_ok:
+                        m_status = "ENTRY_EXTENDED_WAIT_PULLBACK"
+                        m_is_confirmed = False
+                except Exception:
+                    pass
 
             m_t1, m_t2, m_t3 = None, None, None
             if m_is_confirmed and m_entry and m_sl:

@@ -2833,7 +2833,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     return
                 import dataclasses
                 turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
-                self._send_json(200, dataclasses.asdict(turn_resp))
+                resp_dict = dataclasses.asdict(turn_resp)
+                if payload.get("conversational") and resp_dict.get("intent_type") == "UNSUPPORTED":
+                    from jarvis.integrations.maahi_companion import MaahiCompanion
+                    companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
+                    comp_out = companion.reply(message, history=payload.get("history"))
+                    resp_dict["response_text"] = comp_out["response_text"]
+                    resp_dict["status"] = "SUCCESS"
+                    resp_dict["intent_type"] = "CONVERSATION"
+                    resp_dict["companion_source"] = comp_out.get("source")
+                self._send_json(200, resp_dict)
                 return
             if route == "/api/market/pinned":
                 payload = self._request_json() or {}
