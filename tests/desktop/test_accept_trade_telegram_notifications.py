@@ -1925,7 +1925,7 @@ def test_anti_chase_and_nifty_resistance_guard_blocks_overextended_entries(tmp_p
         {"open": 25790, "high": 25799, "low": 25785, "close": 25795},
     ]
     mgr = NotificationManager()
-    notifier = AcceptTradeNotifier(mgr)
+    notifier = AcceptTradeNotifier(mgr, strict_quality_gate=True)
     emitted = notifier.process_market_state(
         {
             "multi_trade_setups": {"EICHERMOT": pullback_setup},
@@ -2030,3 +2030,37 @@ def test_dec07_eichermot_spike_and_tcs_chop_are_blocked() -> None:
         nifty_candles=nifty_two_red,
     )
     assert ok_nifty is False
+
+
+def test_dec08_tcs_vwap_extended_alert_blocked_by_default_strict_gate() -> None:
+    from desktop.accept_trade_notifier import AcceptTradeNotifier, evaluate_entry_quality_guard
+    from jarvis.tasks.notifications import NotificationManager
+
+    # Multi-day candles where yesterday's close was ~2600 and today's intraday VWAP is ~2661
+    multi_day_tcs = [
+        {"timestamp": "2026-12-07T15:20:00+05:30", "open": 2595, "high": 2605, "low": 2590, "close": 2600, "volume": 500000},
+        {"timestamp": "2026-12-08T09:15:00+05:30", "open": 2630, "high": 2645, "low": 2628, "close": 2642, "volume": 100000},
+        {"timestamp": "2026-12-08T10:00:00+05:30", "open": 2665, "high": 2668, "low": 2655, "close": 2660, "volume": 100000},
+        {"timestamp": "2026-12-08T11:25:00+05:30", "open": 2697, "high": 2702.8, "low": 2695.5, "close": 2701.0, "volume": 103106},
+    ]
+    tcs_dec08_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 2694.35,
+        "stop_loss": 2678.18,
+        "target_1": 2710.52,
+        "target_2": 2726.69,
+        "price": 2701.0,
+        "rvol": 1.37,
+    }
+    ok_vwap, reason = evaluate_entry_quality_guard(tcs_dec08_setup, sym_candles=multi_day_tcs)
+    assert ok_vwap is False
+    assert "VWAP" in (reason or "")
+
+    # Default AcceptTradeNotifier (strict_quality_gate=True) must NOT emit this alert
+    notifier = AcceptTradeNotifier(NotificationManager())
+    emitted = notifier.process_market_state(
+        {"multi_trade_setups": {"TCS": tcs_dec08_setup}},
+        charts={"TCS": multi_day_tcs},
+    )
+    assert emitted == []
