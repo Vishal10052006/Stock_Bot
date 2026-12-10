@@ -2834,7 +2834,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 import dataclasses
                 turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
                 resp_dict = dataclasses.asdict(turn_resp)
-                if payload.get("conversational") and resp_dict.get("intent_type") == "UNSUPPORTED":
+                if payload.get("conversational") and resp_dict.get("intent_type") in ("UNSUPPORTED", "GREETING"):
                     from jarvis.integrations.maahi_companion import MaahiCompanion
                     companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
                     comp_out = companion.reply(message, history=payload.get("history"))
@@ -2842,7 +2842,39 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     resp_dict["status"] = "SUCCESS"
                     resp_dict["intent_type"] = "CONVERSATION"
                     resp_dict["companion_source"] = comp_out.get("source")
+                    try:
+                        conv_key = getattr(turn_resp, "conversation_id", None) or conv_id
+                        if conv_key and hasattr(orch, "_conversations") and conv_key in orch._conversations and orch._conversations[conv_key]:
+                            orch._conversations[conv_key][-1] = dataclasses.replace(
+                                turn_resp,
+                                response_text=comp_out["response_text"],
+                                status="SUCCESS",
+                                intent_type="CONVERSATION",
+                            )
+                    except Exception:
+                        pass
                 self._send_json(200, resp_dict)
+                return
+            if route == "/api/voice/transcribe":
+                import base64
+                payload = self._request_json() or {}
+                audio_b64 = str(payload.get("audio_b64") or "").strip()
+                mime_type = str(payload.get("mime_type") or "audio/webm").strip()
+                if not audio_b64:
+                    self._send_json(400, {"error": "audio_b64 is required"})
+                    return
+                if "," in audio_b64:
+                    audio_b64 = audio_b64.split(",", 1)[1]
+                try:
+                    audio_bytes = base64.b64decode(audio_b64)
+                except Exception:
+                    self._send_json(400, {"error": "Invalid base64 audio payload"})
+                    return
+                ext = "ogg" if "ogg" in mime_type else ("mp4" if "mp4" in mime_type else "webm")
+                from jarvis.integrations.maahi_companion import MaahiCompanion
+                companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
+                result = companion.transcribe_audio(audio_bytes, filename=f"speech.{ext}", mime_type=mime_type)
+                self._send_json(200, result)
                 return
             if route == "/api/market/pinned":
                 payload = self._request_json() or {}
