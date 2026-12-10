@@ -27,6 +27,7 @@ This authoritative register tracks every production prospective observation sess
 | `SESSION-20261204-STAGE-B` | 2026-12-04 | 11 Symbols | 804 | 825 | 97.45% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 3 |
 | `SESSION-20261207-STAGE-B` | 2026-12-07 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
 | `SESSION-20261208-STAGE-B` | 2026-12-08 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 1 |
+| `SESSION-20261209-STAGE-B` | 2026-12-09 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 3 |
 
 ---
 
@@ -70,6 +71,6 @@ To receive prospective credit toward candidate promotion, an observation session
 
 - **Production Champion:** `v2.5-prod-champion` **LOCKED AND IMMUTABLE**
 - **Candidate C5 Historical Benchmark:** 31 historical sessions preserved and frozen
-- **Candidate C6 Challenger Counter:** **7 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`, `SESSION-20261130-STAGE-B`, `SESSION-20261201-STAGE-B`, `SESSION-20261204-STAGE-B`, `SESSION-20261207-STAGE-B`, `SESSION-20261208-STAGE-B`)
-- **Candidate C9 Experimental Counter:** **4 / 50 prospective trades** (`SESSION-20261204-STAGE-B`: `BHARTIARTL` x3; `SESSION-20261208-STAGE-B`: `BHARTIARTL` x1)
-- **Next Action:** Continue unattended daily prospective observation on Wednesday, December 9, 2026 (`SESSION-20261209-STAGE-B`; boot before 09:10 IST). Settle mature Block 6 (`2026-11-27` to `2026-12-04`) when ready.
+- **Candidate C6 Challenger Counter:** **8 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`, `SESSION-20261130-STAGE-B`, `SESSION-20261201-STAGE-B`, `SESSION-20261204-STAGE-B`, `SESSION-20261207-STAGE-B`, `SESSION-20261208-STAGE-B`, `SESSION-20261209-STAGE-B`)
+- **Candidate C9 Experimental Counter:** **7 / 50 prospective trades** (`SESSION-20261204-STAGE-B`: `BHARTIARTL` x3; `SESSION-20261208-STAGE-B`: `BHARTIARTL` x1; `SESSION-20261209-STAGE-B`: `HDFCBANK` x2, `BHARTIARTL` x1)
+- **Next Action:** Continue unattended daily prospective observation on Thursday, December 10, 2026 (`SESSION-20261210-STAGE-B`; boot before 09:10 IST). Settle mature Block 6 (`2026-11-27` to `2026-12-04`) when ready.
