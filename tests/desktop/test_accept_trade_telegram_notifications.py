@@ -221,7 +221,7 @@ def test_chart_png_render_and_telegram_send_photo() -> None:
         photo_transport=lambda url, body, ct, t: (photo_calls.append((url, body, ct, t)), 200)[1],
     )
     mgr = NotificationManager(sinks=[tg_sink])
-    notifier = AcceptTradeNotifier(mgr)
+    notifier = AcceptTradeNotifier(mgr, strict_quality_gate=False)
 
     emitted = notifier.process_market_state(
         {
@@ -1054,7 +1054,7 @@ def test_chart_png_render_and_telegram_send_photo() -> None:
         photo_transport=lambda url, body, ct, t: (photo_calls.append((url, body, ct, t)), 200)[1],
     )
     mgr = NotificationManager(sinks=[tg_sink])
-    notifier = AcceptTradeNotifier(mgr)
+    notifier = AcceptTradeNotifier(mgr, strict_quality_gate=False)
 
     emitted = notifier.process_market_state(
         {
@@ -2030,6 +2030,126 @@ def test_dec07_eichermot_spike_and_tcs_chop_are_blocked() -> None:
         nifty_candles=nifty_two_red,
     )
     assert ok_nifty is False
+
+
+def test_channel_engagement_sarcasm_gif_poll_and_closing_wrap(tmp_path) -> None:
+    calls: list[tuple[str, dict]] = []
+    photo_calls: list[tuple[str, bytes, str]] = []
+
+    def fake_transport(url: str, payload: bytes, _t: float) -> int:
+        calls.append((url.rsplit("/", 1)[-1], json.loads(payload.decode("utf-8"))))
+        return 200
+
+    def fake_photo_transport(url: str, body: bytes, content_type: str, _t: float) -> int:
+        photo_calls.append((url.rsplit("/", 1)[-1], body, content_type))
+        return 200
+
+    def fake_http_get(url: str) -> bytes:
+        if "reddit.com" in url:
+            return json.dumps(
+                {
+                    "data": {
+                        "children": [
+                            {
+                                "data": {
+                                    "title": "Trader brought a ladder to reach the resistance level!",
+                                    "url": "https://example.com/ladder_post",
+                                }
+                            },
+                            {
+                                "data": {
+                                    "title": "Waiting for volume like...",
+                                    "url": "https://example.com/wait.gif",
+                                }
+                            },
+                        ]
+                    }
+                }
+            ).encode()
+        return b"{}"
+
+    tg_sink = TelegramBotSink(
+        bot_token="123456:ABC",
+        chat_id="@trade_withai",
+        transport=fake_transport,
+        photo_transport=fake_photo_transport,
+    )
+    mgr = NotificationManager(sinks=[tg_sink])
+    mono_now = [1000.0]
+    hist_path = tmp_path / "engage.json"
+    notifier = AcceptTradeNotifier(
+        mgr,
+        engagement_interval_seconds=2100.0,
+        engagement_history_path=hist_path,
+        http_get=fake_http_get,
+        clock=lambda: mono_now[0],
+    )
+    market_state = {
+        "market_session": "LIVE_MARKET_OPEN",
+        "multi_trade_setups": {
+            "HDFCBANK": {"setup_status": "DIRECTIONAL_BIAS_ONLY", "rvol": 0.24},
+            "EICHERMOT": {"setup_status": "ENTRY_BLOCKED_BY_SUPPORT", "rvol": 0.34, "direction": "LONG", "last_price": 8256.5},
+        },
+    }
+    sample_charts = {
+        "EICHERMOT": [
+            {"timestamp": "2026-12-15T09:15:00+05:30", "open": 8240.0, "high": 8255.0, "low": 8235.0, "close": 8250.0, "volume": 12000},
+            {"timestamp": "2026-12-15T09:20:00+05:30", "open": 8250.0, "high": 8262.0, "low": 8248.0, "close": 8256.5, "volume": 15000},
+            {"timestamp": "2026-12-15T09:25:00+05:30", "open": 8256.5, "high": 8265.0, "low": 8252.0, "close": 8260.0, "volume": 18000},
+        ]
+    }
+    ist_10am = datetime(2026, 12, 15, 10, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+
+    # Morning update sent once, and persisted across server restart
+    m1 = notifier.emit_morning_update_if_due(market_state, charts=sample_charts, now_ist=ist_10am)
+    assert m1 is not None
+    assert len(photo_calls) == 1 and photo_calls[-1][0] == "sendPhoto"
+    assert b"\x89PNG" in photo_calls[-1][1]
+    notifier_restarted = AcceptTradeNotifier(
+        mgr,
+        engagement_interval_seconds=2100.0,
+        engagement_history_path=hist_path,
+        http_get=fake_http_get,
+        clock=lambda: mono_now[0],
+    )
+    assert notifier_restarted.emit_morning_update_if_due(market_state, charts=sample_charts, now_ist=ist_10am) is None
+
+    # First engagement call initializes activity baseline without spamming immediately
+    assert notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am, charts=sample_charts) is None
+
+    # After 35 mins -> Slot 0: Live internet trading joke + radar + live chart PNG proof
+    mono_now[0] += 2105.0
+    n0 = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am + timedelta(minutes=35), charts=sample_charts)
+    assert n0 is not None and photo_calls[-1][0] == "sendPhoto"
+    assert b"\x89PNG" in photo_calls[-1][1]
+    assert "resistance level" in n0.message
+    assert "EICHERMOT" in n0.message
+
+    # After another 35 mins -> Slot 1: Live internet trading meme GIF (sendAnimation)
+    mono_now[0] += 2105.0
+    n1 = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am + timedelta(minutes=70), charts=sample_charts)
+    assert n1 is not None and calls[-1][0] == "sendAnimation"
+    assert calls[-1][1]["animation"] == "https://example.com/wait.gif"
+
+    # After another 35 mins -> Slot 2: Interactive Telegram Poll (sendPoll)
+    mono_now[0] += 2105.0
+    n2 = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am + timedelta(minutes=105), charts=sample_charts)
+    assert n2 is not None and calls[-1][0] == "sendPoll"
+    assert len(calls[-1][1]["options"]) == 4
+
+    # Closing bell wrap-up (15:25 IST)
+    ist_close = datetime(2026, 12, 15, 15, 25, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    n_close = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_close, charts=sample_charts)
+    assert n_close is not None and "CLOSING BELL" in n_close.title
+    notifier_after_close = AcceptTradeNotifier(
+        mgr,
+        engagement_interval_seconds=2100.0,
+        engagement_history_path=hist_path,
+        http_get=fake_http_get,
+        clock=lambda: mono_now[0],
+    )
+    assert notifier_after_close.emit_channel_engagement_if_due(market_state, now_ist=ist_close, charts=sample_charts) is None
+
 
 
 def test_dec08_tcs_vwap_extended_alert_blocked_by_default_strict_gate() -> None:
