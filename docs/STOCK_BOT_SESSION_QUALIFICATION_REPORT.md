@@ -30,6 +30,8 @@ This authoritative register tracks every production prospective observation sess
 | `SESSION-20261209-STAGE-B` | 2026-12-09 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 3 |
 | `SESSION-20261210-STAGE-B` | 2026-12-10 | 11 Symbols | 737 | 825 | 89.33% | G1-G2 Fail, G3-G7 Pass | **`INCOMPLETE`** | 0 | 0 |
 | `SESSION-20261211-STAGE-B` | 2026-12-11 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 4 |
+| `SESSION-20261214-STAGE-B` | 2026-12-14 | 11 Symbols | 803 | 825 | 97.33% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
+| `SESSION-20261215-STAGE-B` | 2026-12-15 | 11 Symbols | 814 | 825 | 98.67% | All 7 Gates Pass (G1-G7) | **`QUALIFIED`** | 1 | 0 |
 
 ---
 
@@ -73,6 +75,6 @@ To receive prospective credit toward candidate promotion, an observation session
 
 - **Production Champion:** `v2.5-prod-champion` **LOCKED AND IMMUTABLE**
 - **Candidate C5 Historical Benchmark:** 31 historical sessions preserved and frozen
-- **Candidate C6 Challenger Counter:** **9 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`, `SESSION-20261130-STAGE-B`, `SESSION-20261201-STAGE-B`, `SESSION-20261204-STAGE-B`, `SESSION-20261207-STAGE-B`, `SESSION-20261208-STAGE-B`, `SESSION-20261209-STAGE-B`, `SESSION-20261211-STAGE-B`)
+- **Candidate C6 Challenger Counter:** **11 / 30 prospective sessions** (`SESSION-20261126-STAGE-B`, `SESSION-20261127-STAGE-B`, `SESSION-20261130-STAGE-B`, `SESSION-20261201-STAGE-B`, `SESSION-20261204-STAGE-B`, `SESSION-20261207-STAGE-B`, `SESSION-20261208-STAGE-B`, `SESSION-20261209-STAGE-B`, `SESSION-20261211-STAGE-B`, `SESSION-20261214-STAGE-B`, `SESSION-20261215-STAGE-B`)
 - **Candidate C9 Experimental Counter:** **11 / 50 prospective trades** (`SESSION-20261204-STAGE-B`: `BHARTIARTL` x3; `SESSION-20261208-STAGE-B`: `BHARTIARTL` x1; `SESSION-20261209-STAGE-B`: `HDFCBANK` x2, `BHARTIARTL` x1; `SESSION-20261211-STAGE-B`: `BHARTIARTL` x4)
-- **Next Action:** Run live observation on Monday, December 14, 2026 (`SESSION-20261214-STAGE-B`; daemon running in `POST_MARKET` `STANDBY` under PID 2329 after Dec 12–13 weekend). Settle mature Block 6 (`2026-11-27` to `2026-12-04`) when ready.
+- **Next Action:** Monitor active Wednesday, December 16, 2026 session (`SESSION-20261216-STAGE-B`; scheduler active under PID 2338). Settle mature Block 6 (`2026-11-27` to `2026-12-04`) when ready.
