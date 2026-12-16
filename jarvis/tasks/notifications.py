@@ -702,11 +702,47 @@ class TelegramBotSink:
         text = f"<b>{title_escaped}</b>\n\n{msg_escaped}".strip()
         image_bytes = notification.metadata.get("image_bytes")
         has_image = isinstance(image_bytes, (bytes, bytearray)) and len(image_bytes) > 0
+        animation_url = str(notification.metadata.get("animation_url") or "").strip()
+        poll_cfg = notification.metadata.get("poll") if isinstance(notification.metadata.get("poll"), Mapping) else None
 
         any_delivered = False
         for target_chat_id in target_chats:
             delivered_target = False
-            if has_image:
+            if poll_cfg and poll_cfg.get("question") and isinstance(poll_cfg.get("options"), (list, tuple)):
+                poll_payload = json.dumps(
+                    {
+                        "chat_id": target_chat_id,
+                        "question": str(poll_cfg["question"])[:300],
+                        "options": [str(o)[:100] for o in poll_cfg["options"][:10]],
+                        "is_anonymous": bool(poll_cfg.get("is_anonymous", True)),
+                    }
+                ).encode("utf-8")
+                poll_url = f"{self._api_base_url}/bot{self._bot_token}/sendPoll"
+                try:
+                    status = self._transport(poll_url, poll_payload, self._timeout_seconds)
+                    if 200 <= int(status) < 300:
+                        delivered_target = True
+                except Exception:
+                    pass
+
+            if not delivered_target and animation_url:
+                anim_payload = json.dumps(
+                    {
+                        "chat_id": target_chat_id,
+                        "animation": animation_url,
+                        "caption": text[:1024],
+                        "parse_mode": "HTML",
+                    }
+                ).encode("utf-8")
+                anim_url = f"{self._api_base_url}/bot{self._bot_token}/sendAnimation"
+                try:
+                    status = self._transport(anim_url, anim_payload, self._timeout_seconds)
+                    if 200 <= int(status) < 300:
+                        delivered_target = True
+                except Exception:
+                    pass
+
+            if not delivered_target and has_image:
                 photo_url = f"{self._api_base_url}/bot{self._bot_token}/sendPhoto"
                 body, content_type = _build_telegram_photo_multipart(
                     target_chat_id,
