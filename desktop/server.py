@@ -2842,6 +2842,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     resp_dict["status"] = "SUCCESS"
                     resp_dict["intent_type"] = "CONVERSATION"
                     resp_dict["companion_source"] = comp_out.get("source")
+                    resp_dict["tool_used"] = comp_out.get("tool_used")
+                    resp_dict["latency_ms"] = comp_out.get("latency_ms")
+                    resp_dict["secrets_redacted"] = comp_out.get("secrets_redacted", True)
                     try:
                         conv_key = getattr(turn_resp, "conversation_id", None) or conv_id
                         if conv_key and hasattr(orch, "_conversations") and conv_key in orch._conversations and orch._conversations[conv_key]:
@@ -2857,7 +2860,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
             if route == "/api/voice/transcribe":
                 import base64
-                payload = self._request_json() or {}
+                payload = self._request_json(max_bytes=2 * 1024 * 1024) or {}
                 audio_b64 = str(payload.get("audio_b64") or "").strip()
                 mime_type = str(payload.get("mime_type") or "audio/webm").strip()
                 if not audio_b64:
@@ -2875,6 +2878,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
                 result = companion.transcribe_audio(audio_bytes, filename=f"speech.{ext}", mime_type=mime_type)
                 self._send_json(200, result)
+                return
+            if route == "/api/voice/speak":
+                payload = self._request_json() or {}
+                text = str(payload.get("text") or "").strip()
+                voice = str(payload.get("voice") or "").strip() or None
+                if not text:
+                    self._send_json(400, {"error": "text is required"})
+                    return
+                from jarvis.integrations.maahi_companion import MaahiCompanion
+                companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
+                mp3_bytes = companion.synthesize_speech(text, voice=voice)
+                if not mp3_bytes:
+                    self._send_json(503, {"error": "Neural TTS unavailable; use browser speechSynthesis fallback."})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Content-Length", str(len(mp3_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(mp3_bytes)
                 return
             if route == "/api/market/pinned":
                 payload = self._request_json() or {}
@@ -4967,9 +4990,11 @@ if __name__ == "__main__":
                     observed_at=obs_key,
                 )
                 market_dict = market_state.as_dict()
-                accept_notifier.emit_morning_update_if_due(market_dict, scanner_payload)
                 charts_map = (snap_data.get("views") or {}).get("charts") if isinstance(snap_data, dict) else None
-                accept_notifier.process_market_state(market_dict, charts=charts_map)
+                accept_notifier.emit_morning_update_if_due(market_dict, scanner_payload, charts=charts_map)
+                fired = accept_notifier.process_market_state(market_dict, charts=charts_map)
+                if not fired:
+                    accept_notifier.emit_channel_engagement_if_due(market_dict, scanner_payload, charts=charts_map)
             except Exception:
                 pass
 

@@ -7066,13 +7066,58 @@ function renderModelTelemetry(v){
 
  setTimeout(function() { if (typeof loadAutonomousLearningStatus === "function") loadAutonomousLearningStatus(); }, 10);
 
+ // 8b. Strategy Lab, DSR/FDR & Prospective Metrics (FreqHub-style operational summary)
+ const strategyLabCard = '<div class="card" style="margin-bottom:14px;border:1px solid #222330;background:#0d0e14;">' +
+  '<div class="section-title">' +
+   '<h3>Strategy Lab, Statistical Validation (DSR/FDR) &amp; Prospective Metrics</h3>' +
+   '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="loadFreqhubStrategyLab()">↻ Sync Lab</button>' +
+  '</div>' +
+  '<div id="freqhub-strategy-lab-body" style="margin-top:8px;font-size:12px;color:#9ca3af;">Loading Strategy Lab, DSR/FDR statistics, governance, and prospective metrics...</div>' +
+  '</div>';
+
+ setTimeout(function() { if (typeof loadFreqhubStrategyLab === "function") loadFreqhubStrategyLab(); }, 10);
+
  // 9. Raw Metrics Inspector
  const rawMetricsCard = '<div class="card">' +
   '<div class="section-title"><h3>Raw Telemetry Metrics &amp; Diagnostic Payload</h3><span class="badge badge-muted">JSON PAYLOAD</span></div>' +
   '<pre style="max-height:260px;overflow:auto;background:#080d1a;padding:12px;border-radius:8px;font-size:12px;">' + esc(JSON.stringify(metrics, null, 2)) + '</pre>' +
   '</div>';
 
- return topControls + statusBanner + topGrid + probsCard + healthCard + alertsCard + diagCard + autoLearnCard + rawMetricsCard;
+ return topControls + statusBanner + topGrid + probsCard + healthCard + alertsCard + diagCard + autoLearnCard + strategyLabCard + rawMetricsCard;
+}
+
+async function loadFreqhubStrategyLab() {
+ const el = document.getElementById("freqhub-strategy-lab-body");
+ if (!el) return;
+ try {
+  const [lab, hyp, exp, stats, gov, prosp] = await Promise.all([
+   fetch("/api/strategy_lab").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/hypotheses/summary").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/experiments/summary").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/statistics/summary").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/governance/summary").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/prospective/metrics").then(r => r.ok ? r.json() : {}).catch(() => ({}))
+  ]);
+  const hypTotal = hyp.total ?? hyp.total_hypotheses ?? (lab.hypotheses_count ?? 0);
+  const expTotal = exp.total ?? exp.total_experiments ?? (lab.experiments_count ?? 0);
+  const statAssessed = stats.total_assessments ?? stats.assessed_count ?? 0;
+  const govPromoted = gov.promoted_count ?? gov.approved_count ?? gov.total_candidates ?? 0;
+  const prospDecisions = prosp.total_decisions ?? prosp.evaluated_count ?? 0;
+  const prospWinRate = prosp.win_rate != null ? (Number(prosp.win_rate) * (Math.abs(Number(prosp.win_rate)) <= 1 ? 100 : 1)).toFixed(1) + "%" : "—";
+
+  el.innerHTML =
+   '<div class="grid" style="margin-bottom:10px;">' +
+    card("Hypotheses", String(hypTotal), "ok") +
+    card("Experiments", String(expTotal), "ok") +
+    card("DSR / FDR Assessed", String(statAssessed), statAssessed > 0 ? "ok" : "muted") +
+    card("Governance / Candidates", String(govPromoted), "warn") +
+    card("Prospective Decisions", String(prospDecisions) + " (Win: " + prospWinRate + ")", prospDecisions > 0 ? "ok" : "muted") +
+   '</div>' +
+   '<div class="row"><span class="muted">Lab Status</span><span>' + esc(lab.status || stats.status || "READY") + '</span></div>' +
+   '<div class="row"><span class="muted">Governance State</span><span>' + esc(gov.status || "ACTIVE") + '</span></div>';
+ } catch (e) {
+  el.innerHTML = '<span class="warn">Unable to load Strategy Lab summary: ' + esc(e.message || e) + '</span>';
+ }
 }
 
 let paperFilterSymbol = "";
@@ -8794,10 +8839,13 @@ const maahiChatState = {
  messages: [],
  loaded: false,
  sending: false,
- liveUpdates: true,
- voiceEnabled: true,
+ liveUpdates: (function(){ try { return localStorage.getItem("maahi_live_updates") !== "false"; } catch(e) { return true; } })(),
+ voiceEnabled: (function(){ try { return localStorage.getItem("maahi_voice_enabled") !== "false"; } catch(e) { return true; } })(),
  handsFreeVoice: false,
+ wakeWordOnly: false,
+ lastReplyAt: 0,
  orbState: "idle",
+ micRms: 0,
  listening: false,
  selectedMicId: "",
  micDevices: [],
@@ -8819,9 +8867,10 @@ function renderMaahiChatMessagesHtml() {
   const text = String(m.content || m.response_text || m.text || "");
   const tsRaw = m.timestamp || m.created_at || "";
   const ts = tsRaw ? String(tsRaw).replace("T", " ").slice(0, 19) : "";
+  const meta = m.meta ? (' <span class="muted" style="font-weight:400;">• ' + esc(m.meta) + '</span>') : '';
   return '<div style="display:flex;flex-direction:column;align-items:' + (isUser ? "flex-end" : "flex-start") + ';margin-bottom:10px;">' +
    '<div style="max-width:82%;padding:10px 14px;border-radius:10px;border:1px solid ' + (isUser ? "rgba(255,214,10,0.45)" : "#232636") + ';background:' + (isUser ? "rgba(255,214,10,0.10)" : "#11131c") + ';color:#f3f4f6;font-size:13px;line-height:1.55;white-space:pre-wrap;">' +
-    '<div style="font-size:11px;font-weight:700;margin-bottom:4px;color:' + (isUser ? "#ffd60a" : "#60a5fa") + ';">' + (isUser ? "You" : "Maahi") + (ts ? ' <span class="muted" style="font-weight:400;">• ' + esc(ts) + '</span>' : '') + '</div>' +
+    '<div style="font-size:11px;font-weight:700;margin-bottom:4px;color:' + (isUser ? "#ffd60a" : "#60a5fa") + ';">' + (isUser ? "You" : "Maahi") + (ts ? ' <span class="muted" style="font-weight:400;">• ' + esc(ts) + '</span>' : '') + meta + '</div>' +
     esc(text) +
    '</div>' +
   '</div>';
@@ -8848,12 +8897,20 @@ function renderMaahiChat(v) {
  ).join(" ");
 
  const orbLabel = maahiChatState.orbState === "listening"
-  ? "Listening... speak naturally to Maahi"
-  : (maahiChatState.orbState === "thinking"
-   ? "Maahi is thinking..."
-   : (maahiChatState.orbState === "speaking"
-    ? "Maahi is speaking..."
-    : "Tap the Orb to talk with Maahi (Hands-Free Voice)"));
+  ? (maahiChatState.handsFreeVoice ? "Live Voice ON — Speak anytime (tap Orb to close)" : "Listening... speak naturally to Maahi")
+  : (maahiChatState.orbState === "wake"
+   ? "Wake word detected — Maahi listening!"
+   : (maahiChatState.orbState === "thinking"
+    ? "Maahi is thinking..."
+    : (maahiChatState.orbState === "tool"
+     ? "Running STOCK_BOT tool..."
+     : (maahiChatState.orbState === "speaking"
+      ? "Maahi is speaking..."
+      : (maahiChatState.orbState === "done"
+       ? "Done"
+       : (maahiChatState.orbState === "error"
+        ? "Error — check details below"
+        : "Tap the Neural Orb to talk with Maahi (Hands-Free Voice)"))))));
  const micOptsHtml = (maahiChatState.micDevices || []).length
   ? maahiChatState.micDevices.map((d, idx) =>
      '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === maahiChatState.selectedMicId ? ' selected' : '') + '>' + esc(d.label || ('Microphone ' + (idx + 1))) + '</option>'
@@ -8861,12 +8918,15 @@ function renderMaahiChat(v) {
   : '<option value="">Default Microphone</option>';
  const orbHtml = maahiChatState.voiceEnabled
   ? '<div id="maahi-orb-stage" class="maahi-orb-stage">' +
-     '<button id="maahi-orb-btn" type="button" onclick="toggleMaahiOrb()" class="maahi-orb ' + esc(maahiChatState.orbState) + '" title="Tap to talk with Maahi"></button>' +
+     '<div style="position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;">' +
+      '<canvas id="maahi-orb-canvas" width="132" height="132" onclick="toggleMaahiOrb()" style="cursor:pointer;border-radius:50%;" title="Tap Neural Orb to talk with Maahi"></canvas>' +
+     '</div>' +
      '<div id="maahi-orb-status" style="font-size:12px;color:#cbd5e1;font-weight:600;">' + esc(orbLabel) + '</div>' +
      '<div style="width:200px;height:7px;border-radius:999px;background:#111827;border:1px solid #334155;overflow:hidden;"><div id="maahi-mic-meter" style="width:0%;height:100%;background:linear-gradient(90deg,#38bdf8,#ffd60a);transition:width 0.08s linear;"></div></div>' +
-     '<div style="display:flex;align-items:center;gap:6px;margin-top:2px;">' +
+     '<div style="display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap;justify-content:center;">' +
       '<span class="muted" style="font-size:11px;">Mic:</span>' +
-      '<select id="maahi-mic-select" onchange="onMaahiMicChange(this.value)" style="max-width:260px;padding:3px 8px;border-radius:6px;border:1px solid #2a2d3d;background:#0d0e14;color:#cbd5e1;font-size:11px;">' + micOptsHtml + '</select>' +
+      '<select id="maahi-mic-select" onchange="onMaahiMicChange(this.value)" style="max-width:240px;padding:3px 8px;border-radius:6px;border:1px solid #2a2d3d;background:#0d0e14;color:#cbd5e1;font-size:11px;">' + micOptsHtml + '</select>' +
+      '<button type="button" onclick="runMaahiOrbDemo()" style="padding:3px 9px;border-radius:6px;border:1px solid #2a2d3d;background:#141622;color:#93c5fd;font-size:11px;cursor:pointer;" title="Preview all 8 Neural Orb states">Orb Demo</button>' +
      '</div>' +
     '</div>'
   : '';
@@ -8874,11 +8934,12 @@ function renderMaahiChat(v) {
  return '<div class="card" style="display:flex;flex-direction:column;gap:12px;min-height:520px;">' +
   '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #1f2230;padding-bottom:10px;">' +
    '<div>' +
-    '<div style="font-size:15px;font-weight:700;color:#ffd60a;">Maahi — Autonomous Trading &amp; Research Assistant</div>' +
-    '<div class="muted" style="font-size:12px;">Connected to STOCK_BOT Orchestrator • Authority: OBSERVATION_ONLY (Live broker locked)</div>' +
+    '<div style="font-size:15px;font-weight:700;color:#ffd60a;">Maahi — Autonomous Trading &amp; Research HUD</div>' +
+    '<div class="muted" style="font-size:12px;">STOCK_BOT Orchestrator • Neural Voice • 🛡️ Privacy Shield (Secrets Redacted) • OBSERVATION_ONLY</div>' +
    '</div>' +
    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
     '<button id="maahi-voice-toggle" type="button" onclick="toggleMaahiVoice()" style="padding:6px 12px;border-radius:8px;border:1px solid ' + (maahiChatState.voiceEnabled ? '#ffd60a' : '#2a2d3d') + ';background:' + (maahiChatState.voiceEnabled ? 'rgba(255,214,10,0.12)' : '#141622') + ';color:' + (maahiChatState.voiceEnabled ? '#ffd60a' : '#9ca3af') + ';font-size:12px;cursor:pointer;">🔊 Voice: ' + (maahiChatState.voiceEnabled ? 'ON' : 'OFF') + '</button>' +
+    '<button id="maahi-wake-toggle" type="button" onclick="toggleMaahiWakeWord()" style="padding:6px 12px;border-radius:8px;border:1px solid ' + (maahiChatState.wakeWordOnly ? '#38bdf8' : '#2a2d3d') + ';background:' + (maahiChatState.wakeWordOnly ? 'rgba(56,189,248,0.12)' : '#141622') + ';color:' + (maahiChatState.wakeWordOnly ? '#7dd3fc' : '#9ca3af') + ';font-size:12px;cursor:pointer;">Wake "Maahi": ' + (maahiChatState.wakeWordOnly ? 'ON' : 'OFF') + '</button>' +
     '<button id="maahi-live-toggle" type="button" onclick="toggleMaahiLiveUpdates()" style="padding:6px 12px;border-radius:8px;border:1px solid ' + (maahiChatState.liveUpdates ? '#22c55e' : '#2a2d3d') + ';background:' + (maahiChatState.liveUpdates ? 'rgba(34,197,94,0.12)' : '#141622') + ';color:' + (maahiChatState.liveUpdates ? '#86efac' : '#9ca3af') + ';font-size:12px;cursor:pointer;">Live Updates: ' + (maahiChatState.liveUpdates ? 'ON' : 'OFF') + '</button>' +
     '<button type="button" onclick="loadMaahiChatHistory(true)" style="padding:6px 12px;border-radius:8px;border:1px solid #2a2d3d;background:#141622;color:#e5e7eb;font-size:12px;cursor:pointer;">Refresh History</button>' +
    '</div>' +
@@ -8906,26 +8967,118 @@ function renderMaahiChat(v) {
 
 function setMaahiOrbState(state, statusText) {
  maahiChatState.orbState = state || "idle";
- const orb = document.getElementById("maahi-orb-btn");
- if (orb) {
-  orb.className = "maahi-orb " + maahiChatState.orbState;
- }
  const st = document.getElementById("maahi-orb-status");
  if (st) {
   if (statusText) {
    st.textContent = statusText;
   } else if (state === "listening") {
    st.textContent = maahiChatState.handsFreeVoice
-    ? "Live Voice ON — Speak anytime (tap Orb to close)"
+    ? (maahiChatState.wakeWordOnly ? 'Wake Word ON — Say "Maahi" anytime' : 'Live Voice ON — Speak anytime (tap Orb to close)')
     : "Listening... speak naturally to Maahi";
+  } else if (state === "wake") {
+   st.textContent = "Wake word detected — Maahi listening!";
   } else if (state === "thinking") {
    st.textContent = "Maahi is thinking...";
+  } else if (state === "tool") {
+   st.textContent = "Running STOCK_BOT tool...";
   } else if (state === "speaking") {
    st.textContent = "Maahi is speaking...";
+  } else if (state === "done") {
+   st.textContent = "Done";
+  } else if (state === "error") {
+   st.textContent = "Error — check details below";
   } else {
-   st.textContent = "Tap the Orb to talk with Maahi (Hands-Free Voice)";
+   st.textContent = "Tap the Neural Orb to talk with Maahi (Hands-Free Voice)";
   }
  }
+}
+
+let maahiOrbRaf = null;
+const maahiOrbParticles = Array.from({ length: 72 }, (_, i) => ({
+ angle: (i / 72) * Math.PI * 2,
+ radius: 22 + ((i * 17) % 26),
+ speed: (i % 2 === 0 ? 1 : -1) * (0.012 + (i % 5) * 0.004),
+ size: 1.4 + (i % 3) * 0.7,
+ phase: i * 0.45
+}));
+
+function startMaahiOrbLoop() {
+ if (maahiOrbRaf) return;
+ let t = 0;
+ function frame() {
+  maahiOrbRaf = requestAnimationFrame(frame);
+  const canvas = document.getElementById("maahi-orb-canvas");
+  if (!canvas || active !== "chat") return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+  ctx.clearRect(0, 0, w, h);
+  t += 0.04;
+  const st = maahiChatState.orbState || "idle";
+  const rmsBoost = st === "listening" ? Math.min(18, (maahiChatState.micRms || 0) * 600) : 0;
+
+  let c1 = "#38bdf8", c2 = "#8b5cf6", c3 = "#ffd60a";
+  let speedMul = 1.0, radiusScale = 1.0;
+  if (st === "wake") { c1 = "#22d3ee"; c2 = "#ffd60a"; speedMul = 2.6; radiusScale = 1.15; }
+  else if (st === "listening") { c1 = "#38bdf8"; c2 = "#06b6d4"; speedMul = 1.5; radiusScale = 1.0 + rmsBoost * 0.018; }
+  else if (st === "thinking") { c1 = "#a855f7"; c2 = "#38bdf8"; speedMul = 3.0; radiusScale = 0.78 + Math.sin(t * 2.4) * 0.06; }
+  else if (st === "tool") { c1 = "#ffd60a"; c2 = "#f97316"; speedMul = 2.8; radiusScale = 0.95; }
+  else if (st === "speaking") { c1 = "#ffd60a"; c2 = "#38bdf8"; speedMul = 2.2; radiusScale = 1.04 + Math.sin(t * 5.0) * 0.1; }
+  else if (st === "done") { c1 = "#10b981"; c2 = "#34d399"; speedMul = 1.4; radiusScale = 1.06; }
+  else if (st === "error") { c1 = "#ef4444"; c2 = "#f87171"; speedMul = 2.2; radiusScale = 0.96; }
+
+  const grad = ctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, 52 * radiusScale);
+  grad.addColorStop(0, c1 + "cc");
+  grad.addColorStop(0.55, c2 + "55");
+  grad.addColorStop(1, "rgba(9,10,16,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 54 * radiusScale, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (st === "tool" || st === "thinking") {
+   ctx.save();
+   ctx.strokeStyle = c1 + "aa";
+   ctx.lineWidth = 1.8;
+   ctx.beginPath();
+   ctx.arc(cx, cy, 42 * radiusScale, t * 2.2, t * 2.2 + Math.PI * 1.3);
+   ctx.stroke();
+   ctx.strokeStyle = c3 + "aa";
+   ctx.beginPath();
+   ctx.arc(cx, cy, 34 * radiusScale, -t * 2.8, -t * 2.8 + Math.PI * 1.1);
+   ctx.stroke();
+   ctx.restore();
+  }
+
+  for (const p of maahiOrbParticles) {
+   p.angle += p.speed * speedMul;
+   const r = (p.radius * radiusScale) + Math.sin(t * 1.8 + p.phase) * (st === "speaking" ? 5 : 2.5);
+   const x = cx + Math.cos(p.angle) * r;
+   const y = cy + Math.sin(p.angle) * r;
+   ctx.fillStyle = (p.phase % 2 > 1) ? c1 : c3;
+   ctx.globalAlpha = 0.55 + 0.4 * Math.sin(t + p.phase);
+   ctx.beginPath();
+   ctx.arc(x, y, p.size, 0, Math.PI * 2);
+   ctx.fill();
+  }
+  ctx.globalAlpha = 1.0;
+ }
+ frame();
+}
+
+function runMaahiOrbDemo() {
+ const states = ["idle", "wake", "listening", "thinking", "tool", "speaking", "done", "error", "idle"];
+ let i = 0;
+ const timer = setInterval(() => {
+  setMaahiOrbState(states[i]);
+  i++;
+  if (i >= states.length) clearInterval(timer);
+ }, 950);
+}
+
+function toggleMaahiWakeWord() {
+ maahiChatState.wakeWordOnly = !maahiChatState.wakeWordOnly;
+ if (active === "chat") renderView("chat");
 }
 
 function updateMaahiChatDom() {
@@ -8998,14 +9151,22 @@ async function sendMaahiMessage(overrideText) {
   const data = await res.json();
   if (!res.ok) {
    maahiChatState.error = data.error || ("Request failed (" + res.status + ")");
+   setMaahiOrbState("error");
   } else {
+   if (data.tool_used) setMaahiOrbState("tool", "Executed " + data.tool_used);
    const replyText = data.response_text || "(No response)";
+   const metaParts = [];
+   if (data.companion_source) metaParts.push(data.companion_source);
+   if (data.tool_used) metaParts.push("tool:" + data.tool_used);
+   if (data.latency_ms != null) metaParts.push(data.latency_ms + "ms");
    maahiChatState.messages.push({
     role: "assistant",
     content: replyText,
+    meta: metaParts.join(" • "),
     timestamp: new Date().toISOString()
    });
    maahiChatState.loaded = true;
+   maahiChatState.lastReplyAt = Date.now();
    speakMaahiText(replyText);
   }
  } catch (e) {
@@ -9018,12 +9179,68 @@ async function sendMaahiMessage(overrideText) {
  }
 }
 
-function speakMaahiText(text) {
- if (!maahiChatState.voiceEnabled || !("speechSynthesis" in window)) return;
+let maahiAudioPlayer = null;
+let maahiSpeakEpoch = 0;
+async function speakMaahiText(text) {
+ if (!maahiChatState.voiceEnabled) return;
+ const myEpoch = ++maahiSpeakEpoch;
+ const clean = String(text || "").replace(/[`*#📡⚡🛡️✅🔒•]+/g, " ").replace(/\s+/g, " ").trim();
+ if (!clean) return;
+ if (maahiAudioPlayer) {
+  try { maahiAudioPlayer.pause(); maahiAudioPlayer = null; } catch (e) {}
+ }
+ if ("speechSynthesis" in window) {
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+ }
+ const onDoneSpeaking = function() {
+  if (!maahiChatState.voiceEnabled || myEpoch !== maahiSpeakEpoch) {
+   setMaahiOrbState("idle");
+   return;
+  }
+  setMaahiOrbState("done");
+  setTimeout(() => {
+   if (maahiChatState.orbState === "done") setMaahiOrbState("idle");
+   if (maahiChatState.handsFreeVoice && maahiChatState.voiceEnabled && active === "chat" && !maahiChatState.listening) {
+    startMaahiListening();
+   }
+  }, 220);
+ };
+ setMaahiOrbState("speaking");
  try {
-  const clean = String(text || "").replace(/[`*#📡•]/g, "").replace(/\s+/g, " ").trim();
-  if (!clean) return;
-  window.speechSynthesis.cancel();
+  const res = await fetch("/api/voice/speak", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ text: clean })
+  });
+  if (!maahiChatState.voiceEnabled || myEpoch !== maahiSpeakEpoch) return;
+  if (res.ok) {
+   const blob = await res.blob();
+   if (!maahiChatState.voiceEnabled || myEpoch !== maahiSpeakEpoch) return;
+   const url = URL.createObjectURL(blob);
+   const audio = new Audio(url);
+   maahiAudioPlayer = audio;
+   audio.onended = function() {
+    URL.revokeObjectURL(url);
+    maahiAudioPlayer = null;
+    onDoneSpeaking();
+   };
+   audio.onerror = function() {
+    URL.revokeObjectURL(url);
+    maahiAudioPlayer = null;
+    onDoneSpeaking();
+   };
+   await audio.play();
+   return;
+  }
+ } catch (e) {}
+
+ if (!maahiChatState.voiceEnabled || myEpoch !== maahiSpeakEpoch) return;
+
+ if (!("speechSynthesis" in window)) {
+  onDoneSpeaking();
+  return;
+ }
+ try {
   const utt = new SpeechSynthesisUtterance(clean);
   utt.rate = 1.02;
   utt.pitch = 1.05;
@@ -9031,18 +9248,11 @@ function speakMaahiText(text) {
   const preferred = voices.find(v => /en-(IN|GB|US)/i.test(v.lang) && /(female|samantha|victoria|zira|google.*english|heera|neerja)/i.test(v.name))
    || voices.find(v => /en/i.test(v.lang));
   if (preferred) utt.voice = preferred;
-  utt.onstart = function() { setMaahiOrbState("speaking"); };
-  utt.onend = function() {
-   setMaahiOrbState("idle");
-   if (maahiChatState.handsFreeVoice && maahiChatState.voiceEnabled && active === "chat" && !maahiChatState.listening) {
-    setTimeout(startMaahiListening, 250);
-   }
-  };
-  utt.onerror = function() { setMaahiOrbState("idle"); };
-  setMaahiOrbState("speaking");
+  utt.onend = onDoneSpeaking;
+  utt.onerror = onDoneSpeaking;
   window.speechSynthesis.speak(utt);
  } catch (e) {
-  setMaahiOrbState("idle");
+  onDoneSpeaking();
  }
 }
 
@@ -9078,9 +9288,12 @@ function stopMaahiAudioHardware() {
 
 function toggleMaahiVoice() {
  maahiChatState.voiceEnabled = !maahiChatState.voiceEnabled;
+ try { localStorage.setItem("maahi_voice_enabled", String(maahiChatState.voiceEnabled)); } catch (e) {}
  if (!maahiChatState.voiceEnabled) {
+  maahiSpeakEpoch++;
   maahiChatState.handsFreeVoice = false;
   stopMaahiAudioHardware();
+  if (maahiAudioPlayer) { try { maahiAudioPlayer.pause(); maahiAudioPlayer.src = ""; maahiAudioPlayer = null; } catch (e) {} }
   if ("speechSynthesis" in window) {
    try { window.speechSynthesis.cancel(); } catch (e) {}
   }
@@ -9094,8 +9307,10 @@ function toggleMaahiOrb() {
   maahiChatState.voiceEnabled = true;
  }
  if (maahiChatState.listening || maahiChatState.handsFreeVoice) {
+  maahiSpeakEpoch++;
   maahiChatState.handsFreeVoice = false;
   stopMaahiAudioHardware();
+  if (maahiAudioPlayer) { try { maahiAudioPlayer.pause(); maahiAudioPlayer = null; } catch (e) {} }
   if ("speechSynthesis" in window) {
    try { window.speechSynthesis.cancel(); } catch (e) {}
   }
@@ -9160,22 +9375,38 @@ async function startMaahiListening() {
   if (maahiAudioCtx.state === "suspended") await maahiAudioCtx.resume();
 
   const source = maahiAudioCtx.createMediaStreamSource(maahiAudioStream);
+  const hpFilter = maahiAudioCtx.createBiquadFilter();
+  hpFilter.type = "highpass";
+  hpFilter.frequency.value = 140;
+  const lpFilter = maahiAudioCtx.createBiquadFilter();
+  lpFilter.type = "lowpass";
+  lpFilter.frequency.value = 3800;
   const analyser = maahiAudioCtx.createAnalyser();
   analyser.fftSize = 1024;
-  source.connect(analyser);
+  source.connect(hpFilter);
+  hpFilter.connect(lpFilter);
+  lpFilter.connect(analyser);
   const dataBuf = new Float32Array(analyser.fftSize);
 
   const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
    ? "audio/webm;codecs=opus"
    : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
   maahiRecordingChunks = [];
-  maahiMediaRecorder = mimeType ? new MediaRecorder(maahiAudioStream, { mimeType }) : new MediaRecorder(maahiAudioStream);
+  const recOpts = mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+  try {
+   maahiMediaRecorder = new MediaRecorder(maahiAudioStream, recOpts);
+  } catch (e) {
+   maahiMediaRecorder = mimeType ? new MediaRecorder(maahiAudioStream, { mimeType }) : new MediaRecorder(maahiAudioStream);
+  }
   maahiMediaRecorder.ondataavailable = function(ev) {
    if (ev.data && ev.data.size > 0) maahiRecordingChunks.push(ev.data);
   };
 
   let speechDetected = false;
   let manualFlush = false;
+  let noiseFloor = 0.003;
+  let noiseSamples = 0;
+  let speechFrames = 0;
   let lastSpeechAt = Date.now();
   const startedAt = Date.now();
   maahiMediaRecorder._triggerManualFlush = function() { manualFlush = true; };
@@ -9231,9 +9462,21 @@ async function startMaahiListening() {
     });
     const tData = await res.json();
     const transcript = String(tData.text || "").trim();
-    if (transcript) {
-     setMaahiOrbState("thinking", 'Heard: "' + transcript + '"');
-     await sendMaahiMessage(transcript);
+    const isNoiseHallucination = /^(thank you\.?|thanks for watching\.?|you\.?|\.+)$/i.test(transcript);
+    if (transcript && (!isNoiseHallucination || manualFlush)) {
+     const inFollowup = (Date.now() - (maahiChatState.lastReplyAt || 0)) < 20000;
+     const wakeMatch = transcript.match(/^(?:hey\s+|hi\s+|ok\s+)?(?:maahi|mahi)\b[,:\s]*(.*)$/i);
+     if (maahiChatState.wakeWordOnly && !wakeMatch && !inFollowup) {
+      setMaahiOrbState("listening", 'Heard "' + transcript + '" (say "Maahi" to activate)');
+      if (maahiChatState.handsFreeVoice && maahiChatState.voiceEnabled && active === "chat") {
+       setTimeout(startMaahiListening, 150);
+      }
+      return;
+     }
+     const finalQuery = (wakeMatch && wakeMatch[1] && wakeMatch[1].trim()) ? wakeMatch[1].trim() : transcript;
+     if (wakeMatch) setMaahiOrbState("wake", 'Wake detected: "' + finalQuery + '"');
+     else setMaahiOrbState("thinking", 'Heard: "' + finalQuery + '"');
+     await sendMaahiMessage(finalQuery);
     } else {
      if (tData.error) maahiChatState.error = tData.error;
      setMaahiOrbState("idle");
@@ -9262,17 +9505,27 @@ async function startMaahiListening() {
     if (av > peak) peak = av;
    }
    const rms = Math.sqrt(sumSq / dataBuf.length);
-   const meterEl = document.getElementById("maahi-mic-meter");
-   if (meterEl) meterEl.style.width = Math.min(100, Math.round(rms * 1600)) + "%";
    const now = Date.now();
-   if (rms > 0.003 || peak > 0.012) {
-    if (!speechDetected) {
+   if (!speechDetected && (now - startedAt) < 400) {
+    noiseSamples++;
+    noiseFloor = ((noiseFloor * (noiseSamples - 1)) + rms) / noiseSamples;
+   }
+   const threshold = Math.max(0.008, noiseFloor * 2.8);
+   const isVoiceFrame = rms > threshold || peak > Math.max(0.025, noiseFloor * 4.5);
+   maahiChatState.micRms = isVoiceFrame ? rms : 0;
+   const meterEl = document.getElementById("maahi-mic-meter");
+   if (meterEl) meterEl.style.width = Math.min(100, Math.round((isVoiceFrame ? rms : rms * 0.25) * 1600)) + "%";
+   if (isVoiceFrame) {
+    speechFrames++;
+    if (!speechDetected && speechFrames >= 2) {
      speechDetected = true;
-     setMaahiOrbState("listening", "Hearing you... speak naturally");
+     setMaahiOrbState("listening", "Hearing your voice...");
     }
     lastSpeechAt = now;
+   } else {
+    speechFrames = 0;
    }
-   if (speechDetected && (now - lastSpeechAt) > 1000) {
+   if (speechDetected && (now - lastSpeechAt) > 700) {
     try { maahiMediaRecorder.stop(); } catch (e) {}
    } else if (!speechDetected && (now - startedAt) > 7000) {
     try { maahiMediaRecorder.stop(); } catch (e) {}
@@ -9301,6 +9554,7 @@ function toggleMaahiMic() {
 
 function toggleMaahiLiveUpdates() {
  maahiChatState.liveUpdates = !maahiChatState.liveUpdates;
+ try { localStorage.setItem("maahi_live_updates", String(maahiChatState.liveUpdates)); } catch (e) {}
  const btn = document.getElementById("maahi-live-toggle");
  if (btn) {
   btn.textContent = "Live Updates: " + (maahiChatState.liveUpdates ? "ON" : "OFF");
@@ -11224,7 +11478,7 @@ function select(id){
  }
  if(id==="timeline") setTimeout(loadTimelineData,50);
  if(id==="screen") setTimeout(refreshScreenView, 50);
- if(id==="chat") setTimeout(function(){ loadMaahiChatHistory(false); updateMaahiChatDom(); }, 50);
+ if(id==="chat") setTimeout(function(){ loadMaahiChatHistory(false); updateMaahiChatDom(); startMaahiOrbLoop(); refreshMaahiMicDevices(); }, 50);
  if(id==="market") RefreshManager.fetchMarket(RefreshManager.selectedSymbol, RefreshManager.selectedTimeframe);
 }
 

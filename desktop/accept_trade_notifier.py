@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
 from threading import RLock
 import time
 from typing import Any, Callable, Mapping, Sequence
+import urllib.request
 
 from jarvis.tasks.notifications import (
     Notification,
@@ -400,6 +404,121 @@ def extract_qualified_scanner_symbols(scanner_state: Mapping[str, Any] | None) -
     return symbols
 
 
+DEFAULT_ENGAGEMENT_HISTORY_PATH = Path(".stock_bot_runtime") / "channel_engagement_history.json"
+
+
+def _load_engagement_history(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"morning_dates": [], "closing_dates": [], "used_hashes": [], "daily_counts": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {
+                "morning_dates": list(data.get("morning_dates") or []),
+                "closing_dates": list(data.get("closing_dates") or []),
+                "used_hashes": list(data.get("used_hashes") or []),
+                "daily_counts": dict(data.get("daily_counts") or {}),
+            }
+    except Exception:
+        pass
+    return {"morning_dates": [], "closing_dates": [], "used_hashes": [], "daily_counts": {}}
+
+
+def _save_engagement_history(path: Path, data: Mapping[str, Any]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
+
+
+def _content_hash(text: str) -> str:
+    return hashlib.sha256(text.strip().lower().encode("utf-8")).hexdigest()[:16]
+
+
+def fetch_internet_trading_joke(
+    used_hashes: set[str],
+    *,
+    http_get: Callable[[str], bytes] | None = None,
+) -> str | None:
+    """Fetch a fresh, non-repeating joke/sarcasm line from public internet endpoints."""
+    def _default_get(url: str) -> bytes:
+        req = urllib.request.Request(
+            url,
+            method="GET",
+            headers={"Accept": "application/json", "User-Agent": "StockBot-Engagement/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            return resp.read()
+
+    getter = http_get or _default_get
+    endpoints = (
+        "https://www.reddit.com/r/tradingmemes/hot.json?limit=15",
+        "https://www.reddit.com/r/IndianStreetBets/hot.json?limit=15",
+    )
+    for url in endpoints:
+        try:
+            raw = getter(url)
+            data = json.loads(raw.decode("utf-8", errors="ignore"))
+            children = ((data.get("data") or {}).get("children")) if isinstance(data, Mapping) else None
+            if not isinstance(children, list):
+                continue
+            for item in children:
+                post = item.get("data") if isinstance(item, Mapping) else None
+                if not isinstance(post, Mapping) or post.get("over_18"):
+                    continue
+                title = str(post.get("title") or "").strip()
+                if title and 15 <= len(title) <= 220 and _content_hash(title) not in used_hashes:
+                    return title
+        except Exception:
+            continue
+    return None
+
+
+def fetch_internet_trading_meme(
+    used_hashes: set[str],
+    *,
+    http_get: Callable[[str], bytes] | None = None,
+) -> tuple[str, str] | None:
+    """Fetch a fresh trading meme/GIF from public Reddit JSON feeds without repeating."""
+    def _default_get(url: str) -> bytes:
+        req = urllib.request.Request(
+            url,
+            method="GET",
+            headers={"Accept": "application/json", "User-Agent": "StockBot-Engagement/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            return resp.read()
+
+    getter = http_get or _default_get
+    feeds = (
+        "https://www.reddit.com/r/tradingmemes/hot.json?limit=15",
+        "https://www.reddit.com/r/IndianStreetBets/hot.json?limit=15",
+    )
+    for url in feeds:
+        try:
+            raw = getter(url)
+            data = json.loads(raw.decode("utf-8", errors="ignore"))
+            children = ((data.get("data") or {}).get("children")) if isinstance(data, Mapping) else None
+            if not isinstance(children, list):
+                continue
+            for item in children:
+                post = item.get("data") if isinstance(item, Mapping) else None
+                if not isinstance(post, Mapping) or post.get("over_18"):
+                    continue
+                title = str(post.get("title") or "").strip()
+                media_url = str(post.get("url_overridden_by_dest") or post.get("url") or "").strip()
+                if not title or len(title) > 220:
+                    continue
+                if media_url.lower().endswith(".gif") and _content_hash(media_url) not in used_hashes:
+                    return media_url, title
+        except Exception:
+            continue
+    return None
+
+
 class AcceptTradeNotifier:
     """Tracks per-symbol ACCEPT TRADE state, auto-pins qualified scanner stocks, and emits alerts."""
 
@@ -412,6 +531,9 @@ class AcceptTradeNotifier:
         min_rvol: float = 0.55,
         min_risk_reward: float = 1.25,
         strict_quality_gate: bool = True,
+        engagement_interval_seconds: float = 2100.0,
+        engagement_history_path: Path | None = None,
+        http_get: Callable[[str], bytes] | None = None,
         clock: Callable[[], float] | None = None,
         watchlist_service: Any | None = None,
     ) -> None:
@@ -421,6 +543,9 @@ class AcceptTradeNotifier:
         self._min_rvol = float(min_rvol)
         self._min_risk_reward = float(min_risk_reward)
         self._strict_quality_gate = bool(strict_quality_gate)
+        self._engagement_interval_seconds = float(engagement_interval_seconds)
+        self._history_path = Path(engagement_history_path) if engagement_history_path is not None else DEFAULT_ENGAGEMENT_HISTORY_PATH
+        self._http_get = http_get
         self._clock = clock or time.monotonic
         self._watchlist_service = watchlist_service
         self._lock = RLock()
@@ -428,12 +553,31 @@ class AcceptTradeNotifier:
         self._last_sent: dict[str, tuple[tuple[Any, ...], float]] = {}
         self._alerted_setups: dict[str, tuple[dict[str, Any], float]] = {}
         self._auto_pinned: set[tuple[str, str]] = set()
-        self._morning_update_dates: set[str] = set()
+        hist = _load_engagement_history(self._history_path)
+        self._morning_update_dates: set[str] = set(hist["morning_dates"])
+        self._closing_wrap_dates: set[str] = set(hist["closing_dates"])
+        self._used_content_hashes: set[str] = set(hist["used_hashes"])
+        self._last_channel_activity_ts: float | None = None
+        self._engagement_index_by_date: dict[str, int] = {str(k): int(v) for k, v in hist["daily_counts"].items()}
+
+    def _persist_engagement_history(self) -> None:
+        _save_engagement_history(
+            self._history_path,
+            {
+                "morning_dates": sorted(self._morning_update_dates)[-30:],
+                "closing_dates": sorted(self._closing_wrap_dates)[-30:],
+                "used_hashes": list(self._used_content_hashes)[-500:],
+                "daily_counts": dict(list(self._engagement_index_by_date.items())[-30:]),
+            },
+        )
 
     def emit_morning_update_if_due(
         self,
         market_state: Mapping[str, Any] | None,
         scanner_state: Mapping[str, Any] | None = None,
+        *,
+        charts: Mapping[str, Any] | None = None,
+        now_ist: datetime | None = None,
     ) -> Notification | None:
         """Push a once-per-day Morning Market Update when live market opens."""
         if not isinstance(market_state, Mapping):
@@ -454,7 +598,7 @@ class AcceptTradeNotifier:
         if not session_lbl:
             session_lbl = "LIVE_MARKET_OPEN"
 
-        now_ist = datetime.now(_IST)
+        now_ist = now_ist or datetime.now(_IST)
         if not (9 <= now_ist.hour <= 10 and (now_ist.hour > 9 or now_ist.minute >= 0)):
             return None
         today_key = now_ist.strftime("%Y-%m-%d")
@@ -463,26 +607,285 @@ class AcceptTradeNotifier:
             if today_key in self._morning_update_dates:
                 return None
             self._morning_update_dates.add(today_key)
+            self._last_channel_activity_ts = self._clock()
+            self._persist_engagement_history()
 
         qualified = extract_qualified_scanner_symbols(scanner_state)
-        picks_str = ", ".join(qualified) if qualified else "Scanning NSE universe..."
+        picks_str = ", ".join(qualified) if qualified else "watching the opening range settle"
         pinned = market_state.get("pinned_symbols") or []
-        pinned_str = ", ".join(str(s) for s in pinned) if pinned else "None yet"
+        pinned_str = ", ".join(str(s) for s in pinned) if pinned else "building today's radar"
 
         msg = (
-            f"📅 Date: {today_key} ({now_ist.strftime('%H:%M IST')})\n"
-            f"🏛️ Session: {session_lbl}\n"
-            f"🎯 Top Scanner Picks: {picks_str}\n"
-            f"📌 Monitored Watchlist: {pinned_str}\n\n"
-            "Automated ACCEPT TRADE alerts are active—no action needed."
+            f"☕ Good morning traders! ({today_key} · {now_ist.strftime('%H:%M IST')})\n\n"
+            f"👀 Early Radar: {picks_str}\n"
+            f"📌 Watchlist: {pinned_str}\n\n"
+            "Markets love trapping impatient entries in the first 15 minutes—let's let the dust settle. "
+            "We'll strike only when price + volume actually line up. 🎯"
         )
+        proof_png = self._render_radar_proof_png(market_state, charts)
+        meta: dict[str, Any] = {"telegram": True, "event": "morning_update", "date": today_key}
+        if proof_png:
+            meta["image_bytes"] = proof_png
         return self._notification_manager.emit(
             NotificationType.MARKET_ALERT,
             NotificationSeverity.INFO,
-            title="🌅 MORNING MARKET UPDATE — NSE LIVE",
+            title="☕ MORNING DESK CHECK-IN — NSE OPEN",
             message=msg,
             correlation_id=f"morning_update:{today_key}",
-            metadata={"telegram": True, "event": "morning_update", "date": today_key},
+            metadata=meta,
+        )
+
+    def _render_radar_proof_png(
+        self,
+        market_state: Mapping[str, Any],
+        charts: Mapping[str, Any] | None,
+    ) -> bytes | None:
+        if not isinstance(charts, Mapping):
+            return None
+        setups = market_state.get("multi_trade_setups") if isinstance(market_state.get("multi_trade_setups"), Mapping) else {}
+        chosen_sym = None
+        chosen_setup: Mapping[str, Any] = {}
+        # Prefer the highest-RVOL monitored symbol that has candle data
+        ranked: list[tuple[float, str, Mapping[str, Any]]] = []
+        for sym, s in setups.items():
+            if not isinstance(s, Mapping):
+                continue
+            c = charts.get(sym)
+            if not isinstance(c, (list, tuple)) or len(c) < 2:
+                continue
+            rv = _extract_rvol(s) or 0.0
+            ranked.append((rv, str(sym), s))
+        if ranked:
+            ranked.sort(key=lambda x: x[0], reverse=True)
+            _, chosen_sym, chosen_setup = ranked[0]
+        elif charts:
+            for sym, c in charts.items():
+                if isinstance(c, (list, tuple)) and len(c) >= 2 and "NIFTY" not in str(sym).upper():
+                    chosen_sym = str(sym)
+                    break
+        if not chosen_sym:
+            return None
+        candles = charts.get(chosen_sym)
+        if not isinstance(candles, (list, tuple)) or len(candles) < 2:
+            return None
+        try:
+            from desktop.chart_snapshot import render_trade_setup_chart_png
+
+            return render_trade_setup_chart_png(
+                chosen_sym,
+                candles,
+                direction=str(chosen_setup.get("direction") or "STAND_ASIDE"),
+                entry=_to_float(chosen_setup.get("entry")),
+                stop_loss=_to_float(chosen_setup.get("stop_loss")),
+                target_1=_to_float(chosen_setup.get("target_1")),
+                target_2=_to_float(chosen_setup.get("target_2")),
+                current_price=_to_float(chosen_setup.get("price")),
+                status=str(chosen_setup.get("setup_status") or "WATCHING LIVE"),
+            )
+        except Exception:
+            return None
+
+    def emit_channel_engagement_if_due(
+        self,
+        market_state: Mapping[str, Any] | None,
+        scanner_state: Mapping[str, Any] | None = None,
+        *,
+        charts: Mapping[str, Any] | None = None,
+        now_ist: datetime | None = None,
+    ) -> Notification | None:
+        """Keep the channel lively with witty radar updates, polls, and trading GIFs during quiet stretches."""
+        if not isinstance(market_state, Mapping):
+            return None
+
+        cur_ist = now_ist or datetime.now(_IST)
+        today_key = cur_ist.strftime("%Y-%m-%d")
+        hm = cur_ist.hour * 60 + cur_ist.minute
+
+        # End-of-day wrap-up (15:20 – 15:45 IST)
+        if 15 * 60 + 20 <= hm <= 15 * 60 + 45:
+            with self._lock:
+                if today_key in self._closing_wrap_dates:
+                    return None
+                self._closing_wrap_dates.add(today_key)
+                self._last_channel_activity_ts = self._clock()
+                self._persist_engagement_history()
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="🔔 CLOSING BELL — THAT'S A WRAP!",
+                message=(
+                    f"📊 Market closed for {today_key}.\n\n"
+                    "Whether we caught a clean move or protected our capital from a choppy trap, "
+                    "surviving to trade tomorrow is always a win. 🛡️\n\n"
+                    "Drop a 🔥 if you stayed disciplined today—see you sharp at 9:15 AM!"
+                ),
+                correlation_id=f"closing_wrap:{today_key}",
+                metadata={"telegram": True, "event": "closing_wrap", "date": today_key},
+            )
+
+        # Mid-session engagement only during active cash hours (09:30 – 15:00 IST)
+        if not (9 * 60 + 30 <= hm <= 15 * 60):
+            return None
+
+        session_lbl = str(
+            market_state.get("market_session") or market_state.get("session_status") or ""
+        ).upper()
+        if "CLOSED" in session_lbl:
+            return None
+
+        now_mono = self._clock()
+        with self._lock:
+            if self._last_channel_activity_ts is None:
+                self._last_channel_activity_ts = now_mono
+                return None
+            if (now_mono - self._last_channel_activity_ts) < self._engagement_interval_seconds:
+                return None
+            step = self._engagement_index_by_date.get(today_key, 0)
+            if step >= 10:
+                return None
+            self._engagement_index_by_date[today_key] = step + 1
+            self._last_channel_activity_ts = now_mono
+            used_snapshot = set(self._used_content_hashes)
+            self._persist_engagement_history()
+
+        setups = market_state.get("multi_trade_setups") if isinstance(market_state.get("multi_trade_setups"), Mapping) else {}
+        radar_syms: list[str] = []
+        rvol_vals: list[float] = []
+        for sym, s in setups.items():
+            if not isinstance(s, Mapping):
+                continue
+            rv = _extract_rvol(s)
+            if rv is not None:
+                rvol_vals.append(rv)
+            st = str(s.get("setup_status") or "").upper()
+            if st not in ("NO_TRADE", "BLOCKED", ""):
+                radar_syms.append(f"{sym} ({st.replace('_', ' ').lower()})")
+        avg_rvol = (sum(rvol_vals) / len(rvol_vals)) if rvol_vals else 0.25
+        radar_text = ", ".join(radar_syms[:3]) if radar_syms else "NIFTY heavyweights"
+        qualified = extract_qualified_scanner_symbols(scanner_state)
+        q_text = ", ".join(qualified) if qualified else "no clean breakout yet"
+
+        proof_png = self._render_radar_proof_png(market_state, charts)
+        proof_meta = {"image_bytes": proof_png} if proof_png else {}
+
+        slot = step % 7
+        if slot == 0:
+            live_joke = fetch_internet_trading_joke(used_snapshot, http_get=self._http_get)
+            if live_joke:
+                with self._lock:
+                    self._used_content_hashes.add(_content_hash(live_joke))
+                    self._persist_engagement_history()
+                joke_block = f"😂 {live_joke}\n\n"
+            else:
+                joke_block = f"Volume is super sleepy right now (avg RVOL ~{avg_rvol:.2f}x) 😴.\nForcing a trade here is basically donating brokerage to your broker! 💸\n\n"
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="🐢 Market Pulse & Desk Humor",
+                message=(
+                    f"{joke_block}"
+                    f"👀 On our radar: {radar_text} (avg RVOL ~{avg_rvol:.2f}x)\n"
+                    f"🎯 Scanner watch: {q_text}\n\n"
+                    "☕ Patience pays—waiting for real volume to wake up!"
+                ),
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "sarcasm_radar", **proof_meta},
+            )
+        if slot == 1:
+            live_meme = fetch_internet_trading_meme(used_snapshot, http_get=self._http_get)
+            if live_meme:
+                gif_url, caption = live_meme
+            else:
+                gifs = [
+                    ("https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif", "Me staring at 5-minute candles waiting for 1.2x volume to show up... 👀💻"),
+                    ("https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif", "Waiting for a clean breakout while the market chops sideways for 40 minutes straight. 🍿😅"),
+                    ("https://media.giphy.com/media/QMHoU66sBXqqLqYvGO/giphy.gif", "Retail traders forcing a trade in 0.20x RVOL chop: 'This is fine.' 🔥☕"),
+                ]
+                gif_url, caption = gifs[(step // 7) % len(gifs)]
+            with self._lock:
+                self._used_content_hashes.add(_content_hash(gif_url))
+                self._persist_engagement_history()
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="🎭 Desk Mood Right Now",
+                message=f"{caption}\n\n👀 Radar: {radar_text}. Stay sharp! ⚡",
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "gif", "animation_url": gif_url},
+            )
+        if slot == 2:
+            polls = [
+                {
+                    "question": "Market is playing hide & seek right now 👀 What's your move?",
+                    "options": ["🐂 Waiting for breakout", "🐻 Looking to short", "☕ Sipping chai & watching", "💀 Already overtraded"],
+                },
+                {
+                    "question": "Be honest—how's your patience holding up today? 😅",
+                    "options": ["🧘 Zen master (0 forced trades)", "👀 Hand hovering over Buy", "🛑 Waiting for bot signal", "🍿 Just watching drama"],
+                },
+            ]
+            poll_cfg = polls[(step // 7) % len(polls)]
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="📊 Quick Desk Poll",
+                message=poll_cfg["question"],
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "poll", "poll": poll_cfg},
+            )
+        if slot == 3:
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="💸 Boredom Tax Alert!",
+                message=(
+                    "The market charges a heavy fee every time you enter just because you're bored. 📉🤡\n\n"
+                    f"• Watching closely: {radar_text} 🔍\n"
+                    "• Rule: 'No Trade' is ALSO a winning position! 🛡️\n\n"
+                    "Drop a 👍 if you're still sitting patiently on your hands!"
+                ),
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "psychology"},
+            )
+        if slot == 4:
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="🔍 Live Watchlist Radar Check",
+                message=(
+                    f"🎯 Scanner Focus: {q_text}\n"
+                    f"📌 Price Action: {radar_text}\n\n"
+                    "No green light yet—we don't chase fakeouts! 🚫🪤\n"
+                    "Stay glued—the moment volume + structure align, the chart alert drops straight here. 🚀"
+                ),
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "radar_check", **proof_meta},
+            )
+        if slot == 5:
+            quiz_poll = {
+                "question": "🧠 Quick Trader Quiz: Price breaks resistance with 0.25x RVOL. What is it usually?",
+                "options": ["🪤 A classic bull trap!", "🚀 To the moon immediately", "🤷 Coin flip, skip it", "💸 Guaranteed SL hit"],
+            }
+            return self._notification_manager.emit(
+                NotificationType.MARKET_ALERT,
+                NotificationSeverity.INFO,
+                title="🧠 Trader IQ Check",
+                message=quiz_poll["question"],
+                correlation_id=f"engage:{today_key}:{step}",
+                metadata={"telegram": True, "event": "channel_engagement", "slot": "quiz_poll", "poll": quiz_poll},
+            )
+        return self._notification_manager.emit(
+            NotificationType.MARKET_ALERT,
+            NotificationSeverity.INFO,
+            title="☕ Mid-Session Chai & Capital Check",
+            message=(
+                "Half the battle in intraday trading is NOT losing money during dead hours! ⏳💰\n\n"
+                f"• Avg Market RVOL: {avg_rvol:.2f}x 📊\n"
+                f"• Radar: {radar_text} 👀\n\n"
+                "Drop a 🔥 in comments if your capital is still 100% safe today!"
+            ),
+            correlation_id=f"engage:{today_key}:{step}",
+            metadata={"telegram": True, "event": "channel_engagement", "slot": "chai_check"},
         )
 
     def get_active_alerted_setups(self) -> dict[str, dict[str, Any]]:
@@ -683,6 +1086,7 @@ class AcceptTradeNotifier:
                     metadata=notif_meta,
                 )
                 self._last_sent[sym] = (sig, now)
+                self._last_channel_activity_ts = now
                 self._alerted_setups[sym] = (
                     {
                         "symbol": sym,
