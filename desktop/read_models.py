@@ -1890,14 +1890,32 @@ def build_market_dashboard(
             m_t1, m_t2, m_t3 = None, None, None
             if m_is_confirmed and m_entry and m_sl:
                 rdist = abs(m_entry - m_sl)
+                _of_imb = abs(float((m_order_flow or {}).get("imbalance_ratio") or 0.0))
+                if m_rvol is not None and m_rvol >= 1.40 and _of_imb >= 0.25:
+                    _t1_r, _t2_r, _t3_r = 1.15, 2.50, 3.25
+                elif m_rvol is not None and m_rvol < 0.85:
+                    _t1_r, _t2_r, _t3_r = 0.60, 1.15, 1.75
+                else:
+                    _t1_r, _t2_r, _t3_r = 0.85, 1.75, 2.50
+
+                # Cap T1 just ahead of structural obstacle if one sits within 0.55R..1.80R
+                if rdist > 0 and m_ms_eval is not None:
+                    _obs = m_ms_eval.nearest_resistance if m_dir == "LONG" else m_ms_eval.nearest_support
+                    if _obs is not None:
+                        _obs_lvl = _obs.lower_boundary if m_dir == "LONG" else _obs.upper_boundary
+                        _obs_r = ((_obs_lvl - m_entry) if m_dir == "LONG" else (m_entry - _obs_lvl)) / rdist
+                        if 0.55 <= _obs_r <= 1.80:
+                            _t1_r = max(0.50, min(_t1_r, round(_obs_r * 0.90, 2)))
+                            _t2_r = max(round(_t1_r + 0.35, 2), min(_t2_r, round(_obs_r * 1.15, 2)))
+
                 if m_dir == "LONG":
-                    m_t1 = round(m_entry + 1.0 * rdist, 2)
-                    m_t2 = m_target if m_target else round(m_entry + 2.0 * rdist, 2)
-                    m_t3 = round(m_entry + 3.0 * rdist, 2)
+                    m_t1 = round(m_entry + _t1_r * rdist, 2)
+                    m_t2 = m_target if m_target else round(m_entry + _t2_r * rdist, 2)
+                    m_t3 = round(m_entry + _t3_r * rdist, 2)
                 elif m_dir == "SHORT":
-                    m_t1 = round(m_entry - 1.0 * rdist, 2)
-                    m_t2 = m_target if m_target else round(m_entry - 2.0 * rdist, 2)
-                    m_t3 = round(m_entry - 3.0 * rdist, 2)
+                    m_t1 = round(m_entry - _t1_r * rdist, 2)
+                    m_t2 = m_target if m_target else round(m_entry - _t2_r * rdist, 2)
+                    m_t3 = round(m_entry - _t3_r * rdist, 2)
 
             if m_is_confirmed and m_rr is None and m_entry and m_sl and m_t2:
                 rdist = abs(m_entry - m_sl)

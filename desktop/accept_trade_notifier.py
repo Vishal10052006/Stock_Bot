@@ -231,6 +231,30 @@ def evaluate_entry_quality_guard(
             if stretch > max_vwap_stretch_pct:
                 return False, f"Extended -{stretch * 100:.2f}% below VWAP — wait for pullback"
 
+    # 2b. Day-range exhaustion trap check (avoid shorting exact day-low / buying exact day-high)
+    if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 10 and vwap is not None and vwap > 0:
+        sess_bars = [
+            b for b in sym_candles
+            if isinstance(b, Mapping) and None not in (_to_float(b.get("high")), _to_float(b.get("low")))
+        ]
+        if len(sess_bars) >= 10:
+            latest_ts = str(sess_bars[-1].get("timestamp") or sess_bars[-1].get("time") or "")
+            latest_d = latest_ts[:10] if len(latest_ts) >= 10 and latest_ts[4:5] == "-" else ""
+            today_bars = [
+                b for b in sess_bars
+                if not latest_d or str(b.get("timestamp") or b.get("time") or "").startswith(latest_d)
+            ]
+            if len(today_bars) >= 10:
+                d_high = max(float(_to_float(b.get("high")) or 0.0) for b in today_bars)
+                d_low = min(float(_to_float(b.get("low")) or 0.0) for b in today_bars)
+                d_rng = d_high - d_low
+                if d_high > 0 and d_rng > 0 and (d_rng / d_high) >= 0.010:
+                    pos_in_rng = (ref_price - d_low) / d_rng
+                    if direction in ("SHORT", "SELL") and pos_in_rng <= 0.15 and ((vwap - ref_price) / vwap) > 0.0040:
+                        return False, "Exhausted at intraday low — wait for VWAP bounce"
+                    if direction in ("LONG", "BUY") and pos_in_rng >= 0.85 and ((ref_price - vwap) / vwap) > 0.0040:
+                        return False, "Exhausted at intraday high — wait for VWAP pullback"
+
     # 3. Benchmark NIFTY 50 intraday ceiling/floor guard (prevent buying stock into NIFTY resistance)
     if isinstance(nifty_candles, (list, tuple)) and len(nifty_candles) >= 8:
         nbars: list[tuple[float, float, float, float]] = []
@@ -260,8 +284,9 @@ def evaluate_entry_quality_guard(
                     and last_c < prev_c
                     and ((swing_high - max(b[1] for b in nbars[-3:])) / swing_high) <= 0.0025
                 )
-                if near_res or overbought_ceiling or rejecting_res or two_red_off_high:
-                    return False, "NIFTY 50 pressing/rejecting intraday resistance"
+                nifty_downtrend = len(nbars) >= 8 and last_c < nbars[-4][3] and ((swing_high - last_c) / swing_high) >= 0.0035
+                if near_res or overbought_ceiling or rejecting_res or two_red_off_high or nifty_downtrend:
+                    return False, "NIFTY 50 pressing/rejecting intraday resistance or in downtrend"
             elif direction in ("SHORT", "SELL") and swing_high > swing_low:
                 near_sup = ((last_c - swing_low) / swing_low) <= 0.0008 and ((swing_high - last_c) / swing_high) >= 0.0030
                 oversold_floor = ((last_c - swing_low) / swing_low) <= 0.0015 and ((swing_high - last_c) / swing_high) >= 0.0090
@@ -273,8 +298,9 @@ def evaluate_entry_quality_guard(
                     and last_c > prev_c
                     and ((min(b[2] for b in nbars[-3:]) - swing_low) / swing_low) <= 0.0025
                 )
-                if near_sup or oversold_floor or bouncing_sup or two_green_off_low:
-                    return False, "NIFTY 50 pressing/bouncing off intraday support"
+                nifty_uptrend = len(nbars) >= 8 and last_c > nbars[-4][3] and ((last_c - swing_low) / swing_low) >= 0.0035
+                if near_sup or oversold_floor or bouncing_sup or two_green_off_low or nifty_uptrend:
+                    return False, "NIFTY 50 pressing/bouncing off intraday support or in uptrend"
 
     # 4. Order-Flow Delta & Absorption Guard (block entries into heavy opposing absorption/delta)
     if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 2:
@@ -294,7 +320,7 @@ def is_best_trade_quality(
     setup: Mapping[str, Any] | None,
     *,
     min_rvol: float = 0.55,
-    min_risk_reward: float = 1.0,
+    min_risk_reward: float = 0.5,
     sym_candles: Sequence[Mapping[str, Any]] | None = None,
     nifty_candles: Sequence[Mapping[str, Any]] | None = None,
 ) -> bool:
@@ -333,11 +359,13 @@ def is_best_trade_quality(
             live_risk = abs(ref_price - stop_loss)
             if live_risk <= 0:
                 return False
+            if (abs(ref_price - entry) / risk) > 0.50:
+                return False
             if target_2 is not None and target_2 > 0:
                 if (abs(target_2 - ref_price) / live_risk) < min_risk_reward:
                     return False
             elif target_1 is not None and target_1 > 0:
-                if (abs(target_1 - ref_price) / live_risk) < 1.0:
+                if (abs(target_1 - ref_price) / live_risk) < min_risk_reward:
                     return False
 
     guard_ok, _reason = evaluate_entry_quality_guard(
@@ -449,12 +477,27 @@ def _content_hash(text: str) -> str:
     return hashlib.sha256(text.strip().lower().encode("utf-8")).hexdigest()[:16]
 
 
+_HINGLISH_EMOJI_POOL: tuple[str, ...] = (
+    "😂", "🤣", "😜", "🤑", "🚀", "📉", "📈", "🔥", "💥", "⚡",
+    "🎯", "🏆", "💎", "🧠", "👀", "🫡", "🤝", "🙏", "☕", "🍿",
+    "🤡", "💀", "😭", "🥹", "😤", "😎", "🤯", "🥳", "🤩", "🫶",
+    "💯", "🛑", "🚨", "⚠️", "🔔", "📊", "💹", "💰", "💸", "💳",
+    "🏦", "🐂", "🐻", "🪤", "🐢", "🐍", "🦁", "🐯", "🦉", "👑",
+    "🎉", "✨", "💫", "🌟", "💣", "🧨",
+)
+
+
+def _pick_emojis(seed: int, count: int = 3) -> list[str]:
+    n = len(_HINGLISH_EMOJI_POOL)
+    return [_HINGLISH_EMOJI_POOL[(seed * 7 + i * 13) % n] for i in range(count)]
+
+
 def fetch_internet_trading_joke(
     used_hashes: set[str],
     *,
     http_get: Callable[[str], bytes] | None = None,
 ) -> str | None:
-    """Fetch a fresh, non-repeating joke/sarcasm line from public internet endpoints."""
+    """Fetch top-upvoted viral trading joke from Reddit (prioritizing IndianStreetBets)."""
     def _default_get(url: str) -> bytes:
         req = urllib.request.Request(
             url,
@@ -466,8 +509,8 @@ def fetch_internet_trading_joke(
 
     getter = http_get or _default_get
     endpoints = (
-        "https://www.reddit.com/r/tradingmemes/hot.json?limit=15",
-        "https://www.reddit.com/r/IndianStreetBets/hot.json?limit=15",
+        "https://www.reddit.com/r/IndianStreetBets/hot.json?limit=25",
+        "https://www.reddit.com/r/tradingmemes/hot.json?limit=25",
     )
     for url in endpoints:
         try:
@@ -476,9 +519,13 @@ def fetch_internet_trading_joke(
             children = ((data.get("data") or {}).get("children")) if isinstance(data, Mapping) else None
             if not isinstance(children, list):
                 continue
-            for item in children:
-                post = item.get("data") if isinstance(item, Mapping) else None
-                if not isinstance(post, Mapping) or post.get("over_18"):
+            ranked = sorted(
+                (c.get("data") for c in children if isinstance(c, Mapping) and isinstance(c.get("data"), Mapping)),
+                key=lambda p: int(p.get("ups") or p.get("score") or 0),
+                reverse=True,
+            )
+            for post in ranked:
+                if post.get("over_18"):
                     continue
                 title = str(post.get("title") or "").strip()
                 if title and 15 <= len(title) <= 220 and _content_hash(title) not in used_hashes:
@@ -540,7 +587,7 @@ class AcceptTradeNotifier:
         cooldown_seconds: float = 300.0,
         alert_hold_seconds: float = 600.0,
         min_rvol: float = 0.55,
-        min_risk_reward: float = 1.0,
+        min_risk_reward: float = 0.5,
         strict_quality_gate: bool = True,
         engagement_interval_seconds: float = 2100.0,
         engagement_history_path: Path | None = None,
@@ -633,7 +680,8 @@ class AcceptTradeNotifier:
             "Markets love trapping impatient entries in the first 15 minutes—let's let the dust settle. "
             "We'll strike only when price + volume actually line up. 🎯"
         )
-        proof_png = self._render_radar_proof_png(market_state, charts)
+        preferred = list(qualified or []) + [str(s).upper() for s in (pinned or []) if s]
+        proof_png = self._render_radar_proof_png(market_state, charts, preferred_symbols=preferred)
         meta: dict[str, Any] = {"telegram": True, "event": "morning_update", "date": today_key}
         if proof_png:
             meta["image_bytes"] = proof_png
@@ -650,30 +698,49 @@ class AcceptTradeNotifier:
         self,
         market_state: Mapping[str, Any],
         charts: Mapping[str, Any] | None,
+        preferred_symbols: Sequence[str] | None = None,
     ) -> bytes | None:
         if not isinstance(charts, Mapping):
             return None
         setups = market_state.get("multi_trade_setups") if isinstance(market_state.get("multi_trade_setups"), Mapping) else {}
         chosen_sym = None
         chosen_setup: Mapping[str, Any] = {}
-        # Prefer the highest-RVOL monitored symbol that has candle data
-        ranked: list[tuple[float, str, Mapping[str, Any]]] = []
-        for sym, s in setups.items():
-            if not isinstance(s, Mapping):
-                continue
+
+        # 1. Strictly prefer symbols actively shown on the screen / mentioned in the message
+        candidates_order: list[str] = []
+        for s in (preferred_symbols or ()):
+            su = str(s).strip().upper()
+            if su and su not in candidates_order:
+                candidates_order.append(su)
+        focus_sym = str(market_state.get("symbol") or "").strip().upper()
+        if focus_sym and focus_sym not in candidates_order:
+            candidates_order.append(focus_sym)
+        for p in (market_state.get("pinned_symbols") or []):
+            pu = str(p).strip().upper()
+            if pu and pu not in candidates_order:
+                candidates_order.append(pu)
+
+        for sym in candidates_order:
             c = charts.get(sym)
-            if not isinstance(c, (list, tuple)) or len(c) < 2:
-                continue
-            rv = _extract_rvol(s) or 0.0
-            ranked.append((rv, str(sym), s))
-        if ranked:
-            ranked.sort(key=lambda x: x[0], reverse=True)
-            _, chosen_sym, chosen_setup = ranked[0]
-        elif charts:
-            for sym, c in charts.items():
-                if isinstance(c, (list, tuple)) and len(c) >= 2 and "NIFTY" not in str(sym).upper():
-                    chosen_sym = str(sym)
-                    break
+            if isinstance(c, (list, tuple)) and len(c) >= 2:
+                chosen_sym = sym
+                chosen_setup = setups.get(sym) if isinstance(setups.get(sym), Mapping) else {}
+                break
+
+        # 2. Fallback to highest-RVOL monitored setup only if no preferred/screen symbol had candles
+        if not chosen_sym:
+            ranked: list[tuple[float, str, Mapping[str, Any]]] = []
+            for sym, s in setups.items():
+                if not isinstance(s, Mapping):
+                    continue
+                c = charts.get(sym)
+                if not isinstance(c, (list, tuple)) or len(c) < 2:
+                    continue
+                rv = _extract_rvol(s) or 0.0
+                ranked.append((rv, str(sym), s))
+            if ranked:
+                ranked.sort(key=lambda x: x[0], reverse=True)
+                _, chosen_sym, chosen_setup = ranked[0]
         if not chosen_sym:
             return None
         candles = charts.get(chosen_sym)
@@ -762,6 +829,7 @@ class AcceptTradeNotifier:
         setups = market_state.get("multi_trade_setups") if isinstance(market_state.get("multi_trade_setups"), Mapping) else {}
         radar_syms: list[str] = []
         rvol_vals: list[float] = []
+        radar_sym_names: list[str] = []
         for sym, s in setups.items():
             if not isinstance(s, Mapping):
                 continue
@@ -771,14 +839,17 @@ class AcceptTradeNotifier:
             st = str(s.get("setup_status") or "").upper()
             if st not in ("NO_TRADE", "BLOCKED", ""):
                 radar_syms.append(f"{sym} ({st.replace('_', ' ').lower()})")
+                radar_sym_names.append(str(sym).upper())
         avg_rvol = (sum(rvol_vals) / len(rvol_vals)) if rvol_vals else 0.25
         radar_text = ", ".join(radar_syms[:3]) if radar_syms else "NIFTY heavyweights"
         qualified = extract_qualified_scanner_symbols(scanner_state)
         q_text = ", ".join(qualified) if qualified else "no clean breakout yet"
 
-        proof_png = self._render_radar_proof_png(market_state, charts)
+        preferred_eng = radar_sym_names[:3] + list(qualified or [])
+        proof_png = self._render_radar_proof_png(market_state, charts, preferred_symbols=preferred_eng)
         proof_meta = {"image_bytes": proof_png} if proof_png else {}
 
+        e1, e2, e3 = _pick_emojis(step + cur_ist.day, 3)
         slot = step % 7
         if slot == 0:
             live_joke = fetch_internet_trading_joke(used_snapshot, http_get=self._http_get)
@@ -786,18 +857,24 @@ class AcceptTradeNotifier:
                 with self._lock:
                     self._used_content_hashes.add(_content_hash(live_joke))
                     self._persist_engagement_history()
-                joke_block = f"😂 {live_joke}\n\n"
+                joke_block = f"{e1} Viral Desk Joke: {live_joke} {e2}\n\n"
             else:
-                joke_block = f"Volume is super sleepy right now (avg RVOL ~{avg_rvol:.2f}x) 😴.\nForcing a trade here is basically donating brokerage to your broker! 💸\n\n"
+                hinglish_jokes = [
+                    f"Arre bhai, volume itna slow hai (avg RVOL ~{avg_rvol:.2f}x) ki kachhua bhi overtake kar de 🐢😂 — yahan trade liya toh broker ko chai-samosa sponsor karna padega! ☕💸",
+                    f"Market aaj full 'Hum Saath Saath Hain' sideways chal raha hai (RVOL ~{avg_rvol:.2f}x) 🍿😅 — jab tak volume na aaye, ungli keyboard se door rakho bhai! 🛑🫡",
+                    f"Bina volume ke breakout pe entry lena matlab 'Aa bail mujhe maar' 🐂💥 — patience rakho, asli move aane pe bot khud bajayega alarm! 🚨🎯",
+                    f"Trader life: Subah se 5m candle dekh rahe hain jaise crush ka 'typing...' dikh raha ho 👀🤣 — par entry tabhi jab confirmation mile! 💯🚀",
+                ]
+                joke_block = hinglish_jokes[(step + cur_ist.day) % len(hinglish_jokes)] + "\n\n"
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
-                title="🐢 Market Pulse & Desk Humor",
+                title=f"{e1} Market Pulse & Hinglish Desk Humor {e3}",
                 message=(
                     f"{joke_block}"
-                    f"👀 On our radar: {radar_text} (avg RVOL ~{avg_rvol:.2f}x)\n"
+                    f"👀 Radar pe: {radar_text} (avg RVOL ~{avg_rvol:.2f}x)\n"
                     f"🎯 Scanner watch: {q_text}\n\n"
-                    "☕ Patience pays—waiting for real volume to wake up!"
+                    f"{e2} Sabar ka fal meetha hota hai bhai—real volume aane do!"
                 ),
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "sarcasm_radar", **proof_meta},
@@ -808,38 +885,38 @@ class AcceptTradeNotifier:
                 gif_url, caption = live_meme
             else:
                 gifs = [
-                    ("https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif", "Me staring at 5-minute candles waiting for 1.2x volume to show up... 👀💻"),
-                    ("https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif", "Waiting for a clean breakout while the market chops sideways for 40 minutes straight. 🍿😅"),
-                    ("https://media.giphy.com/media/QMHoU66sBXqqLqYvGO/giphy.gif", "Retail traders forcing a trade in 0.20x RVOL chop: 'This is fine.' 🔥☕"),
+                    ("https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif", f"Main subah se 5-minute candle dekh raha hoon ki kab 1.2x volume aayega... {e1}💻"),
+                    ("https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif", f"40 minute se market sideways hai aur hum log breakout ka wait kar rahe hain {e2}🍿"),
+                    ("https://media.giphy.com/media/QMHoU66sBXqqLqYvGO/giphy.gif", f"0.25x RVOL chop mein zabardasti trade lene wale traders: 'Sab theek hai bhai!' {e3}☕"),
                 ]
-                gif_url, caption = gifs[(step // 7) % len(gifs)]
+                gif_url, caption = gifs[(step + cur_ist.day) % len(gifs)]
             with self._lock:
                 self._used_content_hashes.add(_content_hash(gif_url))
                 self._persist_engagement_history()
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
-                title="🎭 Desk Mood Right Now",
-                message=f"{caption}\n\n👀 Radar: {radar_text}. Stay sharp! ⚡",
+                title=f"{e1} Desk Mood Abhi {e2}",
+                message=f"{caption}\n\n👀 Radar: {radar_text}. Alert rehna bhai log! {e3}",
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "gif", "animation_url": gif_url},
             )
         if slot == 2:
             polls = [
                 {
-                    "question": "Market is playing hide & seek right now 👀 What's your move?",
-                    "options": ["🐂 Waiting for breakout", "🐻 Looking to short", "☕ Sipping chai & watching", "💀 Already overtraded"],
+                    "question": f"Market aaj aankh-micholi khel raha hai {e1} Aapka kya plan hai bhai?",
+                    "options": ["🐂 Breakout ka wait", "🐻 Short dekh raha hoon", "☕ Chai piyo & chill karo", "💀 Overtrade ho gaya bhai"],
                 },
                 {
-                    "question": "Be honest—how's your patience holding up today? 😅",
-                    "options": ["🧘 Zen master (0 forced trades)", "👀 Hand hovering over Buy", "🛑 Waiting for bot signal", "🍿 Just watching drama"],
+                    "question": f"Sach bolna—aaj patience kaisa chal raha hai? {e2}",
+                    "options": ["🧘 Full Zen mode (0 faltu trade)", "👀 Buy button pe ungli hai", "🛑 Bot signal ka wait", "🍿 Bas market drama dekh raha"],
                 },
             ]
-            poll_cfg = polls[(step // 7) % len(polls)]
+            poll_cfg = polls[(step + cur_ist.day) % len(polls)]
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
-                title="📊 Quick Desk Poll",
+                title=f"{e1} Quick Hinglish Poll {e2}",
                 message=poll_cfg["question"],
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "poll", "poll": poll_cfg},
@@ -848,12 +925,12 @@ class AcceptTradeNotifier:
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
-                title="💸 Boredom Tax Alert!",
+                title=f"{e1} Boredom Tax Alert! {e2}",
                 message=(
-                    "The market charges a heavy fee every time you enter just because you're bored. 📉🤡\n\n"
-                    f"• Watching closely: {radar_text} 🔍\n"
-                    "• Rule: 'No Trade' is ALSO a winning position! 🛡️\n\n"
-                    "Drop a 👍 if you're still sitting patiently on your hands!"
+                    f"Boriyat mein trade lena matlab market ko free mein donation dena {e3}\n\n"
+                    f"• Radar pe nazar: {radar_text} 🔍\n"
+                    "• Golden Rule: 'No Trade' bhi ek profitable position hai! 🛡️💎\n\n"
+                    "👍 Dabao agar abhi bhi discipline ke saath wait kar rahe ho!"
                 ),
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "psychology"},
@@ -862,20 +939,20 @@ class AcceptTradeNotifier:
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
-                title="🔍 Live Watchlist Radar Check",
+                title=f"{e1} Live Watchlist Radar Check {e2}",
                 message=(
                     f"🎯 Scanner Focus: {q_text}\n"
                     f"📌 Price Action: {radar_text}\n\n"
-                    "No green light yet—we don't chase fakeouts! 🚫🪤\n"
-                    "Stay glued—the moment volume + structure align, the chart alert drops straight here. 🚀"
+                    "Abhi green light nahi hai—fakeout mein nahi fasna hai bhai! 🚫🪤\n"
+                    f"Jaise hi volume + structure match hoga, seedha chart alert aayega! {e3}"
                 ),
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "radar_check", **proof_meta},
             )
         if slot == 5:
             quiz_poll = {
-                "question": "🧠 Quick Trader Quiz: Price breaks resistance with 0.25x RVOL. What is it usually?",
-                "options": ["🪤 A classic bull trap!", "🚀 To the moon immediately", "🤷 Coin flip, skip it", "💸 Guaranteed SL hit"],
+                "question": f"{e1} Trader Quiz: Resistance toot raha hai par RVOL sirf 0.25x hai—ye kya hota hai?",
+                "options": ["🪤 Pakka bull trap hai bhai!", "🚀 Seedha moon jayega", "🤷 Coin flip, chhod do", "💸 SL hit guaranteed"],
             }
             return self._notification_manager.emit(
                 NotificationType.MARKET_ALERT,
