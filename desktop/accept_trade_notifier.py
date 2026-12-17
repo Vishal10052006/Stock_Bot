@@ -276,6 +276,17 @@ def evaluate_entry_quality_guard(
                 if near_sup or oversold_floor or bouncing_sup or two_green_off_low:
                     return False, "NIFTY 50 pressing/bouncing off intraday support"
 
+    # 4. Order-Flow Delta & Absorption Guard (block entries into heavy opposing absorption/delta)
+    if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 2:
+        try:
+            from trading.market_structure.order_flow import evaluate_order_flow_alignment
+
+            of_ok, of_reason, _flow = evaluate_order_flow_alignment(direction, sym_candles=sym_candles)
+            if not of_ok:
+                return False, of_reason
+        except Exception:
+            pass
+
     return True, None
 
 
@@ -283,7 +294,7 @@ def is_best_trade_quality(
     setup: Mapping[str, Any] | None,
     *,
     min_rvol: float = 0.55,
-    min_risk_reward: float = 1.25,
+    min_risk_reward: float = 1.0,
     sym_candles: Sequence[Mapping[str, Any]] | None = None,
     nifty_candles: Sequence[Mapping[str, Any]] | None = None,
 ) -> bool:
@@ -529,7 +540,7 @@ class AcceptTradeNotifier:
         cooldown_seconds: float = 300.0,
         alert_hold_seconds: float = 600.0,
         min_rvol: float = 0.55,
-        min_risk_reward: float = 1.25,
+        min_risk_reward: float = 1.0,
         strict_quality_gate: bool = True,
         engagement_interval_seconds: float = 2100.0,
         engagement_history_path: Path | None = None,
@@ -964,7 +975,7 @@ class AcceptTradeNotifier:
             raw_mkt_nifty = market_state.get("nifty_candles")
             if isinstance(raw_mkt_nifty, (list, tuple)):
                 nifty_candles = raw_mkt_nifty
-        if nifty_candles is None:
+        if nifty_candles is None and charts is not None:
             nifty_candles = _load_runtime_nifty_candles()
 
         with self._lock:
@@ -1023,15 +1034,19 @@ class AcceptTradeNotifier:
                 raw_candle_ts = setup.get("candle_timestamp")
                 candle_time_str = _format_ist_time(raw_candle_ts) if raw_candle_ts else None
                 decision_id = str(setup.get("decision_id") or f"ACCEPT-{sym}")
-                is_top_pick = is_best and idx == 0
+                is_scalp = rr_score < 1.25
+                is_top_pick = is_best and idx == 0 and not is_scalp
                 dir_emoji = "📈" if direction in ("LONG", "BUY") else "📉"
+                dir_tag = " (🏆 BEST TRADE)" if is_top_pick else (" (⚡ SCALP)" if is_scalp else "")
 
                 lines = [
-                    f"{dir_emoji} Direction: {direction}" + (" (🏆 BEST TRADE)" if is_top_pick else ""),
+                    f"{dir_emoji} Direction: {direction}{dir_tag}",
                     f"✅ Status: {status}",
                     f"💰 Entry: {entry_zone}",
                     f"🛑 Stop Loss: {_format_price(stop_loss)}",
                 ]
+                if is_scalp:
+                    lines.append("⚠️ SCALPING / SMALL MOVE — BE CAREFUL (Book at Target 1 & trail SL)")
                 if target_1 is not None and target_1 > 0:
                     t_line = f"🎯 Target 1: {_format_price(target_1)}"
                     if target_2 is not None and target_2 > 0:
@@ -1039,6 +1054,17 @@ class AcceptTradeNotifier:
                     lines.append(t_line)
                 rvol_text = f"{rvol_val:.2f}x" if rvol_val is not None else "N/A"
                 lines.append(f"📊 Quality: R:R 1:{rr_score:.2f}  |  RVOL {rvol_text}")
+                if isinstance(charts, Mapping):
+                    _sym_c_of = charts.get(sym)
+                    if isinstance(_sym_c_of, (list, tuple)) and len(_sym_c_of) >= 2:
+                        try:
+                            from trading.market_structure.order_flow import compute_candle_order_flow
+
+                            _of = compute_candle_order_flow(_sym_c_of)
+                            if _of.source != "UNAVAILABLE":
+                                lines.append(f"🌊 Order Flow: {_of.imbalance_ratio * 100:+.1f}% ({_of.bias})")
+                        except Exception:
+                            pass
                 lines.append(f"⏰ Alerted: {alert_time_str}")
                 if candle_time_str:
                     lines.append(f"🕯️ Candle: {candle_time_str}")

@@ -727,6 +727,43 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, market_payload)
                 return
 
+            if route == "/api/market/nifty_order_flow":
+                try:
+                    from desktop.accept_trade_notifier import _load_runtime_nifty_candles
+                    from trading.market_structure.order_flow import compute_candle_order_flow
+
+                    target_snap_path = self.snapshot_path or getattr(self.snapshot_bridge, "path", None)
+                    snap_data = None
+                    if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+                        snap_data, _ = self.snapshot_bridge.read_snapshot()
+                    elif target_snap_path is not None and Path(target_snap_path).exists():
+                        try:
+                            snap_data = json.loads(Path(target_snap_path).read_text(encoding="utf-8"))
+                        except Exception:
+                            snap_data = None
+
+                    charts_all = ((snap_data or {}).get("views") or {}).get("charts") or {}
+                    nifty_candles = (
+                        charts_all.get("NIFTY 50")
+                        or charts_all.get("NIFTY")
+                        or _load_runtime_nifty_candles()
+                        or []
+                    )
+                    of_res = compute_candle_order_flow(nifty_candles) if len(nifty_candles) >= 2 else {}
+                    of_dict = of_res.as_dict() if hasattr(of_res, "as_dict") else (of_res if isinstance(of_res, dict) else {})
+                    last_c = nifty_candles[-1] if nifty_candles else {}
+                    last_px = last_c.get("close") or last_c.get("c")
+                    self._send_json(200, {
+                        "symbol": "NIFTY 50",
+                        "price": last_px,
+                        "candles": nifty_candles[-24:],
+                        "order_flow": of_dict,
+                        "session_state": (snap_data or {}).get("session_state") or "UNKNOWN",
+                    })
+                except Exception as exc:
+                    self._send_json(200, {"symbol": "NIFTY 50", "candles": [], "order_flow": {}, "error": str(exc)})
+                return
+
             if route == "/api/market/pinned":
                 from market.monitoring_watchlist import get_monitoring_watchlist_service, get_current_session_date
                 svc = get_monitoring_watchlist_service()
@@ -4317,6 +4354,20 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": str(ve)})
                 return
 
+            if route == "/api/trading/trades/square_off_all":
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc is None:
+                    self._send_json(503, {"error": "Trade Lifecycle service unavailable"})
+                    return
+                closed = []
+                for tr in l_svc.get_active_trades():
+                    px = tr.last_observed_price or tr.actual_entry_price or tr.recommended_entry_price
+                    if px and px > 0:
+                        rec = l_svc.manual_exit(tr.trade_id, float(px), reason="MANUAL_SQUARE_OFF_ALL")
+                        closed.append(rec.to_dict())
+                self._send_json(200, {"status": "SQUARED_OFF", "closed_count": len(closed), "trades": closed})
+                return
+
             if route == "/api/trading/trades/investigate":
                 payload = self._request_json()
                 l_svc = self._get_trade_lifecycle_service()
@@ -4995,6 +5046,17 @@ if __name__ == "__main__":
                 fired = accept_notifier.process_market_state(market_dict, charts=charts_map)
                 if not fired:
                     accept_notifier.emit_channel_engagement_if_due(market_dict, scanner_payload, charts=charts_map)
+                try:
+                    from trading.lifecycle.auto_paper import process_auto_paper_lifecycle
+                    from trading.lifecycle.service import TradeLifecycleService
+
+                    auto_paper_svc = getattr(server, "_auto_paper_lifecycle_svc", None)
+                    if auto_paper_svc is None:
+                        auto_paper_svc = TradeLifecycleService()
+                        server._auto_paper_lifecycle_svc = auto_paper_svc
+                    process_auto_paper_lifecycle(market_dict, auto_paper_svc)
+                except Exception:
+                    pass
             except Exception:
                 pass
 

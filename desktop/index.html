@@ -184,8 +184,10 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 .movement-up{background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.4)}
 .movement-down{background:rgba(239,68,68,0.14);color:#ef4444;border:1px solid rgba(239,68,68,0.4)}
 .movement-flat{background:rgba(148,163,184,0.1);color:#94a3b8;border:1px solid rgba(148,163,184,0.3)}
-#sidebar-toggle-btn{display:none;background:#14151e;border:1px solid #2a2b3b;color:#ffd60a;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1}
+#sidebar-toggle-btn{display:inline-flex;align-items:center;justify-content:center;background:#14151e;border:1px solid #2a2b3b;color:#ffd60a;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1;transition:all 0.15s ease}
 #sidebar-toggle-btn:hover{background:#1f202e;border-color:#ffd60a}
+.layout.sidebar-collapsed{grid-template-columns:0 1fr}
+.layout.sidebar-collapsed nav{padding:0;border-right:none;overflow:hidden}
 #sidebar-backdrop{display:none}
 @media(max-width:860px){
   #sidebar-toggle-btn{display:inline-flex}
@@ -196,7 +198,8 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
   #sidebar-backdrop.active{display:block}
 }
 /* Stock Details & Intelligence Workspace */
-.stock-workspace-topbar{display:flex;justify-content:space-between;align-items:center;background:#0f1019;border:1px solid #1e202e;border-radius:10px;padding:12px 18px;margin-bottom:16px;flex-wrap:wrap;gap:12px}
+.stock-workspace-topbar{display:none!important}
+#market-status-card,.multi-decision-header{display:none!important}
 .back-to-screener-btn{display:inline-flex;align-items:center;gap:6px;background:#181926;border:1px solid #2a2b3b;color:#ffd60a;padding:7px 14px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;transition:all 0.15s ease}
 .back-to-screener-btn:hover{background:#232536;border-color:#ffd60a}
 .custom-search-box{display:inline-flex;align-items:center;gap:6px}
@@ -713,45 +716,46 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
   background: #04050a;
 }
 
-/* Stock Details & Intelligence Workspace: Streamlined Overview Grid */
+/* Stock Details & Intelligence Workspace: Compact Corner Overview Strip */
 #market-overview-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin-top: 8px;
-  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 auto;
+  width: fit-content;
+  max-width: 100%;
 }
 #market-overview-grid .card {
-  padding: 8px 12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 3px 8px !important;
   min-height: auto !important;
-  border-radius: 8px !important;
-  background: linear-gradient(180deg, #10121b 0%, #090a10 100%) !important;
+  border-radius: 6px !important;
+  background: rgba(16, 18, 27, 0.9) !important;
   border: 1px solid #1c1f2e !important;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.4) !important;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35) !important;
 }
 #market-overview-grid .card .label {
-  font-size: 10px !important;
+  font-size: 9px !important;
   font-weight: 700 !important;
   color: #8b94a5 !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
-  margin-bottom: 2px !important;
+  letter-spacing: 0.04em !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+#market-overview-grid .card .label::after {
+  content: ":";
 }
 #market-overview-grid .card .value {
-  font-size: 13px !important;
+  font-size: 10px !important;
   font-weight: 800 !important;
-  line-height: 1.25 !important;
-  margin-top: 2px !important;
-}
-@media (max-width: 1280px) {
-  #market-overview-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-@media (max-width: 640px) {
-  #market-overview-grid {
-    grid-template-columns: 1fr;
-  }
+  line-height: 1.2 !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
 }
 
 /* ============================================================================
@@ -1604,12 +1608,12 @@ if(!snapshot.views) snapshot.views={};
 if(!snapshot.views.observation) snapshot.views.observation=DEFAULT.views.observation;
 if(!snapshot.views.workflow) snapshot.views.workflow=DEFAULT.views.workflow;
 if(!snapshot.views.chat) snapshot.views.chat={status:"READY",messages:[]};
-const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
+const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["paper","Paper Trading"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
 const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
 
 function getInitialActiveView() {
   const rawHash = (window.location.hash || "").replace(/^#\/?/, "").split("/")[0].split("?")[0];
-  if (rawHash === "config" || rawHash === "explanation" || rawHash === "paper" || rawHash === "replay" || rawHash === "tasks" || rawHash === "live_review") {
+  if (rawHash === "config" || rawHash === "explanation" || rawHash === "replay" || rawHash === "tasks" || rawHash === "live_review") {
     try {
       if (window.location.hash !== "#scanner") {
         history.replaceState(null, "", "#scanner");
@@ -1623,7 +1627,7 @@ function getInitialActiveView() {
   }
   try {
     const stored = localStorage.getItem("stock_bot_active_tab");
-    if (stored === "config" || stored === "explanation" || stored === "paper" || stored === "replay" || stored === "tasks" || stored === "live_review") {
+    if (stored === "config" || stored === "explanation" || stored === "replay" || stored === "tasks" || stored === "live_review") {
       localStorage.removeItem("stock_bot_active_tab");
     } else if (stored && names.some(x => x[0] === stored)) {
       return stored;
@@ -1637,6 +1641,14 @@ let lastRefreshTime=new Date(),isRefreshing=false;
 const nav=document.getElementById("nav"),main=document.getElementById("main");
 
 function toggleSidebarDrawer(force) {
+  const layoutEl = document.querySelector(".layout");
+  if (window.innerWidth > 860 && layoutEl) {
+    const isCollapsed = layoutEl.classList.contains("sidebar-collapsed");
+    const nextCollapsed = force !== undefined ? !force : !isCollapsed;
+    layoutEl.classList.toggle("sidebar-collapsed", nextCollapsed);
+    try { localStorage.setItem("stock_bot_sidebar_collapsed", nextCollapsed ? "1" : "0"); } catch(e){}
+    return;
+  }
   const navEl = document.getElementById("nav");
   const bdEl = document.getElementById("sidebar-backdrop");
   if (!navEl) return;
@@ -1645,6 +1657,12 @@ function toggleSidebarDrawer(force) {
   navEl.classList.toggle("drawer-open", next);
   if (bdEl) bdEl.classList.toggle("active", next);
 }
+try {
+  if (window.innerWidth > 860 && localStorage.getItem("stock_bot_sidebar_collapsed") === "1") {
+    const _l = document.querySelector(".layout");
+    if (_l) _l.classList.add("sidebar-collapsed");
+  }
+} catch(e){}
 
 const RefreshManager = {
   activeControllers: new Map(),
@@ -3463,7 +3481,59 @@ const MultiStockDecisionManager = {
   pinnedSymbols: new Set(),
   activeFilter: "ALL",
   expandedSymbols: new Set(),
+  selectedOrderFlowSymbol: null,
+  _autoFetchedSym: null,
+  niftyOrderFlowCache: null,
   allCatalog: [],
+
+  async loadNiftyOrderFlow() {
+    try {
+      const res = await fetch("/api/market/nifty_order_flow");
+      if (!res.ok) return;
+      const data = await res.json();
+      this.niftyOrderFlowCache = data;
+      if (this.selectedOrderFlowSymbol === "NIFTY 50") {
+        const v = window.__lastMarketDashboardState;
+        const root = document.getElementById("multi-stock-decision-center-root");
+        if (v && root) {
+          const tmp = document.createElement("div");
+          tmp.innerHTML = this.renderCenterHTML(v);
+          const nextRoot = tmp.querySelector("#multi-stock-decision-center-root");
+          if (nextRoot) root.innerHTML = nextRoot.innerHTML;
+        }
+      }
+    } catch (e) {}
+  },
+
+  inspectOrderFlow(sym) {
+    const clean = String(sym || "").toUpperCase();
+    if (!clean) return;
+    this.selectedOrderFlowSymbol = clean;
+    if (clean === "NIFTY 50") {
+      this.loadNiftyOrderFlow();
+      const v = window.__lastMarketDashboardState;
+      const root = document.getElementById("multi-stock-decision-center-root");
+      if (v && root) {
+        const tmp = document.createElement("div");
+        tmp.innerHTML = this.renderCenterHTML(v);
+        const nextRoot = tmp.querySelector("#multi-stock-decision-center-root");
+        if (nextRoot) root.innerHTML = nextRoot.innerHTML;
+      }
+      return;
+    }
+    const v = window.__lastMarketDashboardState;
+    if (v && v.symbol !== clean && typeof switchMarketSymbol === "function") {
+      switchMarketSymbol(clean);
+      return;
+    }
+    const root = document.getElementById("multi-stock-decision-center-root");
+    if (v && root) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = this.renderCenterHTML(v);
+      const nextRoot = tmp.querySelector("#multi-stock-decision-center-root");
+      if (nextRoot) root.innerHTML = nextRoot.innerHTML;
+    }
+  },
   searchFilterQuery: "",
   isInitialized: false,
   currentSessionDate: null,
@@ -3683,6 +3753,9 @@ const MultiStockDecisionManager = {
   },
 
   isAcceptActive(sym, setupsMap) {
+    const mState = window.__lastMarketDashboardState || (typeof snapshot !== "undefined" && snapshot && snapshot.views && snapshot.views.market) || {};
+    const sess = String(mState.session_state || "").toUpperCase();
+    if (sess === "CLOSED" || sess === "PRE_OPEN") return false;
     const setup = (setupsMap && setupsMap[sym]) || {};
     const dir = String(setup.direction || setup.signal || "STAND_ASIDE").toUpperCase();
     const setupSt = String(setup.setup_status || "").toUpperCase();
@@ -3929,37 +4002,7 @@ const MultiStockDecisionManager = {
       if (st.includes("NO_TRADE") || st.includes("REJECTED") || st.includes("INVALID")) noTradeCount++;
     }
 
-    // Top Controls Bar
-    const controlsBar = '<div class="multi-decision-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:12px 16px;margin-bottom:14px;">' +
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
-        '<div style="display:flex;align-items:center;gap:8px;">' +
-          '<h2 style="font-size:14px;font-weight:900;color:#ffd60a;text-transform:uppercase;letter-spacing:0.04em;margin:0;">Multi-Stock Trade Decision Center</h2>' +
-          '<span class="badge badge-neutral" style="font-size:10px;">DECISION SUPPORT ONLY</span>' +
-        '</div>' +
-        '<button class="btn btn-primary" onclick="MultiStockDecisionManager.openModal()" style="padding:6px 14px;font-size:12px;background:#ffd60a;color:#000;font-weight:800;border-radius:6px;display:inline-flex;align-items:center;gap:6px;">' +
-          '<span>➕</span> <span>ADD STOCK</span>' +
-        '</button>' +
-        '<div class="multi-decision-filters" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-          '<button class="filter-chip ' + (this.activeFilter === "ALL" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'ALL\')">ALL (' + totalCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "PINNED" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'PINNED\')">★ PINNED (' + pinnedCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "LONG" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'LONG\')">🟢 LONG (' + longCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "SHORT" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'SHORT\')">🔴 SHORT (' + shortCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "WAIT" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'WAIT\')">🟡 WAIT (' + waitCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "NO_TRADE" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'NO_TRADE\')">⚪ NO TRADE (' + noTradeCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "TARGET_HIT" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'TARGET_HIT\')">🎯 TARGET HIT (' + outcomeTargetCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "SL_BREACHED" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'SL_BREACHED\')">⚠️ SL BREACHED (' + outcomeSlCount + ')</button>' +
-          '<button class="filter-chip ' + (this.activeFilter === "ACTIVE_OUTCOME" ? "active" : "") + '" onclick="MultiStockDecisionManager.setFilter(\'ACTIVE_OUTCOME\')">⚡ ACTIVE MONITOR (' + outcomeActiveCount + ')</button>' +
-        '</div>' +
-      '</div>' +
-      '<div style="display:flex;align-items:center;gap:12px;font-size:12px;color:#94a3b8;">' +
-        '<span><b>' + visibleSyms.length + '</b> of ' + totalCount + ' visible</span>' +
-        '<button class="btn" style="padding:5px 12px;font-size:11px;background:#141724;border:1px solid #232738;color:#cbd5e1;" onclick="MultiStockDecisionManager.toggleExpandAll(window.__lastMarketDashboardState ? (window.__lastMarketDashboardState.multi_trade_setups || {}) : {})">' +
-          (visibleSyms.length > 0 && visibleSyms.every(s => this.expandedSymbols.has(s)) ? '▲ Collapse All' : '▼ Expand All') +
-        '</button>' +
-      '</div>' +
-    '</div>';
-
-    // Outcome Metrics Tracker Bar
+    // Outcome Metrics Tracker values
     const outcomeMetrics = (v && v.outcome_metrics) ? v.outcome_metrics : {};
     const oTotal = outcomeMetrics.total_registered_recommendations != null ? outcomeMetrics.total_registered_recommendations : outcomeList.length;
     const oActive = outcomeMetrics.active_monitoring_count != null ? outcomeMetrics.active_monitoring_count : outcomeActiveCount;
@@ -3969,23 +4012,292 @@ const MultiStockDecisionManager = {
     const oSl = outcomeMetrics.stop_loss_breached_count != null ? outcomeMetrics.stop_loss_breached_count : outcomeSlCount;
     const oTargetsTotal = (oT1 + oT2 + oT3) > 0 ? (oT1 + oT2 + oT3) : outcomeTargetCount;
 
-    const outcomeTrackerBarHtml = '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:#090a10;border:1px solid #1c1d28;border-radius:6px;padding:8px 14px;margin-bottom:12px;font-size:11px;">' +
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
+    // Top Controls Bar (+ ADD STOCK pinned to top-right corner)
+    const controlsBar = '<div class="multi-decision-header" style="display:flex;flex-direction:column;gap:6px;background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:10px 14px;margin-bottom:12px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;">' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<h2 style="font-size:13px;font-weight:900;color:#ffd60a;text-transform:uppercase;letter-spacing:0.04em;margin:0;">Multi-Stock Trade Decision Center</h2>' +
+          '<span class="badge badge-neutral" style="font-size:9px;">DECISION SUPPORT ONLY</span>' +
+        '</div>' +
+        '<button class="btn btn-primary" onclick="MultiStockDecisionManager.openModal()" style="padding:3px 10px;font-size:10px;background:#ffd60a;color:#000;font-weight:800;border-radius:5px;display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">' +
+          '<span>+</span> <span>ADD STOCK</span>' +
+        '</button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#cbd5e1;">' +
         '<span style="color:#ffd60a;font-weight:900;letter-spacing:0.03em;">⚡ OUTCOME DETECTION ENGINE:</span>' +
         '<span>Registered: <b style="color:#ffffff;">' + oTotal + '</b></span> · ' +
         '<span>Active Monitored: <b style="color:#38bdf8;">' + oActive + '</b></span> · ' +
         '<span>Targets Hit: <b style="color:#34d399;">' + oTargetsTotal + '</b>' + (oTargetsTotal > 0 ? ' (T1:' + oT1 + ' T2:' + oT2 + ' T3:' + oT3 + ')' : '') + '</span> · ' +
-        '<span>SL Breached: <b style="color:#f87171;">' + oSl + '</b></span>' +
-      '</div>' +
-      '<div style="display:flex;align-items:center;gap:10px;">' +
+        '<span>SL Breached: <b style="color:#f87171;">' + oSl + '</b></span> · ' +
         '<span style="color:#94a3b8;">Unexecuted Rec Loss: <b style="color:#34d399;">₹0.00 (Zero)</b></span> · ' +
         '<span style="color:#ef4444;font-weight:800;">LIVE BROKER: LOCKED</span>' +
       '</div>' +
     '</div>';
 
-    // Cards Grid
-    let cardsHtml = '';
-    if (visibleSyms.length === 0) {
+    const outcomeTrackerBarHtml = '';
+
+    // 2-Column Split (50/50): Left Compact Decision Grid + Right Half-Screen Order Flow Inspector (auto-selects first stock)
+    const activeInspectSym = (this.selectedOrderFlowSymbol && (this.selectedOrderFlowSymbol === "NIFTY 50" || fullSetupsMap[this.selectedOrderFlowSymbol] || visibleSyms.includes(this.selectedOrderFlowSymbol)))
+      ? this.selectedOrderFlowSymbol
+      : (visibleSyms[0] || (v && v.symbol) || "SBIN");
+    if (activeInspectSym === "NIFTY 50" && !this.niftyOrderFlowCache) {
+      setTimeout(() => { if (typeof MultiStockDecisionManager.loadNiftyOrderFlow === "function") MultiStockDecisionManager.loadNiftyOrderFlow(); }, 10);
+    } else if (activeInspectSym !== "NIFTY 50" && v && v.symbol !== activeInspectSym && this._autoFetchedSym !== activeInspectSym) {
+      this._autoFetchedSym = activeInspectSym;
+      setTimeout(() => { if (typeof switchMarketSymbol === "function") switchMarketSymbol(activeInspectSym); }, 40);
+    }
+
+    const buildCompactCard = (sym) => {
+      const setup = fullSetupsMap[sym] || {};
+      const dir = String(setup.direction || setup.signal || "STAND ASIDE").toUpperCase().replace(/_/g, " ");
+      const setupSt = String(setup.setup_status || "WAITING_FOR_CONFIRMATION").toUpperCase();
+      const isEligible = this.isAcceptActive(sym, fullSetupsMap);
+      const isSelected = sym === activeInspectSym;
+
+      const dirColor = (dir === "SHORT" || dir === "SELL") ? "#f87171" : ((dir === "LONG" || dir === "BUY") ? "#34d399" : "#fbbf24");
+      const entryTxt = setup.entry_zone ? String(setup.entry_zone).replace(/₹/g, "") : (setup.entry != null ? Number(setup.entry).toFixed(2) : "Not approved");
+      const slTxt = setup.stop_loss != null ? Number(setup.stop_loss).toFixed(2) : "Not set";
+      const t1Txt = setup.target_1 != null ? Number(setup.target_1).toFixed(2) : "—";
+      const t2Txt = setup.target_2 != null ? Number(setup.target_2).toFixed(2) : "—";
+      const rrTxt = setup.risk_reward ? ("R:R 1:" + Number(setup.risk_reward).toFixed(2) + " · till 15:15 IST") : (setupSt.includes("WAIT") ? "Waiting for confirmation" : setupSt.toLowerCase().replace(/_/g, " "));
+
+      const topBtn = isEligible
+        ? '<button onclick="event.stopPropagation(); MultiStockDecisionManager.openAcceptModal(\'' + esc(sym) + '\')" style="width:100%;padding:7px 10px;border-radius:6px;border:none;background:#4ade80;color:#052e16;font-size:12px;font-weight:800;cursor:pointer;margin-bottom:10px;">Accept trade</button>'
+        : '<button onclick="event.stopPropagation(); MultiStockDecisionManager.showIneligibleNotice(\'' + esc(sym) + '\', \'' + esc(setupSt) + '\')" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid #2d3142;background:#262936;color:#94a3b8;font-size:12px;font-weight:700;cursor:not-allowed;margin-bottom:10px;">Locked</button>';
+
+      return '<div id="stock-card-' + esc(sym) + '" onclick="MultiStockDecisionManager.inspectOrderFlow(\'' + esc(sym) + '\')" style="cursor:pointer;background:#11131b;border:1px solid ' + (isSelected ? '#ffd60a' : (isEligible ? '#10b981' : '#222534')) + ';border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color 0.15s;">' +
+        '<div>' +
+          topBtn +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">' +
+            '<span style="font-size:13px;font-weight:800;color:#f8fafc;">' + esc(sym) + ' <span style="color:#64748b;">›</span></span>' +
+            '<button onclick="event.stopPropagation(); MultiStockDecisionManager.removeStock(\'' + esc(sym) + '\')" title="Remove ' + esc(sym) + '" style="background:transparent;border:none;color:#475569;cursor:pointer;font-size:11px;padding:0 2px;">✕</button>' +
+          '</div>' +
+          '<div style="font-size:11px;font-weight:800;color:' + dirColor + ';margin-bottom:8px;">' + esc(dir) + '</div>' +
+          '<div style="font-size:11px;line-height:1.65;color:#94a3b8;">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;"><span>Entry</span><b style="color:' + (setup.entry != null ? '#f1f5f9' : '#e2e8f0') + ';font-family:ui-monospace,monospace;">' + esc(entryTxt) + '</b></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;"><span>SL</span><b style="color:#f87171;font-family:ui-monospace,monospace;">' + esc(slTxt) + '</b></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;"><span>T1</span><b style="color:' + (setup.target_1 != null ? '#34d399' : '#64748b') + ';font-family:ui-monospace,monospace;">' + esc(t1Txt) + '</b></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:6px;"><span>T2</span><b style="color:' + (setup.target_2 != null ? '#34d399' : '#64748b') + ';font-family:ui-monospace,monospace;">' + esc(t2Txt) + '</b></div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1d202e;font-size:10px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(rrTxt) + '</div>' +
+      '</div>';
+    };
+
+    const buildEmptySlot = () => (
+      '<div onclick="MultiStockDecisionManager.openModal()" style="cursor:pointer;background:#0e1017;border:1px solid #1c1f2c;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;opacity:0.85;">' +
+        '<div>' +
+          '<button style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid #262936;background:#1f222e;color:#64748b;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:10px;">Locked</button>' +
+          '<div style="font-size:13px;font-weight:800;color:#cbd5e1;margin-bottom:2px;">Empty slot <span style="color:#64748b;">›</span></div>' +
+          '<div style="font-size:11px;color:#64748b;margin-bottom:8px;">—</div>' +
+          '<div style="font-size:11px;line-height:1.65;color:#64748b;">' +
+            '<div>Entry —</div><div>SL —</div><div>T1 —</div><div>T2 —</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1a1d28;font-size:10px;color:#64748b;">Add a stock</div>' +
+      '</div>'
+    );
+
+    const renderedCards = visibleSyms.map(buildCompactCard);
+    const targetSlots = Math.max(9, Math.ceil(Math.max(1, renderedCards.length) / 3) * 3);
+    while (renderedCards.length < targetSlots) {
+      renderedCards.push(buildEmptySlot());
+    }
+    const leftGridHtml = '<div style="flex:1 1 48%;min-width:300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-content:start;">' +
+      renderedCards.join("") +
+    '</div>';
+
+    // Right Column: 100% Real Backend Order Flow Inspector for activeInspectSym (NIFTY 50 or selected stock)
+    const isNiftyMode = activeInspectSym === "NIFTY 50";
+    const niftyData = isNiftyMode ? (this.niftyOrderFlowCache || {}) : null;
+    const ofSetup = isNiftyMode ? {} : (fullSetupsMap[activeInspectSym] || {});
+    const ofMs = ofSetup.market_structure || {};
+    const ofObj = isNiftyMode ? (niftyData.order_flow || {}) : (ofSetup.order_flow || {});
+    const sessUpper = String((v && v.session_state) || "").toUpperCase();
+    const activeCandles = isNiftyMode
+      ? (Array.isArray(niftyData.candles) ? niftyData.candles : [])
+      : ((v && v.symbol === activeInspectSym && Array.isArray(v.candles)) ? v.candles : []);
+    const hasRealCandles = activeCandles.length >= 2;
+    const isLiveCandles = hasRealCandles && sessUpper === "OPEN";
+    const basePx = isNiftyMode
+      ? Number(niftyData.price || (activeCandles.length ? (activeCandles[activeCandles.length - 1].close || activeCandles[activeCandles.length - 1].c || 0) : 0))
+      : Number(ofSetup.entry || ofSetup.price || (v && v.price) || 0);
+    const slPx = ofSetup.stop_loss != null ? Number(ofSetup.stop_loss) : null;
+    const t1Px = ofSetup.target_1 != null ? Number(ofSetup.target_1) : null;
+
+    let priceChartHtml = '';
+    let deltaChartHtml = '';
+    if (hasRealCandles) {
+      const slice = activeCandles.slice(-20);
+      const priceSeries = slice.map(c => Number(c.close != null ? c.close : (c.c != null ? c.c : basePx)));
+      const deltaSeries = slice.map(c => {
+        if (c.delta != null) return Number(c.delta);
+        if (c.buy_volume != null && c.sell_volume != null) return Number(c.buy_volume) - Number(c.sell_volume);
+        const h = Number(c.high != null ? c.high : (c.h != null ? c.h : c.close));
+        const l = Number(c.low != null ? c.low : (c.l != null ? c.l : c.close));
+        const cl = Number(c.close != null ? c.close : (c.c != null ? c.c : 0));
+        const vol = Number(c.volume != null ? c.volume : (c.v != null ? c.v : 0));
+        const rng = h - l;
+        const clv = rng > 0 ? (((cl - l) - (h - cl)) / rng) : 0;
+        return clv * vol;
+      });
+      const refs = [basePx, slPx, t1Px].filter(x => x != null && x > 0);
+      const minP = Math.min(...priceSeries, ...refs);
+      const maxP = Math.max(...priceSeries, ...refs);
+      const pSpan = (maxP - minP) || 1;
+      const mapY = (p) => 78 - ((p - minP) / pSpan) * 66;
+      const polyPts = priceSeries.map((p, i) => ((i / Math.max(1, priceSeries.length - 1)) * 320).toFixed(1) + ',' + mapY(p).toFixed(1)).join(' ');
+
+      priceChartHtml = '<svg viewBox="0 0 320 88" style="width:100%;height:92px;display:block;background:#080a10;border-radius:6px;">' +
+        (slPx ? '<line x1="0" y1="' + mapY(slPx).toFixed(1) + '" x2="320" y2="' + mapY(slPx).toFixed(1) + '" stroke="#f87171" stroke-dasharray="4 3" stroke-width="1" opacity="0.8"/>' : '') +
+        (basePx ? '<line x1="0" y1="' + mapY(basePx).toFixed(1) + '" x2="320" y2="' + mapY(basePx).toFixed(1) + '" stroke="#94a3b8" stroke-dasharray="3 3" stroke-width="1" opacity="0.6"/>' : '') +
+        (t1Px ? '<line x1="0" y1="' + mapY(t1Px).toFixed(1) + '" x2="320" y2="' + mapY(t1Px).toFixed(1) + '" stroke="#34d399" stroke-dasharray="4 3" stroke-width="1" opacity="0.8"/>' : '') +
+        '<polyline fill="none" stroke="#ffd60a" stroke-width="2" points="' + polyPts + '"/>' +
+      '</svg>';
+
+      const maxD = Math.max(1, ...deltaSeries.map(d => Math.abs(d)));
+      const bw = Math.max(6, Math.floor(280 / deltaSeries.length));
+      const deltaBarsSvg = deltaSeries.map((d, i) => {
+        const x = 4 + i * (312 / deltaSeries.length);
+        const h = Math.max(2, (Math.abs(d) / maxD) * 18);
+        const y = d >= 0 ? (22 - h) : 22;
+        return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + (d >= 0 ? '#34d399' : '#f87171') + '" />';
+      }).join('');
+      deltaChartHtml = '<svg viewBox="0 0 320 44" style="width:100%;height:46px;display:block;background:#080a10;border-radius:6px;">' +
+        '<line x1="0" y1="22" x2="320" y2="22" stroke="#262936" stroke-width="1"/>' +
+        deltaBarsSvg +
+      '</svg>';
+    } else {
+      const msg = (v && v.symbol !== activeInspectSym)
+        ? 'Click card to load real 5m candles for ' + esc(activeInspectSym) + ' from backend...'
+        : 'No real 5m candles available in backend snapshot for ' + esc(activeInspectSym) + '.';
+      priceChartHtml = '<div style="height:92px;display:flex;align-items:center;justify-content:center;background:#080a10;border-radius:6px;font-size:11px;color:#64748b;text-align:center;padding:8px;">' + msg + '</div>';
+      deltaChartHtml = '<div style="height:46px;display:flex;align-items:center;justify-content:center;background:#080a10;border-radius:6px;font-size:11px;color:#64748b;">Awaiting real candle volume delta</div>';
+    }
+
+    // Real 20-Level L2 Order Book if provided, otherwise 20-Level Real 5m Candle Flow Ladder (zero fake numbers)
+    const rawBook = ofSetup.order_book || (v && v.symbol === activeInspectSym && (v.order_book || v.depth)) || null;
+    let bookSectionTitle = 'Order book (20 levels)';
+    let obHtml = '<div style="font-size:11px;color:#64748b;background:#080a10;border-radius:6px;padding:8px 10px;">No 20-level depth or 5m candle data available yet.</div>';
+    if (rawBook && Array.isArray(rawBook.bids) && Array.isArray(rawBook.asks) && (rawBook.bids.length > 0 || rawBook.asks.length > 0)) {
+      const levels = Math.min(20, Math.max(rawBook.bids.length, rawBook.asks.length, 20));
+      let maxQty = 1;
+      for (let i = 0; i < levels; i++) {
+        const bq = Number((rawBook.bids[i] || {}).quantity || (rawBook.bids[i] || {}).qty || 0);
+        const aq = Number((rawBook.asks[i] || {}).quantity || (rawBook.asks[i] || {}).qty || 0);
+        if (bq > maxQty) maxQty = bq;
+        if (aq > maxQty) maxQty = aq;
+      }
+      const rows = [];
+      for (let i = 0; i < levels; i++) {
+        const b = rawBook.bids[i] || {};
+        const a = rawBook.asks[i] || {};
+        const bq = b.price != null ? Number(b.quantity || b.qty || 0) : 0;
+        const aq = a.price != null ? Number(a.quantity || a.qty || 0) : 0;
+        const bPct = Math.min(100, (bq / maxQty) * 100).toFixed(0);
+        const aPct = Math.min(100, (aq / maxQty) * 100).toFixed(0);
+        const bStr = b.price != null ? (bq + ' @ ' + Number(b.price).toFixed(2)) : '—';
+        const aStr = a.price != null ? (Number(a.price).toFixed(2) + ' @ ' + aq) : '—';
+        rows.push(
+          '<div style="display:grid;grid-template-columns:24px 1fr 1fr;align-items:center;gap:6px;font-family:ui-monospace,monospace;font-size:11px;padding:2px 4px;border-bottom:1px solid #131622;">' +
+            '<span style="color:#64748b;font-size:10px;">#' + (i + 1) + '</span>' +
+            '<span style="color:#34d399;background:linear-gradient(90deg,rgba(52,211,153,0.14) ' + bPct + '%,transparent ' + bPct + '%);padding:1px 4px;border-radius:3px;">' + esc(bStr) + '</span>' +
+            '<span style="color:#f87171;text-align:right;background:linear-gradient(270deg,rgba(248,113,113,0.14) ' + aPct + '%,transparent ' + aPct + '%);padding:1px 4px;border-radius:3px;">' + esc(aStr) + '</span>' +
+          '</div>'
+        );
+      }
+      obHtml = '<div style="max-height:290px;overflow-y:auto;background:#080a10;border:1px solid #1a1d2b;border-radius:6px;padding:4px 6px;">' +
+        '<div style="display:grid;grid-template-columns:24px 1fr 1fr;gap:6px;font-size:10px;color:#64748b;font-weight:700;padding:3px 4px;border-bottom:1px solid #1e2233;position:sticky;top:0;background:#080a10;"><span>LVL</span><span>BID QTY @ PX</span><span style="text-align:right;">ASK PX @ QTY</span></div>' +
+        rows.join('') +
+      '</div>';
+    } else if (hasRealCandles) {
+      bookSectionTitle = '20-Level Real 5m Flow Ladder (L2 depth not in candle feed)';
+      const last20 = activeCandles.slice(-20).reverse();
+      const maxVol = Math.max(1, ...last20.map(c => Number(c.volume != null ? c.volume : (c.v != null ? c.v : 0))));
+      const ladderRows = last20.map((c, idx) => {
+        const tsRaw = c.timestamp || c.time || c.t || '';
+        const tLabel = tsRaw ? (typeof scannerFormatIST === 'function' ? scannerFormatIST(tsRaw).slice(0, 8) : String(tsRaw).slice(11, 19)) : ('B-' + (idx + 1));
+        const cl = Number(c.close != null ? c.close : (c.c != null ? c.c : 0));
+        const h = Number(c.high != null ? c.high : (c.h != null ? c.h : cl));
+        const l = Number(c.low != null ? c.low : (c.l != null ? c.l : cl));
+        const vol = Number(c.volume != null ? c.volume : (c.v != null ? c.v : 0));
+        const rng = h - l;
+        const delta = c.delta != null ? Number(c.delta) : (c.buy_volume != null && c.sell_volume != null ? Number(c.buy_volume) - Number(c.sell_volume) : (rng > 0 ? (((cl - l) - (h - cl)) / rng) * vol : 0));
+        const isPos = delta >= 0;
+        const barPct = Math.min(100, (vol / maxVol) * 100).toFixed(0);
+        return '<div style="display:grid;grid-template-columns:24px 58px 72px 1fr 64px;align-items:center;gap:4px;font-family:ui-monospace,monospace;font-size:10.5px;padding:3px 4px;border-bottom:1px solid #131622;background:linear-gradient(90deg,' + (isPos ? 'rgba(52,211,153,0.08)' : 'rgba(248,113,113,0.08)') + ' ' + barPct + '%,transparent ' + barPct + '%);">' +
+          '<span style="color:#64748b;">' + (idx + 1) + '</span>' +
+          '<span style="color:#94a3b8;">' + esc(tLabel) + '</span>' +
+          '<span style="color:#f8fafc;font-weight:700;">' + cl.toFixed(2) + '</span>' +
+          '<span style="color:' + (isPos ? '#34d399' : '#f87171') + ';font-weight:700;text-align:right;">' + (isPos ? '+' : '') + Math.round(delta).toLocaleString('en-IN') + '</span>' +
+          '<span style="color:#94a3b8;text-align:right;">' + Math.round(vol).toLocaleString('en-IN') + '</span>' +
+        '</div>';
+      }).join('');
+      obHtml = '<div style="max-height:290px;overflow-y:auto;background:#080a10;border:1px solid #1a1d2b;border-radius:6px;padding:4px 6px;">' +
+        '<div style="display:grid;grid-template-columns:24px 58px 72px 1fr 64px;gap:4px;font-size:9.5px;color:#64748b;font-weight:700;padding:3px 4px;border-bottom:1px solid #1e2233;position:sticky;top:0;background:#080a10;"><span>#</span><span>TIME</span><span>PRICE</span><span style="text-align:right;">DELTA</span><span style="text-align:right;">VOL</span></div>' +
+        ladderRows +
+      '</div>';
+    }
+
+    const ofBias = ofObj.bias || 'NEUTRAL';
+    const ofImb = ofObj.imbalance_pct != null ? (Number(ofObj.imbalance_pct) >= 0 ? '+' : '') + Number(ofObj.imbalance_pct).toFixed(1) + '%' : '—';
+    const ofClv = ofObj.last_bar_pressure != null ? Number(ofObj.last_bar_pressure).toFixed(2) : '—';
+    const ofRvol = ofMs.relative_volume != null ? Number(ofMs.relative_volume).toFixed(2) + 'x RVOL' : (ofSetup.relative_volume != null ? Number(ofSetup.relative_volume).toFixed(2) + 'x RVOL' : 'N/A');
+    const ofNSup = ofSetup.nearest_support || ofMs.nearest_support;
+    const ofNRes = ofSetup.nearest_resistance || ofMs.nearest_resistance;
+    const srMain = ofNRes ? (Number(ofNRes.lower_boundary).toFixed(2) + '–' + Number(ofNRes.upper_boundary).toFixed(2)) : (ofNSup ? (Number(ofNSup.lower_boundary).toFixed(2) + '–' + Number(ofNSup.upper_boundary).toFixed(2)) : 'None detected');
+    const srSub = (ofNRes ? ('Minor resistance, ' + (ofMs.distance_to_resistance_pts != null ? ofMs.distance_to_resistance_pts.toFixed(2) + ' pts away. ' : '')) : '') + (ofNSup ? 'Support detected.' : 'No support detected.');
+    const diagStatus = String(ofSetup.market_structure_status || ofMs.decision_status || ofSetup.setup_status || 'STANDBY').replace(/_/g, ' ');
+    const diagText = ofSetup.market_structure_explanation || ofMs.explanation || 'Consolidation phase. Monitoring order flow.';
+    const feedPillLabel = isLiveCandles ? 'LIVE · 5m' : (hasRealCandles ? 'REFERENCE · 5m' : 'NO CANDLES');
+    const feedPillStyle = isLiveCandles ? 'rgba(52,211,153,0.15);color:#34d399' : (hasRealCandles ? 'rgba(251,191,36,0.15);color:#fbbf24' : 'rgba(148,163,184,0.15);color:#94a3b8');
+
+    const rightInspectorHtml = '<div style="flex:1 1 48%;width:50%;min-width:340px;max-width:100%;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 110px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px;">' +
+      '<div style="background:#0d0f18;border:1px solid #1e202e;border-radius:10px;padding:12px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+            '<span style="font-size:13px;font-weight:800;color:#f8fafc;">Order flow · ' + esc(activeInspectSym) + '</span>' +
+            (!isNiftyMode ? '<button onclick="MultiStockDecisionManager.inspectOrderFlow(\'NIFTY 50\')" style="padding:1px 6px;font-size:9px;font-weight:700;border-radius:4px;border:1px solid #334155;background:#1e293b;color:#ffd60a;cursor:pointer;">NIFTY 50</button>' : '') +
+          '</div>' +
+          '<span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:4px;background:' + feedPillStyle + ';">' + feedPillLabel + '</span>' +
+        '</div>' +
+        '<div style="font-size:10px;color:#94a3b8;margin-bottom:4px;">Price (5m) · <span style="color:#f87171;">SL ' + (slPx ? slPx.toFixed(2) : '—') + '</span> · Entry ' + (basePx ? basePx.toFixed(2) : '—') + ' · <span style="color:#34d399;">T1 ' + (t1Px ? t1Px.toFixed(2) : '—') + '</span></div>' +
+        priceChartHtml +
+        '<div style="font-size:10px;color:#94a3b8;margin:8px 0 4px 0;">Delta per candle (buy − sell volume)</div>' +
+        deltaChartHtml +
+        '<div style="font-size:11px;font-weight:700;color:#cbd5e1;margin:10px 0 4px 0;">' + esc(bookSectionTitle) + '</div>' +
+        obHtml +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+        '<div style="background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:10px;">' +
+          '<div style="font-size:10px;color:#94a3b8;">Delta (5m)</div>' +
+          '<div style="font-size:15px;font-weight:800;color:' + (String(ofBias).includes('BUY') ? '#34d399' : (String(ofBias).includes('SELL') ? '#f87171' : '#f8fafc')) + ';margin:2px 0;">' + esc(ofImb) + '</div>' +
+          '<div style="font-size:10px;color:#64748b;">' + esc(ofBias) + ' · CLV ' + esc(ofClv) + '</div>' +
+        '</div>' +
+        '<div style="background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:10px;">' +
+          '<div style="font-size:10px;color:#94a3b8;">Volume</div>' +
+          '<div style="font-size:15px;font-weight:800;color:#34d399;margin:2px 0;">' + esc(ofRvol) + '</div>' +
+          '<div style="font-size:10px;color:#64748b;">' + esc(ofMs.volume_status || 'STANDBY') + ' · ' + esc(ofMs.first_candle_status || 'ready') + '</div>' +
+        '</div>' +
+        '<div style="background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:10px;">' +
+          '<div style="font-size:10px;color:#94a3b8;">Support / Resistance</div>' +
+          '<div style="font-size:13px;font-weight:800;color:#f8fafc;margin:2px 0;">' + esc(srMain) + '</div>' +
+          '<div style="font-size:10px;color:#64748b;line-height:1.35;">' + esc(srSub) + '</div>' +
+        '</div>' +
+        '<div style="background:#0d0f18;border:1px solid #1e202e;border-radius:8px;padding:10px;">' +
+          '<div style="font-size:10px;color:#94a3b8;">Diagnostic</div>' +
+          '<div style="font-size:12px;font-weight:800;color:#ffd60a;margin:2px 0;">' + esc(diagStatus) + '</div>' +
+          '<div style="font-size:10px;color:#64748b;line-height:1.35;">' + esc(diagText) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+    let cardsHtml = '<div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px;">' +
+      leftGridHtml +
+      rightInspectorHtml +
+    '</div>';
+
+    if (false) {
       const isCompletelyEmpty = this.monitoredSymbols.length === 0;
       cardsHtml = '<div class="card" style="padding:36px 20px;text-align:center;color:#94a3b8;border:1px dashed #333852;margin-bottom:14px;border-radius:10px;background:#090a10;">' +
         (isCompletelyEmpty ?
@@ -3997,7 +4309,7 @@ const MultiStockDecisionManager = {
           '<div style="font-size:12px;margin-top:6px;">Select <b>ALL</b> to view active monitors or click <b>➕ ADD STOCK</b> to add new stocks.</div>'
         ) +
       '</div>';
-    } else {
+    } else if (false) {
       cardsHtml = '<div class="multi-card-grid" style="display:grid;grid-template-columns:1fr;gap:14px;">' +
         visibleSyms.map(sym => {
           const setup = fullSetupsMap[sym] || {};
@@ -4127,6 +4439,19 @@ const MultiStockDecisionManager = {
                 '<div style="margin-top:2px;"><span class="badge ' + volBadgeCls + '" style="font-size:10px;">' + esc(volStatus) + '</span> <b style="color:#ffffff;font-size:11px;">' + esc(volRvol) + '</b></div>' +
                 '<div style="font-size:10px;color:#cbd5e1;">Stage: ' + esc(ms.first_candle_status || 'STANDBY') + '</div>' +
               '</div>' +
+              (function() {
+                const of = setup.order_flow || {};
+                const ofBias = of.bias || 'NEUTRAL';
+                const ofImb = of.imbalance_pct != null ? (Number(of.imbalance_pct) >= 0 ? '+' : '') + Number(of.imbalance_pct).toFixed(1) + '%' : '—';
+                const ofClv = of.last_bar_pressure != null ? (Number(of.last_bar_pressure) >= 0 ? '+' : '') + Number(of.last_bar_pressure).toFixed(2) : '—';
+                const ofCls = ofBias === 'BUY_PRESSURE' ? 'badge-ok' : (ofBias === 'SELL_PRESSURE' ? 'badge-bad' : 'badge-muted');
+                const ofWarn = of.absorption_detected ? ' · <span style="color:#f59e0b;font-weight:700;">ABSORPTION</span>' : '';
+                return '<div style="background:#090a12;border:1px solid #171a29;border-radius:4px;padding:6px 8px;">' +
+                  '<div style="font-size:10px;color:#64748b;">Order Flow (5m Delta)</div>' +
+                  '<div style="margin-top:2px;"><span class="badge ' + ofCls + '" style="font-size:10px;">' + esc(ofBias) + '</span> <b style="color:#ffffff;font-size:11px;">' + esc(ofImb) + '</b></div>' +
+                  '<div style="font-size:10px;color:#cbd5e1;">Trigger CLV: ' + esc(ofClv) + ofWarn + '</div>' +
+                '</div>';
+              })() +
             '</div>' +
             '<div style="font-size:11px;line-height:1.4;color:#e2e8f0;background:#0d0f18;border-left:3px solid #38bdf8;padding:8px 10px;border-radius:4px;">' +
               '<b>Structural Diagnostic:</b> ' + esc(msExpl || "Market structure within normal boundaries.") +
@@ -4153,6 +4478,9 @@ const MultiStockDecisionManager = {
             '</div>';
           }
 
+          const isClosedSession = String((v && v.session_state) || "").toUpperCase() === "CLOSED";
+          const displaySetupSt = (isClosedSession && setupSt.includes("CONFIRMED")) ? "REFERENCE ONLY (MARKET CLOSED)" : setupSt;
+          const displayStatusCls = (isClosedSession && setupSt.includes("CONFIRMED")) ? "badge-neutral" : statusCls;
           const isEligible = this.isAcceptActive(sym, fullSetupsMap);
           const cardBorder = isEligible
             ? 'border:2px solid #10b981;box-shadow:0 0 20px rgba(16,185,129,0.38);'
@@ -4165,7 +4493,7 @@ const MultiStockDecisionManager = {
                 '<span style="font-size:13px;color:#94a3b8;">· ' + esc(coName) + '</span>' +
                 '<span style="font-size:15px;font-weight:800;color:#ffffff;margin-left:4px;">' + esc(pVal) + '</span>' +
                 '<span class="badge ' + sigCls + '" style="font-size:11px;font-weight:900;">' + esc(dir) + '</span>' +
-                '<span class="badge ' + statusCls + '" style="font-size:11px;">' + esc(setupSt) + '</span>' +
+                '<span class="badge ' + displayStatusCls + '" style="font-size:11px;">' + esc(displaySetupSt) + '</span>' +
                 (isEligible ? '<span class="badge" style="background:rgba(16,185,129,0.22);color:#34d399;border:1px solid #10b981;font-weight:900;font-size:11px;display:inline-flex;align-items:center;gap:4px;">⚡ CONFIRMED — READY TO ' + ((dir === 'SHORT' || dir === 'SELL') ? 'SELL' : 'BUY') + '</span>' : '') +
                 outcomeBadgeHtml +
               '</div>' +
@@ -4210,7 +4538,6 @@ const MultiStockDecisionManager = {
         controlsBar +
         outcomeTrackerBarHtml +
         cardsHtml +
-        lifecyclePanelHtml +
       '</div>' +
     '</div>';
   },
@@ -5490,15 +5817,14 @@ function renderMarketDashboard(v){
   const mStatusReasons = (Array.isArray(v.market_status_reasons) && v.market_status_reasons.length > 0) ? v.market_status_reasons : [defaultStatusReason];
   const mStatusCls = "status-" + mStatus.toLowerCase().replace(/_/g, "-");
 
-  const statusCard = '<div class="card" id="market-status-card" style="margin-top:14px;">' +
-    '<div class="section-title">' +
+  const statusCard = '<div class="card" id="market-status-card" style="margin-top:8px;padding:10px 16px;">' +
+    '<div class="section-title" style="flex-wrap:wrap;gap:10px;margin-bottom:0;">' +
       '<h2 style="font-size:14px;font-weight:800;color:#ffd60a;text-transform:uppercase;letter-spacing:0.04em;">Current Market Status &amp; Directional Synthesis</h2>' +
-      '<span class="status-pill-large ' + mStatusCls + '">● ' + esc(mStatus) + '</span>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">' +
+        topOverviewGrid +
+        '<span class="status-pill-large ' + mStatusCls + '">● ' + esc(mStatus) + '</span>' +
+      '</div>' +
     '</div>' +
-    '<p class="muted" style="font-size:12px;margin:6px 0 10px 0;">Deterministic synthesis combining moving averages, momentum oscillators, volume expansion, and exchange session constraints.</p>' +
-    '<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.6;color:#cbd5e1;">' +
-      mStatusReasons.map(r => '<li>' + esc(r) + '</li>').join("") +
-    '</ul>' +
   '</div>';
 
   // Section 5: Multi-Stock Trade Decision Center (Production-grade Multi-Stock Decision Center)
@@ -5624,8 +5950,10 @@ function renderMarketDashboard(v){
 
   return '<div id="market-dashboard-view">' +
     topControls +
-    '<div id="market-status-banner-slot">' + statusBannerHtml + '</div>' +
-    topOverviewGrid +
+    '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px;">' +
+      '<div id="market-status-banner-slot" style="flex:1 1 auto;min-width:0;">' + statusBannerHtml + '</div>' +
+      '<button class="btn btn-primary" onclick="MultiStockDecisionManager.openModal()" style="padding:4px 11px;font-size:11px;background:#ffd60a;color:#000;font-weight:800;border-radius:6px;display:inline-flex;align-items:center;gap:4px;flex-shrink:0;"><span>+</span> <span>ADD STOCK</span></button>' +
+    '</div>' +
     statusCard +
     setupCard +
     newsGateHtml +
@@ -7565,7 +7893,71 @@ function renderPaper(v){
   '• Dashboard interactions operate strictly in <b>OBSERVATION_ONLY</b> mode and can never bypass Strategy, Risk, Safety, or Execution authority.' +
  '</div>';
 
- return toolbar + banner + paperExecutionCard + liveRecsCard + postTradeMonitorCard + manifestCard + metricsGrid + diagGrid + scorecardCard + recSummaryCard + posCard + orderCard + eventsCard + safetyCard;
+ const autoPaperCard = '<div class="card" style="margin-top:14px;border:1px solid #1e3a5f;background:#0b1322;">' +
+  '<div class="section-title">' +
+   '<h2>⚡ Auto-Paper Execution &amp; SL/Target Square-Off</h2>' +
+   '<div style="display:flex;gap:8px;align-items:center;">' +
+    '<span class="badge badge-approved">AUTO-PAPER: ACTIVE (ENTRY / SL / T1 / 15:15 SQ-OFF)</span>' +
+    '<button class="btn" style="padding:4px 10px;font-size:11px;background:#991b1b;border-color:#ef4444;color:#fff;" onclick="squareOffAllPaperTrades()">Square Off All</button>' +
+    '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="loadAutoPaperTrades()">↻ Sync</button>' +
+   '</div>' +
+  '</div>' +
+  '<div id="paper-auto-lifecycle-slot" style="font-size:12px;color:#94a3b8;margin-top:8px;">Loading active &amp; closed paper trades...</div>' +
+ '</div>';
+
+ setTimeout(function(){ if(typeof loadAutoPaperTrades === "function") loadAutoPaperTrades(); }, 10);
+
+ return toolbar + banner + autoPaperCard + paperExecutionCard + liveRecsCard + postTradeMonitorCard + manifestCard + metricsGrid + diagGrid + scorecardCard + recSummaryCard + posCard + orderCard + eventsCard + safetyCard;
+}
+
+async function loadAutoPaperTrades() {
+ const el = document.getElementById("paper-auto-lifecycle-slot");
+ if (!el) return;
+ try {
+  const [actRes, histRes, perfRes] = await Promise.all([
+   fetch("/api/trading/trades/active").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/trading/trades/history").then(r => r.ok ? r.json() : {}).catch(() => ({})),
+   fetch("/api/trading/trades/performance").then(r => r.ok ? r.json() : {}).catch(() => ({}))
+  ]);
+  const active = Array.isArray(actRes.active_trades) ? actRes.active_trades : [];
+  const closed = Array.isArray(histRes.closed_trades) ? histRes.closed_trades : [];
+  const activeHtml = active.length
+   ? active.map(t => {
+      const px = Number(t.last_observed_price || t.actual_entry_price || 0);
+      return '<div class="row" style="align-items:center;">' +
+       '<span><b style="color:#ffd60a;">' + esc(t.symbol) + '</b> · ' + esc(t.direction) + ' · Qty ' + esc(t.actual_quantity) + ' @ ₹' + Number(t.actual_entry_price || 0).toFixed(2) + ' · SL <span style="color:#f87171;">₹' + Number(t.stop_loss || 0).toFixed(2) + '</span> · T1 <span style="color:#34d399;">₹' + Number(t.target_1 || 0).toFixed(2) + '</span></span>' +
+       '<span style="display:flex;align-items:center;gap:8px;"><span>LTP: ₹' + px.toFixed(2) + '</span><button class="btn" style="padding:3px 9px;font-size:11px;background:#7f1d1d;border-color:#ef4444;color:#fff;" onclick="squareOffPaperTrade(\'' + esc(t.trade_id) + '\',' + px + ')">Square Off</button></span>' +
+      '</div>';
+     }).join("")
+   : '<p class="muted">No active paper positions right now. Confirmed setups during live market hours auto-execute here.</p>';
+
+  const closedHtml = closed.slice(0, 6).map(t =>
+   '<div class="row"><span><b>' + esc(t.symbol) + '</b> (' + esc(t.direction) + ') · ' + esc(t.current_trade_status) + '</span><span style="color:' + (Number(t.realized_pnl || 0) >= 0 ? '#34d399' : '#f87171') + ';font-weight:700;">₹' + Number(t.realized_pnl || 0).toFixed(2) + '</span></div>'
+  ).join("");
+
+  el.innerHTML = '<div style="margin-bottom:8px;"><b>Active Paper Positions (' + active.length + ')</b></div>' + activeHtml +
+   (closedHtml ? '<div style="margin:12px 0 6px 0;"><b>Recent Closed Paper Trades (' + closed.length + ')</b> · Net P&amp;L: ₹' + Number(perfRes.net_realized_pnl || 0).toFixed(2) + '</div>' + closedHtml : '');
+ } catch (e) {
+  el.innerHTML = '<span class="warn">Unable to load paper trades: ' + esc(e.message || e) + '</span>';
+ }
+}
+
+async function squareOffPaperTrade(tradeId, exitPrice) {
+ try {
+  await fetch("/api/trading/trades/exit", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({trade_id: tradeId, exit_price: exitPrice, reason: "MANUAL_SQUARE_OFF"})
+  });
+  loadAutoPaperTrades();
+ } catch (e) {}
+}
+
+async function squareOffAllPaperTrades() {
+ try {
+  await fetch("/api/trading/trades/square_off_all", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  loadAutoPaperTrades();
+ } catch (e) {}
 }
 
 function renderRisk(v) {
@@ -11453,7 +11845,7 @@ async function acknowledgeLiveRecommendation(recId) {
 }
 
 function select(id){
- if(id === "config" || id === "explanation" || id === "paper" || id === "replay" || id === "tasks" || id === "live_review" || !names.some(x => x[0] === id)) {
+ if(id === "config" || id === "explanation" || id === "replay" || id === "tasks" || id === "live_review" || !names.some(x => x[0] === id)) {
   id = names[0] ? names[0][0] : "scanner";
  }
  if(window.innerWidth <= 860) toggleSidebarDrawer(false);
@@ -12538,7 +12930,7 @@ setInterval(refreshSnapshot,5000);
 select(active);
 window.addEventListener("hashchange", () => {
  const hash = (window.location.hash || "").replace(/^#\/?/, "").split("/")[0].split("?")[0];
- if (hash === "config" || hash === "explanation" || hash === "paper" || hash === "replay" || hash === "tasks" || hash === "live_review") {
+ if (hash === "config" || hash === "explanation" || hash === "replay" || hash === "tasks" || hash === "live_review") {
   select(names[0] ? names[0][0] : "scanner");
   return;
  }

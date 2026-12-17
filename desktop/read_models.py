@@ -1718,6 +1718,13 @@ def build_market_dashboard(
         "risk_gate_decision": "WARN (RESTRICTED)" if news_risk_data.get("risk_gate_status") == "WARN" else ("APPROVED" if is_confirmed else "WAIT / STANDBY"),
         "market_structure": ms_eval.to_dict() if ms_eval else {},
         "market_structure_status": ms_eval.decision_status.value if ms_eval else "UNAVAILABLE",
+        "order_flow": (
+            __import__("trading.market_structure.order_flow", fromlist=["compute_candle_order_flow"])
+            .compute_candle_order_flow(candles_seq)
+            .as_dict()
+            if isinstance(candles_seq, (list, tuple)) and len(candles_seq) >= 2
+            else None
+        ),
         "market_structure_explanation": ms_eval.explanation if ms_eval else "",
         "nearest_support": ms_eval.nearest_support.to_dict() if (ms_eval and ms_eval.nearest_support) else None,
         "nearest_resistance": ms_eval.nearest_resistance.to_dict() if (ms_eval and ms_eval.nearest_resistance) else None,
@@ -1872,6 +1879,14 @@ def build_market_dashboard(
                 except Exception:
                     pass
 
+            m_order_flow = None
+            if isinstance(m_ch_c, list) and len(m_ch_c) >= 2:
+                try:
+                    from trading.market_structure.order_flow import compute_candle_order_flow
+                    m_order_flow = compute_candle_order_flow(m_ch_c).as_dict()
+                except Exception:
+                    m_order_flow = None
+
             m_t1, m_t2, m_t3 = None, None, None
             if m_is_confirmed and m_entry and m_sl:
                 rdist = abs(m_entry - m_sl)
@@ -1926,6 +1941,7 @@ def build_market_dashboard(
                 "is_pinned": msym in pinned_sym_set,
                 "market_structure": m_ms_eval.to_dict() if m_ms_eval else {},
                 "market_structure_status": m_ms_eval.decision_status.value if m_ms_eval else "UNAVAILABLE",
+                "order_flow": m_order_flow,
                 "market_structure_explanation": m_ms_eval.explanation if m_ms_eval else "",
                 "nearest_support": m_ms_eval.nearest_support.to_dict() if (m_ms_eval and m_ms_eval.nearest_support) else None,
                 "nearest_resistance": m_ms_eval.nearest_resistance.to_dict() if (m_ms_eval and m_ms_eval.nearest_resistance) else None,
