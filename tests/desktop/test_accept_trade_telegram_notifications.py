@@ -2184,3 +2184,65 @@ def test_dec08_tcs_vwap_extended_alert_blocked_by_default_strict_gate() -> None:
         charts={"TCS": multi_day_tcs},
     )
     assert emitted == []
+
+
+def test_scalp_1_to_1_setup_emits_with_caution_warning() -> None:
+    from desktop.accept_trade_notifier import AcceptTradeNotifier
+    from jarvis.tasks.notifications import NotificationManager
+
+    scalp_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 2700.0,
+        "stop_loss": 2685.0,
+        "target_1": 2716.0,
+        "target_2": 2716.0,
+        "risk_reward": 1.07,
+        "price": 2700.0,
+        "rvol": 1.15,
+    }
+    notifier = AcceptTradeNotifier(NotificationManager())
+    emitted = notifier.process_market_state({"multi_trade_setups": {"TCS": scalp_setup}})
+    assert len(emitted) == 1
+    assert "SCALPING / SMALL MOVE — BE CAREFUL" in emitted[0].message
+    assert "⚡ SCALP" in emitted[0].message
+    assert "BEST TRADE" not in emitted[0].message
+
+
+def test_order_flow_absorption_blocks_adverse_long_and_scores_tick_delta() -> None:
+    from desktop.accept_trade_notifier import evaluate_entry_quality_guard
+    from trading.market_structure.order_flow import compute_tick_order_flow, evaluate_order_flow_alignment
+
+    # Selling absorption on trigger bar (high upper wick, close near low -> CLV <= -0.35)
+    absorption_candles = [
+        {"open": 2700, "high": 2705, "low": 2698, "close": 2703, "volume": 1000},
+        {"open": 2703, "high": 2720, "low": 2700, "close": 2702, "volume": 5000},
+    ]
+    setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 2702.0,
+        "stop_loss": 2688.0,
+        "target_1": 2716.0,
+        "target_2": 2730.0,
+        "price": 2702.0,
+        "rvol": 1.30,
+    }
+    ok_of, reason_of = evaluate_entry_quality_guard(setup, sym_candles=absorption_candles)
+    assert ok_of is False
+    assert "Order-flow" in (reason_of or "")
+
+    # Tick-rule order flow detects net buying vs net selling ticks
+    buy_ticks = [
+        {"price": 100.0, "volume": 10},
+        {"price": 100.2, "volume": 50},
+        {"price": 100.5, "volume": 80},
+        {"price": 100.4, "volume": 10},
+        {"price": 100.8, "volume": 60},
+    ]
+    tick_snap = compute_tick_order_flow(buy_ticks)
+    assert tick_snap is not None
+    assert tick_snap.source == "TICK_RULE"
+    assert tick_snap.bias == "BUY_PRESSURE"
+    ok_tick, _, _ = evaluate_order_flow_alignment("LONG", ticks=buy_ticks)
+    assert ok_tick is True
