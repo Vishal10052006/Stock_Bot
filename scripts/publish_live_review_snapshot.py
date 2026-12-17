@@ -576,9 +576,16 @@ def setup_publisher_signal_handlers() -> None:
     atexit.register(release_publisher_lock)
 
 
+_NEWS_RISK_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
 def _get_live_news_risk(symbol: str, as_of: datetime, persist: bool = False) -> dict[str, Any]:
-    """Evaluate point-in-time news risk assessment for candidate stocks."""
+    """Evaluate point-in-time news risk assessment for candidate stocks (60s cached)."""
     global _LIVE_NEWS_GATE, _LIVE_EVENT_STORE
+    now_mono = time.monotonic()
+    cached = _NEWS_RISK_CACHE.get(symbol)
+    if not persist and cached is not None and (now_mono - cached[0]) < 60.0:
+        return dict(cached[1])
     try:
         from trading.risk.news_risk_gate import NewsRiskGate
         from research.storage.event_store import JsonlEventStore
@@ -629,6 +636,7 @@ def _get_live_news_risk(symbol: str, as_of: datetime, persist: bool = False) -> 
         res = assessment.to_dict()
         res["evaluated"] = True
         res["status"] = res.get("gate_status", "UNKNOWN")
+        _NEWS_RISK_CACHE[symbol] = (time.monotonic(), dict(res))
         return res
     except Exception as exc:
         return {
@@ -1534,6 +1542,46 @@ def _compute_stock_dynamic_probabilities(
 
 DEFAULT_CHART_UNIVERSE: tuple[str, ...] = ("ITC", "HDFCBANK", "RELIANCE", "TCS", "EICHERMOT", "INFY")
 
+NIFTY50_DYNAMIC_UNIVERSE: tuple[str, ...] = (
+    "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
+    "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL",
+    "BSE", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT",
+    "GRASIM", "HCLTECH", "HDFCBANK", "HDFCLIFE", "HEROMOTOCO",
+    "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY",
+    "ITC", "JIOFIN", "JSWSTEEL", "KOTAKBANK", "LT",
+    "M&M", "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC",
+    "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", "SBIN",
+    "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TATASTEEL", "TCS",
+    "TECHM", "TITAN", "TRENT", "ULTRACEMCO", "WIPRO",
+)
+_NIFTY50_IMAP_CACHE: dict[str, str] | None = None
+
+
+def _get_nifty50_instrument_map() -> dict[str, str]:
+    """Load NSE_EQ instrument keys for all NIFTY 50 symbols from NSE.json.gz."""
+    global _NIFTY50_IMAP_CACHE
+    if _NIFTY50_IMAP_CACHE is not None:
+        return _NIFTY50_IMAP_CACHE
+    out: dict[str, str] = {}
+    try:
+        import gzip
+        gz_path = REPO_ROOT / "data/reference/upstox/NSE.json.gz"
+        if gz_path.exists():
+            with gzip.open(gz_path, "rt", encoding="utf-8") as fh:
+                rows = json.load(fh)
+            eq = {
+                r.get("trading_symbol"): r.get("instrument_key")
+                for r in rows
+                if r.get("segment") == "NSE_EQ" and r.get("instrument_type") == "EQ"
+            }
+            for s in NIFTY50_DYNAMIC_UNIVERSE:
+                if s in eq:
+                    out[s] = eq[s]
+    except Exception:
+        pass
+    _NIFTY50_IMAP_CACHE = out
+    return out
+
 DEFAULT_SYMBOL_FALLBACKS: dict[str, dict[str, Any]] = {
     "ITC": {"ltp": 259.35, "chg": 0.0056, "sector": "NIFTY_FMCG", "sector_desc": "FMCG defensive sector"},
     "HDFCBANK": {"ltp": 713.85, "chg": 0.0127, "sector": "NIFTY_BANK", "sector_desc": "Private banking sector"},
@@ -1637,6 +1685,12 @@ def publish_snapshot(
 
     chart_symbols = tuple(raw_symbols)
 
+    # Merge full NIFTY 50 instrument keys so we can dynamically rank Top Gainers / Top Losers
+    nifty50_imap = _get_nifty50_instrument_map()
+    for n_sym, n_key in nifty50_imap.items():
+        if n_sym not in instrument_map:
+            instrument_map[n_sym] = n_key
+
     keys_to_fetch = list(instrument_map.values())
     for sym in chart_symbols:
         k = instrument_map.get(sym)
@@ -1648,6 +1702,32 @@ def publish_snapshot(
         quotes_data = fetch_live_quotes(keys_to_fetch, market_feed)
     except TypeError:
         quotes_data = fetch_live_quotes(keys_to_fetch)
+
+    # Dynamically expand universe to Top Gainers & Top Losers from NIFTY 50 when not explicitly pinned
+    if not symbols and isinstance(quotes_data, dict) and quotes_data:
+        movers: list[tuple[float, str]] = []
+        for n_sym, n_key in nifty50_imap.items():
+            q_item = quotes_data.get(n_key) or quotes_data.get(f"NSE_EQ:{n_sym}")
+            if not isinstance(q_item, dict):
+                continue
+            try:
+                lp = float(q_item.get("last_price") or 0)
+                prev_c = float(q_item.get("prev_close_price") or q_item.get("cp") or 0)
+                net_chg = float(q_item.get("net_change") or 0)
+                if prev_c <= 0 and lp > 0 and net_chg != 0:
+                    prev_c = lp - net_chg
+            except (TypeError, ValueError):
+                continue
+            if lp > 0 and prev_c > 0:
+                pct = ((lp - prev_c) / prev_c) * 100.0
+                movers.append((pct, n_sym))
+        if movers:
+            movers.sort(key=lambda x: abs(x[0]), reverse=True)
+            all_ranked = [s for _p, s in movers]
+            dynamic_syms = list(dict.fromkeys(list(raw_symbols[:1]) + all_ranked + list(raw_symbols)))
+            # Keep top 50 NIFTY stocks ranked by % move; run full heavy pipeline on top 25 movers for <15s cadence
+            raw_symbols = dynamic_syms[:25]
+            chart_symbols = tuple(raw_symbols)
 
     def get_quote_metrics(symbol: str, fallback_ltp: float, fallback_change: float = 0.0) -> tuple[float, float, bool]:
         key = instrument_map.get(symbol)
@@ -1682,11 +1762,11 @@ def publish_snapshot(
     from concurrent.futures import ThreadPoolExecutor
 
     def _fetch_sym_candles(sym: str) -> tuple[str, Any]:
-        return sym, market_feed.fetch_candles(sym, timeframe_minutes=5, lookback_days=7)
+        return sym, market_feed.fetch_candles(sym, timeframe_minutes=5, lookback_days=2)
 
     real_chart_candles: dict[str, Any] = {}
     if chart_symbols:
-        with ThreadPoolExecutor(max_workers=min(6, len(chart_symbols))) as pool:
+        with ThreadPoolExecutor(max_workers=min(16, len(chart_symbols))) as pool:
             for sym, bars in pool.map(_fetch_sym_candles, chart_symbols):
                 real_chart_candles[sym] = bars
 
@@ -2962,6 +3042,91 @@ def publish_snapshot(
         for s_name in chart_symbols
     }
 
+    # Wire Multi-Strategy StockBot (5 research-backed strategies) & BestTradeRecommender (manual-only)
+    best_overall_rec_dict: dict[str, Any] | None = None
+    try:
+        import pandas as _pd
+        from stockbot.engine import MultiStrategyStockBot
+        from stockbot.models import MarketSnapshot
+        from stockbot.recommender import BestTradeRecommender
+        from desktop.accept_trade_notifier import _load_runtime_nifty_candles
+
+        _sb_bot = MultiStrategyStockBot()
+        _sb_rec = BestTradeRecommender()
+        _nifty_bars = _load_runtime_nifty_candles(max_bars=120)
+        _peer_series = (
+            _pd.Series([float(b["close"]) for b in _nifty_bars if b.get("close") is not None], name="peer_close")
+            if _nifty_bars
+            else None
+        )
+        _sb_consensus_list = []
+        for s_name in chart_symbols:
+            _s_bars = chart_candles.get(s_name) or []
+            if len(_s_bars) < 16:
+                continue
+            _df_bars = _pd.DataFrame(_s_bars)
+            for _col in ("open", "high", "low", "close", "volume"):
+                if _col in _df_bars.columns:
+                    _df_bars[_col] = _pd.to_numeric(_df_bars[_col], errors="coerce")
+            _df_bars = _df_bars.dropna(subset=["open", "high", "low", "close", "volume"])
+            if len(_df_bars) < 16:
+                continue
+
+            _q_df = None
+            _s_key = instrument_map.get(s_name)
+            _q_raw = (quotes_data.get(_s_key) if isinstance(quotes_data, dict) and _s_key else None) or (
+                quotes_data.get(f"NSE_EQ:{s_name}") if isinstance(quotes_data, dict) else None
+            )
+            if isinstance(_q_raw, dict) and isinstance(_q_raw.get("depth"), dict):
+                _buys = _q_raw["depth"].get("buy") or []
+                _sells = _q_raw["depth"].get("sell") or []
+                if _buys and _sells:
+                    _q_rows = [
+                        {
+                            "bid": float(_buys[min(idx, len(_buys) - 1)].get("price") or 0),
+                            "ask": float(_sells[min(idx, len(_sells) - 1)].get("price") or 0),
+                            "bid_size": float(_buys[min(idx, len(_buys) - 1)].get("quantity") or 0),
+                            "ask_size": float(_sells[min(idx, len(_sells) - 1)].get("quantity") or 0),
+                        }
+                        for idx in range(min(5, max(len(_buys), len(_sells))))
+                    ]
+                    if len(_q_rows) >= 3:
+                        _q_df = _pd.DataFrame(_q_rows)
+
+            _snap = MarketSnapshot(
+                symbol=s_name,
+                bars=_df_bars,
+                peer_close=_peer_series,
+                quotes=_q_df,
+                slippage_bps=2.0,
+                commission_bps=5.0,
+            )
+            _cons = _sb_bot.evaluate(_snap)
+            _sb_consensus_list.append(_cons)
+            _sym_rec = _sb_rec.recommend(_cons)
+
+            _sig_dict = views_v1_signals.get(s_name)
+            if isinstance(_sig_dict, dict):
+                _sig_dict["stockbot_consensus"] = _cons.to_dict()
+                _sig_dict["stockbot_recommendation"] = _sym_rec.to_dict()
+                _nr_gate = (_sig_dict.get("news_risk") or {}).get("gate_status")
+                _is_news_blocked = _nr_gate in ("BLOCK", "BLOCKED") or _sig_dict.get("risk_status") in ("BLOCKED", "REJECTED")
+                if not _is_news_blocked and _sig_dict.get("signal") in (None, "WAIT", "STAND_ASIDE") and _sym_rec.action in ("BUY", "SELL"):
+                    _sig_dict["signal"] = _sym_rec.action
+                    _sig_dict["direction"] = "LONG" if _sym_rec.action == "BUY" else "SHORT"
+                    _sig_dict["setup_status"] = "CONFIRMED SETUP"
+                    _sig_dict["entry"] = _sym_rec.entry_price
+                    _sig_dict["stop_loss"] = _sym_rec.stop_loss
+                    _sig_dict["target"] = _sym_rec.take_profit
+                    _sig_dict["risk_reward"] = _sym_rec.risk_reward_ratio
+                    _sig_dict["strategy_rationale"] = f"{_sym_rec.reason} | {_sym_rec.generated_by}"
+                    _sig_dict["generated_by"] = _sym_rec.generated_by
+
+        if _sb_consensus_list:
+            best_overall_rec_dict = _sb_rec.recommend(_sb_consensus_list).to_dict()
+    except Exception as _sb_exc:
+        logger.debug("MultiStrategyStockBot wiring skipped: %s", _sb_exc)
+
     views_confirmation_profiles = {
         s_name: cand_by_symbol[s_name]["conf_profile"].to_dict()
         for s_name in chart_symbols
@@ -3140,6 +3305,7 @@ def publish_snapshot(
             },
             "v1_signal": top_signal,
             "v1_signals": views_v1_signals,
+            "best_trade_recommendation": best_overall_rec_dict,
             "final_trade_setup": final_trade_setup_dict,
             "audited_analysis": {
                 "top_pick_under_1000": {
