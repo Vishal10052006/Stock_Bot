@@ -1,0 +1,7 @@
+tranche_id,cohort_lineage,starting_equity_inr,block3_active_positions,block3_cash_balance_inr,block3_gross_pnl_inr,block3_friction_verified_inr,block3_net_pnl_inr,cumulative_net_pnl_inr,ending_equity_inr,tranche_twr_pct,operational_status,active_during_block3,audit_classification
+TRANCHE_0,Cohort_1 (Oct 19-27) + Cohort_6 (Oct 27-Nov 03) + Block_3 (Nov 03-11),2000000.0,"SBIN (1,030 sh) & AXISBANK (811 sh)",470.55,177854.51,6666.46,181072.84,293227.1,2293227.1,14.6614,ACTIVE_MULTI_BLOCK_TRADING,True,ONLY_ACTIVE_TRADING_TRANCHE_IN_BLOCK3
+TRANCHE_1,Cohort_2 (Oct 21-28) -> 100% Cash,2000000.0,100% CASH (Zero active positions),1995404.76,0.0,0.0,0.0,-4595.24,1995404.76,-0.2298,IDLE_CASH_HOLDING,False,IDLE_CASH_TRANCHE
+TRANCHE_2,Cohort_3 (Oct 22-29) -> 100% Cash,2000000.0,100% CASH (Zero active positions),2006263.35,0.0,0.0,0.0,6263.35,2006263.35,0.3132,IDLE_CASH_HOLDING,False,IDLE_CASH_TRANCHE
+TRANCHE_3,Cohort_4 (Oct 23-30) -> 100% Cash,2000000.0,100% CASH (Zero active positions),1996558.2,0.0,0.0,0.0,-3441.8,1996558.2,-0.1721,IDLE_CASH_HOLDING,False,IDLE_CASH_TRANCHE
+TRANCHE_4,Cohort_5 (Oct 26-Nov 02) -> 100% Cash,2000000.0,100% CASH (Zero active positions),2001930.05,0.0,0.0,0.0,1930.05,2001930.05,0.0965,IDLE_CASH_HOLDING,False,IDLE_CASH_TRANCHE
+TOTAL_PORTFOLIO,ALL_TRANCHES_0_THROUGH_4_AGGREGATE,10000000.0,Tranche 0 Active (20%) / Tranches 1-4 100% Cash (80%),8000626.92,177854.51,6666.46,181072.84,293383.46,10293383.46,2.9338,PARTIALLY_ACTIVE_1_ACTIVE_4_IDLE_CASH,True,PORTFOLIO_EXACT_BALANCE_SUM_PROVEN

@@ -1,0 +1,23 @@
+{
+  "audit_timestamp": "2026-10-24T23:56:33.953880+05:30",
+  "p1_sessions_count": 146,
+  "p1_total_rows": 109100,
+  "point_in_time_regime_causality": {
+    "nifty_benchmark_frequency": "1-day EOD bars aggregated from genuine 5-minute qualified data.",
+    "lag_enforcement": "Daily NIFTY features computed at d-1 close and strictly shifted by 1 trading session (shift(1)).",
+    "session_d_availability": "Session d macro regime is finalized before 09:15 IST open. Zero lookahead.",
+    "full_sample_normalization": false
+  },
+  "fail_closed_mechanism": {
+    "warmup_handling": "Sessions with < 20 days lookback classified as WARMUP and gated to NO_TRADE.",
+    "unknown_handling": "Missing dates or unrecognized regimes fail closed to NO_TRADE."
+  },
+  "execution_friction_model": {
+    "slippage_bps_per_side": 5.0,
+    "brokerage_fee_bps_per_side": 2.0,
+    "round_trip_friction_bps": 14.0
+  },
+  "session_boundary_handling": {
+    "session_close_square_off": "15:25 IST daily square-off verified; zero overnight position leakage."
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "validation_metadata": {
+    "module": "H04",
+    "name": "Controlled Paper-Trading Validation",
+    "timestamp": "2026-10-23T10:27:15.173566+00:00",
+    "dataset": {
+      "path": "data/paper/strategy_ready_20260803_20260915.parquet",
+      "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+      "rows": 22850,
+      "symbols": [
+        "AXISBANK",
+        "BHARTIARTL",
+        "HDFCBANK",
+        "ICICIBANK",
+        "INFY",
+        "ITC",
+        "LT",
+        "RELIANCE",
+        "SBIN",
+        "TCS"
+      ]
+    },
+    "benchmark": {
+      "path": "data/research_archive/nifty50_5min_20260803_20260915.parquet",
+      "sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+      "metrics": {
+        "full": {
+          "start_close": 24587.1,
+          "end_close": 23118.6,
+          "return_pct": -5.972644191466257,
+          "max_drawdown_pct": 6.683135345902813
+        },
+        "in_sample": {
+          "start_close": 24587.1,
+          "end_close": 24080.4,
+          "return_pct": -2.060836780262809,
+          "max_drawdown_pct": 3.1357091824996006
+        },
+        "out_of_sample": {
+          "start_close": 24041.15,
+          "end_close": 23118.6,
+          "return_pct": -3.8373788275519383,
+          "max_drawdown_pct": 4.1831241011443305
+        }
+      }
+    },
+    "cost_assumptions": {
+      "fee_bps": 2.0,
+      "slippage_bps": 5.0,
+      "source": "Standard NSE cash intraday broker simulator baseline"
+    },
+    "live_broker_lock": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "LOCKED_FAIL_CLOSED",
+      "orders_sent_to_broker": 0
+    }
+  },
+  "results": {
+    "full": {
+      "partition": "FULL",
+      "row_count": 22850,
+      "start_timestamp": "2026-08-03 07:05:00+00:00",
+      "end_timestamp": "2026-09-15 09:55:00+00:00",
+      "initial_equity": 500000.0,
+      "final_equity": 497010.7827060467,
+      "gross_pnl": -2488.196527564341,
+      "net_pnl": -2989.2172939532834,
+      "total_return_pct": -0.5978434587906567,
+      "maximum_drawdown": 2989.2172939532834,
+      "maximum_drawdown_pct": 0.5978434587906567,
+      "total_fees": 143.14896812516565,
+      "total_slippage": 357.8717982637767,
+      "trade_count": 1,
+      "winning_trades": 0,
+      "losing_trades": 1,
+      "win_rate": 0.0,
+      "average_win": 0.0,
+      "average_loss": -2989.2172939532834,
+      "profit_factor": 0.0,
+      "expectancy": -2989.2172939532834,
+      "sharpe_ratio": 0.0,
+      "sortino_ratio": -1.0,
+      "exposure_minutes": 15.0,
+      "turnover": 715744.8406258281,
+      "strategy_directions": {
+        "NO_TRADE": 22706,
+        "SHORT": 76,
+        "LONG": 68
+      },
+      "no_trade_reasons": {
+        "REGIME_NOT_ELIGIBLE": 22080,
+        "STRATEGY_CONDITION_FAILED": 626
+      },
+      "risk_statuses": {
+        "REJECTED": 22849,
+        "APPROVED": 1
+      },
+      "risk_reason_codes": {
+        "GENERIC_REJECT": 22706,
+        "MAX_GROSS_EXPOSURE": 143,
+        "APPROVED": 1
+      },
+      "fingerprint": "a49a5dcf00a1756800f15ddf7463d2cf9b875721d516435c8e64b45cc382943b"
+    },
+    "in_sample": {
+      "partition": "IN_SAMPLE",
+      "row_count": 15350,
+      "start_timestamp": "2026-08-03 07:05:00+00:00",
+      "end_timestamp": "2026-08-31 09:55:00+00:00",
+      "initial_equity": 500000.0,
+      "final_equity": 497010.7827060467,
+      "gross_pnl": -2488.196527564341,
+      "net_pnl": -2989.2172939532834,
+      "total_return_pct": -0.5978434587906567,
+      "maximum_drawdown": 2989.2172939532834,
+      "maximum_drawdown_pct": 0.5978434587906567,
+      "total_fees": 143.14896812516565,
+      "total_slippage": 357.8717982637767,
+      "trade_count": 1,
+      "winning_trades": 0,
+      "losing_trades": 1,
+      "win_rate": 0.0,
+      "average_win": 0.0,
+      "average_loss": -2989.2172939532834,
+      "profit_factor": 0.0,
+      "expectancy": -2989.2172939532834,
+      "sharpe_ratio": 0.0,
+      "sortino_ratio": -1.0,
+      "exposure_minutes": 15.0,
+      "turnover": 715744.8406258281,
+      "strategy_directions": {
+        "NO_TRADE": 15256,
+        "SHORT": 30,
+        "LONG": 64
+      },
+      "no_trade_reasons": {
+        "REGIME_NOT_ELIGIBLE": 14880,
+        "STRATEGY_CONDITION_FAILED": 376
+      },
+      "risk_statuses": {
+        "REJECTED": 15349,
+        "APPROVED": 1
+      },
+      "risk_reason_codes": {
+        "GENERIC_REJECT": 15256,
+        "MAX_GROSS_EXPOSURE": 93,
+        "APPROVED": 1
+      },
+      "fingerprint": "afc27d1e56021eb75358ab765516370b4bd9a10b37dc5e82cea03e62da834728"
+    },
+    "out_of_sample": {
+      "partition": "OUT_OF_SAMPLE",
+      "row_count": 7500,
+      "start_timestamp": "2026-09-01 03:45:00+00:00",
+      "end_timestamp": "2026-09-15 09:55:00+00:00",
+      "initial_equity": 500000.0,
+      "final_equity": 500000.0,
+      "gross_pnl": 0.0,
+      "net_pnl": 0.0,
+      "total_return_pct": 0.0,
+      "maximum_drawdown": 0.0,
+      "maximum_drawdown_pct": 0.0,
+      "total_fees": 0.0,
+      "total_slippage": 0.0,
+      "trade_count": 0,
+      "winning_trades": 0,
+      "losing_trades": 0,
+      "win_rate": 0.0,
+      "average_win": 0.0,
+      "average_loss": 0.0,
+      "profit_factor": 0.0,
+      "expectancy": 0.0,
+      "sharpe_ratio": 0.0,
+      "sortino_ratio": 0.0,
+      "exposure_minutes": 0.0,
+      "turnover": 0.0,
+      "strategy_directions": {
+        "NO_TRADE": 7450,
+        "SHORT": 46,
+        "LONG": 4
+      },
+      "no_trade_reasons": {
+        "REGIME_NOT_ELIGIBLE": 7200,
+        "STRATEGY_CONDITION_FAILED": 250
+      },
+      "risk_statuses": {
+        "REJECTED": 7500
+      },
+      "risk_reason_codes": {
+        "GENERIC_REJECT": 7450,
+        "MAX_GROSS_EXPOSURE": 50
+      },
+      "fingerprint": "9e26aa0e6e11b0d1969038585b07dcfdd1aec14eeba8c9b95b1639f99a2aaa51"
+    }
+  }
+}

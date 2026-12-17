@@ -1,0 +1,26 @@
+[Unit]
+Description=STOCK_BOT Automatic Daily Controlled Market Observation Scheduler
+After=network.target time-sync.target
+Documentation=https://github.com/vishal-rajbans/Stock_Bot/blob/master/docs/AUTOMATIC_DAILY_OBSERVATION_RUNBOOK.md
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_daily_observation_scheduler.py --daemon --interval 10.0
+Restart=on-failure
+RestartSec=15s
+TimeoutStopSec=30s
+KillMode=process
+
+# Safety environment locks
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+# Hardening & loopback isolation
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/daily_observation_scheduler.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/daily_observation_scheduler.log
+
+[Install]
+WantedBy=default.target
+

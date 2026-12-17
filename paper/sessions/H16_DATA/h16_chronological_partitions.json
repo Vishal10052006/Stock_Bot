@@ -1,0 +1,59 @@
+{
+  "total_trading_sessions": 247,
+  "date_boundaries": {
+    "corpus_start": "2025-10-24",
+    "corpus_end": "2026-10-24"
+  },
+  "partitions": [
+    {
+      "partition_id": "P1_IN_SAMPLE_DISCOVERY",
+      "start_date": "2025-10-24",
+      "end_date": "2026-05-31",
+      "approx_sessions": 146,
+      "regimes_covered": [
+        "Bull Rallies",
+        "Sideways Consolidation",
+        "Normal Volatility"
+      ],
+      "purpose": "Historical rule discovery, parameter bounds qualification, and regime modeling."
+    },
+    {
+      "partition_id": "P2_WALK_FORWARD_INTERMEDIATE",
+      "start_date": "2026-06-01",
+      "end_date": "2026-08-02",
+      "approx_sessions": 44,
+      "regimes_covered": [
+        "High Volatility",
+        "Macro Transitions"
+      ],
+      "purpose": "First out-of-sample walk-forward stability and execution cost stress test."
+    },
+    {
+      "partition_id": "P3_PREVIOUSLY_OBSERVED_BEAR",
+      "start_date": "2026-08-03",
+      "end_date": "2026-09-15",
+      "approx_sessions": 31,
+      "regimes_covered": [
+        "Sustained Macro Bear Market (-6.7% NIFTY)"
+      ],
+      "purpose": "Strictly labeled as PREVIOUSLY_OBSERVED (H06-H11 research benchmark). Cannot be used as pure OOS."
+    },
+    {
+      "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+      "start_date": "2026-09-16",
+      "end_date": "2026-10-24",
+      "approx_sessions": 27,
+      "regimes_covered": [
+        "Recent Market Dynamics",
+        "Post-Correction Recovery"
+      ],
+      "purpose": "Final blind holdout evaluation before promotion review."
+    }
+  ],
+  "warm_up_and_leakage_controls": {
+    "required_warmup_bars": 40,
+    "warmup_time_minutes": 200,
+    "warmup_handling": "Indicators (ATR, EMA, Donchian) require 40 bars initialization per session. Warm-up bars are excluded from trade generation, evaluation metrics, and P&L scoring.",
+    "lookahead_prevention": "Signals at bar t use strictly bars <= t close. Order executions simulate at bar t+1 open under 14.0 bps friction."
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "audit_timestamp": "2026-10-25T08:45:00+05:30",
+  "milestone": "H24",
+  "research_partition": "P1_IN_SAMPLE_DISCOVERY",
+  "p1_date_range": {
+    "start": "2025-10-24",
+    "end": "2026-05-29",
+    "sessions": 146
+  },
+  "dataset_source": "Qualified H16 Upstox API v3 Historical 5-Minute Corpus",
+  "instruments_evaluated": [
+    "NIFTY_50", "AXISBANK", "BHARTIARTL", "HDFCBANK", "ICICIBANK",
+    "INFY", "ITC", "LT", "RELIANCE", "SBIN", "TCS"
+  ],
+  "raw_schema_fields": [
+    "timestamp", "open", "high", "low", "close", "volume"
+  ],
+  "genuine_bid_ask_quotes": {
+    "status": "UNAVAILABLE",
+    "records_observed": 0,
+    "missingness_percentage": 100.0,
+    "level_1_quotes_available": false,
+    "level_2_depth_available": false,
+    "tick_data_available": false
+  },
+  "spread_aware_evaluation_mode": "PROXY_BASED_ONLY",
+  "proxy_features_utilized": {
+    "atr_normalized": "14-period Average True Range divided by close price (ATR / Close)",
+    "rvol_20": "20-period relative volume (5-minute volume relative to 20-period moving average)",
+    "trailing_beta_20d": "20-day rolling covariance with NIFTY 50 divided by benchmark variance, lagged by 1 session",
+    "trailing_vol_20d": "20-day rolling annualized standard deviation of daily close returns, lagged by 1 session"
+  },
+  "proxy_labeling_declaration": "All liquidity and volatility features evaluated in H24 are derived exclusively from completed 5-minute OHLCV candles and lagged daily close returns. Genuine observed bid-ask spreads do not exist in the historical dataset.",
+  "cost_model_distinction": {
+    "statutory_friction_bps_rt": 14.0,
+    "slippage_bps_per_side": 5.0,
+    "brokerage_fee_bps_per_side": 2.0,
+    "double_counting_safeguard": "Execution friction model applies standard 14.0 bps RT friction. Proxies are utilized exclusively for instrument eligibility filtering, avoiding any double-counting of spread costs."
+  }
+}

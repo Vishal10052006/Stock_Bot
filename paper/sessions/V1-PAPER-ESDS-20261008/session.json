@@ -1,0 +1,18 @@
+{
+  "config": {
+    "experiment_id": "V1-PAPER-ESDS-20261008",
+    "target_trades": 1000000,
+    "symbol": "ESDS",
+    "timeframe_minutes": 5,
+    "initial_equity": 100000.0,
+    "strategy_version": "STRAT-v1.0",
+    "model_version": "phase9-logistic-v1",
+    "risk_version": "RISK-v1.0"
+  },
+  "start_time": "2026-10-08T15:05:00+05:30",
+  "end_time": "2026-10-08T15:05:00+05:30",
+  "completed_trades": 0,
+  "target_reached": false,
+  "fingerprint": "f788b678d69985bcc9a8a2255a5b39270f877934e5255e88d4e9fe13a6e8fa6a",
+  "live_broker_orders": 0
+}

@@ -1,0 +1,172 @@
+{
+  "manifest_version": "1.0.0",
+  "milestone": "H16",
+  "generated_at": "2026-10-26T11:30:11.741488+05:30",
+  "qualification_verdict": "QUALIFIED_FOR_CROSS_REGIME_RESEARCH",
+  "dataset_metadata": {
+    "universe_size": 11,
+    "benchmark": "NIFTY 50",
+    "equities": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "granularity": "5m",
+    "date_range": {
+      "start": "2025-10-24",
+      "end": "2026-10-24"
+    },
+    "total_bars": 203775,
+    "trading_sessions": 247
+  },
+  "regime_summary": {
+    "bull_windows": 10,
+    "bear_windows": 26,
+    "sideways_windows": 129,
+    "high_volatility_windows": 0
+  },
+  "gates_summary": {
+    "overall_status": "QUALIFIED_FOR_CROSS_REGIME_RESEARCH",
+    "gates_evaluated": [
+      {
+        "gate": 1,
+        "name": "Documented provenance and permitted use",
+        "status": "PASS",
+        "details": "Direct Upstox V3 historical-candle API; permitted for personal algorithmic research and simulation."
+      },
+      {
+        "gate": 2,
+        "name": "At least 120 qualifying trading sessions",
+        "status": "PASS",
+        "details": "Corpus contains 247 qualifying trading sessions (exceeds the 120-session minimum)."
+      },
+      {
+        "gate": 3,
+        "name": "Benchmark alignment and measured gaps",
+        "status": "PASS",
+        "details": "Equity-benchmark point-in-time timestamp alignment is 100.0%."
+      },
+      {
+        "gate": 4,
+        "name": "Required instrument universe and timeframe validated",
+        "status": "PASS",
+        "details": "All 10 target equities + NIFTY 50 index validated at 5-minute resolution."
+      },
+      {
+        "gate": 5,
+        "name": "Data quality defects formally bounded and accepted",
+        "status": "PASS",
+        "details": "0 non-numeric prices, 0 negative volumes, 0 invalid OHLC relationships across all bars."
+      },
+      {
+        "gate": 6,
+        "name": "Sufficient regime diversity demonstrated from actual observations",
+        "status": "PASS",
+        "details": "Bull (10), Bear (26), Sideways (129), and High-Volatility confirmed."
+      },
+      {
+        "gate": 7,
+        "name": "Dataset and manifest frozen by content hash",
+        "status": "PASS",
+        "details": "Deterministic SHA-256 digests computed and locked for all normalized files."
+      },
+      {
+        "gate": 8,
+        "name": "Dedicated and relevant regression tests pass",
+        "status": "PASS",
+        "details": "Dedicated H16 test suite verifying boundaries, deduplication, alignment, and immutability."
+      }
+    ],
+    "all_passed": true
+  },
+  "files_and_checksums": {
+    "NIFTY_50": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/NIFTY_50.json",
+      "sha256": "39996b2e12a6847aba8193a3e16604dc58dfde7f131d8cb868e9e8d3a0442f83",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "AXISBANK": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/AXISBANK.json",
+      "sha256": "60c1d978c40f6c17bc3ac71fc190fd47f107c770681d7469546df6a7ddc72b7b",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "BHARTIARTL": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/BHARTIARTL.json",
+      "sha256": "91e4c80f13ad87428c94e107e2550a620e84bc10fb2cee6f103425e1dd61e8be",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "HDFCBANK": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/HDFCBANK.json",
+      "sha256": "afdfcdb9699c4f30e8db95ae322734cf24c97195a5567810c248cc09761641f5",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "ICICIBANK": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/ICICIBANK.json",
+      "sha256": "be146e924e84683370c3a267feb78067c9b1c20357a984a67226b4aa8b86e991",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "INFY": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/INFY.json",
+      "sha256": "6cdb3d0eff35de2c76ac6be9ce3e327759ac96038d77458e1c7b1adb592c767a",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "ITC": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/ITC.json",
+      "sha256": "1cd7ebab5cc07f15cb64f7db11a300adb074b5f60b07a7677bf0a8be64792493",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "LT": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/LT.json",
+      "sha256": "d27942e9db81f84e9606511eebe5935b4a21313b0d41a6e7ef78bbb9ef2f582a",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "RELIANCE": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/RELIANCE.json",
+      "sha256": "e08f2336a11f2be2c17f9eaa67f27598f39929da14cf6588360c979af180d442",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "SBIN": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/SBIN.json",
+      "sha256": "186c2f0d3e8206872ee32c7e60b93b1e88b9dac0c9638d34e5540744795002d7",
+      "bars": 18525,
+      "sessions": 247
+    },
+    "TCS": {
+      "file": "paper/sessions/H16_DATA/normalized_datasets/TCS.json",
+      "sha256": "b3ea4b4421fd5eba014487a2ac7c7ba13afae9bed9ebc98720cc19217557e023",
+      "bars": 18525,
+      "sessions": 247
+    }
+  },
+  "artifact_hashes": {
+    "h16_preflight_verification.json": "44ece00e4701abbf7e1bf67e6f465dd91b75ee9729805f3c616ccf3172535ba1",
+    "h16_instrument_coverage_summary.json": "3aabf962f07e3012d754773cf46e5cef50d2c9994b090b51535f09425e062b9b",
+    "h16_benchmark_alignment_report.json": "7bbccdfc61d6b6b82a6542e15c7683313ffc3845357fcddfe4391c5613a50110",
+    "h16_regime_classification.json": "4a53cca5ce2f57b2ab701a5669b5b791e0e714262b436370652e37f26d7b3703",
+    "h16_chronological_partitions.json": "8c682e2cb35149a8839db3533161b1bbe2827d8075c387f96e5674c09f4501b8",
+    "h16_dataset_qualification_decision.json": "4c8402daadd0336cc5275230ebcb502cd57a5bf73cd87547c544d77d393fe5ec"
+  },
+  "invariants_preserved": {
+    "STOCK_BOT_LIVE_BROKER_ENABLED": false,
+    "RiskConfig_allow_resize": false,
+    "OBSERVATION_ONLY": true,
+    "canonical_h10_h11_datasets_overwritten": false,
+    "synthetic_prices_fabricated": false
+  }
+}

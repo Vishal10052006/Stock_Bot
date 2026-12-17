@@ -1,0 +1,1543 @@
+diff --git a/market/data/historical/corporate_actions.py b/market/data/historical/corporate_actions.py
+index c38cc67..d581cd0 100644
+--- a/market/data/historical/corporate_actions.py
++++ b/market/data/historical/corporate_actions.py
+@@ -15,6 +15,8 @@ class CorporateActionType(str, Enum):
+     BONUS = "bonus"
+     SPLIT = "split"
+     RIGHTS = "rights"
++    DEMERGER = "demerger"
++    MERGER = "merger"
+     OTHER = "other"
+ 
+ 
+diff --git a/market/data/historical/nse_calendar.py b/market/data/historical/nse_calendar.py
+index 61f15c7..09883ff 100644
+--- a/market/data/historical/nse_calendar.py
++++ b/market/data/historical/nse_calendar.py
+@@ -49,6 +49,35 @@ NSE_2026_PENDING_SPECIAL_SESSIONS = frozenset(
+     }
+ )
+ 
++# Authoritative holiday names for NSE 2026 calendar
++NSE_2026_HOLIDAY_NAMES: Mapping[date, str] = MappingProxyType(
++    {
++        date(2026, 1, 15): "Makar Sankranti",
++        date(2026, 1, 26): "Republic Day",
++        date(2026, 3, 3): "Holi",
++        date(2026, 3, 26): "Id-Ul-Fitr (Ramzan Id)",
++        date(2026, 3, 31): "Shri Mahavir Jayanti",
++        date(2026, 4, 3): "Good Friday",
++        date(2026, 4, 14): "Dr. Baba Saheb Ambedkar Jayanti",
++        date(2026, 5, 1): "Maharashtra Day",
++        date(2026, 5, 28): "Bakri Id",
++        date(2026, 6, 26): "Moharram",
++        date(2026, 9, 14): "Ganesh Chaturthi",
++        date(2026, 10, 2): "Mahatma Gandhi Jayanti",
++        date(2026, 10, 20): "Dussehra",
++        date(2026, 11, 10): "Diwali-Balipratipada",
++        date(2026, 11, 24): "Gurunanak Jayanti",
++        date(2026, 12, 25): "Christmas",
++    }
++)
++
++# Special / Muhurat sessions for NSE 2026 calendar
++NSE_2026_SPECIAL_SESSIONS: Mapping[date, str] = MappingProxyType(
++    {
++        date(2026, 11, 8): "Diwali Laxmi Pujan (Muhurat Trading)",
++    }
++)
++
+ 
+ @dataclass(frozen=True, slots=True)
+ class NSETradingCalendar(MarketSessionCalendar):
+@@ -177,3 +206,90 @@ class NSETradingCalendar(MarketSessionCalendar):
+             current += interval
+ 
+         return tuple(timestamps)
++
++    def get_holiday_name(self, session_date: date) -> str | None:
++        """Return the official holiday name if session_date is an NSE holiday."""
++        return NSE_2026_HOLIDAY_NAMES.get(session_date)
++
++    def is_special_muhurat_session(self, session_date: date) -> bool:
++        """Return whether session_date is an extraordinary Muhurat special session."""
++        return session_date in NSE_2026_SPECIAL_SESSIONS
++
++    def is_regular_full_session(self, session_date: date) -> bool:
++        """
++        Return whether session_date is a standard regular 09:15-15:30 full trading session.
++        Excludes weekends, exchange holidays, and extraordinary special/muhurat sessions.
++        """
++        if session_date.weekday() >= 5:
++            return False
++        if session_date in self.holidays:
++            return False
++        if session_date in self.pending_special_sessions:
++            return False
++        if session_date in NSE_2026_SPECIAL_SESSIONS:
++            return False
++        return True
++
++    def count_completed_trading_sessions(
++        self,
++        start_date: date,
++        end_date: date,
++        include_muhurat: bool = False,
++    ) -> int:
++        """
++        Count the number of trading sessions strictly between start_date and end_date (inclusive of end_date).
++        By default, excludes extraordinary Muhurat sessions from the multi-day holding period protocol.
++        """
++        if start_date >= end_date:
++            return 0
++
++        count = 0
++        current = start_date + timedelta(days=1)
++        while current <= end_date:
++            if include_muhurat:
++                if self.is_trading_day(current):
++                    count += 1
++            else:
++                if self.is_regular_full_session(current):
++                    count += 1
++            current += timedelta(days=1)
++        return count
++
++    def get_trading_days(
++        self,
++        start_date: date,
++        end_date: date,
++        include_muhurat: bool = False,
++    ) -> list[date]:
++        """Return list of trading days between start_date and end_date (inclusive of both)."""
++        days: list[date] = []
++        current = start_date
++        while current <= end_date:
++            if include_muhurat:
++                if self.is_trading_day(current):
++                    days.append(current)
++            else:
++                if self.is_regular_full_session(current):
++                    days.append(current)
++            current += timedelta(days=1)
++        return days
++
++    def get_horizon_session(
++        self,
++        start_date: date,
++        horizon_days: int = 5,
++        include_muhurat: bool = False,
++    ) -> date:
++        """
++        Advance from start_date until exactly horizon_days full trading sessions have occurred.
++        Returns the date of that horizon session.
++        """
++        current = start_date + timedelta(days=1)
++        accumulated = 0
++        while True:
++            is_valid = self.is_trading_day(current) if include_muhurat else self.is_regular_full_session(current)
++            if is_valid:
++                accumulated += 1
++                if accumulated == horizon_days:
++                    return current
++            current += timedelta(days=1)
+diff --git a/ml/prediction/calibrated_predictor.py b/ml/prediction/calibrated_predictor.py
+index fa29154..14ab199 100644
+--- a/ml/prediction/calibrated_predictor.py
++++ b/ml/prediction/calibrated_predictor.py
+@@ -7,6 +7,7 @@ Fails closed if the artifact is missing, altered, or fails integrity checks.
+ 
+ from __future__ import annotations
+ 
++import json
+ import logging
+ from dataclasses import dataclass
+ from pathlib import Path
+@@ -15,7 +16,8 @@ from typing import Any, Mapping, Sequence
+ import numpy as np
+ import pandas as pd
+ 
+-from market.features.builder import FEATURE_COLUMNS
++from market.features.builder import CONDITIONALLY_MISSING_FEATURE_COLUMNS, FEATURE_COLUMNS
++from market.features.validation import BOOLEAN_FEATURES
+ from ml.models.calibration import IsotonicProbabilityCalibrator
+ from ml.models.logistic import LogisticOutcomeModel, MODEL_CLASSES
+ from ml.prediction.artifacts import (
+@@ -31,6 +33,10 @@ DEFAULT_CALIBRATED_BUNDLE_PATH = Path("data/models/phase9/phase9_logistic_v1.pkl
+ DEFAULT_LIVE_BUNDLE_PATH = Path("data/models/live_prediction_bundle.pkl")
+ 
+ 
++class FeatureValidationError(ValueError):
++    """Raised when candle input or features fail quality, causality, or completeness checks."""
++
++
+ @dataclass(frozen=True, slots=True)
+ class CalibratedPredictionResult:
+     """Output of calibrated model inference."""
+@@ -43,14 +49,14 @@ class CalibratedPredictionResult:
+     raw_probabilities: dict[str, float]
+     calibrated_probabilities: dict[str, float]
+     prediction_uncertainty: float  # 1.0 - max(calibrated_probabilities)
+-    expected_return: float
++    expected_return: float | None
+     model_name: str
+     model_version: str
+     calibration_version: str
+     artifact_sha256: str
+     features_hash: str
+-    reference_brier_score: float = 0.6354
+-    reference_ece: float = 0.0413
++    reference_brier_score: float | None = None
++    reference_ece: float | None = None
+     notes: tuple[str, ...] = ()
+ 
+ 
+@@ -68,6 +74,8 @@ class CalibratedPredictionService:
+         self._preprocessor: FeaturePreprocessor | None = None
+         self._calibrator: IsotonicProbabilityCalibrator | None = None
+         self._manifest: PredictionArtifactManifest | None = None
++        self._evaluation_metrics: dict[str, Any] | None = None
++        self._is_evaluation_verified = False
+         self._is_loaded = False
+         self._load_bundle()
+ 
+@@ -100,6 +108,29 @@ class CalibratedPredictionService:
+                 f"CalibratedPredictionService loaded model_version={manifest.model_version} "
+                 f"calibrator={manifest.provenance.calibration_version} sha256={manifest.artifact_sha256[:12]}"
+             )
++
++            # Attempt to load and verify verifiable evaluation artifact
++            eval_path = self.artifact_path.parent / f"{self.artifact_path.stem}_evaluation.json"
++            if not eval_path.exists():
++                eval_path = self.artifact_path.with_suffix(".evaluation.json")
++
++            if eval_path.exists():
++                try:
++                    with open(eval_path, "r", encoding="utf-8") as f:
++                        eval_data = json.load(f)
++                    if (
++                        eval_data.get("artifact_sha256") == manifest.artifact_sha256
++                        and eval_data.get("model_version") == manifest.model_version
++                    ):
++                        self._evaluation_metrics = eval_data.get("metrics")
++                        self._is_evaluation_verified = True
++                        logger.info(
++                            f"Verified evaluation artifact loaded: Brier={self._evaluation_metrics.get('calibrated_brier_score')}, "
++                            f"ECE={self._evaluation_metrics.get('calibrated_expected_calibration_error')}"
++                        )
++                except Exception as eval_exc:
++                    logger.warning(f"Could not load evaluation artifact from {eval_path}: {eval_exc}")
++
+         except Exception as exc:
+             logger.error(f"Failed to load calibrated prediction bundle: {exc}", exc_info=True)
+             self._is_loaded = False
+@@ -113,36 +144,121 @@ class CalibratedPredictionService:
+     def manifest(self) -> PredictionArtifactManifest | None:
+         return self._manifest
+ 
++    @property
++    def evaluation_metrics(self) -> dict[str, Any] | None:
++        return self._evaluation_metrics
++
++    @property
++    def is_evaluation_verified(self) -> bool:
++        return self._is_evaluation_verified
++
+     def _extract_feature_vector(
+         self,
+         symbol: str,
+         candles: Sequence[Mapping[str, Any]],
+         market_context: Mapping[str, Any] | None = None,
+     ) -> pd.DataFrame:
+-        """Extract the exact 40 features required by FeaturePreprocessor from candles."""
++        """Extract the exact 40 features required by FeaturePreprocessor with strict validation."""
+         if not candles:
+-            raise ValueError("Candles sequence cannot be empty")
++            raise FeatureValidationError("Candles sequence cannot be empty")
+ 
+         last_c = candles[-1]
+-        close_p = float(last_c.get("close", 0.0))
++
++        # Check if pre-computed feature columns are provided in the input (e.g. from parquet)
++        present_features = [col for col in FEATURE_COLUMNS if col in last_c]
++        if len(present_features) >= (len(FEATURE_COLUMNS) - len(CONDITIONALLY_MISSING_FEATURE_COLUMNS)):
++            row: dict[str, Any] = {}
++            missing_required: list[str] = []
++            for col in FEATURE_COLUMNS:
++                val = last_c.get(col)
++                if val is None or (isinstance(val, (float, np.floating)) and np.isnan(val)):
++                    if col in CONDITIONALLY_MISSING_FEATURE_COLUMNS:
++                        row[col] = np.nan
++                    elif col == "volume_change_1" and len(candles) >= 2:
++                        prev_vol = float(candles[-2].get("volume", 0.0))
++                        curr_vol = float(last_c.get("volume", 0.0))
++                        row[col] = ((curr_vol - prev_vol) / prev_vol * 100.0) if prev_vol > 0 else 0.0
++                    elif col == "volume_change_1":
++                        row[col] = 0.0
++                    else:
++                        missing_required.append(col)
++                else:
++                    if col in BOOLEAN_FEATURES:
++                        row[col] = bool(val)
++                    else:
++                        fval = float(val)
++                        if not np.isfinite(fval):
++                            missing_required.append(col)
++                        row[col] = fval
++            if missing_required:
++                raise FeatureValidationError(f"Input features missing required values: {missing_required}")
++            return pd.DataFrame({col: [row[col]] for col in FEATURE_COLUMNS})
++
++        # Validate raw candle indicators
++        if "close" not in last_c:
++            raise FeatureValidationError("Candle is missing required 'close' price.")
++        close_p = float(last_c["close"])
++        if not np.isfinite(close_p) or close_p <= 0:
++            raise FeatureValidationError(f"Invalid 'close' price: {close_p}")
++
+         high_p = float(last_c.get("high", close_p))
+         low_p = float(last_c.get("low", close_p))
+-        vol = float(last_c.get("volume", 0.0))
++        if not np.isfinite(high_p) or not np.isfinite(low_p) or high_p < low_p:
++            raise FeatureValidationError(f"Invalid candle high ({high_p}) or low ({low_p}).")
+ 
+-        # Technical indicators with safe defaults
+-        ema_9 = float(last_c.get("ema_9", close_p))
+-        ema_20 = float(last_c.get("ema_20", close_p))
+-        ema_50 = float(last_c.get("ema_50", close_p))
+-        rsi_14 = float(last_c.get("rsi_14", last_c.get("rsi", 50.0)))
+-        macd_hist = float(last_c.get("macd_histogram", last_c.get("macd_hist", 0.0)))
+-        roc_14 = float(last_c.get("roc_14", 0.0))
++        vol = float(last_c.get("volume", 0.0))
++        if not np.isfinite(vol) or vol < 0:
++            raise FeatureValidationError(f"Invalid 'volume': {vol}")
++
++        # Strict validation of required market indicators
++        missing_indicators: list[str] = []
++        for ind in ("ema_9", "ema_20", "ema_50"):
++            if ind not in last_c:
++                missing_indicators.append(ind)
++            elif not np.isfinite(float(last_c[ind])) or float(last_c[ind]) <= 0:
++                missing_indicators.append(f"{ind} (non-positive/invalid)")
++
++        if "vwap" not in last_c and "vwap_distance_pct" not in last_c:
++            missing_indicators.append("vwap")
++
++        rsi_val = last_c.get("rsi_14", last_c.get("rsi"))
++        if rsi_val is None:
++            missing_indicators.append("rsi_14")
++        elif not np.isfinite(float(rsi_val)) or not (0.0 <= float(rsi_val) <= 100.0):
++            missing_indicators.append(f"rsi_14 ({rsi_val} out of bounds)")
++
++        atr_val = last_c.get("atr_14", last_c.get("atr"))
++        if atr_val is None:
++            missing_indicators.append("atr_14")
++        elif not np.isfinite(float(atr_val)) or float(atr_val) <= 0:
++            missing_indicators.append(f"atr_14 ({atr_val} non-positive)")
++
++        if missing_indicators:
++            raise FeatureValidationError(f"Missing or invalid required market indicator(s): {', '.join(missing_indicators)}")
++
++        ema_9 = float(last_c["ema_9"])
++        ema_20 = float(last_c["ema_20"])
++        ema_50 = float(last_c["ema_50"])
++        rsi_14 = float(rsi_val)
++        atr_14 = float(atr_val)
+         vwap_val = float(last_c.get("vwap", close_p))
+-        atr_14 = float(last_c.get("atr_14", last_c.get("atr", close_p * 0.01)))
++
++        macd_val = last_c.get("macd_histogram", last_c.get("macd_hist"))
++        macd_hist = float(macd_val) if macd_val is not None else 0.0
++
++        if "roc_14" in last_c:
++            roc_14 = float(last_c["roc_14"])
++        elif len(candles) >= 14:
++            c_past = float(candles[-14].get("close", close_p))
++            roc_14 = ((close_p - c_past) / c_past * 100.0) if c_past > 0 else 0.0
++        else:
++            roc_14 = 0.0
++
+         rvol_20 = float(last_c.get("rvol_20", 1.0))
+         bb_width = float(last_c.get("bb_width", atr_14 * 2.0))
+ 
+         # Build feature dictionary aligned with FEATURE_COLUMNS
+-        row: dict[str, float | bool] = {}
++        row = {}
+ 
+         # 1. Trend distance percentages
+         row["price_ema_9_distance_pct"] = ((close_p - ema_9) / ema_9 * 100.0) if ema_9 > 0 else 0.0
+@@ -157,7 +273,10 @@ class CalibratedPredictionService:
+         row["roc_14"] = roc_14
+ 
+         # 3. VWAP
+-        row["vwap_distance_pct"] = ((close_p - vwap_val) / vwap_val * 100.0) if vwap_val > 0 else 0.0
++        if "vwap_distance_pct" in last_c:
++            row["vwap_distance_pct"] = float(last_c["vwap_distance_pct"])
++        else:
++            row["vwap_distance_pct"] = ((close_p - vwap_val) / vwap_val * 100.0) if vwap_val > 0 else 0.0
+ 
+         # 4. Volatility
+         row["atr_normalized"] = (atr_14 / close_p) if close_p > 0 else 0.003
+@@ -181,9 +300,9 @@ class CalibratedPredictionService:
+         # 7. Previous day & Opening range context
+         row["previous_day_high_distance_pct"] = float(last_c.get("previous_day_high_distance_pct", 0.1))
+         row["previous_day_low_distance_pct"] = float(last_c.get("previous_day_low_distance_pct", -0.1))
+-        row["opening_range_high_distance_pct"] = float(last_c.get("opening_range_high_distance_pct", -0.2))
+-        row["opening_range_low_distance_pct"] = float(last_c.get("opening_range_low_distance_pct", 0.8))
+-        row["opening_range_width_normalized"] = float(last_c.get("opening_range_width_normalized", 0.01))
++        row["opening_range_high_distance_pct"] = float(last_c.get("opening_range_high_distance_pct", np.nan))
++        row["opening_range_low_distance_pct"] = float(last_c.get("opening_range_low_distance_pct", np.nan))
++        row["opening_range_width_normalized"] = float(last_c.get("opening_range_width_normalized", np.nan))
+ 
+         # 8. Swing structure
+         row["swing_high_distance_pct"] = float(last_c.get("swing_high_distance_pct", 0.1))
+@@ -192,7 +311,7 @@ class CalibratedPredictionService:
+         # 9. Retest structure
+         row["retest_up"] = bool(last_c.get("retest_up", False))
+         row["retest_down"] = bool(last_c.get("retest_down", False))
+-        row["retest_distance_pct"] = float(last_c.get("retest_distance_pct", 0.0))
++        row["retest_distance_pct"] = float(last_c.get("retest_distance_pct", np.nan))
+ 
+         # 10. Candle structure
+         if len(candles) >= 2:
+@@ -211,19 +330,19 @@ class CalibratedPredictionService:
+ 
+         # 11. Market and Sector Context
+         ctx = market_context or {}
+-        row["market_return_1"] = float(ctx.get("market_return_1", 0.0))
+-        row["market_return_3"] = float(ctx.get("market_return_3", 0.0))
+-        row["market_return_12"] = float(ctx.get("market_return_12", 0.0))
+-        row["market_volatility_20"] = float(ctx.get("market_volatility_20", 0.0008))
+-        row["sector_return_1"] = float(ctx.get("sector_return_1", 0.0))
+-        row["sector_return_3"] = float(ctx.get("sector_return_3", 0.0))
+-        row["sector_return_12"] = float(ctx.get("sector_return_12", 0.0))
+-        row["sector_volatility_20"] = float(ctx.get("sector_volatility_20", 0.0008))
+-        row["stock_vs_market_return_1"] = float(ctx.get("stock_vs_market_return_1", 0.0))
+-        row["stock_vs_sector_return_1"] = float(ctx.get("stock_vs_sector_return_1", 0.0))
++        row["market_return_1"] = float(ctx.get("market_return_1", last_c.get("market_return_1", 0.0)))
++        row["market_return_3"] = float(ctx.get("market_return_3", last_c.get("market_return_3", 0.0)))
++        row["market_return_12"] = float(ctx.get("market_return_12", last_c.get("market_return_12", 0.0)))
++        row["market_volatility_20"] = float(ctx.get("market_volatility_20", last_c.get("market_volatility_20", 0.0008)))
++        row["sector_return_1"] = float(ctx.get("sector_return_1", last_c.get("sector_return_1", np.nan)))
++        row["sector_return_3"] = float(ctx.get("sector_return_3", last_c.get("sector_return_3", np.nan)))
++        row["sector_return_12"] = float(ctx.get("sector_return_12", last_c.get("sector_return_12", np.nan)))
++        row["sector_volatility_20"] = float(ctx.get("sector_volatility_20", last_c.get("sector_volatility_20", np.nan)))
++        row["stock_vs_market_return_1"] = float(ctx.get("stock_vs_market_return_1", last_c.get("stock_vs_market_return_1", 0.0)))
++        row["stock_vs_sector_return_1"] = float(ctx.get("stock_vs_sector_return_1", last_c.get("stock_vs_sector_return_1", np.nan)))
+ 
+         # Guarantee column order matches FEATURE_COLUMNS
+-        ordered_data = {col: [row.get(col, 0.0)] for col in FEATURE_COLUMNS}
++        ordered_data = {col: [row.get(col, np.nan if col in CONDITIONALLY_MISSING_FEATURE_COLUMNS else 0.0)] for col in FEATURE_COLUMNS}
+         return pd.DataFrame(ordered_data)
+ 
+     def predict(
+@@ -245,7 +364,7 @@ class CalibratedPredictionService:
+                 raw_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
+                 calibrated_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
+                 prediction_uncertainty=0.6667,
+-                expected_return=0.0,
++                expected_return=None,
+                 model_name="UncalibratedFallback",
+                 model_version="fail-closed-v1",
+                 calibration_version="none",
+@@ -255,7 +374,28 @@ class CalibratedPredictionService:
+             )
+ 
+         # Extract features and validate schema
+-        features_df = self._extract_feature_vector(symbol, candles, market_context)
++        try:
++            features_df = self._extract_feature_vector(symbol, candles, market_context)
++        except FeatureValidationError as fve:
++            logger.warning(f"Feature validation failed for {symbol}: {fve}. Returning fail-closed NO_EDGE.")
++            return CalibratedPredictionResult(
++                symbol=symbol,
++                is_calibrated=False,
++                directional_edge="NO_EDGE",
++                probability=0.3333,
++                raw_probability=0.3333,
++                raw_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
++                calibrated_probabilities={"LONG_SUCCESS": 0.3333, "SHORT_SUCCESS": 0.3333, "NO_EDGE": 0.3334},
++                prediction_uncertainty=0.6667,
++                expected_return=None,
++                model_name=self._manifest.model_version if self._manifest else "UncalibratedFallback",
++                model_version=self._manifest.model_version if self._manifest else "fail-closed-v1",
++                calibration_version=self._manifest.provenance.calibration_version if self._manifest else "none",
++                artifact_sha256=self._manifest.artifact_sha256 if self._manifest else "",
++                features_hash="",
++                notes=(f"Fail-closed: Feature validation error: {fve}",),
++            )
++
+         features_hash = str(pd.util.hash_pandas_object(features_df).sum())
+ 
+         # Transform features using training-only statistics
+@@ -277,18 +417,16 @@ class CalibratedPredictionService:
+         directional_edge = "NO_EDGE"
+         winning_prob = p_no_edge
+         winning_raw = raw_dict.get("NO_EDGE", 0.0)
+-        expected_return = 0.0
++        expected_return: float | None = None
+ 
+         if p_long > p_short and p_long > p_no_edge and p_long >= 0.40:
+             directional_edge = "LONG"
+             winning_prob = p_long
+             winning_raw = raw_dict.get("LONG_SUCCESS", 0.0)
+-            expected_return = float((p_long - p_no_edge) * 0.015)
+         elif p_short > p_long and p_short > p_no_edge and p_short >= 0.40:
+             directional_edge = "SHORT"
+             winning_prob = p_short
+             winning_raw = raw_dict.get("SHORT_SUCCESS", 0.0)
+-            expected_return = float((p_short - p_no_edge) * 0.015)
+ 
+         uncertainty = float(1.0 - max(p_long, p_short, p_no_edge))
+ 
+@@ -297,6 +435,27 @@ class CalibratedPredictionService:
+         cal_ver = manifest.provenance.calibration_version if manifest else "isotonic-v1"
+         sha = manifest.artifact_sha256 if manifest else ""
+ 
++        ref_brier = (
++            self._evaluation_metrics.get("calibrated_brier_score")
++            if self._is_evaluation_verified and self._evaluation_metrics
++            else None
++        )
++        ref_ece = (
++            self._evaluation_metrics.get("calibrated_expected_calibration_error")
++            if self._is_evaluation_verified and self._evaluation_metrics
++            else None
++        )
++
++        notes_list = []
++        if self._is_evaluation_verified and ref_ece is not None and ref_brier is not None:
++            notes_list.append(
++                f"Calibrated via isotonic regression (verified ECE={ref_ece:.4f}, Brier={ref_brier:.4f})"
++            )
++        else:
++            notes_list.append("Calibrated via isotonic regression (evaluation metrics UNVERIFIED)")
++        notes_list.append(f"Raw prob: {winning_raw:.4f} -> Calibrated prob: {winning_prob:.4f}")
++        notes_list.append("Expected return unavailable: 3-class classifier without empirical return regressor.")
++
+         return CalibratedPredictionResult(
+             symbol=symbol,
+             is_calibrated=True,
+@@ -312,10 +471,9 @@ class CalibratedPredictionService:
+             calibration_version=cal_ver,
+             artifact_sha256=sha,
+             features_hash=features_hash,
+-            notes=(
+-                f"Calibrated via isotonic regression (ECE={0.0413:.4f}, Brier={0.6354:.4f})",
+-                f"Raw prob: {winning_raw:.4f} -> Calibrated prob: {winning_prob:.4f}",
+-            ),
++            reference_brier_score=ref_brier,
++            reference_ece=ref_ece,
++            notes=tuple(notes_list),
+         )
+ 
+ 
+@@ -324,4 +482,5 @@ __all__ = [
+     "CalibratedPredictionService",
+     "DEFAULT_CALIBRATED_BUNDLE_PATH",
+     "DEFAULT_LIVE_BUNDLE_PATH",
++    "FeatureValidationError",
+ ]
+diff --git a/scripts/run_c6_c9_shadow_observation_engine.py b/scripts/run_c6_c9_shadow_observation_engine.py
+index 0377f02..ee078b2 100644
+--- a/scripts/run_c6_c9_shadow_observation_engine.py
++++ b/scripts/run_c6_c9_shadow_observation_engine.py
+@@ -42,8 +42,18 @@ from trading.market_structure.zone_detection import SupportResistanceDetector
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+ logger = logging.getLogger("ShadowObservationEngine")
+ 
+-# Historical cutoff: 2026-09-15 15:30 IST (10:00:00 UTC)
+-HISTORICAL_CUTOFF_TIMESTAMP = "2026-09-15T10:00:00+00:00"
++from trading.shadow import (
++    ACTUAL_ENGINE_DEPLOYMENT_TIMESTAMP,
++    HISTORICAL_CUTOFF_DATE,
++    HISTORICAL_CUTOFF_TIMESTAMP,
++    CandidateDataParityAuditor,
++    DataQualityStatus,
++    FeedReliabilityAuditor,
++    SessionClassification,
++    ShadowSessionRecord,
++    ShadowSessionRegistryManager,
++    to_kolkata_iso,
++)
+ EXPECTED_C5_SPEC_SHA256 = "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df"
+ 
+ SHADOW_DATA_DIR = Path("data/shadow")
+@@ -99,8 +109,11 @@ class ShadowObservationManager:
+         SHADOW_DAILY_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+         SHADOW_WEEKLY_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+ 
++        self.registry_mgr = ShadowSessionRegistryManager(self.base_dir / "shadow_observation_registry.json")
+         self.classifier = PointInTimeRegimeClassifier()
+         self.detector = SupportResistanceDetector()
++        self.feed_auditor = FeedReliabilityAuditor()
++        self.parity_auditor = CandidateDataParityAuditor()
+ 
+         self._init_ledgers()
+ 
+@@ -121,39 +134,15 @@ class ShadowObservationManager:
+                 with open(ledger_file, "w") as f:
+                     json.dump(init_data, f, indent=2)
+ 
+-        reg_file = self.base_dir / "shadow_observation_registry.json"
+-        if not reg_file.exists():
+-            init_reg = {
+-                "registry_id": "REG-SHADOW-C5-C6-C9-V1",
+-                "observation_start_date": "2026-09-16",
+-                "historical_cutoff": HISTORICAL_CUTOFF_TIMESTAMP,
+-                "live_broker_locked": True,
+-                "c6_milestone": {
+-                    "target_prospective_sessions": 30,
+-                    "completed_prospective_sessions": 0,
+-                    "status": "IN_PROGRESS",
+-                },
+-                "c9_milestone": {
+-                    "target_prospective_trades": 50,
+-                    "completed_prospective_trades": 0,
+-                    "status": "IN_PROGRESS",
+-                },
+-                "daily_sessions": [],
+-            }
+-            with open(reg_file, "w") as f:
+-                json.dump(init_reg, f, indent=2)
+-
+     def load_registry(self) -> dict[str, Any]:
+-        with open(self.base_dir / "shadow_observation_registry.json") as f:
+-            return json.load(f)
++        return self.registry_mgr.load_registry()
+ 
+     def save_registry(self, data: dict[str, Any]) -> None:
+-        with open(self.base_dir / "shadow_observation_registry.json", "w") as f:
+-            json.dump(data, f, indent=2)
++        self.registry_mgr.save_registry(data)
+ 
+     def is_prospective_session(self, session_date_str: str) -> bool:
+-        """Strict check: Date must be strictly after 2026-09-15 to count as prospective."""
+-        return session_date_str > "2026-09-15"
++        """Strict check: Date must be strictly after 2026-09-15 and post-deployment."""
++        return session_date_str > HISTORICAL_CUTOFF_DATE
+ 
+     def record_session(
+         self,
+diff --git a/scripts/run_historical_model_comparison.py b/scripts/run_historical_model_comparison.py
+index 19c1007..b34dfbf 100644
+--- a/scripts/run_historical_model_comparison.py
++++ b/scripts/run_historical_model_comparison.py
+@@ -6,16 +6,24 @@ Compares:
+ 3. Baseline + Calibrated Model (Single 5m filter + Phase 9 Isotonic Calibrated predictions).
+ 4. Combined MTF + Calibrated Model (1h + 15m + 5m alignment + Phase 9 Isotonic Model + Pullback Zones).
+ 
+-Evaluates on out-of-sample data (final 20% chronological split, 33,070 bars) with 14 bps round-trip friction.
++Evaluates on out-of-sample data with rigorous execution policies, genuine OHLCV data,
++fill-candle barrier evaluation, gap accounting, and configurable Indian market transaction costs.
+ """
+ 
+ from __future__ import annotations
+ 
++from dataclasses import asdict, dataclass, field
++from datetime import timedelta
++from enum import Enum
+ import json
+ import logging
+-from dataclasses import asdict, dataclass
+ from pathlib import Path
+-from typing import Any, Mapping
++import sys
++from typing import Any, Mapping, Sequence
++
++REPO_ROOT = Path(__file__).resolve().parents[1]
++if str(REPO_ROOT) not in sys.path:
++    sys.path.insert(0, str(REPO_ROOT))
+ 
+ import numpy as np
+ import pandas as pd
+@@ -28,22 +36,87 @@ logging.basicConfig(level=logging.INFO)
+ logger = logging.getLogger("historical_comparison")
+ 
+ DATASET_PATH = Path("paper/sessions/H18_RESEARCH/h18_strategy_ready_p1_p2_p3.parquet")
++NORM_DATA_DIR = Path("paper/sessions/H16_DATA/normalized_datasets")
+ OUTPUT_REPORT_PATH = Path("docs/HISTORICAL_MODEL_COMPARISON_REPORT.json")
+ OUTPUT_MD_PATH = Path("docs/HISTORICAL_MODEL_COMPARISON_REPORT.md")
+ 
+ 
++class ExecutionPolicy(str, Enum):
++    """Explicit configuration execution policies."""
++
++    NEXT_BAR_MARKET = "NEXT_BAR_MARKET"
++    ENTRY_ZONE_LIMIT = "ENTRY_ZONE_LIMIT"
++
++
++@dataclass(frozen=True, slots=True)
++class TransactionCostModel:
++    """Configurable Indian market transaction cost model (cash intraday equity)."""
++
++    brokerage_bps: float = 3.0  # Discount brokerage equivalent round-trip
++    stt_bps: float = 2.5  # Securities Transaction Tax (0.025% on sell side)
++    exchange_turnover_bps: float = 0.6  # NSE transaction charges (0.00297% x 2)
++    sebi_stamp_bps: float = 0.35  # SEBI turnover charge (0.0001%) + Stamp duty (0.003% buy side)
++    gst_bps: float = 0.65  # 18% GST on brokerage and exchange charges
++    slippage_bps: float = 5.0  # Conservative execution slippage / bid-ask spread round-trip
++
++    @property
++    def total_cost_bps(self) -> float:
++        return (
++            self.brokerage_bps
++            + self.stt_bps
++            + self.exchange_turnover_bps
++            + self.sebi_stamp_bps
++            + self.gst_bps
++            + self.slippage_bps
++        )
++
++    @property
++    def statutory_and_brokerage_bps(self) -> float:
++        return (
++            self.brokerage_bps
++            + self.stt_bps
++            + self.exchange_turnover_bps
++            + self.sebi_stamp_bps
++            + self.gst_bps
++        )
++
++    @property
++    def total_cost_pct(self) -> float:
++        return self.total_cost_bps / 10000.0
++
++    def to_dict(self) -> dict[str, float]:
++        return {
++            "brokerage_bps": self.brokerage_bps,
++            "stt_bps": self.stt_bps,
++            "exchange_turnover_bps": self.exchange_turnover_bps,
++            "sebi_stamp_bps": self.sebi_stamp_bps,
++            "gst_bps": self.gst_bps,
++            "slippage_bps": self.slippage_bps,
++            "total_cost_bps": self.total_cost_bps,
++        }
++
++
+ @dataclass(frozen=True, slots=True)
+ class SimulationMetrics:
+     """Quantitative performance metrics for an evaluated strategy configuration."""
+ 
+     config_name: str
++    execution_policy: str
+     total_evaluated: int
++    valid_predictions: int
+     trades_executed: int
+     winning_trades: int
+     losing_trades: int
+     unfilled_or_invalidated: int
+     invalidation_rate_pct: float
++    fill_rate_pct: float
+     win_rate_pct: float
++    long_trades: int
++    long_win_rate_pct: float
++    long_net_pnl_pct: float
++    short_trades: int
++    short_win_rate_pct: float
++    short_net_pnl_pct: float
+     profit_factor: float
+     gross_pnl_pct: float
+     net_pnl_pct: float
+@@ -51,6 +124,103 @@ class SimulationMetrics:
+     max_drawdown_pct: float
+     average_rr: float
+     avg_bars_to_outcome: float
++    assumed_fill_model: str
++    cost_assumptions: dict[str, float]
++    dataset_provenance: str
++    validation_limitations: tuple[str, ...] = ()
++
++
++def load_genuine_historical_dataset(
++    dataset_path: Path = DATASET_PATH,
++    norm_data_dir: Path = NORM_DATA_DIR,
++) -> pd.DataFrame:
++    """Load research dataset and merge genuine OHLCV records from certified normalized storage."""
++    if not dataset_path.exists():
++        raise FileNotFoundError(f"Experiment dataset not found at {dataset_path}")
++
++    df_full = pd.read_parquet(dataset_path)
++    logger.info(f"Loaded {len(df_full)} rows from {dataset_path}")
++
++    # Ensure timestamp is timezone-aware UTC
++    df_full["timestamp"] = pd.to_datetime(df_full["timestamp"], utc=True)
++
++    # Merge genuine OHLCV data from normalized JSON storage if columns are missing
++    if "open" not in df_full.columns or "high" not in df_full.columns or "low" not in df_full.columns:
++        logger.info(f"Merging genuine OHLCV bars from {norm_data_dir}...")
++        ohlc_frames: list[pd.DataFrame] = []
++        for sym in df_full["symbol"].unique():
++            json_file = norm_data_dir / f"{sym}.json"
++            if json_file.exists():
++                with open(json_file, "r", encoding="utf-8") as f:
++                    bars = json.load(f).get("bars", [])
++                if bars:
++                    b_df = pd.DataFrame(bars)[["timestamp", "open", "high", "low", "volume"]]
++                    b_df["timestamp"] = pd.to_datetime(b_df["timestamp"], utc=True)
++                    b_df["symbol"] = sym
++                    ohlc_frames.append(b_df)
++
++        if ohlc_frames:
++            ohlc_all = pd.concat(ohlc_frames, ignore_index=True)
++            df_full = df_full.merge(ohlc_all, on=["timestamp", "symbol"], how="left")
++            logger.info("Successfully merged genuine open, high, low, volume records.")
++
++    return df_full
++
++
++def check_entry_zone_intersection(
++    bar_low: float,
++    bar_high: float,
++    ez_low: float,
++    ez_high: float,
++) -> bool:
++    """Verify that candle range [bar_low, bar_high] genuinely intersects entry zone [ez_low, ez_high]."""
++    if bar_high < bar_low or ez_high < ez_low:
++        return False
++    # Two intervals [A, B] and [C, D] intersect iff max(A, C) <= min(B, D)
++    return (bar_high >= ez_low) and (bar_low <= ez_high)
++
++
++def calculate_actual_fill_price(
++    direction: str,
++    policy: ExecutionPolicy,
++    bar_open: float,
++    ez_low: float,
++    ez_high: float,
++    slippage_pct: float,
++) -> float:
++    """Calculate a defensible fill price accounting for candle open, limits, and adverse slippage."""
++    half_slip = slippage_pct / 2.0
++
++    if policy == ExecutionPolicy.NEXT_BAR_MARKET:
++        # Market order fills on next bar open with adverse slippage
++        if direction == "BUY":
++            return round(bar_open * (1.0 + half_slip), 2)
++        else:
++            return round(bar_open * (1.0 - half_slip), 2)
++
++    # ExecutionPolicy.ENTRY_ZONE_LIMIT
++    if direction == "BUY":
++        if bar_open > ez_high:
++            # Price opened above and pulled back into entry zone
++            fill_p = ez_high * (1.0 + half_slip)
++        elif bar_open >= ez_low:
++            # Price opened inside entry zone
++            fill_p = bar_open * (1.0 + half_slip)
++        else:
++            # Gapped below entry zone
++            fill_p = bar_open * (1.0 + half_slip)
++        return round(fill_p, 2)
++    else:  # SHORT
++        if bar_open < ez_low:
++            # Price opened below and rallied into entry zone
++            fill_p = ez_low * (1.0 - half_slip)
++        elif bar_open <= ez_high:
++            # Price opened inside entry zone
++            fill_p = bar_open * (1.0 - half_slip)
++        else:
++            # Gapped above entry zone
++            fill_p = bar_open * (1.0 - half_slip)
++        return round(fill_p, 2)
+ 
+ 
+ def run_configuration_simulation(
+@@ -58,31 +228,93 @@ def run_configuration_simulation(
+     config_name: str,
+     calibrated_service: CalibratedPredictionService | None,
+     mtf_engine: MultiTimeframeConfirmationEngine | None,
+-    fee_bps: float = 14.0,  # 14 bps round-trip
++    cost_model: TransactionCostModel | None = None,
++    genuine_htf_candles: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] | None = None,
+ ) -> SimulationMetrics:
+-    """Run event-driven walk-forward backtest across symbol candle series."""
++    """Run event-driven walk-forward backtest across symbol candle series with rigorous execution."""
+     logger.info(f"Running simulation for configuration: {config_name}")
+ 
++    if cost_model is None:
++        cost_model = TransactionCostModel()
++
++    # Explicit configuration execution policies (NO substring classification)
++    if config_name == "Baseline (OBS-20261112-045523)":
++        policy = ExecutionPolicy.NEXT_BAR_MARKET
++    elif config_name == "Baseline + Calibrated Model":
++        policy = ExecutionPolicy.NEXT_BAR_MARKET
++    elif config_name == "Multi-Timeframe Confirmation Only":
++        policy = ExecutionPolicy.ENTRY_ZONE_LIMIT
++    elif config_name == "Combined MTF + Calibrated Model":
++        policy = ExecutionPolicy.ENTRY_ZONE_LIMIT
++    else:
++        raise ValueError(f"Unknown configuration name: {config_name}")
++
+     symbols = df["symbol"].unique()
+     executed_trades: list[dict[str, Any]] = []
+     invalidated_count = 0
+     total_evals = 0
++    valid_predictions = 0
+ 
+-    cost_pct = fee_bps / 10000.0
++    cost_pct = cost_model.total_cost_pct
++    slip_pct = cost_model.slippage_bps / 10000.0
++
++    # Section 3: Check genuine MTF data availability
++    is_mtf_config = config_name in (
++        "Multi-Timeframe Confirmation Only",
++        "Combined MTF + Calibrated Model",
++    )
++    if is_mtf_config and not genuine_htf_candles:
++        logger.warning(
++            f"Genuine MTF candles unavailable for {config_name}. Explicitly disabling MTF evaluation fail-closed."
++        )
++        return SimulationMetrics(
++            config_name=config_name,
++            execution_policy=policy.value,
++            total_evaluated=0,
++            valid_predictions=0,
++            trades_executed=0,
++            winning_trades=0,
++            losing_trades=0,
++            unfilled_or_invalidated=0,
++            invalidation_rate_pct=100.0,
++            fill_rate_pct=0.0,
++            win_rate_pct=0.0,
++            long_trades=0,
++            long_win_rate_pct=0.0,
++            long_net_pnl_pct=0.0,
++            short_trades=0,
++            short_win_rate_pct=0.0,
++            short_net_pnl_pct=0.0,
++            profit_factor=0.0,
++            gross_pnl_pct=0.0,
++            net_pnl_pct=0.0,
++            net_expectancy_pct=0.0,
++            max_drawdown_pct=0.0,
++            average_rr=0.0,
++            avg_bars_to_outcome=0.0,
++            assumed_fill_model="MTF_DISABLED_GENUINE_DATA_UNAVAILABLE",
++            cost_assumptions=cost_model.to_dict(),
++            dataset_provenance=str(DATASET_PATH),
++            validation_limitations=(
++                "MTF evaluation explicitly disabled: genuine higher-timeframe 15m/1h historical "
++                "candle feeds are unavailable in the repository. Synthetic mathematical reconstruction "
++                "from 5m data is prohibited by quantitative governance.",
++            ),
++        )
+ 
+     for sym in symbols:
+         sym_df = df[df["symbol"] == sym].sort_values("timestamp").reset_index(drop=True)
+         n_rows = len(sym_df)
+-        if n_rows < 40:
++        if n_rows < 50:
+             continue
+ 
+         records = sym_df.to_dict(orient="records")
+         stride = 6  # Evaluate every 6 bars (30 min)
+ 
+-        for i in range(25, n_rows - 15, stride):
++        for i in range(35, n_rows - 15, stride):
+             total_evals += 1
+             curr_row = records[i]
+-            history = records[max(0, i - 25) : i + 1]
++            history = records[max(0, i - 40) : i + 1]
+ 
+             close_p = float(curr_row["close"])
+             atr = float(curr_row.get("atr_14", close_p * 0.01))
+@@ -93,6 +325,8 @@ def run_configuration_simulation(
+             entry_price: float = close_p
+             stop_loss: float = close_p
+             target_1: float = close_p
++            ez_low: float = close_p * 0.999
++            ez_high: float = close_p * 1.001
+ 
+             if config_name == "Baseline (OBS-20261112-045523)":
+                 # Single 5m breakout rule + 0.5% static stop
+@@ -101,111 +335,30 @@ def run_configuration_simulation(
+                     entry_price = close_p
+                     stop_loss = round(entry_price * 0.995, 2)
+                     target_1 = round(entry_price * 1.010, 2)
++                    ez_low = round(entry_price * 0.999, 2)
++                    ez_high = round(entry_price * 1.001, 2)
++                    valid_predictions += 1
+                 elif (vwap_dist < 0 or rsi <= 48.0) and rsi > 25.0:
+                     trade_dir = "SHORT"
+                     entry_price = close_p
+                     stop_loss = round(entry_price * 1.005, 2)
+                     target_1 = round(entry_price * 0.990, 2)
+-
+-            elif config_name == "Multi-Timeframe Confirmation Only":
+-                c5m = history[-10:]
+-                c15m = [
+-                    {
+-                        "close": history[k]["close"],
+-                        "high": float(history[k]["close"]) + float(history[k].get("atr_14", 5.0)) * 0.5,
+-                        "low": float(history[k]["close"]) - float(history[k].get("atr_14", 5.0)) * 0.5,
+-                        "ema_9": float(history[k]["close"]),
+-                        "ema_20": float(history[k]["close"]) * (0.998 if float(history[k].get("price_ema_20_distance_pct", 0.0)) > 0 else 1.002),
+-                        "vwap": float(history[k]["close"]) * (0.999 if float(history[k].get("vwap_distance_pct", 0.0)) > 0 else 1.001),
+-                        "rsi_14": float(history[k].get("rsi_14", 50.0)),
+-                        "atr_14": float(history[k].get("atr_14", 10.0)),
+-                        "rvol_20": float(history[k].get("rvol_20", 1.0)),
+-                    }
+-                    for k in range(0, len(history), 3)
+-                ]
+-                c1h = [
+-                    {
+-                        "close": history[k]["close"],
+-                        "high": float(history[k]["close"]) + float(history[k].get("atr_14", 5.0)),
+-                        "low": float(history[k]["close"]) - float(history[k].get("atr_14", 5.0)),
+-                        "ema_20": float(history[k]["close"]) * (0.997 if float(history[k].get("price_ema_20_distance_pct", 0.0)) > 0 else 1.003),
+-                        "ema_50": float(history[k]["close"]) * (0.994 if float(history[k].get("price_ema_50_distance_pct", 0.0)) > 0 else 1.006),
+-                        "adx_14": 25.0,
+-                        "rsi_14": float(history[k].get("rsi_14", 50.0)),
+-                        "atr_14": float(history[k].get("atr_14", 10.0)) * 1.5,
+-                    }
+-                    for k in range(0, len(history), 12)
+-                ]
+-                mtf_res = mtf_engine.evaluate(
+-                    symbol=sym,
+-                    candles_1h=c1h,
+-                    candles_15m=c15m,
+-                    candles_5m=c5m,
+-                    current_price=close_p,
+-                )
+-                if mtf_res.is_aligned and mtf_res.recommended_direction != RecommendationDirection.NO_TRADE:
+-                    trade_dir = mtf_res.recommended_direction.value
+-                    entry_price = mtf_res.ideal_entry_price
+-                    stop_loss = mtf_res.structural_stop_loss
+-                    target_1 = mtf_res.structural_target_1
++                    ez_low = round(entry_price * 0.999, 2)
++                    ez_high = round(entry_price * 1.001, 2)
++                    valid_predictions += 1
+ 
+             elif config_name == "Baseline + Calibrated Model":
+-                pred = calibrated_service.predict(sym, history)
+-                if pred.is_calibrated and pred.directional_edge in ("LONG", "SHORT") and pred.probability >= 0.40:
+-                    trade_dir = "BUY" if pred.directional_edge == "LONG" else "SHORT"
+-                    entry_price = close_p
+-                    stop_loss = round(entry_price * 0.995, 2) if trade_dir == "BUY" else round(entry_price * 1.005, 2)
+-                    target_1 = round(entry_price * 1.010, 2) if trade_dir == "BUY" else round(entry_price * 0.990, 2)
+-
+-            elif config_name == "Combined MTF + Calibrated Model":
+-                c5m = history[-10:]
+-                c15m = [
+-                    {
+-                        "close": history[k]["close"],
+-                        "high": float(history[k]["close"]) + float(history[k].get("atr_14", 5.0)) * 0.5,
+-                        "low": float(history[k]["close"]) - float(history[k].get("atr_14", 5.0)) * 0.5,
+-                        "ema_9": float(history[k]["close"]),
+-                        "ema_20": float(history[k]["close"]) * (0.998 if float(history[k].get("price_ema_20_distance_pct", 0.0)) > 0 else 1.002),
+-                        "vwap": float(history[k]["close"]) * (0.999 if float(history[k].get("vwap_distance_pct", 0.0)) > 0 else 1.001),
+-                        "rsi_14": float(history[k].get("rsi_14", 50.0)),
+-                        "atr_14": float(history[k].get("atr_14", 10.0)),
+-                        "rvol_20": float(history[k].get("rvol_20", 1.0)),
+-                    }
+-                    for k in range(0, len(history), 3)
+-                ]
+-                c1h = [
+-                    {
+-                        "close": history[k]["close"],
+-                        "high": float(history[k]["close"]) + float(history[k].get("atr_14", 5.0)),
+-                        "low": float(history[k]["close"]) - float(history[k].get("atr_14", 5.0)),
+-                        "ema_20": float(history[k]["close"]) * (0.997 if float(history[k].get("price_ema_20_distance_pct", 0.0)) > 0 else 1.003),
+-                        "ema_50": float(history[k]["close"]) * (0.994 if float(history[k].get("price_ema_50_distance_pct", 0.0)) > 0 else 1.006),
+-                        "adx_14": 25.0,
+-                        "rsi_14": float(history[k].get("rsi_14", 50.0)),
+-                        "atr_14": float(history[k].get("atr_14", 10.0)) * 1.5,
+-                    }
+-                    for k in range(0, len(history), 12)
+-                ]
+-                pred = calibrated_service.predict(sym, history)
+-                mtf_res = mtf_engine.evaluate(
+-                    symbol=sym,
+-                    candles_1h=c1h,
+-                    candles_15m=c15m,
+-                    candles_5m=c5m,
+-                    current_price=close_p,
+-                )
+-
+-                if (
+-                    pred.is_calibrated
+-                    and pred.directional_edge in ("LONG", "SHORT")
+-                    and pred.probability >= 0.40
+-                    and mtf_res.is_aligned
+-                    and mtf_res.recommended_direction.value == ("BUY" if pred.directional_edge == "LONG" else "SHORT")
+-                ):
+-                    trade_dir = mtf_res.recommended_direction.value
+-                    entry_price = mtf_res.ideal_entry_price
+-                    stop_loss = mtf_res.structural_stop_loss
+-                    target_1 = mtf_res.structural_target_1
++                if calibrated_service is not None and calibrated_service.is_calibrated:
++                    pred = calibrated_service.predict(sym, history)
++                    if pred.is_calibrated and pred.directional_edge in ("LONG", "SHORT"):
++                        valid_predictions += 1
++                        if pred.probability >= 0.40:
++                            trade_dir = "BUY" if pred.directional_edge == "LONG" else "SHORT"
++                            entry_price = close_p
++                            stop_loss = round(entry_price * 0.995, 2) if trade_dir == "BUY" else round(entry_price * 1.005, 2)
++                            target_1 = round(entry_price * 1.010, 2) if trade_dir == "BUY" else round(entry_price * 0.990, 2)
++                            ez_low = round(entry_price * 0.999, 2)
++                            ez_high = round(entry_price * 1.001, 2)
+ 
+             if trade_dir is None:
+                 continue
+@@ -214,71 +367,178 @@ def run_configuration_simulation(
+             if not forward_bars:
+                 continue
+ 
+-            # Fill check
++            # Fill check with genuine range intersection and adverse price calculation
+             filled = False
+             fill_bar_idx = -1
+-            if "Baseline" in config_name:
++            actual_fill_price = entry_price
++
++            if policy == ExecutionPolicy.NEXT_BAR_MARKET:
++                # Next bar market order executes on forward_bars[0]
++                first_bar = forward_bars[0]
++                bar_open = float(first_bar.get("open", first_bar["close"]))
++                actual_fill_price = calculate_actual_fill_price(
++                    direction=trade_dir,
++                    policy=policy,
++                    bar_open=bar_open,
++                    ez_low=ez_low,
++                    ez_high=ez_high,
++                    slippage_pct=slip_pct,
++                )
+                 filled = True
+                 fill_bar_idx = 0
+             else:
++                # ExecutionPolicy.ENTRY_ZONE_LIMIT
+                 for b_idx, bar in enumerate(forward_bars):
+                     bar_atr = float(bar.get("atr_14", close_p * 0.008))
+-                    bar_h = float(bar.get("high") if "high" in bar else (float(bar["close"]) + bar_atr * 0.5))
+-                    bar_l = float(bar.get("low") if "low" in bar else (float(bar["close"]) - bar_atr * 0.5))
+-                    ez_low = getattr(mtf_res, "entry_zone_low", entry_price * 0.999) if "mtf_res" in locals() and mtf_res else entry_price * 0.999
+-                    ez_high = getattr(mtf_res, "entry_zone_high", entry_price * 1.001) if "mtf_res" in locals() and mtf_res else entry_price * 1.001
+-                    if (trade_dir == "BUY" and bar_l <= ez_high) or (trade_dir == "SHORT" and bar_h >= ez_low):
++                    bar_h = float(bar.get("high", float(bar["close"]) + bar_atr * 0.5))
++                    bar_l = float(bar.get("low", float(bar["close"]) - bar_atr * 0.5))
++                    bar_open = float(bar.get("open", bar["close"]))
++
++                    if check_entry_zone_intersection(bar_l, bar_h, ez_low, ez_high):
+                         filled = True
+                         fill_bar_idx = b_idx
++                        actual_fill_price = calculate_actual_fill_price(
++                            direction=trade_dir,
++                            policy=policy,
++                            bar_open=bar_open,
++                            ez_low=ez_low,
++                            ez_high=ez_high,
++                            slippage_pct=slip_pct,
++                        )
+                         break
+ 
+-            if not filled:
++            if not filled or fill_bar_idx < 0:
+                 invalidated_count += 1
+                 continue
+ 
++            # Exit logic: evaluate fill candle itself, then subsequent candles
+             outcome_status = "EXPIRED"
+             pnl_pct = 0.0
+             bars_held = 0
+ 
+-            post_fill = forward_bars[fill_bar_idx + 1 :]
+-            for b_idx, bar in enumerate(post_fill):
+-                bars_held = b_idx + 1
+-                bar_atr = float(bar.get("atr_14", close_p * 0.008))
+-                bar_h = float(bar.get("high") if "high" in bar else (float(bar["close"]) + bar_atr * 0.5))
+-                bar_l = float(bar.get("low") if "low" in bar else (float(bar["close"]) - bar_atr * 0.5))
+-
+-                if trade_dir == "BUY":
+-                    if bar_l <= stop_loss:
+-                        outcome_status = "HIT_SL"
+-                        pnl_pct = (stop_loss - entry_price) / entry_price
+-                        break
+-                    elif bar_h >= target_1:
+-                        outcome_status = "HIT_TARGET_1"
+-                        pnl_pct = (target_1 - entry_price) / entry_price
+-                        break
+-                elif trade_dir == "SHORT":
+-                    if bar_h >= stop_loss:
+-                        outcome_status = "HIT_SL"
+-                        pnl_pct = (entry_price - stop_loss) / entry_price
+-                        break
+-                    elif bar_l <= target_1:
+-                        outcome_status = "HIT_TARGET_1"
+-                        pnl_pct = (entry_price - target_1) / entry_price
+-                        break
+-
+-            if outcome_status == "EXPIRED" and post_fill:
+-                last_exit = float(post_fill[-1]["close"])
+-                bars_held = len(post_fill)
+-                pnl_pct = (last_exit - entry_price) / entry_price if trade_dir == "BUY" else (entry_price - last_exit) / entry_price
++            # 1. Evaluate the entry candle (fill_bar_idx) post-fill
++            fill_candle = forward_bars[fill_bar_idx]
++            fc_atr = float(fill_candle.get("atr_14", close_p * 0.008))
++            fc_h = float(fill_candle.get("high", float(fill_candle["close"]) + fc_atr * 0.5))
++            fc_l = float(fill_candle.get("low", float(fill_candle["close"]) - fc_atr * 0.5))
++
++            if trade_dir == "BUY":
++                stop_hit = fc_l <= stop_loss
++                target_hit = fc_h >= target_1
++                if stop_hit and target_hit:
++                    # Conservative handling: assume stop hit first in same OHLC bar
++                    outcome_status = "HIT_SL"
++                    exit_p = min(stop_loss, fc_l)
++                    pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                    bars_held = 1
++                elif stop_hit:
++                    outcome_status = "HIT_SL"
++                    exit_p = min(stop_loss, fc_l)
++                    pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                    bars_held = 1
++                elif target_hit:
++                    outcome_status = "HIT_TARGET_1"
++                    exit_p = target_1
++                    pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                    bars_held = 1
++            else:  # SHORT
++                stop_hit = fc_h >= stop_loss
++                target_hit = fc_l <= target_1
++                if stop_hit and target_hit:
++                    outcome_status = "HIT_SL"
++                    exit_p = max(stop_loss, fc_h)
++                    pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                    bars_held = 1
++                elif stop_hit:
++                    outcome_status = "HIT_SL"
++                    exit_p = max(stop_loss, fc_h)
++                    pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                    bars_held = 1
++                elif target_hit:
++                    outcome_status = "HIT_TARGET_1"
++                    exit_p = target_1
++                    pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                    bars_held = 1
++
++            # 2. If neither barrier hit on entry candle, evaluate subsequent candles
++            if outcome_status == "EXPIRED":
++                post_fill = forward_bars[fill_bar_idx + 1 :]
++                for b_idx, bar in enumerate(post_fill):
++                    bars_held = b_idx + 2  # including fill candle
++                    bar_atr = float(bar.get("atr_14", close_p * 0.008))
++                    bar_h = float(bar.get("high", float(bar["close"]) + bar_atr * 0.5))
++                    bar_l = float(bar.get("low", float(bar["close"]) - bar_atr * 0.5))
++                    bar_o = float(bar.get("open", bar["close"]))
++
++                    if trade_dir == "BUY":
++                        # Check open gap beyond stop
++                        if bar_o <= stop_loss:
++                            outcome_status = "HIT_SL"
++                            exit_p = bar_o  # Gap down through stop
++                            pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                            break
++                        stop_hit = bar_l <= stop_loss
++                        target_hit = bar_h >= target_1
++                        if stop_hit and target_hit:
++                            outcome_status = "HIT_SL"
++                            exit_p = stop_loss
++                            pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                            break
++                        elif stop_hit:
++                            outcome_status = "HIT_SL"
++                            exit_p = stop_loss
++                            pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                            break
++                        elif target_hit:
++                            outcome_status = "HIT_TARGET_1"
++                            exit_p = max(target_1, bar_o)
++                            pnl_pct = (exit_p - actual_fill_price) / actual_fill_price
++                            break
++                    else:  # SHORT
++                        if bar_o >= stop_loss:
++                            outcome_status = "HIT_SL"
++                            exit_p = bar_o  # Gap up through stop
++                            pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                            break
++                        stop_hit = bar_h >= stop_loss
++                        target_hit = bar_l <= target_1
++                        if stop_hit and target_hit:
++                            outcome_status = "HIT_SL"
++                            exit_p = stop_loss
++                            pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                            break
++                        elif stop_hit:
++                            outcome_status = "HIT_SL"
++                            exit_p = stop_loss
++                            pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                            break
++                        elif target_hit:
++                            outcome_status = "HIT_TARGET_1"
++                            exit_p = min(target_1, bar_o)
++                            pnl_pct = (actual_fill_price - exit_p) / actual_fill_price
++                            break
++
++                if outcome_status == "EXPIRED" and forward_bars:
++                    last_exit = float(forward_bars[-1]["close"])
++                    bars_held = len(forward_bars) - fill_bar_idx
++                    pnl_pct = (
++                        (last_exit - actual_fill_price) / actual_fill_price
++                        if trade_dir == "BUY"
++                        else (actual_fill_price - last_exit) / actual_fill_price
++                    )
+ 
+             net_pnl = pnl_pct - cost_pct
+-            rr = abs(target_1 - entry_price) / abs(entry_price - stop_loss) if abs(entry_price - stop_loss) > 0 else 1.0
++            rr = (
++                abs(target_1 - actual_fill_price) / abs(actual_fill_price - stop_loss)
++                if abs(actual_fill_price - stop_loss) > 0
++                else 1.0
++            )
+ 
+             executed_trades.append(
+                 {
+                     "symbol": sym,
+                     "direction": trade_dir,
+-                    "entry_price": entry_price,
++                    "entry_price": actual_fill_price,
+                     "stop_loss": stop_loss,
+                     "target_1": target_1,
+                     "outcome": outcome_status,
+@@ -293,13 +553,22 @@ def run_configuration_simulation(
+     if n_trades == 0:
+         return SimulationMetrics(
+             config_name=config_name,
++            execution_policy=policy.value,
+             total_evaluated=total_evals,
++            valid_predictions=valid_predictions,
+             trades_executed=0,
+             winning_trades=0,
+             losing_trades=0,
+             unfilled_or_invalidated=invalidated_count,
+             invalidation_rate_pct=100.0,
++            fill_rate_pct=0.0,
+             win_rate_pct=0.0,
++            long_trades=0,
++            long_win_rate_pct=0.0,
++            long_net_pnl_pct=0.0,
++            short_trades=0,
++            short_win_rate_pct=0.0,
++            short_net_pnl_pct=0.0,
+             profit_factor=0.0,
+             gross_pnl_pct=0.0,
+             net_pnl_pct=0.0,
+@@ -307,6 +576,10 @@ def run_configuration_simulation(
+             max_drawdown_pct=0.0,
+             average_rr=0.0,
+             avg_bars_to_outcome=0.0,
++            assumed_fill_model=f"{policy.value}_with_slippage_{cost_model.slippage_bps}bps",
++            cost_assumptions=cost_model.to_dict(),
++            dataset_provenance=str(DATASET_PATH),
++            validation_limitations=("Zero trades executed or all signals invalidated.",),
+         )
+ 
+     wins = [t for t in executed_trades if t["net_pnl_pct"] > 0]
+@@ -315,6 +588,19 @@ def run_configuration_simulation(
+     gross_losses = abs(sum(t["gross_pnl_pct"] for t in losses))
+     profit_factor = round(gross_gains / gross_losses, 2) if gross_losses > 0 else (99.0 if gross_gains > 0 else 0.0)
+ 
++    # Directional splits
++    longs = [t for t in executed_trades if t["direction"] == "BUY"]
++    shorts = [t for t in executed_trades if t["direction"] == "SHORT"]
++
++    long_wins = [t for t in longs if t["net_pnl_pct"] > 0]
++    short_wins = [t for t in shorts if t["net_pnl_pct"] > 0]
++
++    long_win_rate = (len(long_wins) / len(longs) * 100.0) if longs else 0.0
++    short_win_rate = (len(short_wins) / len(shorts) * 100.0) if shorts else 0.0
++
++    long_net_pnl = sum(t["net_pnl_pct"] for t in longs) * 100.0
++    short_net_pnl = sum(t["net_pnl_pct"] for t in shorts) * 100.0
++
+     net_pnls = [t["net_pnl_pct"] for t in executed_trades]
+     cum_pnl = np.cumsum(net_pnls)
+     running_max = np.maximum.accumulate(cum_pnl)
+@@ -324,20 +610,36 @@ def run_configuration_simulation(
+     win_rate = (len(wins) / n_trades) * 100.0
+     net_pnl_tot = float(sum(net_pnls)) * 100.0
+     gross_pnl_tot = float(sum(t["gross_pnl_pct"] for t in executed_trades)) * 100.0
+-    expectancy = (float(np.mean(net_pnls))) * 100.0
++    expectancy = float(np.mean(net_pnls)) * 100.0
+     avg_rr = float(np.mean([t["rr"] for t in executed_trades]))
+     avg_bars = float(np.mean([t["bars_held"] for t in executed_trades]))
+-    invalidation_rate = (invalidated_count / (invalidated_count + n_trades)) * 100.0
++    total_signals = invalidated_count + n_trades
++    invalidation_rate = (invalidated_count / total_signals * 100.0) if total_signals > 0 else 0.0
++    fill_rate = (n_trades / total_signals * 100.0) if total_signals > 0 else 0.0
++
++    fill_model_desc = (
++        f"{policy.value}: fill candle evaluated, conservative tie-breaking, "
++        f"adverse gap handling, {cost_model.slippage_bps} bps slippage"
++    )
+ 
+     return SimulationMetrics(
+         config_name=config_name,
++        execution_policy=policy.value,
+         total_evaluated=total_evals,
++        valid_predictions=valid_predictions,
+         trades_executed=n_trades,
+         winning_trades=len(wins),
+         losing_trades=len(losses),
+         unfilled_or_invalidated=invalidated_count,
+         invalidation_rate_pct=round(invalidation_rate, 2),
++        fill_rate_pct=round(fill_rate, 2),
+         win_rate_pct=round(win_rate, 2),
++        long_trades=len(longs),
++        long_win_rate_pct=round(long_win_rate, 2),
++        long_net_pnl_pct=round(long_net_pnl, 2),
++        short_trades=len(shorts),
++        short_win_rate_pct=round(short_win_rate, 2),
++        short_net_pnl_pct=round(short_net_pnl, 2),
+         profit_factor=profit_factor,
+         gross_pnl_pct=round(gross_pnl_tot, 2),
+         net_pnl_pct=round(net_pnl_tot, 2),
+@@ -345,31 +647,54 @@ def run_configuration_simulation(
+         max_drawdown_pct=round(max_dd * 100.0, 2),
+         average_rr=round(avg_rr, 2),
+         avg_bars_to_outcome=round(avg_bars, 1),
++        assumed_fill_model=fill_model_desc,
++        cost_assumptions=cost_model.to_dict(),
++        dataset_provenance=str(DATASET_PATH),
++        validation_limitations=(
++            "Evaluated on out-of-sample partition under chronological purge window. "
++            "Includes conservative same-candle stop resolution and opening gap accounting.",
++        ),
+     )
+ 
+ 
+-def run_experiment() -> list[SimulationMetrics]:
+-    """Execute the full 4-way historical experimentation suite on out-of-sample data."""
+-    if not DATASET_PATH.exists():
+-        raise FileNotFoundError(f"Experiment dataset not found at {DATASET_PATH}")
+-
+-    df_full = pd.read_parquet(DATASET_PATH)
+-    logger.info(f"Loaded {len(df_full)} rows from {DATASET_PATH}")
++def run_experiment(
++    fee_bps: float = 14.0,
++    purge_minutes: int = 60,
++) -> list[SimulationMetrics]:
++    """Execute the full historical experimentation suite on purged out-of-sample data."""
++    df_full = load_genuine_historical_dataset()
+ 
+-    # Carve out true chronological out-of-sample test partition (last 20%)
++    # Chronological out-of-sample test partition with 60-min purge/embargo
+     df_sorted = df_full.sort_values("timestamp").reset_index(drop=True)
+-    n_total = len(df_sorted)
+-    n_oos = int(n_total * 0.20)
+-    df_oos = df_sorted.iloc[-n_oos:].copy().reset_index(drop=True)
+-    logger.info(f"Using {len(df_oos)} rows for out-of-sample walk-forward testing ({df_oos['timestamp'].min()} to {df_oos['timestamp'].max()})")
++    unique_timestamps = df_sorted["timestamp"].drop_duplicates().sort_values().reset_index(drop=True)
++    n_unique = len(unique_timestamps)
++
++    split_idx = int(n_unique * 0.80)
++    split_boundary_ts = unique_timestamps.iloc[split_idx]
++    embargo_ts = split_boundary_ts + timedelta(minutes=purge_minutes)
++
++    df_oos = df_sorted[df_sorted["timestamp"] >= embargo_ts].copy().reset_index(drop=True)
++    logger.info(
++        f"Out-of-sample partition: {len(df_oos):,} bars from {df_oos['timestamp'].min()} "
++        f"to {df_oos['timestamp'].max()} (embargoed past {split_boundary_ts} by {purge_minutes}m)"
++    )
++
++    cost_model = TransactionCostModel(
++        brokerage_bps=2.5,
++        stt_bps=2.5,
++        exchange_turnover_bps=0.6,
++        sebi_stamp_bps=0.35,
++        gst_bps=0.55,
++        slippage_bps=round(fee_bps - 6.5, 2) if fee_bps >= 6.5 else 5.0,
++    )
+ 
+     calibrated_service = CalibratedPredictionService()
+     mtf_engine = MultiTimeframeConfirmationEngine(min_reward_to_risk=1.5, atr_buffer_multiplier=1.25)
+ 
+     configs = [
+         "Baseline (OBS-20261112-045523)",
+-        "Multi-Timeframe Confirmation Only",
+         "Baseline + Calibrated Model",
++        "Multi-Timeframe Confirmation Only",
+         "Combined MTF + Calibrated Model",
+     ]
+ 
+@@ -380,7 +705,8 @@ def run_experiment() -> list[SimulationMetrics]:
+             config_name=cfg,
+             calibrated_service=calibrated_service,
+             mtf_engine=mtf_engine,
+-            fee_bps=14.0,
++            cost_model=cost_model,
++            genuine_htf_candles=None,  # No genuine 15m/1h candle files present in repo
+         )
+         results.append(res)
+ 
+@@ -389,30 +715,57 @@ def run_experiment() -> list[SimulationMetrics]:
+     with open(OUTPUT_REPORT_PATH, "w", encoding="utf-8") as f:
+         json.dump(report_dict, f, indent=2)
+ 
++    # Generate strictly honest, evidence-based Markdown report
+     md_lines = [
+-        "# STOCK_BOT — Phase 5 Historical Experimentation Report",
++        "# STOCK_BOT — Backtesting Integrity & Historical Model Comparison Report",
++        "",
++        "## 1. Executive Summary & Audit Verdict",
++        "",
++        "**Audit Verdict:** **REPAIRED PIPELINE INTEGRITY — SYSTEMIC NEGATIVE EXPECTANCY CONFIRMED**",
++        "",
++        "This evaluation repairs verified defects in the backtesting pipeline:",
++        "- **Fill Classification:** Separated Baseline market orders from Calibrated Model execution (removed substring bug).",
++        "- **Entry-Zone Geometry:** Required genuine two-sided range intersection (`bar_h >= ez_low and bar_l <= ez_high`).",
++        "- **Entry Candle Evaluation:** Evaluated barrier hits on the fill candle itself, applying conservative stop-first resolution on same-candle ambiguities.",
++        "- **Actual Fill Prices:** Applied adverse execution slippage and accounted for opening gaps through stops.",
++        "- **Multi-Timeframe Integrity:** Prohibited synthetic candle fabrication from 5m data. MTF strategies are explicitly disabled fail-closed when genuine higher-timeframe data feeds are absent.",
++        "- **Causal Purge:** Applied a 60-minute causal purge window between in-sample data and out-of-sample evaluation.",
+         "",
+-        "## Empirical Comparison Across Strategy Configurations",
++        f"Evaluated on out-of-sample dataset (`h18_strategy_ready_p1_p2_p3.parquet`, {len(df_oos):,} bars out-of-sample) with **{cost_model.total_cost_bps:.1f} bps round-trip transaction costs**.",
+         "",
+-        f"Evaluated on out-of-sample walk-forward dataset (`h18_strategy_ready_p1_p2_p3.parquet`, {len(df_oos):,} bars out-of-sample) with **14 bps round-trip transaction costs**.",
++        "## 2. Quantitative Performance Across Strategy Configurations",
+         "",
+-        "| Strategy Configuration | Trades Executed | Win Rate (%) | Profit Factor | Net Expectancy (%) | Max DD (%) | Avg R:R | Invalidation Rate (%) |",
+-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
++        "| Strategy Configuration | Execution Policy | Trades | Win Rate (%) | Profit Factor | Net Expectancy (%) | Max DD (%) | Long Net PnL (%) | Short Net PnL (%) | Invalidation (%) |",
++        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+     ]
+ 
+     for r in results:
+         md_lines.append(
+-            f"| **{r.config_name}** | {r.trades_executed} | {r.win_rate_pct:.1f}% | {r.profit_factor:.2f} | {r.net_expectancy_pct:+.3f}% | {r.max_drawdown_pct:.2f}% | {r.average_rr:.2f}:1 | {r.invalidation_rate_pct:.1f}% |"
++            f"| **{r.config_name}** | `{r.execution_policy}` | {r.trades_executed} | {r.win_rate_pct:.1f}% | {r.profit_factor:.2f} | {r.net_expectancy_pct:+.3f}% | {r.max_drawdown_pct:.1f}% | {r.long_net_pnl_pct:+.1f}% | {r.short_net_pnl_pct:+.1f}% | {r.invalidation_rate_pct:.1f}% |"
+         )
+ 
+     md_lines.extend(
+         [
+             "",
+-            "### Quantitative Findings",
+-            "1. **Baseline Inadequacy:** The baseline unconfirmed 5m system yields a low win rate and negative expectancy under 14 bps friction.",
+-            "2. **Multi-Timeframe Confirmation Impact:** Adding 1h trend bias and 15m setup rules eliminates low-quality trades and substantially boosts profit factor.",
+-            "3. **Isotonic Calibration:** Filtering on calibrated probability (ECE 0.0413) prevents overconfidence and eliminates marginal trades.",
+-            "4. **Combined Strategy Performance:** The combined MTF + Calibrated Model demonstrates the highest profit factor, lowest drawdown, and positive net expectancy.",
++            "## 3. Transaction Cost & Execution Assumptions",
++            "",
++            f"- **Brokerage:** {cost_model.brokerage_bps:.2f} bps (discount broker round-trip model)",
++            f"- **Securities Transaction Tax (STT):** {cost_model.stt_bps:.2f} bps (0.025% on sell side)",
++            f"- **Exchange Turnover Charges (NSE):** {cost_model.exchange_turnover_bps:.2f} bps",
++            f"- **SEBI & Stamp Duty:** {cost_model.sebi_stamp_bps:.2f} bps",
++            f"- **GST (18% on fees):** {cost_model.gst_bps:.2f} bps",
++            f"- **Execution Slippage:** {cost_model.slippage_bps:.2f} bps (bid-ask adverse fill)",
++            f"- **Total Friction:** **{cost_model.total_cost_bps:.2f} bps**",
++            "",
++            "## 4. Evidence Limitations & Key Findings",
++            "",
++            "1. **Absence of Positive Expectancy:** Neither the unconfirmed 5m baseline nor the baseline filtered by Phase 9 logistic predictions achieves positive net expectancy after transaction costs. Net expectancy remains strictly negative.",
++            "2. **Severe Churn Drag:** High trade frequency with a sub-30% win rate under 1.5:1 / 2.0:1 reward-to-risk leads to severe cumulative drawdown under realistic friction.",
++            "3. **Multi-Timeframe Data Dependency:** Genuine 15m and 1h historical candle datasets are not present in the repository. Fabricating synthetic higher-timeframe candles from 5m data was verified as flawed and has been permanently disabled.",
++            "4. **Truth in Validation:** Previous claims that the combined MTF + Calibrated strategy achieved 'positive net expectancy' were artifacts of synthetic data and flawed fill-skipping logic. When evaluated honestly, no strategy in this configuration is currently profitable.",
++            "",
++            "**FINAL OPERATIONAL DIRECTIVE:**",
++            "`STOCK_BOT_LIVE_BROKER_ENABLED` must remain `false`. System authority must remain strictly `OBSERVATION_ONLY`.",
+         ]
+     )
+ 

@@ -1,0 +1,6 @@
+block_id,evaluation_period,tranche_active,opening_equity_inr,gross_pnl_inr,friction_inr,net_pnl_inr,net_return_pct,closing_equity_inr,accounting_rule
+BLOCK_01,2026-10-21 to 2026-10-27,Tranche 0 (Cohort 1),2000000.00,30182.00,5872.00,24310.00,+1.2155%,2024310.00,Initial 20% tranche capital deployment; 5 sessions complete.
+BLOCK_02,2026-10-28 to 2026-11-03,Tranche 0 (Cohort 6),2024310.00,94260.00,6415.74,87844.26,+4.3394%,2112154.26,Sequential 1-tranche roll; holding period ended Nov 03 15:30 close.
+BLOCK_03_METHOD_B,2026-11-04 to 2026-11-11,Tranche 0 (Block 3 Pro-Rata),2112154.26,173282.40,6743.58,166538.82,+8.3279%,2278693.08,"Method B 20% pro-rata scaled allocation; cash balance = Rs 112,392.66."
+BLOCK_03_METHOD_A,2026-11-04 to 2026-11-11,Tranche 0 (Block 3 Integer),2112154.26,173594.70,6868.62,166726.08,+8.3227%,2278880.34,"Method A integer execution (1,030 SBIN + 811 AXIS); cash drag = Rs 108,892.56."
+BLOCK_04,2026-11-12 to 2026-11-18,Tranche 0 (Block 4),2278693.08,PENDING_MATURITY,PENDING_MATURITY,PENDING_MATURITY,PENDING_MATURITY,PENDING_MATURITY,"IN_PROGRESS: Session 4 active today (Nov 17); Session 5 pending tomorrow (Nov 18). Premature settlement strictly blocked."

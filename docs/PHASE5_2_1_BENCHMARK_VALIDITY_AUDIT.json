@@ -1,0 +1,46 @@
+{
+  "metadata": {
+    "audit_phase": "5.2.1",
+    "task": "Benchmark Comparability & Methodological Validity Audit",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "benchmarks_audited": {
+    "passive_market_benchmark": {
+      "trades_recorded": 3,
+      "entry_mechanism": "Single static entry on first date (2019-01-10)",
+      "holding_period": "250 days (Static Buy-and-Hold)",
+      "comparability_evaluation": "NON_EQUIVALENT",
+      "distortion_root_cause": "The benchmark entered on day 1 with holding_horizon=250 days. When attempting to buy all 7 stocks, the 35% sector cap immediately rejected 3 of the 4 banking stocks. Consequently, the benchmark held only 3 stocks and suffered severe cash drag. It is not comparable to rolling 5-day trading models.",
+      "relative_performance_claim": "INVALID"
+    },
+    "sector_relative_benchmark": {
+      "trades_recorded": 1,
+      "entry_mechanism": "Single static entry on first date (2019-01-10)",
+      "holding_period": "250 days (Static Buy-and-Hold)",
+      "comparability_evaluation": "NON_EQUIVALENT",
+      "distortion_root_cause": "Attempted to buy 4 banking stocks on day 1. The 35% sector cap permitted only 1 stock (20% weight), rejecting the other 3 banks. The benchmark was reduced to holding a single stock with 80% cash drag.",
+      "relative_performance_claim": "INVALID"
+    },
+    "random_entry_benchmark": {
+      "trades_recorded": 207,
+      "entry_mechanism": "Contemporaneous random selection on active signal dates",
+      "holding_period": "5 days (Identical horizon)",
+      "comparability_evaluation": "EQUIVALENT",
+      "relative_performance_claim": "VALID_COMPARATOR"
+    },
+    "simple_trend_baseline": {
+      "trades_recorded": 335,
+      "entry_mechanism": "Price > SMA50 on active dates",
+      "holding_period": "5 days (Identical horizon)",
+      "comparability_evaluation": "EQUIVALENT",
+      "relative_performance_claim": "VALID_COMPARATOR"
+    },
+    "cash_baseline": {
+      "trades_recorded": 0,
+      "comparability_evaluation": "VALID_BASELINE",
+      "relative_performance_claim": "VALID_BENCHMARK"
+    }
+  },
+  "formal_audit_directive": "All relative-performance claims in Phase 5.2 asserting outperformance over the Passive Market Benchmark and Sector-Relative Benchmark are hereby declared METHODOLOGICALLY INVALID and formally revoked. Only Random Entry, Simple Trend, and Cash baselines satisfy equivalence criteria."
+}

@@ -101,6 +101,18 @@ def test_journal_rejects_tampered_run_identity(tmp_path: Path) -> None:
         journal.records()
 
 
+def test_journal_rejects_duplicate_run_id_when_loading(tmp_path: Path) -> None:
+    journal_path = tmp_path / "paper_evidence.jsonl"
+    journal = PaperEvidenceJournal(journal_path)
+    journal.append(_record())
+
+    original_line = journal_path.read_text(encoding="utf-8")
+    journal_path.write_text(original_line + original_line, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"duplicate run_id.*line 2.*line 1"):
+        journal.records()
+
+
 def test_record_requires_timezone_aware_period() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         PaperEvidenceRecord.create(

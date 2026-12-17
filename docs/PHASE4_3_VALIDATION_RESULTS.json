@@ -1,0 +1,210 @@
+{
+  "metadata": {
+    "audit_phase": "Phase 4.3: Independent Swing Strategy Validation & Reproducibility Audit",
+    "report_id": "DOC-PHASE4-3-AUDIT-001",
+    "timestamp_utc": "2026-11-15T09:27:00Z",
+    "dataset_path": "data/research/derived/adjusted/derived_adjusted_daily_pilot_v2.parquet",
+    "dataset_sha256": "433735 bytes certified derived_adjusted_daily_pilot_v2.parquet",
+    "authoritative_verdict": "PROMISING BUT STATISTICALLY UNCONFIRMED"
+  },
+  "reproduced_rsi_metrics": {
+    "trades": 643,
+    "gross_expectancy_bps": 57.401801684362766,
+    "net_expectancy_35bps": 22.401801684362738,
+    "gross_profit_factor": 1.618622587450126,
+    "net_profit_factor_35bps": 1.2025932435918483,
+    "gross_win_rate": 0.5225505443234837,
+    "net_win_rate": 0.463452566096423,
+    "reproduction_exact_match": true
+  },
+  "walk_forward_discrepancy_resolved": {
+    "root_cause": "Phase 4 Walk-Forward evaluated Trend_Following + Momentum filter (1,671 trades), not RSI Mean Reversion",
+    "trend_momentum_oos_trades": 1671,
+    "rsi_genuine_oos_trades": 481,
+    "rsi_walk_forward_folds": [
+      {
+        "fold": 1,
+        "year": "2017",
+        "oos_trades": 157,
+        "gross_expectancy_bps": 18.54933809329474,
+        "net_expectancy_35bps": -16.45066190670528,
+        "gross_profit_factor": 1.1892354853322555,
+        "net_profit_factor_35bps": 0.8590661443769869,
+        "profitable_net": false
+      },
+      {
+        "fold": 2,
+        "year": "2018",
+        "oos_trades": 174,
+        "gross_expectancy_bps": 78.73896216118362,
+        "net_expectancy_35bps": 43.738962161183586,
+        "gross_profit_factor": 1.8595520565670238,
+        "net_profit_factor_35bps": 1.402255485236635,
+        "profitable_net": true
+      },
+      {
+        "fold": 3,
+        "year": "2019",
+        "oos_trades": 150,
+        "gross_expectancy_bps": 90.17661205127425,
+        "net_expectancy_35bps": 55.17661205127422,
+        "gross_profit_factor": 1.989986915924756,
+        "net_profit_factor_35bps": 1.512512208333209,
+        "profitable_net": true
+      }
+    ],
+    "rsi_overall_oos_net_bps": 27.659703335518422
+  },
+  "overlapping_vs_discrete": {
+    "overlapping_trades": 643,
+    "overlapping_gross_bps": 57.401801684362766,
+    "overlapping_net_bps": 22.401801684362738,
+    "discrete_trades": 203,
+    "discrete_gross_bps": 64.30932848613894,
+    "discrete_net_bps": 29.309328486138924,
+    "discrete_profit_factor": 1.2685475379859825,
+    "overlap_ratio": 3.167487684729064
+  },
+  "random_entry_benchmark_1000": {
+    "simulations": 1000,
+    "mean_gross_bps": 35.25542629573501,
+    "std_gross_bps": 11.336018020764115,
+    "ci_95_gross_bps": [
+      14.381955011796872,
+      56.480917195804736
+    ],
+    "mean_net_bps": 0.25542629573500847,
+    "std_net_bps": 11.336018020764115,
+    "ci_95_net_bps": [
+      -20.618044988203124,
+      21.480917195804732
+    ],
+    "rsi_percentile": 97.89999999999999,
+    "z_score_vs_random": 1.9536291622033743,
+    "empirical_p_value": 0.02100000000000002
+  },
+  "statistical_inference": {
+    "iid": {
+      "se_bps": 13.023318069041542,
+      "t_stat": 1.7201301208802782,
+      "p_value": 0.08589069414880957
+    },
+    "newey_west_hac_l5": {
+      "se_bps": 20.336537749992743,
+      "t_stat": 1.1015543530447178,
+      "p_value": 0.27106826787244076
+    },
+    "date_clustered": {
+      "se_bps": 13.992606579812538,
+      "t_stat": 1.6009741685071275,
+      "p_value": 0.11009386682761502,
+      "clusters": 445
+    },
+    "moving_block_bootstrap": {
+      "ci_95_bps": [
+        -20.17858808403716,
+        62.768587719840255
+      ],
+      "prob_positive": 0.861
+    }
+  },
+  "cost_sensitivity": {
+    "Low (Discount Broker Zero-Brokerage)": {
+      "friction_bps": 28.0,
+      "net_expectancy_bps": 29.401801684362773,
+      "net_win_rate": 0.47433903576982894,
+      "net_profit_factor": 1.2751323057219535
+    },
+    "Base (Standard Institutional + 10bps Slippage)": {
+      "friction_bps": 35.0,
+      "net_expectancy_bps": 22.401801684362738,
+      "net_win_rate": 0.463452566096423,
+      "net_profit_factor": 1.2025932435918483
+    },
+    "Adverse (Full-Service Broker + 15bps Slippage)": {
+      "friction_bps": 50.0,
+      "net_expectancy_bps": 7.401801684362747,
+      "net_win_rate": 0.4447900466562986,
+      "net_profit_factor": 1.0623379631613004
+    }
+  },
+  "stock_breakdown": {
+    "HDFCBANK": {
+      "trades": 84,
+      "gross_expectancy_bps": 49.28170114206866,
+      "net_expectancy_35bps": 14.28170114206866,
+      "gross_profit_factor": 1.7158473625721358,
+      "net_profit_factor_35bps": 1.1652939852907511,
+      "win_rate": 0.5238095238095238
+    },
+    "ICICIBANK": {
+      "trades": 131,
+      "gross_expectancy_bps": 84.16728828279565,
+      "net_expectancy_35bps": 49.16728828279562,
+      "gross_profit_factor": 1.7431706084654983,
+      "net_profit_factor_35bps": 1.3774642187258703,
+      "win_rate": 0.5343511450381679
+    },
+    "INFY": {
+      "trades": 120,
+      "gross_expectancy_bps": 132.98135035369882,
+      "net_expectancy_35bps": 97.9813503536988,
+      "gross_profit_factor": 2.875759862018203,
+      "net_profit_factor_35bps": 2.1243503098488965,
+      "win_rate": 0.5833333333333334
+    },
+    "ITC": {
+      "trades": 148,
+      "gross_expectancy_bps": 0.6375818069948775,
+      "net_expectancy_35bps": -34.36241819300514,
+      "gross_profit_factor": 1.0067901920229338,
+      "net_profit_factor_35bps": 0.6978095202691909,
+      "win_rate": 0.47297297297297297
+    },
+    "TCS": {
+      "trades": 160,
+      "gross_expectancy_bps": 35.57285420116348,
+      "net_expectancy_35bps": 0.572854201163462,
+      "gross_profit_factor": 1.3420386763935352,
+      "net_profit_factor_35bps": 1.0047023025516058,
+      "win_rate": 0.5125
+    }
+  },
+  "temporal_breakdown": {
+    "2016": {
+      "trades": 152,
+      "gross_expectancy_bps": 49.11460044918522,
+      "net_expectancy_35bps": 14.11460044918519,
+      "net_profit_factor_35bps": 1.133070999898372,
+      "profitable": true
+    },
+    "2017": {
+      "trades": 159,
+      "gross_expectancy_bps": 19.048187541043134,
+      "net_expectancy_35bps": -15.951812458956882,
+      "net_profit_factor_35bps": 0.8629931540792918,
+      "profitable": false
+    },
+    "2018": {
+      "trades": 174,
+      "gross_expectancy_bps": 78.73896216118362,
+      "net_expectancy_35bps": 43.738962161183615,
+      "net_profit_factor_35bps": 1.4022554852366347,
+      "profitable": true
+    },
+    "2019": {
+      "trades": 158,
+      "gross_expectancy_bps": 80.47277202340058,
+      "net_expectancy_35bps": 45.47277202340055,
+      "net_profit_factor_35bps": 1.4094948030980308,
+      "profitable": true
+    }
+  },
+  "tail_risk": {
+    "var_95_pct": -4.634114895039936,
+    "cvar_95_pct": -5.836000368454132,
+    "worst_trade_pct": -7.914575645756466,
+    "best_trade_pct": 14.765042697693215,
+    "max_concurrent_positions": 4
+  }
+}

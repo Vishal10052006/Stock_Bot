@@ -14,14 +14,20 @@ import argparse
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import sys
 from threading import Event, Thread
 from time import monotonic
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import pandas as pd
 
 from market.data.events import MarketEvent
 from market.data.ingestion.providers.upstox.config import UpstoxFeedConfig
+from market.data.ingestion.providers.upstox.diagnostics import classify_connectivity_error
 from market.data.ingestion.providers.upstox.feed import UpstoxMarketFeed
 from market.data.ingestion.providers.upstox.generated import MarketDataFeedV3_pb2
 from market.data.ingestion.providers.upstox.instrument_mapper import UpstoxInstrumentMapper
@@ -29,6 +35,7 @@ from scripts.validate_live_review_env import (
     PreflightError,
     validate_live_review_environment,
 )
+from core.environment import load_environment
 from trading.live.risk_context import LiveManualRiskContext
 from trading.live.upstox_risk_context import (
     LiveRiskContextUnavailable,
@@ -228,15 +235,21 @@ def run_live_review_validation(symbol: str) -> LiveReviewValidationReport:
     )
 
     try:
-        feed.connect()
-        feed.subscribe([symbol])
-        event = _wait_for_market_event(
-            feed,
-            symbol,
-            max_wait_seconds=max_wait_seconds,
-        )
-    finally:
-        feed.disconnect()
+        try:
+            feed.connect()
+            feed.subscribe([symbol])
+            event = _wait_for_market_event(
+                feed,
+                symbol,
+                max_wait_seconds=max_wait_seconds,
+            )
+        finally:
+            feed.disconnect()
+    except Exception as exc:
+        diag = classify_connectivity_error(exc)
+        raise LiveReviewValidationError(
+            f"[{diag.category.value}] {diag.summary}. {diag.actionable_guidance}"
+        ) from exc
 
     provider = UpstoxManualRiskContextProvider.from_env(
         day_state_path=Path(_required_env("STOCK_BOT_RISK_DAY_STATE_PATH")).expanduser(),
@@ -277,6 +290,7 @@ def run_live_review_validation(symbol: str) -> LiveReviewValidationReport:
 
 
 def main() -> int:
+    load_environment()
     parser = argparse.ArgumentParser(
         description="Validate the personal V1 live-review market/account boundary without orders."
     )
@@ -296,6 +310,13 @@ def main() -> int:
         report = run_live_review_validation(symbol)
     except (PreflightError, LiveReviewValidationError, LiveRiskContextUnavailable, ValueError) as exc:
         print(f"[LIVE-REVIEW VALIDATION] BLOCKED: {exc}")
+        print("Broker orders      : 0")
+        print("Execution authority: HUMAN_MANUAL_BUY_SELL")
+        return 2
+    except Exception as exc:
+        diag = classify_connectivity_error(exc)
+        print(f"[LIVE-REVIEW VALIDATION] BLOCKED [{diag.category.value}]: {diag.summary}")
+        print(f"Actionable guidance: {diag.actionable_guidance}")
         print("Broker orders      : 0")
         print("Execution authority: HUMAN_MANUAL_BUY_SELL")
         return 2

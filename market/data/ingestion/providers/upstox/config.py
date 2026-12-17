@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from pathlib import Path
+
+from core.environment import load_environment
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,8 +28,14 @@ class UpstoxFeedConfig:
     reconnect_delay_seconds: float = 1.0
 
     @classmethod
-    def from_env(cls) -> "UpstoxFeedConfig":
+    def from_env(
+        cls,
+        env_file: Path | str | None = None,
+    ) -> "UpstoxFeedConfig":
         """Build configuration from environment variables."""
+        if env_file is not None:
+            load_environment(env_file, override=True)
+
         access_token = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
 
         if not access_token:

@@ -1,0 +1,139 @@
+{
+  "manifest_version": "1.0",
+  "dataset_name": "STOCK_BOT Phase 4.4 Point-in-Time Daily Dataset",
+  "generation_timestamp_utc": "2026-11-15T04:03:09.696464Z",
+  "primary_verdict": "PARTIALLY CERTIFIED DATASET",
+  "coverage_summary": {
+    "total_symbols_in_lake": 10,
+    "symbols": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "date_range": {
+      "start": "2016-01-01",
+      "end": "2026-10-15"
+    },
+    "total_trading_sessions": 2667,
+    "total_daily_bars": 26670,
+    "fully_certified_subperiod": {
+      "symbols": [
+        "HDFCBANK",
+        "ICICIBANK",
+        "INFY",
+        "ITC",
+        "TCS"
+      ],
+      "date_range": {
+        "start": "2016-01-01",
+        "end": "2019-12-31"
+      },
+      "bars_count": 4920,
+      "certification_status": "FULLY_CERTIFIED"
+    },
+    "expanded_lake_status": {
+      "symbols": [
+        "AXISBANK",
+        "BHARTIARTL",
+        "HDFCBANK",
+        "ICICIBANK",
+        "INFY",
+        "ITC",
+        "LT",
+        "RELIANCE",
+        "SBIN",
+        "TCS"
+      ],
+      "date_range": {
+        "start": "2016-01-01",
+        "end": "2026-10-15"
+      },
+      "bars_count": 26670,
+      "certification_status": "PARTIALLY_CERTIFIED",
+      "unresolved_corporate_actions_count": 6
+    }
+  },
+  "corporate_actions_register": {
+    "total_events": 18,
+    "resolved_events": 12,
+    "unresolved_events": 6,
+    "unresolved_details": [
+      {
+        "symbol": "PILOT10_AGGREGATE",
+        "action_type": "dividend",
+        "ex_date": "2026-10-15",
+        "circular_id": "NSE/AUDIT/DIVIDENDS_PILOT10_2016_2026",
+        "reason": null
+      },
+      {
+        "symbol": "ITC",
+        "action_type": "demerger",
+        "ex_date": "2025-01-01",
+        "circular_id": "NSE/AUDIT/ITC-HOTELS-DEMERGER",
+        "reason": "Demerger of Hotels Business into ITC Hotels Limited. Ex-date, special pre-open discovery, and tax cost allocation ratio pending final listing notification."
+      },
+      {
+        "symbol": "BHARTIARTL",
+        "action_type": "rights",
+        "ex_date": "2019-05-02",
+        "circular_id": "NSE/CMTR/40842",
+        "reason": "1 rights share for every 82 shares held @ Rs 220. Complex TERP adjustment unresolved."
+      },
+      {
+        "symbol": "RELIANCE",
+        "action_type": "rights",
+        "ex_date": "2020-05-13",
+        "circular_id": "NSE/CMTR/44365",
+        "reason": "1 rights share for every 15 shares held @ Rs 1257. Complex TERP adjustment unresolved."
+      },
+      {
+        "symbol": "BHARTIARTL",
+        "action_type": "rights",
+        "ex_date": "2021-10-05",
+        "circular_id": "NSE/CMTR/49805",
+        "reason": "1 rights share for every 14 shares held @ Rs 535 (partly paid Rs 133.75). Complex TERP unresolved."
+      },
+      {
+        "symbol": "RELIANCE",
+        "action_type": "demerger",
+        "ex_date": "2023-07-20",
+        "circular_id": "NSE/CMTR/57608",
+        "reason": "1 share of JFSL for every 1 share of RIL. Discovered price Rs 261.85. Unresolved semantics."
+      }
+    ]
+  },
+  "universe_membership_audit": {
+    "index_id": "NIFTY_50",
+    "historical_constituents_count": 79,
+    "reconstitution_ledger": "data/reference/nse/index_reconstitution/nifty50_point_in_time_ledger_v4.json",
+    "survivorship_bias_status": "ZERO_SURVIVORSHIP_BIAS_IN_NIFTY50_MEMBERSHIP",
+    "nifty_100_coverage_status": "PARTIAL (NIFTY 50 certified; NIFTY Next 50 historical reconstitution pending press releases)"
+  },
+  "data_quality_invariants": {
+    "negative_or_zero_prices": 0,
+    "high_less_than_low": 0,
+    "close_outside_high_low": 0,
+    "open_outside_high_low": 0,
+    "duplicate_timestamps": 0,
+    "volume_non_positive": 0
+  },
+  "artifact_hashes": {
+    "processed_daily_parquet": {
+      "path": "data/processed/phase4_4_daily_pilot10_adjusted.parquet",
+      "sha256": "b9037dc0b092ed40b7a6f5ec12e136b0df6aa0113acfb1082e3d24a783eb17e0",
+      "size_bytes": 2755888
+    },
+    "certified_pilot_v2_reference": {
+      "path": "data/research/derived/adjusted/derived_adjusted_daily_pilot_v2.parquet",
+      "sha256": "dbadfe99769557e7d600dbcc532fdf5b0ad5bd217d7d0acab128d317b899df1a",
+      "size_bytes": 433735
+    }
+  }
+}

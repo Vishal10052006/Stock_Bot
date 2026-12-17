@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -29,12 +30,36 @@ class IndicatorEvidence:
     confidence: float
     source: str = "ocr"
     bbox: tuple[int, int, int, int] | None = None
+    params: tuple[str, ...] = ()
+    raw_label: str | None = None
+    panel_id: str | None = None
+    numerical_value: float | None = None
+    is_authoritative: bool = False
+    diagnostics: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("indicator name must not be empty")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("indicator confidence must be in [0, 1]")
+        if self.is_authoritative:
+            raise ValueError("indicator evidence cannot be authoritative")
+        object.__setattr__(self, "params", tuple(self.params))
+        object.__setattr__(self, "diagnostics", dict(self.diagnostics))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "confidence": self.confidence,
+            "source": self.source,
+            "bbox": self.bbox,
+            "params": list(self.params),
+            "raw_label": self.raw_label,
+            "panel_id": self.panel_id,
+            "numerical_value": self.numerical_value,
+            "is_authoritative": self.is_authoritative,
+            "diagnostics": dict(self.diagnostics),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +68,29 @@ class TimeframeEvidence:
     confidence: float
     source: str = "ocr"
     bbox: tuple[int, int, int, int] | None = None
+    raw_text: str | None = None
+    unit: str = "m"
+    normalized_bbox: tuple[float, float, float, float] | None = None
+    diagnostics: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.value.strip():
             raise ValueError("timeframe value must not be empty")
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("timeframe confidence must be in [0, 1]")
+        object.__setattr__(self, "diagnostics", dict(self.diagnostics))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "value": self.value,
+            "confidence": self.confidence,
+            "source": self.source,
+            "bbox": self.bbox,
+            "raw_text": self.raw_text,
+            "unit": self.unit,
+            "normalized_bbox": self.normalized_bbox,
+            "diagnostics": dict(self.diagnostics),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +107,8 @@ class ScreenAnalysisContext:
     reconciliation_reasons: tuple[str, ...]
     usable: bool
     provenance: dict[str, str]
+    trade_fields: Any | None = None
+    order_form: Any | None = None
 
     def __post_init__(self) -> None:
         if not self.market_symbol.strip():
@@ -76,7 +120,7 @@ class ScreenAnalysisContext:
         object.__setattr__(self, "provenance", dict(self.provenance))
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "observed_at": str(self.observed_at),
             "market_symbol": self.market_symbol,
             "market_timeframe": self.market_timeframe,
@@ -89,9 +133,27 @@ class ScreenAnalysisContext:
                 "total": self.candles.total,
                 "confidence": self.candles.confidence,
             },
-            "confidence": self.confidence,
+            "confidence": self.confidence.as_dict() if hasattr(self.confidence, "as_dict") else self.confidence,
             "reconciliation_status": self.reconciliation_status,
             "reconciliation_reasons": list(self.reconciliation_reasons),
             "usable": self.usable,
             "provenance": dict(self.provenance),
         }
+        if self.trade_fields is not None and hasattr(self.trade_fields, "order_status"):
+            result["trade_fields"] = {
+                "ltp": self.trade_fields.ltp,
+                "order_status": self.trade_fields.order_status,
+                "quantity": self.trade_fields.quantity,
+                "order_type": self.trade_fields.order_type,
+                "confidence": self.trade_fields.confidence,
+                "provenance": self.trade_fields.provenance,
+            }
+        if self.order_form is not None and hasattr(self.order_form, "detected"):
+            result["order_form"] = {
+                "detected": self.order_form.detected,
+                "button_label": self.order_form.button_label,
+                "has_input_fields": self.order_form.has_input_fields,
+                "confidence": self.order_form.confidence,
+                "is_executed_trade": False,
+            }
+        return result

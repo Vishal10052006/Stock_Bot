@@ -1,0 +1,54 @@
+{
+  "upstox_v3": {
+    "provider_name": "Upstox V3 Historical Candle API",
+    "adapter_class": "market.data.historical.adapters.upstox.UpstoxHistoricalMarketDataProvider",
+    "role": "canonical",
+    "token_configured": false,
+    "token_status": "EXPIRED_STALE (OAuth2 tokens expire daily at 03:30 AM IST; requires interactive 2FA/TOTP login)",
+    "granularity_supported": [
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1d"
+    ],
+    "max_chunk_window_days": 30,
+    "historical_depth_limit": "Capped by broker tier: free/standard tier retains 30-60 days of 5m intraday; >6 months requires paid Developer Pro subscription",
+    "licensing": "Personal/Retail Brokerage API (Commercial redistribution prohibited; algorithm trading restricted to account holder)",
+    "network_egress_required": true,
+    "operational_status": "BLOCKED_TOKEN_EXPIRED"
+  },
+  "yfinance": {
+    "provider_name": "Yahoo Finance (yfinance)",
+    "adapter_class": "market.data.historical.adapters.yfinance.YFinanceHistoricalMarketDataProvider",
+    "role": "research",
+    "token_configured": false,
+    "token_status": "PUBLIC_UNAUTHENTICATED",
+    "granularity_supported": [
+      "1m",
+      "2m",
+      "5m",
+      "15m",
+      "30m",
+      "60m",
+      "1d"
+    ],
+    "historical_depth_limit": "STRICT_HARD_LIMIT: 5-minute intraday candles are retained for the last 60 calendar days only. Multi-month data (6\u201312 months) is physically unavailable via Yahoo Finance API.",
+    "benchmark_support": "Poor (^NSEI suffers from missing opening/closing ticks and frequent unadjusted holiday gaps)",
+    "licensing": "RESEARCH_ONLY (Yahoo Terms of Service strictly forbid commercial algorithmic execution or redistribution)",
+    "network_egress_required": true,
+    "operational_status": "BLOCKED_RETENTION_HORIZON_EXCEEDED"
+  },
+  "nse_bhavcopy": {
+    "provider_name": "NSE Official Bhavcopy Archive",
+    "adapter_class": "market.data.historical.adapters.nse_bhavcopy.NSEBhavcopyHistoricalMarketDataProvider",
+    "role": "OFFICIAL_EXCHANGE_EOD",
+    "local_files_available": 201,
+    "granularity_supported": [
+      "1d"
+    ],
+    "historical_depth_limit": "2016 through 2026 available locally",
+    "intraday_suitability": "UNSUITABLE (EOD daily bars cannot evaluate 5-minute intraday breakout strategy or execution latency)",
+    "operational_status": "LOCAL_ARCHIVE_DAILY_ONLY"
+  }
+}

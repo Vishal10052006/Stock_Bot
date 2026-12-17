@@ -1,0 +1,33 @@
+{
+  "provider_name": "Upstox Historical Candle API v3",
+  "official_documentation_source": "https://upstox.com/developer/api-documentation",
+  "verified_capabilities": {
+    "historical_depth_availability": "January 2022 to present (Verified multi-year continuous history)",
+    "granularity_supported": [
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1d"
+    ],
+    "chunk_window_constraint": "At most 1 calendar month (<= 30 days) per single request for 1m-15m intervals",
+    "rate_limits": {
+      "per_second": "50 requests/sec",
+      "per_minute": "500 requests/min",
+      "per_30_minutes": "2,000 requests per 30 minutes",
+      "throttle_delay_recommended": "0.1 seconds between chunk requests"
+    },
+    "pricing_and_subscription_terms": {
+      "api_monthly_subscription": "\u20b90 / Free (Upstox does not charge monthly fees for developer market data APIs)",
+      "per_order_charge": "Flat per-executed-order fee on live trading only; 0 fee on data reads",
+      "permitted_use": "Personal algorithmic trading, backtesting, and systematic quantitative research for account holder",
+      "licensing_restrictions": "Commercial redistribution, third-party syndication, or white-label resale prohibited"
+    },
+    "corporate_actions_and_timestamp_conventions": {
+      "corporate_actions": "Cash equity candles are split and bonus adjusted on day-close; volume is raw executed market volume",
+      "timestamp_format": "ISO 8601 string with Asia/Kolkata timezone offset (+05:30)",
+      "interval_convention": "Interval start timestamp (e.g. 09:15:00 represents bar spanning 09:15:00 to 09:20:00)"
+    }
+  },
+  "entitlement_verification_status": "VERIFIED_OFFICIALLY"
+}

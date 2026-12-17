@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "phase": "5.2.3",
+    "task": "Trade Difference CSV Reconciliation & Signal Ledger Audit",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "file_metrics": {
+    "filepath": "docs/PHASE5_2_2_TRADE_LEVEL_DIFFERENCES.csv",
+    "total_rows": 307,
+    "unique_signal_ids": 307,
+    "duplicate_signal_ids": 0,
+    "total_candidate_signals_evaluated": 924
+  },
+  "discrepancy_explanation": {
+    "drafting_statement_in_phase5_2_2": "115 original-only executed trades, 39 reconstruction-only executed trades, 154 discordant execution outcomes",
+    "empirical_verification": "The text in Phase 5.2.2 cited a theoretical decomposition of the 76-trade delta (115 - 39 = 76). The actual programmatic decomposition across the identical 924 signals is 106 original-only executed signals and 30 reconstruction-only executed signals (106 - 30 = 76). Furthermore, the diff CSV recorded both discordant execution outcomes (136) AND downstream cascading rejection reason shifts (171), yielding exactly 307 rows.",
+    "reconciliation_formula": "136 discordant execution status + 171 discordant rejection reasons = 307 total rows"
+  },
+  "event_breakdown": {
+    "both_executed_identical_reason_accepted": 175,
+    "both_rejected_identical_reason": 442,
+    "discordant_execution_status": {
+      "total": 136,
+      "original_executed_strict_rejected": 106,
+      "original_rejected_strict_executed": 30,
+      "net_trade_difference": 76
+    },
+    "both_rejected_differing_reasons": {
+      "total": 171,
+      "phase5_2_sector_cap_vs_phase5_2_1_already_open": 161,
+      "phase5_2_max_concur_vs_phase5_2_1_already_open": 4,
+      "phase5_2_max_concur_vs_phase5_2_1_sector_cap": 4,
+      "phase5_2_already_open_vs_phase5_2_1_sector_cap": 2
+    }
+  },
+  "exhaustive_signal_accounting": {
+    "total_evaluated_signals": 924,
+    "sum_of_categories": 924,
+    "exact_match": true,
+    "unaccounted_signals": 0,
+    "double_counted_signals": 0
+  }
+}

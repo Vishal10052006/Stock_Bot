@@ -1,0 +1,343 @@
+{
+  "data_coverage": {
+    "total_bars": 165350,
+    "total_trading_days": 221,
+    "start_date": "2025-10-24",
+    "end_date": "2026-09-15",
+    "symbols_count": 10,
+    "symbols": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "mean_bars_per_day": 748.1900452488687,
+    "min_bars_per_day": 350,
+    "max_bars_per_day": 750
+  },
+  "mfe_mae_analysis": {
+    "12_bars_60min": {
+      "BUY": {
+        "mean_mfe_bps": 36.47793597374346,
+        "median_mfe_bps": 23.30206792243901,
+        "p75_mfe_bps": 45.26244914804682,
+        "mean_mae_bps": 37.11606835431311,
+        "median_mae_bps": 25.41843535935868,
+        "p75_mae_bps": 46.058510229098175,
+        "mfe_mae_ratio": 0.9828071126909785
+      },
+      "SHORT": {
+        "mean_mfe_bps": 37.11606835431311,
+        "median_mfe_bps": 25.41843535935868,
+        "p75_mfe_bps": 46.058510229098175,
+        "mean_mae_bps": 36.47793597374346,
+        "median_mae_bps": 23.30206792243901,
+        "p75_mae_bps": 45.26244914804682,
+        "mfe_mae_ratio": 1.0174936537261583
+      }
+    },
+    "24_bars_120min": {
+      "BUY": {
+        "mean_mfe_bps": 53.807116713924394,
+        "median_mfe_bps": 34.33205187734493,
+        "p75_mfe_bps": 67.57318025560109,
+        "mean_mae_bps": 55.00498534524433,
+        "median_mae_bps": 37.865981491953164,
+        "p75_mae_bps": 69.04365314358611,
+        "mfe_mae_ratio": 0.9782225443057317
+      },
+      "SHORT": {
+        "mean_mfe_bps": 55.00498534524433,
+        "median_mfe_bps": 37.865981491953164,
+        "p75_mfe_bps": 69.04365314358611,
+        "mean_mae_bps": 53.807116713924394,
+        "median_mae_bps": 34.33205187734493,
+        "p75_mae_bps": 67.57318025560109,
+        "mfe_mae_ratio": 1.022262271321629
+      }
+    },
+    "36_bars_180min": {
+      "BUY": {
+        "mean_mfe_bps": 67.78261303751364,
+        "median_mfe_bps": 44.53240969816922,
+        "p75_mfe_bps": 86.53422028187,
+        "mean_mae_bps": 69.7899579501349,
+        "median_mae_bps": 48.65452460960432,
+        "p75_mae_bps": 89.26268067194849,
+        "mfe_mae_ratio": 0.9712373388438561
+      },
+      "SHORT": {
+        "mean_mfe_bps": 69.7899579501349,
+        "median_mfe_bps": 48.65452460960432,
+        "p75_mfe_bps": 89.26268067194849,
+        "mean_mae_bps": 67.78261303751364,
+        "median_mae_bps": 44.53240969816922,
+        "p75_mae_bps": 86.53422028187,
+        "mfe_mae_ratio": 1.0296144515926278
+      }
+    }
+  },
+  "regime_edge_analysis": {
+    "trend_aligned_long": {
+      "samples": 25484,
+      "mean_fwd_ret_bps": 0.2479984269164908,
+      "median_fwd_ret_bps": -2.226978666242976,
+      "std_bps": 60.251645054014645
+    },
+    "unaligned_long": {
+      "samples": 139866,
+      "mean_fwd_ret_bps": -1.288304907701984,
+      "median_fwd_ret_bps": -1.613509320306349,
+      "std_bps": 60.44724365339522
+    },
+    "trend_aligned_short": {
+      "samples": 29081,
+      "mean_fwd_ret_bps": 2.4506049297450465,
+      "median_fwd_ret_bps": 1.1679968853423472,
+      "std_bps": 64.95089303006397
+    },
+    "unaligned_short": {
+      "samples": 136269,
+      "mean_fwd_ret_bps": 0.7529520312557524,
+      "median_fwd_ret_bps": 1.8467220683291365,
+      "std_bps": 59.40371722283887
+    },
+    "volatility_regimes": {
+      "low_vol_mean_abs_movement_bps": 31.485790368257845,
+      "high_vol_mean_abs_movement_bps": 41.662956674408065,
+      "volatility_expansion_ratio": 1.3232304537100092
+    }
+  },
+  "walk_forward_validation": {
+    "folds": [
+      {
+        "fold": 1,
+        "test_dates": [
+          "2026-02-10",
+          "2026-03-04"
+        ],
+        "unconditioned": {
+          "total_trades": 1201,
+          "gross_market_win_rate_pct": 51.4571190674438,
+          "net_realized_win_rate_pct": 40.13322231473772,
+          "mean_gross_return_bps": 3.003090791843209,
+          "mean_net_return_bps": -10.99461044960469,
+          "total_friction_bps": 13.997701241447901,
+          "gross_profit_factor": 1.1439641091896782,
+          "net_profit_factor": 0.6134977708898594,
+          "target_hit_rate_pct": 4.746044962531224,
+          "stop_hit_rate_pct": 17.069109075770193,
+          "expired_rate_pct": 78.18484596169858,
+          "max_drawdown_pct": 73.8476,
+          "t_statistic": -6.660212986263056,
+          "p_value_one_tailed": 2.076754402397115e-11,
+          "statistically_significant_positive_net_edge": false
+        },
+        "regime_conditioned": {
+          "total_trades": 457,
+          "gross_market_win_rate_pct": 53.39168490153173,
+          "net_realized_win_rate_pct": 41.13785557986871,
+          "mean_gross_return_bps": 5.169826681888947,
+          "mean_net_return_bps": -8.82533878078992,
+          "total_friction_bps": 13.995165462678866,
+          "gross_profit_factor": 1.26207353526221,
+          "net_profit_factor": 0.6742847746350445,
+          "target_hit_rate_pct": 4.814004376367615,
+          "stop_hit_rate_pct": 15.098468271334792,
+          "expired_rate_pct": 80.0875273522976,
+          "max_drawdown_pct": 33.6969,
+          "t_statistic": -3.3026261860709423,
+          "p_value_one_tailed": 0.0005165889382652921,
+          "statistically_significant_positive_net_edge": false
+        }
+      },
+      {
+        "fold": 2,
+        "test_dates": [
+          "2026-03-18",
+          "2026-04-13"
+        ],
+        "unconditioned": {
+          "total_trades": 1380,
+          "gross_market_win_rate_pct": 51.66666666666667,
+          "net_realized_win_rate_pct": 43.6231884057971,
+          "mean_gross_return_bps": 11.52197894113587,
+          "mean_net_return_bps": -2.475404287958554,
+          "total_friction_bps": 13.997383229094423,
+          "gross_profit_factor": 1.4741476817468264,
+          "net_profit_factor": 0.9217251848862681,
+          "target_hit_rate_pct": 11.376811594202898,
+          "stop_hit_rate_pct": 24.27536231884058,
+          "expired_rate_pct": 64.34782608695652,
+          "max_drawdown_pct": 41.0083,
+          "t_statistic": -1.255748673310957,
+          "p_value_one_tailed": 0.10470991395769567,
+          "statistically_significant_positive_net_edge": false
+        },
+        "regime_conditioned": {
+          "total_trades": 565,
+          "gross_market_win_rate_pct": 50.97345132743363,
+          "net_realized_win_rate_pct": 44.60176991150443,
+          "mean_gross_return_bps": 13.433921011934085,
+          "mean_net_return_bps": -0.5662580021585655,
+          "total_friction_bps": 14.000179014092652,
+          "gross_profit_factor": 1.5236066070415384,
+          "net_profit_factor": 0.9828477580383725,
+          "target_hit_rate_pct": 14.15929203539823,
+          "stop_hit_rate_pct": 26.725663716814157,
+          "expired_rate_pct": 59.11504424778761,
+          "max_drawdown_pct": 18.6044,
+          "t_statistic": -0.17328189962130727,
+          "p_value_one_tailed": 0.431246010455354,
+          "statistically_significant_positive_net_edge": false
+        }
+      },
+      {
+        "fold": 3,
+        "test_dates": [
+          "2026-04-28",
+          "2026-05-20"
+        ],
+        "unconditioned": {
+          "total_trades": 1284,
+          "gross_market_win_rate_pct": 48.442367601246104,
+          "net_realized_win_rate_pct": 38.940809968847354,
+          "mean_gross_return_bps": 2.759515217349862,
+          "mean_net_return_bps": -11.240962974452186,
+          "total_friction_bps": 14.000478191802049,
+          "gross_profit_factor": 1.1209811743125946,
+          "net_profit_factor": 0.6341559929056806,
+          "target_hit_rate_pct": 5.763239875389408,
+          "stop_hit_rate_pct": 19.54828660436137,
+          "expired_rate_pct": 74.68847352024922,
+          "max_drawdown_pct": 77.9962,
+          "t_statistic": -6.572196713359378,
+          "p_value_one_tailed": 3.595908665874438e-11,
+          "statistically_significant_positive_net_edge": false
+        },
+        "regime_conditioned": {
+          "total_trades": 484,
+          "gross_market_win_rate_pct": 50.82644628099173,
+          "net_realized_win_rate_pct": 41.52892561983471,
+          "mean_gross_return_bps": 4.710490987163167,
+          "mean_net_return_bps": -9.285883021805494,
+          "total_friction_bps": 13.996374008968662,
+          "gross_profit_factor": 1.2238101572020281,
+          "net_profit_factor": 0.6757870625883717,
+          "target_hit_rate_pct": 5.785123966942149,
+          "stop_hit_rate_pct": 17.148760330578515,
+          "expired_rate_pct": 77.06611570247934,
+          "max_drawdown_pct": 39.4223,
+          "t_statistic": -3.4256197470482124,
+          "p_value_one_tailed": 0.00033285685826618905,
+          "statistically_significant_positive_net_edge": false
+        }
+      },
+      {
+        "fold": 4,
+        "test_dates": [
+          "2026-06-04",
+          "2026-06-25"
+        ],
+        "unconditioned": {
+          "total_trades": 1172,
+          "gross_market_win_rate_pct": 48.89078498293515,
+          "net_realized_win_rate_pct": 37.45733788395905,
+          "mean_gross_return_bps": 2.175666753825114,
+          "mean_net_return_bps": -11.832125798415966,
+          "total_friction_bps": 14.00779255224108,
+          "gross_profit_factor": 1.1044624555728677,
+          "net_profit_factor": 0.5894098284012801,
+          "target_hit_rate_pct": 4.351535836177475,
+          "stop_hit_rate_pct": 16.21160409556314,
+          "expired_rate_pct": 79.43686006825939,
+          "max_drawdown_pct": 78.161,
+          "t_statistic": -7.151418606172306,
+          "p_value_one_tailed": 7.546907238036874e-13,
+          "statistically_significant_positive_net_edge": false
+        },
+        "regime_conditioned": {
+          "total_trades": 442,
+          "gross_market_win_rate_pct": 46.60633484162896,
+          "net_realized_win_rate_pct": 37.10407239819005,
+          "mean_gross_return_bps": 1.4653436501628914,
+          "mean_net_return_bps": -12.54363283614736,
+          "total_friction_bps": 14.00897648631025,
+          "gross_profit_factor": 1.065685919683328,
+          "net_profit_factor": 0.5881689745878904,
+          "target_hit_rate_pct": 6.108597285067873,
+          "stop_hit_rate_pct": 16.289592760180994,
+          "expired_rate_pct": 77.60180995475113,
+          "max_drawdown_pct": 45.079,
+          "t_statistic": -4.444215587103065,
+          "p_value_one_tailed": 5.58613368696564e-06,
+          "statistically_significant_positive_net_edge": false
+        }
+      },
+      {
+        "fold": 5,
+        "test_dates": [
+          "2026-07-10",
+          "2026-07-31"
+        ],
+        "unconditioned": {
+          "total_trades": 1122,
+          "gross_market_win_rate_pct": 45.90017825311943,
+          "net_realized_win_rate_pct": 33.06595365418895,
+          "mean_gross_return_bps": -0.9774022435613746,
+          "mean_net_return_bps": -14.982990443028068,
+          "total_friction_bps": 14.005588199466697,
+          "gross_profit_factor": 0.9516450452025773,
+          "net_profit_factor": 0.4785171867964333,
+          "target_hit_rate_pct": 3.9215686274509802,
+          "stop_hit_rate_pct": 15.240641711229946,
+          "expired_rate_pct": 80.83778966131906,
+          "max_drawdown_pct": 81.7088,
+          "t_statistic": -9.526431288620062,
+          "p_value_one_tailed": 4.836119487780291e-21,
+          "statistically_significant_positive_net_edge": false
+        },
+        "regime_conditioned": {
+          "total_trades": 442,
+          "gross_market_win_rate_pct": 47.05882352941176,
+          "net_realized_win_rate_pct": 35.294117647058826,
+          "mean_gross_return_bps": -0.12415803183841428,
+          "mean_net_return_bps": -14.127860836124864,
+          "total_friction_bps": 14.00370280428645,
+          "gross_profit_factor": 0.9937796738309793,
+          "net_profit_factor": 0.5004325014345916,
+          "target_hit_rate_pct": 3.619909502262444,
+          "stop_hit_rate_pct": 15.158371040723981,
+          "expired_rate_pct": 81.22171945701358,
+          "max_drawdown_pct": 47.6777,
+          "t_statistic": -5.624709528708404,
+          "p_value_one_tailed": 1.6525388588845584e-08,
+          "statistically_significant_positive_net_edge": false
+        }
+      }
+    ],
+    "overall_regime_conditioned_oos": {
+      "total_trades": 2390,
+      "gross_market_win_rate_pct": 49.8744769874477,
+      "net_realized_win_rate_pct": 40.2092050209205,
+      "mean_gross_return_bps": 5.366300354164185,
+      "mean_net_return_bps": -8.63442810867731,
+      "total_friction_bps": 14.000728462841492,
+      "gross_profit_factor": 1.2448527654911083,
+      "net_profit_factor": 0.7087738885787955,
+      "target_hit_rate_pct": 7.2384937238493725,
+      "stop_hit_rate_pct": 18.493723849372383,
+      "expired_rate_pct": 74.26778242677824,
+      "max_drawdown_pct": 88.0871,
+      "t_statistic": -6.712156272883241,
+      "p_value_one_tailed": 1.1936345915490324e-11,
+      "statistically_significant_positive_net_edge": false
+    }
+  }
+}

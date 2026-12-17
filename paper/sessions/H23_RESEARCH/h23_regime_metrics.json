@@ -1,0 +1,284 @@
+{
+  "FROZEN_BASELINE": {
+    "WARMUP": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BULL": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BEAR": {
+      "trades_count": 1,
+      "long_trades": 1,
+      "short_trades": 0,
+      "gross_pnl": 884.7999999999856,
+      "total_friction": 449.5225515199918,
+      "net_pnl": 435.27744847999384,
+      "win_rate": 1.0
+    },
+    "SIDEWAYS": {
+      "trades_count": 5,
+      "long_trades": 5,
+      "short_trades": 0,
+      "gross_pnl": -3387.78649627836,
+      "total_friction": 2333.635078231159,
+      "net_pnl": -5721.421574509518,
+      "win_rate": 0.2
+    },
+    "TRANSITIONAL": {
+      "trades_count": 7,
+      "long_trades": 2,
+      "short_trades": 5,
+      "gross_pnl": 5220.8785838864915,
+      "total_friction": 2289.267697027235,
+      "net_pnl": 2931.6108868592555,
+      "win_rate": 0.7142857142857143
+    }
+  },
+  "RESIZED_CONTROL": {
+    "WARMUP": {
+      "trades_count": 56,
+      "long_trades": 25,
+      "short_trades": 31,
+      "gross_pnl": -1291.270488464253,
+      "total_friction": 18704.808878289827,
+      "net_pnl": -19996.079366754086,
+      "win_rate": 0.2857142857142857
+    },
+    "BULL": {
+      "trades_count": 32,
+      "long_trades": 14,
+      "short_trades": 18,
+      "gross_pnl": 2046.3331370589417,
+      "total_friction": 7660.03121427472,
+      "net_pnl": -5613.698077215778,
+      "win_rate": 0.4375
+    },
+    "BEAR": {
+      "trades_count": 108,
+      "long_trades": 52,
+      "short_trades": 56,
+      "gross_pnl": 12720.924246555249,
+      "total_friction": 24774.570467919657,
+      "net_pnl": -12053.64622136441,
+      "win_rate": 0.4537037037037037
+    },
+    "SIDEWAYS": {
+      "trades_count": 187,
+      "long_trades": 82,
+      "short_trades": 105,
+      "gross_pnl": 3040.2376297636465,
+      "total_friction": 53557.141599471186,
+      "net_pnl": -50516.90396970757,
+      "win_rate": 0.40106951871657753
+    },
+    "TRANSITIONAL": {
+      "trades_count": 98,
+      "long_trades": 34,
+      "short_trades": 64,
+      "gross_pnl": 11800.118145952893,
+      "total_friction": 22074.378241451326,
+      "net_pnl": -10274.260095498425,
+      "win_rate": 0.5
+    }
+  },
+  "H23_V1_STRICT_TREND_GATING": {
+    "WARMUP": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BULL": {
+      "trades_count": 16,
+      "long_trades": 16,
+      "short_trades": 0,
+      "gross_pnl": 8888.687026143522,
+      "total_friction": 5417.982932049307,
+      "net_pnl": 3470.704094094213,
+      "win_rate": 0.5
+    },
+    "BEAR": {
+      "trades_count": 70,
+      "long_trades": 0,
+      "short_trades": 70,
+      "gross_pnl": 8712.117090151962,
+      "total_friction": 16625.655576824644,
+      "net_pnl": -7913.538486672675,
+      "win_rate": 0.4
+    },
+    "SIDEWAYS": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "TRANSITIONAL": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    }
+  },
+  "H23_V2_TREND_PLUS_TRANSITIONAL": {
+    "WARMUP": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BULL": {
+      "trades_count": 17,
+      "long_trades": 17,
+      "short_trades": 0,
+      "gross_pnl": 8774.203732925234,
+      "total_friction": 5330.45047519239,
+      "net_pnl": 3443.753257732846,
+      "win_rate": 0.47058823529411764
+    },
+    "BEAR": {
+      "trades_count": 65,
+      "long_trades": 0,
+      "short_trades": 65,
+      "gross_pnl": 6998.259227093557,
+      "total_friction": 16344.843648714594,
+      "net_pnl": -9346.584421621032,
+      "win_rate": 0.4
+    },
+    "SIDEWAYS": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "TRANSITIONAL": {
+      "trades_count": 73,
+      "long_trades": 0,
+      "short_trades": 73,
+      "gross_pnl": 12021.249101542788,
+      "total_friction": 17308.217313503166,
+      "net_pnl": -5286.968211960382,
+      "win_rate": 0.5205479452054794
+    }
+  },
+  "H23_V3_PERMISSIVE_SIDEWAYS": {
+    "WARMUP": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BULL": {
+      "trades_count": 17,
+      "long_trades": 17,
+      "short_trades": 0,
+      "gross_pnl": 7975.798410107245,
+      "total_friction": 4852.791201306974,
+      "net_pnl": 3123.0072088002717,
+      "win_rate": 0.47058823529411764
+    },
+    "BEAR": {
+      "trades_count": 66,
+      "long_trades": 0,
+      "short_trades": 66,
+      "gross_pnl": 8157.036699434142,
+      "total_friction": 15785.856448606177,
+      "net_pnl": -7628.819749172028,
+      "win_rate": 0.4090909090909091
+    },
+    "SIDEWAYS": {
+      "trades_count": 197,
+      "long_trades": 88,
+      "short_trades": 109,
+      "gross_pnl": 557.7142254432333,
+      "total_friction": 57235.88853912285,
+      "net_pnl": -56678.1743136796,
+      "win_rate": 0.36548223350253806
+    },
+    "TRANSITIONAL": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    }
+  },
+  "H23_V4_WARMUP_FILTER_ONLY": {
+    "WARMUP": {
+      "trades_count": 0,
+      "long_trades": 0,
+      "short_trades": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "win_rate": 0.0
+    },
+    "BULL": {
+      "trades_count": 32,
+      "long_trades": 13,
+      "short_trades": 19,
+      "gross_pnl": 2771.314933597467,
+      "total_friction": 8555.997516062329,
+      "net_pnl": -5784.682582464861,
+      "win_rate": 0.34375
+    },
+    "BEAR": {
+      "trades_count": 108,
+      "long_trades": 53,
+      "short_trades": 55,
+      "gross_pnl": 12526.529435873374,
+      "total_friction": 26529.650063520636,
+      "net_pnl": -14003.120627647255,
+      "win_rate": 0.46296296296296297
+    },
+    "SIDEWAYS": {
+      "trades_count": 195,
+      "long_trades": 88,
+      "short_trades": 107,
+      "gross_pnl": 735.6275815812551,
+      "total_friction": 55922.918900782155,
+      "net_pnl": -55187.291319200915,
+      "win_rate": 0.358974358974359
+    },
+    "TRANSITIONAL": {
+      "trades_count": 99,
+      "long_trades": 37,
+      "short_trades": 62,
+      "gross_pnl": 11662.197025146763,
+      "total_friction": 23761.907542162648,
+      "net_pnl": -12099.710517015872,
+      "win_rate": 0.48484848484848486
+    }
+  }
+}

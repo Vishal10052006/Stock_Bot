@@ -1,0 +1,128 @@
+{
+  "milestone": "H24",
+  "hypothesis_id": "H-R4_SPREAD_AWARE_HIGH_BETA_SELECTION",
+  "title": "Spread-Aware High-Beta Instrument Selection Research",
+  "pre_registration_timestamp": "2026-10-25T08:40:00+05:30",
+  "status": "PRE_REGISTERED_FROZEN",
+  "governance_invariants": {
+    "live_broker_enabled": false,
+    "operational_mode": "OBSERVATION_ONLY",
+    "production_baseline": "RiskConfig(allow_resize=False)",
+    "permitted_partition": "P1_IN_SAMPLE_DISCOVERY",
+    "p1_date_range": {
+      "start": "2025-10-24",
+      "end": "2026-05-29",
+      "sessions": 146
+    },
+    "holdout_protection": {
+      "partition_id": "P4_PRISTINE_HOLDOUT",
+      "start": "2026-09-16",
+      "end": "2026-10-24",
+      "status": "SEALED_PRISTINE"
+    }
+  },
+  "rationale": "Equal-weight participation across all 10 symbols forces trading in low-volatility, low-beta instruments (e.g. ITC, INFY, TCS) where typical 5-minute price swings cannot overcome the 14.0 bps friction hurdle. Filtering the universe dynamically to symbols with rolling ATR/Price >= 0.15% and relative volume >= 1.20, or point-in-time top-5 trailing beta/volatility, aims to concentrate capital on instruments with sufficient expansion potential to generate breakeven friction rates exceeding the statutory 2.47 bps floor.",
+  "data_support_mode": "PROXY_BASED_RESEARCH",
+  "data_support_disclosure": "Genuine historical bid-ask quotes and depth observations are unavailable (100% missing in qualified 5m OHLCV corpus). Research proceeds strictly on clearly labelled OHLCV-derived liquidity and volatility proxies.",
+  "baseline_benchmarks": {
+    "frozen_baseline": {
+      "config_id": "FROZEN_BASELINE",
+      "allow_resize": false,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 13,
+      "gross_pnl_inr": 2717.89,
+      "friction_inr": 5072.43,
+      "net_pnl_inr": -2354.53,
+      "net_profit_factor": 0.8100,
+      "breakeven_friction_bps": 7.50
+    },
+    "resized_control": {
+      "config_id": "RESIZED_CONTROL",
+      "allow_resize": true,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 481,
+      "gross_pnl_inr": 28316.34,
+      "friction_inr": 126770.93,
+      "net_pnl_inr": -98454.59,
+      "net_profit_factor": 0.4616,
+      "breakeven_friction_bps": 1.56
+    }
+  },
+  "primary_candidate": {
+    "config_id": "H24_V1_VOL_RVOL_EXPANSION",
+    "allow_resize": true,
+    "selection_rules": {
+      "atr_normalized_min": 0.0015,
+      "rvol_20_min": 1.20
+    },
+    "description": "Primary pre-registered candidate from H20 Backlog: Signal accepted only if bar-level ATR-to-price ratio >= 0.15% and relative volume >= 1.20."
+  },
+  "sensitivity_and_ablation_variants": [
+    {
+      "config_id": "H24_V2_TOP5_TRAILING_BETA",
+      "allow_resize": true,
+      "selection_rules": {
+        "ranking_metric": "trailing_20d_beta_vs_nifty",
+        "ranking_cutoff": "top_5_instruments",
+        "lag_sessions": 1
+      },
+      "description": "Daily universe ranking: Select top-5 symbols by trailing 20-day beta vs NIFTY 50, lagged by 1 session."
+    },
+    {
+      "config_id": "H24_V3_TOP5_TRAILING_VOLATILITY",
+      "allow_resize": true,
+      "selection_rules": {
+        "ranking_metric": "trailing_20d_realized_volatility",
+        "ranking_cutoff": "top_5_instruments",
+        "lag_sessions": 1
+      },
+      "description": "Daily universe ranking: Select top-5 symbols by trailing 20-day realized volatility, lagged by 1 session."
+    },
+    {
+      "config_id": "H24_V4_ATR_EXPANSION_ONLY",
+      "allow_resize": true,
+      "selection_rules": {
+        "atr_normalized_min": 0.0015
+      },
+      "description": "Ablation variant: Isolates ATR-to-price expansion threshold (>= 0.15%) without relative volume constraint."
+    },
+    {
+      "config_id": "H24_V5_BETA_GE_1_0",
+      "allow_resize": true,
+      "selection_rules": {
+        "beta_min": 1.0,
+        "lag_sessions": 1
+      },
+      "description": "Sensitivity variant: Trade only symbols with trailing 20-day beta >= 1.0 relative to NIFTY 50."
+    }
+  ],
+  "decision_criteria": {
+    "promising_in_sample": {
+      "net_expectancy_bps_min": 10.0,
+      "breakeven_friction_bps_min": 5.0,
+      "net_pnl_min_inr": 0.0,
+      "min_trades": 40
+    },
+    "falsification_threshold": {
+      "breakeven_friction_bps_max": 2.47,
+      "or_net_pnl_negative": true,
+      "or_net_expectancy_negative": true
+    },
+    "inconclusive_zone": {
+      "breakeven_friction_bps_range": [2.47, 5.0]
+    }
+  },
+  "mathematical_definitions": {
+    "net_expectancy_formula": "Net_Expectancy_bps = (Net_PnL / Total_Turnover) * 10000.0",
+    "breakeven_friction_formula": "Breakeven_Friction_bps = (Gross_PnL / Total_Turnover) * 10000.0",
+    "turnover_formula": "Turnover = sum(entry_price * quantity + exit_price * quantity)"
+  },
+  "cost_assumptions": {
+    "brokerage_fee_bps_side": 2.0,
+    "slippage_bps_side": 5.0,
+    "total_round_trip_friction_bps": 14.0,
+    "statutory_floor_bps_rt": 2.47
+  }
+}

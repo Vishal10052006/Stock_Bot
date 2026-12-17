@@ -1,0 +1,42 @@
+{
+  "corpus_name": "strategy_ready_20260803_20260915",
+  "equity_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+  "equity_sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+  "benchmark_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research_archive/nifty50_5min_20260803_20260915.parquet",
+  "benchmark_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+  "raw_ohlcv_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research_archive/research_ohlcv_validation.parquet",
+  "raw_ohlcv_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+  "temporal_span": {
+    "start": "2026-08-03T07:05:00+00:00",
+    "end": "2026-09-15T09:55:00+00:00",
+    "duration_calendar_days": 43,
+    "duration_trading_days": 31,
+    "target_duration_months_required": 6,
+    "target_duration_met": false
+  },
+  "symbols": [
+    "AXISBANK",
+    "BHARTIARTL",
+    "HDFCBANK",
+    "ICICIBANK",
+    "INFY",
+    "ITC",
+    "LT",
+    "RELIANCE",
+    "SBIN",
+    "TCS"
+  ],
+  "symbols_count": 10,
+  "benchmark": "NIFTY 50",
+  "temporal_alignment_pct": 100.0,
+  "missing_bars_count": 0,
+  "regime_coverage": {
+    "nifty_total_return_pct": -5.754155099245417,
+    "bear_market_coverage": "100.0% (Macro bear market, -6.7% NIFTY drop)",
+    "bull_market_coverage": "0.0% (Zero multi-week bull regimes in sample)",
+    "sideways_range_coverage": "0.0% (Zero multi-week consolidation regimes)",
+    "high_volatility_coverage": "PARTIAL (Intraday volatility spikes present, but no macro shock)",
+    "cross_regime_qualification_status": "FAILED_REGIME_MONOCULTURE"
+  },
+  "qualification_status": "UNQUALIFIED_FOR_CROSS_REGIME_EVALUATION"
+}

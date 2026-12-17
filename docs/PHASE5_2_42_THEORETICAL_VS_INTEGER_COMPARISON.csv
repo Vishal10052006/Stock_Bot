@@ -1,0 +1,13 @@
+metric_name,theoretical_fractional_benchmark,integer_share_executable,execution_delta,feasibility_assessment
+Allocated Capital (INR),8000000.00,8000000.00,0.00,Exact capital baseline preserved across all models.
+Invested Capital (INR),8000000.00,7996357.95,-3642.05,Integer shares floor capital; residual cash uninvested.
+Uninvested Residual Cash (INR),0.00,3642.05,3642.05,Retained in cash account; 0.0455% unallocated buffer.
+Capital Utilization (%),100.0000,99.9545,-0.0455,99.9545% deployment feasibility in whole-share lots.
+Gross Realized P&L (INR),25842.30,25840.00,-2.30,Whole-share truncation reduces gross P&L by Rs 2.30.
+Total Cash Charges (INR),17925.92,17944.64,18.72,Statutory levies and DP fees match order-level NSE/SEBI tariff.
+Scenario A Slippage (INR),7760.00,7756.47,-3.53,Fixed 9.7 bps applied to actual invested turnover vs theoretical allocation.
+Scenario A Net P&L (INR),156.36,138.89,-17.47,Order-level exact net P&L after fees and fixed invested slippage.
+Scenario A Closing Cash (INR),8000156.36,8000138.89,-17.47,"Theoretical cash Rs 8,000,156.36 vs Integer cash Rs 8,000,138.89 (Delta: -Rs 17.47)."
+Scenario B Slippage (INR),7772.55,7769.00,-3.55,Turnover-based 4.85 bps on entry + 4.85 bps on exit turnover.
+Scenario B Net P&L (INR),143.83,126.35,-17.48,Order-level exact net P&L after fees and turnover slippage.
+Scenario B Closing Cash (INR),8000143.83,8000126.35,-17.48,"Theoretical cash Rs 8,000,143.83 vs Integer cash Rs 8,000,126.35 (Delta: -Rs 17.48)."
