@@ -140,8 +140,14 @@ def test_recommender_skips_trades_that_fail_cost_clearance_or_rr() -> None:
     assert rec.action == "NO_TRADE"
     assert "round-trip cost" in rec.reason
 
-    # Poor R:R (0.80 < 1.25) -> skipped!
-    bad_rr_c = _consensus("ITC", "BUY", resps, entry=300.0, sl=290.0, tp=308.0)
+    # Poor R:R (0.35 < 0.50) -> skipped!
+    bad_rr_c = _consensus("ITC", "BUY", resps, entry=300.0, sl=280.0, tp=307.0)
     rec_rr = BestTradeRecommender().recommend(bad_rr_c)
     assert rec_rr.action == "NO_TRADE"
     assert "R:R" in rec_rr.reason
+
+    # Flexible 0.65R target that clears round-trip cost -> accepted!
+    flex_c = _consensus("ITC", "BUY", resps, entry=300.0, sl=290.0, tp=306.5)
+    rec_flex = BestTradeRecommender().recommend(flex_c)
+    assert rec_flex.action == "BUY"
+    assert rec_flex.risk_reward_ratio == 0.65

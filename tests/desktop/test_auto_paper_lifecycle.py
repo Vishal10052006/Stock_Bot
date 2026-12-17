@@ -51,6 +51,7 @@ def test_auto_paper_executes_exits_sl_and_squares_off(tmp_path: Path) -> None:
     assert len(svc.get_active_trades()) == 1
     tr = svc.get_active_trades()[0]
     assert tr.symbol == "INFY"
+    assert tr.actual_quantity == 10.0
     assert tr.is_broker_executed is False
 
     # 2. Target 1 hit at 11:00 IST -> auto-exit

@@ -2246,3 +2246,66 @@ def test_order_flow_absorption_blocks_adverse_long_and_scores_tick_delta() -> No
     assert tick_snap.bias == "BUY_PRESSURE"
     ok_tick, _, _ = evaluate_order_flow_alignment("LONG", ticks=buy_ticks)
     assert ok_tick is True
+
+
+def test_dec17_grasim_and_bajaj_auto_bottom_shorts_are_blocked() -> None:
+    from desktop.accept_trade_notifier import evaluate_entry_quality_guard
+
+    # NIFTY 50 rallying from 25,460 low to 25,630 uptrend -> SHORT must be blocked
+    nifty_uptrend = [
+        {"open": 25465, "high": 25480, "low": 25460, "close": 25475},
+        {"open": 25475, "high": 25510, "low": 25470, "close": 25505},
+        {"open": 25505, "high": 25540, "low": 25500, "close": 25535},
+        {"open": 25535, "high": 25565, "low": 25530, "close": 25560},
+        {"open": 25560, "high": 25590, "low": 25555, "close": 25585},
+        {"open": 25585, "high": 25610, "low": 25580, "close": 25605},
+        {"open": 25605, "high": 25625, "low": 25600, "close": 25620},
+        {"open": 25620, "high": 25635, "low": 25615, "close": 25630},
+    ]
+    grasim_setup = {
+        "direction": "SHORT",
+        "setup_status": "CONFIRMED",
+        "entry": 3082.24,
+        "stop_loss": 3100.72,
+        "target_1": 3063.76,
+        "target_2": 3045.28,
+        "price": 3082.24,
+        "rvol": 1.46,
+    }
+    ok_nifty, reason_nifty = evaluate_entry_quality_guard(grasim_setup, nifty_candles=nifty_uptrend)
+    assert ok_nifty is False
+    assert "uptrend" in (reason_nifty or "").lower()
+
+    # Even without NIFTY candles, GRASIM exhausted at day-low (3150 -> 3080) must be blocked
+    grasim_bars = [
+        {"timestamp": f"2026-12-17T09:{15 + i * 5:02d}:00+05:30", "open": 3150 - i * 7, "high": 3152 - i * 7, "low": 3142 - i * 7, "close": 3144 - i * 7, "volume": 10000}
+        for i in range(7)
+    ] + [
+        {"timestamp": "2026-12-17T11:15:00+05:30", "open": 3095, "high": 3102, "low": 3094, "close": 3100, "volume": 8000},
+        {"timestamp": "2026-12-17T11:20:00+05:30", "open": 3100, "high": 3101, "low": 3088, "close": 3090, "volume": 11000},
+        {"timestamp": "2026-12-17T11:25:00+05:30", "open": 3090, "high": 3091, "low": 3078, "close": 3082, "volume": 14600},
+    ]
+    ok_exh, reason_exh = evaluate_entry_quality_guard(grasim_setup, sym_candles=grasim_bars)
+    assert ok_exh is False
+    assert "intraday low" in (reason_exh or "").lower() or "vwap" in (reason_exh or "").lower()
+
+
+def test_flexible_0_5r_scalp_target_is_accepted_with_warning() -> None:
+    from desktop.accept_trade_notifier import AcceptTradeNotifier
+    from jarvis.tasks.notifications import NotificationManager
+
+    flex_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED SETUP",
+        "entry": 1000.0,
+        "stop_loss": 985.0,
+        "target_1": 1009.0,  # 0.60R quick scalp target
+        "target_2": 1009.0,
+        "risk_reward": 0.60,
+        "price": 1000.0,
+        "rvol": 1.10,
+    }
+    emitted = AcceptTradeNotifier(NotificationManager()).process_market_state({"multi_trade_setups": {"INFY": flex_setup}})
+    assert len(emitted) == 1
+    assert "⚡ SCALP" in emitted[0].message
+    assert "SCALPING / SMALL MOVE — BE CAREFUL" in emitted[0].message
