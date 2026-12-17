@@ -77,9 +77,9 @@ def process_auto_paper_lifecycle(
     auto_execute: bool | None = None,
     now_ist: datetime | None = None,
     square_off_hhmm: tuple[int, int] = (15, 15),
-    allocation_per_trade_inr: float = 10000.0,
+    fixed_quantity: int | None = None,
 ) -> dict[str, Any]:
-    """Evaluate SL/Target exits, intraday square-off, and auto-paper entry for confirmed setups."""
+    """Evaluate SL/Target exits, intraday square-off, and auto-paper entry (10 units) for confirmed setups."""
     if auto_execute is None:
         auto_execute = os.environ.get("STOCK_BOT_AUTO_PAPER_EXECUTE", "true").lower() not in (
             "0",
@@ -87,6 +87,11 @@ def process_auto_paper_lifecycle(
             "no",
             "off",
         )
+    if fixed_quantity is None:
+        try:
+            fixed_quantity = max(1, int(os.environ.get("STOCK_BOT_AUTO_PAPER_QTY", "10")))
+        except ValueError:
+            fixed_quantity = 10
 
     current_ist = now_ist or datetime.now(IST)
     now_iso = current_ist.astimezone(timezone.utc).isoformat()
@@ -134,7 +139,8 @@ def process_auto_paper_lifecycle(
         }
 
     # 3. Auto-execute paper trades when session is OPEN and setup is ACCEPT-eligible
-    if auto_execute and session_state == "OPEN":
+    is_open_session = session_state in ("OPEN", "LIVE_MARKET_OPEN", "LIVE", "ENTRY_WINDOW")
+    if auto_execute and is_open_session:
         active_trades = lifecycle_service.get_active_trades()
         active_symbols = {t.symbol for t in active_trades}
         active_decision_ids = {t.original_decision_id for t in active_trades if t.original_decision_id}
@@ -155,7 +161,7 @@ def process_auto_paper_lifecycle(
                 sl_px = float(setup.get("stop_loss") or 0.0)
                 t1_px = float(setup.get("target_1") or 0.0)
                 t2_px = float(setup.get("target_2") or t1_px)
-                qty = max(1, int(allocation_per_trade_inr // entry_px))
+                qty = int(fixed_quantity)
 
                 raw_dir = str(setup.get("direction") or setup.get("signal") or "LONG").upper()
                 norm_dir = "SHORT" if raw_dir in ("SHORT", "SELL") else "LONG"
