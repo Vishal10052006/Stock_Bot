@@ -160,12 +160,14 @@ class VWAPTrendFollowingStrategy(BaseStrategy):
         self,
         *,
         band_pct: float = 0.0015,
+        max_band_pct: float | None = None,
         slope_lookback: int = 5,
         atr_period: int = 14,
         sl_atr_mult: float = 1.5,
         rr_ratio: float = 2.0,
     ) -> None:
         self.band_pct = band_pct
+        self.max_band_pct = max_band_pct
         self.slope_lookback = slope_lookback
         self.atr_period = atr_period
         self.sl_atr_mult = sl_atr_mult
@@ -192,8 +194,10 @@ class VWAPTrendFollowingStrategy(BaseStrategy):
 
         upper_band = cur_vwap * (1.0 + self.band_pct)
         lower_band = cur_vwap * (1.0 - self.band_pct)
+        max_upper = cur_vwap * (1.0 + self.max_band_pct) if self.max_band_pct is not None else float("inf")
+        max_lower = cur_vwap * (1.0 - self.max_band_pct) if self.max_band_pct is not None else 0.0
 
-        if last_close > upper_band and slope > 0:
+        if upper_band < last_close <= max_upper and slope > 0:
             dist_pct = (last_close - cur_vwap) / cur_vwap
             conf = min(0.92, 0.58 + min(dist_pct * 30.0, 0.34))
             return self._build_response(
@@ -206,7 +210,7 @@ class VWAPTrendFollowingStrategy(BaseStrategy):
                 reason=f"Price ({last_close:.2f}) holding above rising VWAP ({cur_vwap:.2f}, slope +{slope:.2f}).",
             )
 
-        if last_close < lower_band and slope < 0:
+        if max_lower <= last_close < lower_band and slope < 0:
             dist_pct = (cur_vwap - last_close) / cur_vwap
             conf = min(0.92, 0.58 + min(dist_pct * 30.0, 0.34))
             return self._build_response(

@@ -87,8 +87,8 @@ class BestTradeRecommender:
     def __init__(
         self,
         *,
-        min_quality_score: float = 45.0,
-        min_risk_reward: float = 1.25,
+        min_quality_score: float = 40.0,
+        min_risk_reward: float = 0.5,
         min_cost_clearance_multiple: float = 2.0,
     ) -> None:
         self.min_quality_score = float(min_quality_score)
