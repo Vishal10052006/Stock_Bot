@@ -37,10 +37,10 @@
       "value": 0.0000297,
       "unit": "fraction_of_turnover",
       "side": "BOTH",
-      "source_url": "https://www.nseindia.com/products-services/equity-market-transaction-charges",
-      "as_of": "2024-10-01",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
       "verified": true,
-      "notes": "NSE equity cash transaction charge: 0.00297% (Rs 2.97 per lakh) on both buy and sell sides per NSE Circular NSE/FA/64232 and SEBI Circular SEBI/HO/MRD/TPD-1/P/CIR/2024/92."
+      "notes": "NSE equity cash transaction charge: 0.00297% on buy & sell, fetched directly from upstox.com/brokerage-charges/ (nseindia.com page is JS-rendered and did not return the rate in raw curl)."
     },
     "sebi": {
       "value": 0.000001,
@@ -57,8 +57,8 @@
       "side": "BOTH",
       "source_url": "https://upstox.com/brokerage-charges/",
       "as_of": "2026-12-19",
-      "verified": true,
-      "notes": "NSE Investor Protection Fund Trust (IPFT) charge: Rs 10 per crore / Rs 0.10 per lakh (0.0001%) on both buy and sell sides."
+      "verified": false,
+      "notes": "UNVERIFIED: upstox.com/brokerage-charges/ states both 'From now on, IPFT charges will be combined with Transaction Charges' and 'Rs 0.01 per crore on Traded value + GST' in its table, conflicting with Rs 10/crore (0.000001) from search summary. Kept 0.000001 conservative placeholder and flagged UNVERIFIED."
     },
     "stamp_duty": {
       "value": 0.00003,

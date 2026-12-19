@@ -32,7 +32,7 @@ def test_upstox_config_loads_and_validates() -> None:
     assert cfg.ipft_rate == pytest.approx(0.000001)
     assert cfg.stamp_duty_rate_buy == pytest.approx(0.00003)
     assert cfg.gst_rate == pytest.approx(0.18)
-    assert cfg.unverified_fields == ()
+    assert cfg.unverified_fields == ("ipft",)
 
 
 @pytest.mark.parametrize(
@@ -220,7 +220,7 @@ def test_unverified_rate_logs_loud_warning(
 
     with caplog.at_level(logging.WARNING):
         cfg = load_cost_config(bad_file)
-        assert cfg.unverified_fields == ("sebi",)
+        assert cfg.unverified_fields == ("sebi", "ipft")
         TransactionCostModel(cfg).calculate(price=100.0, quantity=10.0, side="BUY")
 
     assert any("UNVERIFIED" in rec.message and "sebi" in rec.message for rec in caplog.records)

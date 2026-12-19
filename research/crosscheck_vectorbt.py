@@ -13,7 +13,11 @@ import numpy as np
 import pandas as pd
 
 from backtesting.costs import CostConfig, TransactionCostModel
-from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
+from backtesting.engine import (
+    BacktestConfig,
+    FillTimingMode,
+    HistoricalBacktestEngine,
+)
 from backtesting.fills import FillConfig, FillModel
 from backtesting.metrics import calculate_metrics
 from paper.runtime import PaperTradingConfig, PaperTradingRuntime
@@ -72,6 +76,7 @@ def run_scenario(
     fee_bps: float,
     slippage_bps: float,
     starting_equity: float = 100_000.0,
+    fill_timing_mode: FillTimingMode = FillTimingMode.SAME_BAR_CLOSE,
 ) -> CrossCheckScenarioResult:
     vbt_mod = _require_vectorbt()
 
@@ -91,6 +96,7 @@ def run_scenario(
         config=BacktestConfig(
             starting_equity=starting_equity,
             max_holding_minutes=600.0,  # Only EOD flatten closes
+            fill_timing_mode=fill_timing_mode,
         ),
         runtime=runtime,
         cost_model=TransactionCostModel(CostConfig.legacy(brokerage_bps=fee_bps)),
@@ -104,6 +110,12 @@ def run_scenario(
         working["close"].to_numpy(dtype=float),
         index=working["timestamp"],
     )
+    open_series = pd.Series(
+        working["open"].to_numpy(dtype=float)
+        if "open" in working.columns
+        else working["close"].to_numpy(dtype=float),
+        index=working["timestamp"],
+    )
 
     entries = pd.Series(False, index=close_series.index)
     exits = pd.Series(False, index=close_series.index)
@@ -114,8 +126,13 @@ def run_scenario(
         exits.loc[outcome.exit_time] = True
         size_series.loc[outcome.entry_time] = float(outcome.quantity)
 
+    exec_price = close_series.copy()
+    if fill_timing_mode is not FillTimingMode.SAME_BAR_CLOSE:
+        # Entry fills at open on the shifted fill bar; exit fills at close on EOD bar.
+        exec_price.loc[entries] = open_series.loc[entries]
+
     pf = vbt_mod.Portfolio.from_signals(
-        close=close_series,
+        close=exec_price,
         entries=entries,
         exits=exits,
         size=size_series,
@@ -191,21 +208,30 @@ def run_scenario(
 
 def run_crosscheck(
     fixture_path: Path = DEFAULT_FIXTURE_PATH,
-) -> tuple[CrossCheckScenarioResult, CrossCheckScenarioResult]:
+) -> tuple[CrossCheckScenarioResult, CrossCheckScenarioResult, CrossCheckScenarioResult]:
     df = pd.read_csv(fixture_path)
     zero_cost = run_scenario(
         df,
-        name="zero_cost_zero_slippage",
+        name="zero_cost_zero_slippage_same_bar_close",
         fee_bps=0.0,
         slippage_bps=0.0,
+        fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
     )
     simple_cost = run_scenario(
         df,
-        name="simplified_5bps_fee_5bps_slippage",
+        name="simplified_5bps_same_bar_close",
         fee_bps=5.0,
         slippage_bps=5.0,
+        fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
     )
-    return zero_cost, simple_cost
+    next_bar_open = run_scenario(
+        df,
+        name="zero_cost_next_bar_open",
+        fee_bps=0.0,
+        slippage_bps=0.0,
+        fill_timing_mode=FillTimingMode.NEXT_BAR_OPEN,
+    )
+    return zero_cost, simple_cost, next_bar_open
 
 
 def format_crosscheck_report(

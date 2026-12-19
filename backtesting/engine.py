@@ -10,8 +10,9 @@ open a new trade.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from enum import Enum
 import math
 
 import pandas as pd
@@ -40,6 +41,14 @@ from trading.strategy.models import (
 from utils.fingerprint import artifact_fingerprint
 
 
+class FillTimingMode(str, Enum):
+    """When an authorized signal is filled relative to the decision bar."""
+
+    SAME_BAR_CLOSE = "SAME_BAR_CLOSE"
+    NEXT_BAR_OPEN = "NEXT_BAR_OPEN"
+    DELAY_N_BARS = "DELAY_N_BARS"
+
+
 @dataclass(frozen=True, slots=True)
 class BacktestConfig:
     """Deterministic historical replay and exit policy."""
@@ -55,6 +64,8 @@ class BacktestConfig:
     candidate_config: CandidateConfig = CandidateConfig()
     cost_mode: str = "legacy_bps"
     slippage_mode: str = "legacy_fixed"
+    fill_timing_mode: FillTimingMode = FillTimingMode.SAME_BAR_CLOSE
+    fill_delay_bars: int = 0
 
     @classmethod
     def realistic(cls, **kwargs: object) -> "BacktestConfig":
@@ -92,6 +103,15 @@ class BacktestConfig:
             raise ValueError(f"unsupported cost_mode: {self.cost_mode!r}")
         if self.slippage_mode not in {"legacy_fixed", "nse_intraday"}:
             raise ValueError(f"unsupported slippage_mode: {self.slippage_mode!r}")
+        if not isinstance(self.fill_timing_mode, FillTimingMode):
+            raise ValueError(f"unsupported fill_timing_mode: {self.fill_timing_mode!r}")
+        if self.fill_delay_bars < 0:
+            raise ValueError("fill_delay_bars must be non-negative")
+        if (
+            self.fill_timing_mode is FillTimingMode.DELAY_N_BARS
+            and self.fill_delay_bars < 1
+        ):
+            raise ValueError("fill_delay_bars must be >= 1 for DELAY_N_BARS")
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,17 +222,45 @@ class HistoricalBacktestEngine:
         steps: list[BacktestStep] = []
         session_end_rows = self._session_end_rows(working)
         final_timestamp = working["timestamp"].max()
+        pending_entries: dict[str, dict[str, object]] = {}
 
         for _, row in working.iterrows():
             timestamp = pd.Timestamp(row["timestamp"])
             symbol = str(row["symbol"]).upper()
             price = float(row[self.config.price_column])
+            open_price = (
+                float(row["open"])
+                if "open" in row.index and pd.notna(row["open"])
+                else price
+            )
             bar_volume = (
                 float(row["volume"])
                 if "volume" in row.index and pd.notna(row["volume"])
                 else None
             )
             prev_vol_bps = self._prev_bar_vol_bps.get(symbol, 0.0)
+            session_end = (symbol, timestamp) in session_end_rows
+
+            delayed_order: PaperOrder | None = None
+            if symbol in pending_entries:
+                pending = pending_entries[symbol]
+                remaining = int(pending["remaining_bars"]) - 1
+                if remaining <= 0:
+                    pending_entries.pop(symbol)
+                    if not session_end and timestamp < final_timestamp:
+                        auth = pending["authorization"]
+                        assert isinstance(auth, ExecutionAuthorization)
+                        delayed_auth = replace(auth, timestamp=timestamp)
+                        delayed_order = self._handle_authorized_decision(
+                            authorization=delayed_auth,
+                            price=open_price,
+                            stop_price=pending["stop_price"],  # type: ignore[arg-type]
+                            target_price=pending["target_price"],  # type: ignore[arg-type]
+                            volatility_bps=prev_vol_bps,
+                            bar_volume=bar_volume,
+                        )
+                else:
+                    pending["remaining_bars"] = remaining
 
             self._manage_open_trade(
                 row,
@@ -229,7 +277,8 @@ class HistoricalBacktestEngine:
                 bar_volume=bar_volume,
             )
 
-            session_end = (symbol, timestamp) in session_end_rows
+            if session_end:
+                pending_entries.pop(symbol, None)
             if session_end and self._open_trade(symbol) is not None:
                 self._close_trade(
                     symbol=symbol,
@@ -289,20 +338,34 @@ class HistoricalBacktestEngine:
                 ),
             )
 
-            order: PaperOrder | None = None
+            order: PaperOrder | None = delayed_order
             if (
                 not session_end
                 and timestamp < final_timestamp
                 and authorization.status is ExecutionAuthorizationStatus.AUTHORIZED
             ):
-                order = self._handle_authorized_decision(
-                    authorization=authorization,
-                    price=price,
-                    stop_price=assessment.stop_price,
-                    target_price=assessment.target_price,
-                    volatility_bps=prev_vol_bps,
-                    bar_volume=bar_volume,
-                )
+                if self.config.fill_timing_mode is FillTimingMode.SAME_BAR_CLOSE:
+                    order = self._handle_authorized_decision(
+                        authorization=authorization,
+                        price=price,
+                        stop_price=assessment.stop_price,
+                        target_price=assessment.target_price,
+                        volatility_bps=prev_vol_bps,
+                        bar_volume=bar_volume,
+                    )
+                else:
+                    delay = (
+                        1
+                        if self.config.fill_timing_mode is FillTimingMode.NEXT_BAR_OPEN
+                        else self.config.fill_delay_bars
+                    )
+                    if self._open_trade(symbol) is None and symbol not in pending_entries:
+                        pending_entries[symbol] = {
+                            "authorization": authorization,
+                            "stop_price": assessment.stop_price,
+                            "target_price": assessment.target_price,
+                            "remaining_bars": delay,
+                        }
 
             # Update strictly causal prior-bar volatility after all bar t decisions/fills.
             high_val = float(row["high"]) if "high" in row.index and pd.notna(row["high"]) else price
