@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "config_id": "nse_intraday_equity_upstox_v1",
+  "broker": "Upstox",
+  "market": "NSE",
+  "segment": "EQUITY_CASH_INTRADAY",
+  "currency": "INR",
+  "rounding_rule": "per_component_paise_round_half_up",
+  "rounding_note": "Each charge component is rounded to 2 decimal places (paise) per executed order using ROUND_HALF_UP. End-of-day broker contract notes may aggregate trades per ISIN and round STT/stamp duty to the nearest rupee.",
+  "charges": {
+    "brokerage": {
+      "value": 0.001,
+      "unit": "fraction_of_turnover",
+      "cap_per_order": {
+        "value": 20.0,
+        "unit": "INR_per_order",
+        "source_url": "https://upstox.com/brokerage-charges/",
+        "as_of": "2026-12-19",
+        "verified": true
+      },
+      "side": "BOTH",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "Upstox equity intraday brokerage: Rs 20 per executed order or 0.1% of order turnover, whichever is lower."
+    },
+    "stt": {
+      "value": 0.00025,
+      "unit": "fraction_of_turnover",
+      "side": "SELL",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "Securities Transaction Tax: 0.025% on sell-side turnover only for intraday equity."
+    },
+    "exchange_txn": {
+      "value": 0.0000297,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://www.nseindia.com/products-services/equity-market-transaction-charges",
+      "as_of": "2024-10-01",
+      "verified": true,
+      "notes": "NSE equity cash transaction charge: 0.00297% (Rs 2.97 per lakh) on both buy and sell sides per NSE Circular NSE/FA/64232 and SEBI Circular SEBI/HO/MRD/TPD-1/P/CIR/2024/92."
+    },
+    "sebi": {
+      "value": 0.000001,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "SEBI turnover fee: Rs 10 per crore (0.0001%) on both buy and sell sides."
+    },
+    "ipft": {
+      "value": 0.000001,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "NSE Investor Protection Fund Trust (IPFT) charge: Rs 10 per crore / Rs 0.10 per lakh (0.0001%) on both buy and sell sides."
+    },
+    "stamp_duty": {
+      "value": 0.00003,
+      "unit": "fraction_of_turnover",
+      "side": "BUY",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "Stamp duty: 0.003% (Rs 300 per crore) on buy-side turnover only."
+    },
+    "gst": {
+      "value": 0.18,
+      "unit": "fraction_of_taxable_services",
+      "side": "BOTH",
+      "base": ["brokerage", "exchange_txn", "sebi", "ipft"],
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-12-19",
+      "verified": true,
+      "notes": "GST: 18% on (brokerage + exchange transaction charge + SEBI turnover fee + IPFT). Not applied to STT or stamp duty."
+    }
+  }
+}

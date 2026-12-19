@@ -642,3 +642,19 @@ production-safety requirements:
 These boundaries do not enable live trading. Broker connectivity and current
 exchange/broker/regulatory verification remain external prerequisites and must
 be supplied with current evidence before any live activation is considered.
+
+---
+
+## 31. Controlled Specification Revision — v1.1
+
+- **Previous version:** 1.0 (FROZEN)
+- **Revised version:** 1.1
+- **Revision date:** 2026-12-19
+- **Reason for revision:** Replace flat symmetric bps fee/slippage assumptions in historical backtesting with verified side-aware NSE equity intraday statutory charges (Upstox schedule, `config/costs/nse_intraday_equity_upstox.json`) and a deterministic causal dynamic slippage + volume participation-cap model (`config/slippage/nse_intraday_slippage.json`). Preserve legacy flat-bps mode (`cost_mode="legacy_bps"`, `slippage_mode="legacy_fixed"`) for backward-compatible reproduction.
+- **Affected sections:** §19 (Transaction Costs), §20 (Slippage), §28 (Change Control).
+- **Affected artifacts & modules:** `backtesting/costs.py`, `backtesting/fills.py`, `backtesting/engine.py`, `backtesting/metrics.py`, `paper/runtime.py`, `trading/paper/lifecycle.py`, `config/costs/nse_intraday_equity_upstox.json`, `config/slippage/nse_intraday_slippage.json`.
+- **What must be revalidated:**
+  1. All strategy backtests, walk-forward evaluations, and OOS validation reports must be re-run under `BacktestConfig.realistic()` (net P&L after realistic Upstox charges and dynamic slippage).
+  2. Paper-trading evidence and live-readiness gates (§26) must be evaluated against the v1.1 cost and slippage schedule prior to any live activation.
+  3. Broker/exchange/statutory rates in `config/costs/nse_intraday_equity_upstox.json` must be re-verified against official Upstox, NSE, and SEBI circulars before live deployment.
+

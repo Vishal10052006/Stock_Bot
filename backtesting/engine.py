@@ -53,6 +53,15 @@ class BacktestConfig:
     partial_exit_fraction: float = 0.50
     quantity_step: float = 1.0
     candidate_config: CandidateConfig = CandidateConfig()
+    cost_mode: str = "legacy_bps"
+    slippage_mode: str = "legacy_fixed"
+
+    @classmethod
+    def realistic(cls, **kwargs: object) -> "BacktestConfig":
+        """Construct a BacktestConfig with realistic NSE intraday costs and slippage."""
+        kwargs.setdefault("cost_mode", "nse_intraday")
+        kwargs.setdefault("slippage_mode", "nse_intraday")
+        return cls(**kwargs)  # type: ignore[arg-type]
 
     def __post_init__(self) -> None:
         if not self.price_column:
@@ -79,6 +88,10 @@ class BacktestConfig:
             raise ValueError("partial_exit_fraction must be in (0, 1]")
         if self.quantity_step <= 0:
             raise ValueError("quantity_step must be positive")
+        if self.cost_mode not in {"legacy_bps", "nse_intraday"}:
+            raise ValueError(f"unsupported cost_mode: {self.cost_mode!r}")
+        if self.slippage_mode not in {"legacy_fixed", "nse_intraday"}:
+            raise ValueError(f"unsupported slippage_mode: {self.slippage_mode!r}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +146,8 @@ class HistoricalBacktestEngine:
         lifecycle: PaperTradeLifecycle | None = None,
         risk_engine: RiskEngine | None = None,
         strategy_engine: StrategyEngine | None = None,
+        cost_model: TransactionCostModel | None = None,
+        fill_model: FillModel | None = None,
     ) -> None:
         self.config = config or BacktestConfig()
         if strategy_engine is not None:
@@ -145,6 +160,24 @@ class HistoricalBacktestEngine:
             raise ValueError("provide either broker or runtime, not both")
         self.broker = broker or BrokerSimulator(runtime=runtime)
         self.runtime = self.broker.runtime
+        if cost_model is not None:
+            self.cost_model = cost_model
+        elif self.config.cost_mode == "nse_intraday" and runtime is None and broker is None:
+            self.cost_model = TransactionCostModel(
+                CostConfig.nse_intraday_upstox()
+            )
+        else:
+            self.cost_model = TransactionCostModel(
+                CostConfig.legacy(brokerage_bps=self.runtime.config.fee_bps)
+            )
+        if fill_model is not None:
+            self.fill_model = fill_model
+        elif self.config.slippage_mode == "nse_intraday" and runtime is None and broker is None:
+            self.fill_model = FillModel(FillConfig.nse_intraday())
+        else:
+            self.fill_model = FillModel(
+                FillConfig.legacy(slippage_bps=self.runtime.config.slippage_bps)
+            )
         self.lifecycle = lifecycle or PaperTradeLifecycle()
         self.risk_engine = risk_engine or RiskEngine(
             config=RiskConfig(
@@ -154,11 +187,15 @@ class HistoricalBacktestEngine:
         )
         self._trade_levels: dict[str, dict[str, float]] = {}
         self._last_marks: dict[str, float] = {}
+        self._prev_bar_vol_bps: dict[str, float] = {}
         self._day_start_equity = self.config.starting_equity
         self._active_day: object | None = None
 
     def run(self, rows: pd.DataFrame) -> BacktestResult:
-        working = self._prepare_rows(rows)
+        working = self._prepare_rows(
+            rows,
+            require_positive_volume=(self.fill_model.config.mode == "legacy_fixed"),
+        )
         if working.empty:
             return BacktestResult(steps=(), outcomes=())
 
@@ -170,13 +207,26 @@ class HistoricalBacktestEngine:
             timestamp = pd.Timestamp(row["timestamp"])
             symbol = str(row["symbol"]).upper()
             price = float(row[self.config.price_column])
+            bar_volume = (
+                float(row["volume"])
+                if "volume" in row.index and pd.notna(row["volume"])
+                else None
+            )
+            prev_vol_bps = self._prev_bar_vol_bps.get(symbol, 0.0)
 
-            self._manage_open_trade(row, timestamp)
+            self._manage_open_trade(
+                row,
+                timestamp,
+                volatility_bps=prev_vol_bps,
+                bar_volume=bar_volume,
+            )
             self._last_marks[symbol] = price
             self._close_expired_trade(
                 symbol=symbol,
                 timestamp=timestamp,
                 price=price,
+                volatility_bps=prev_vol_bps,
+                bar_volume=bar_volume,
             )
 
             session_end = (symbol, timestamp) in session_end_rows
@@ -185,6 +235,8 @@ class HistoricalBacktestEngine:
                     symbol=symbol,
                     timestamp=timestamp,
                     price=price,
+                    volatility_bps=prev_vol_bps,
+                    bar_volume=bar_volume,
                 )
                 self._trade_levels.pop(symbol, None)
 
@@ -248,7 +300,15 @@ class HistoricalBacktestEngine:
                     price=price,
                     stop_price=assessment.stop_price,
                     target_price=assessment.target_price,
+                    volatility_bps=prev_vol_bps,
+                    bar_volume=bar_volume,
                 )
+
+            # Update strictly causal prior-bar volatility after all bar t decisions/fills.
+            high_val = float(row["high"]) if "high" in row.index and pd.notna(row["high"]) else price
+            low_val = float(row["low"]) if "low" in row.index and pd.notna(row["low"]) else price
+            if price > 0 and high_val >= low_val:
+                self._prev_bar_vol_bps[symbol] = (high_val - low_val) / price * 10_000.0
 
             steps.append(
                 BacktestStep(
@@ -376,6 +436,8 @@ class HistoricalBacktestEngine:
         price: float,
         stop_price: float | None,
         target_price: float | None,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> PaperOrder | None:
         symbol = authorization.symbol.upper()
         existing = self._open_trade(symbol)
@@ -387,6 +449,8 @@ class HistoricalBacktestEngine:
                 symbol=symbol,
                 timestamp=authorization.timestamp,
                 price=price,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
             )
 
         if authorization.approved_quantity <= 0:
@@ -396,6 +460,10 @@ class HistoricalBacktestEngine:
             authorization,
             price=price,
             quantity=authorization.approved_quantity,
+            cost_model=self.cost_model,
+            fill_model=self.fill_model,
+            volatility_bps=volatility_bps,
+            bar_volume=bar_volume,
         )
 
         if order.status.value == "FILLED":
@@ -412,6 +480,9 @@ class HistoricalBacktestEngine:
         self,
         row: pd.Series,
         timestamp: pd.Timestamp,
+        *,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> None:
         symbol = str(row["symbol"]).upper()
         order = self._open_trade(symbol)
@@ -447,6 +518,8 @@ class HistoricalBacktestEngine:
                 symbol=symbol,
                 timestamp=timestamp,
                 price=stop,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
             )
             self._trade_levels.pop(symbol, None)
             return
@@ -465,6 +538,8 @@ class HistoricalBacktestEngine:
                     symbol=symbol,
                     timestamp=timestamp,
                     price=target,
+                    volatility_bps=volatility_bps,
+                    bar_volume=bar_volume,
                 )
                 self._trade_levels.pop(symbol, None)
                 return
@@ -474,6 +549,8 @@ class HistoricalBacktestEngine:
                 timestamp=timestamp,
                 price=target,
                 quantity=quantity,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
             )
             levels["stop"] = order.fill_price
             levels["target"] = (
@@ -489,6 +566,8 @@ class HistoricalBacktestEngine:
         timestamp: pd.Timestamp,
         price: float,
         quantity: float,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> TradeOutcome:
         order = self._open_trade(symbol)
         if order is None:
@@ -499,32 +578,38 @@ class HistoricalBacktestEngine:
             if order.direction is StrategyDirection.LONG
             else StrategyDirection.LONG
         )
-        fill = FillModel(
-            FillConfig(
-                slippage_bps=self.runtime.config.slippage_bps,
-            )
-        ).fill(
+        fill = self.fill_model.fill(
             price=price,
             quantity=quantity,
             direction=direction,
+            volatility_bps=volatility_bps,
+            bar_volume=bar_volume,
+            timestamp=timestamp,
         )
-        exit_fees = TransactionCostModel(
-            CostConfig(
-                brokerage_bps=self.runtime.config.fee_bps,
+        if fill.rejected:
+            # Forced exit fallback if bar volume is unavailable/zero on an open position.
+            fallback_bps = self.fill_model.config.min_bps if self.fill_model.config.mode == "nse_intraday" else self.runtime.config.slippage_bps
+            fill = FillModel(FillConfig.legacy(slippage_bps=fallback_bps)).fill(
+                price=price,
+                quantity=quantity,
+                direction=direction,
             )
-        ).calculate(
+        exit_qty = float(fill.quantity)
+        exit_breakdown = self.cost_model.calculate(
             price=fill.fill_price,
-            quantity=quantity,
-        ).total
+            quantity=exit_qty,
+            side=direction,
+        )
 
         return self.lifecycle.close_partial(
             symbol,
             timestamp=timestamp,
             price=fill.fill_price,
-            quantity=quantity,
-            exit_fees=exit_fees,
+            quantity=exit_qty,
+            exit_fees=exit_breakdown.total,
             exit_slippage_cost=fill.slippage_cost,
             reference_price=price,
+            exit_cost_breakdown=exit_breakdown.to_dict(),
         )
 
     def _close_expired_trade(
@@ -533,6 +618,8 @@ class HistoricalBacktestEngine:
         symbol: str,
         timestamp: pd.Timestamp,
         price: float,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> None:
         order = self._open_trade(symbol)
         if order is None:
@@ -544,6 +631,8 @@ class HistoricalBacktestEngine:
                 symbol=symbol,
                 timestamp=timestamp,
                 price=price,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
             )
             self._trade_levels.pop(symbol, None)
 
@@ -580,6 +669,8 @@ class HistoricalBacktestEngine:
         symbol: str,
         timestamp: pd.Timestamp,
         price: float,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> TradeOutcome:
         order = self._open_trade(symbol)
         if order is None:
@@ -590,31 +681,40 @@ class HistoricalBacktestEngine:
             if order.direction is StrategyDirection.LONG
             else StrategyDirection.LONG
         )
-        fill = FillModel(
-            FillConfig(
-                slippage_bps=self.runtime.config.slippage_bps,
-            )
-        ).fill(
+        fill = self.fill_model.fill(
             price=price,
             quantity=order.quantity,
             direction=direction,
+            volatility_bps=volatility_bps,
+            bar_volume=bar_volume,
+            timestamp=timestamp,
         )
-        exit_fees = TransactionCostModel(
-            CostConfig(
-                brokerage_bps=self.runtime.config.fee_bps,
+        if fill.rejected or fill.quantity < order.quantity:
+            # Forced close must liquidate the full open position; use applied_bps if non-rejected else min_bps.
+            applied_bps = (
+                fill.slippage_bps_applied
+                if not fill.rejected and fill.slippage_bps_applied > 0
+                else (self.fill_model.config.min_bps if self.fill_model.config.mode == "nse_intraday" else self.runtime.config.slippage_bps)
             )
-        ).calculate(
+            fill = FillModel(FillConfig.legacy(slippage_bps=applied_bps)).fill(
+                price=price,
+                quantity=order.quantity,
+                direction=direction,
+            )
+        exit_breakdown = self.cost_model.calculate(
             price=fill.fill_price,
             quantity=order.quantity,
-        ).total
+            side=direction,
+        )
 
         return self.lifecycle.close(
             symbol,
             timestamp=timestamp,
             price=fill.fill_price,
-            exit_fees=exit_fees,
+            exit_fees=exit_breakdown.total,
             exit_slippage_cost=fill.slippage_cost,
             reference_price=price,
+            exit_cost_breakdown=exit_breakdown.to_dict(),
         )
 
     def _open_trade(self, symbol: str) -> PaperOrder | None:
@@ -645,7 +745,11 @@ class HistoricalBacktestEngine:
         )
 
     @staticmethod
-    def _prepare_rows(rows: pd.DataFrame) -> pd.DataFrame:
+    def _prepare_rows(
+        rows: pd.DataFrame,
+        *,
+        require_positive_volume: bool = True,
+    ) -> pd.DataFrame:
         if not isinstance(rows, pd.DataFrame):
             raise TypeError("rows must be a pandas DataFrame")
         if rows.empty:
@@ -704,7 +808,7 @@ class HistoricalBacktestEngine:
             if (high < low).any():
                 raise ValueError("backtest high prices must be >= low prices")
 
-        if "volume" in working.columns:
+        if "volume" in working.columns and require_positive_volume:
             volume = pd.to_numeric(working["volume"], errors="coerce")
             if volume.isna().any() or (volume <= 0).any():
                 raise ValueError(

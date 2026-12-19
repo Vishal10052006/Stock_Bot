@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -31,6 +31,7 @@ class BacktestMetrics:
     sortino_ratio: float
     exposure_minutes: float
     turnover: float
+    cost_breakdown: dict[str, float] = field(default_factory=dict)
 
 
 def calculate_metrics(
@@ -138,6 +139,27 @@ def calculate_metrics(
         for trade in trades
     )
 
+    aggregated_breakdown: dict[str, float] = {}
+    fee_keys = (
+        "brokerage",
+        "exchange_transaction",
+        "stt",
+        "gst",
+        "sebi",
+        "ipft",
+        "stamp_duty",
+    )
+    if any(getattr(trade, "cost_breakdown", None) for trade in trades):
+        for key in fee_keys:
+            aggregated_breakdown[key] = float(
+                sum(
+                    float(trade.cost_breakdown.get(key, 0.0))
+                    for trade in trades
+                    if isinstance(getattr(trade, "cost_breakdown", None), dict)
+                )
+            )
+        aggregated_breakdown["total"] = float(sum(aggregated_breakdown.values()))
+
     return BacktestMetrics(
         trade_count=len(trades),
         winning_trades=len(wins),
@@ -156,4 +178,5 @@ def calculate_metrics(
         sortino_ratio=sortino_ratio,
         exposure_minutes=float(exposure_minutes),
         turnover=float(turnover),
+        cost_breakdown=aggregated_breakdown,
     )

@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "config_id": "nse_intraday_slippage_v1",
+  "market": "NSE",
+  "segment": "EQUITY_CASH_INTRADAY",
+  "session_open_ist": "09:15",
+  "session_close_ist": "15:30",
+  "parameters": {
+    "base_bps": {
+      "value": 2.0,
+      "unit": "bps",
+      "description": "Minimum half-spread / base market impact in basis points."
+    },
+    "k_vol": {
+      "value": 0.10,
+      "unit": "dimensionless",
+      "description": "Sensitivity multiplier on causal prior-bar range volatility (in bps of price)."
+    },
+    "k_size": {
+      "value": 50.0,
+      "unit": "bps_per_unit_participation",
+      "description": "Linear market-impact slope on (order_quantity / bar_volume)."
+    },
+    "min_bps": {
+      "value": 1.0,
+      "unit": "bps",
+      "description": "Lower bound on per-side slippage in bps."
+    },
+    "max_bps": {
+      "value": 50.0,
+      "unit": "bps",
+      "description": "Upper bound on per-side slippage in bps."
+    },
+    "open_close_window_minutes": {
+      "value": 15,
+      "unit": "minutes",
+      "description": "First and last N minutes of the NSE intraday session (09:15-09:30 and 15:15-15:30 IST)."
+    },
+    "open_close_multiplier": {
+      "value": 1.5,
+      "unit": "multiplier",
+      "description": "Adverse slippage multiplier during open/close auction-adjacent windows."
+    },
+    "max_participation_rate": {
+      "value": 0.10,
+      "unit": "fraction_of_bar_volume",
+      "description": "Maximum fraction of a bar's volume an order may fill (10%)."
+    },
+    "unfilled_behavior": {
+      "value": "CANCEL",
+      "unit": "enum",
+      "allowed": ["CANCEL", "CARRY"],
+      "description": "Default behavior for unfilled quantity exceeding the participation cap."
+    }
+  }
+}

@@ -40,6 +40,7 @@ class TradeOutcome:
     mae: float
     mfe: float
     status: TradeLifecycleStatus = TradeLifecycleStatus.CLOSED
+    cost_breakdown: dict[str, float] | None = None
 
     def __post_init__(self) -> None:
         if self.entry_time.tzinfo is None or self.exit_time.tzinfo is None:
@@ -99,6 +100,11 @@ class PaperTradeLifecycle:
             "quantity": order.quantity,
             "entry_fees": order.fees,
             "entry_slippage_cost": order.slippage_cost,
+            "entry_cost_breakdown": (
+                dict(order.cost_breakdown)
+                if getattr(order, "cost_breakdown", None) is not None
+                else None
+            ),
             "mae": 0.0,
             "mfe": 0.0,
         }
@@ -140,6 +146,7 @@ class PaperTradeLifecycle:
         exit_fees: float = 0.0,
         exit_slippage_cost: float = 0.0,
         reference_price: float | None = None,
+        exit_cost_breakdown: dict[str, float | str] | None = None,
     ) -> TradeOutcome:
         """Close part or all of an open trade without losing lifecycle state.\n\n        ``price`` is the actual execution price. ``reference_price`` is the\n        decision/reference market price used to compute gross P&L before\n        explicit execution slippage. Keeping these distinct prevents\n        execution slippage from being embedded in gross P&L and then deducted\n        a second time from net P&L.\n        """
         symbol = symbol.upper()
@@ -195,6 +202,26 @@ class PaperTradeLifecycle:
         gross_pnl = signed_unit_pnl * quantity
         entry_fee_share = float(record["entry_fees"]) * quantity / current_quantity
         entry_slippage_share = float(record["entry_slippage_cost"]) * quantity / current_quantity
+        share_ratio = quantity / current_quantity
+
+        combined_breakdown: dict[str, float] | None = None
+        entry_bd = record.get("entry_cost_breakdown")
+        if entry_bd is not None or exit_cost_breakdown is not None:
+            combined_breakdown = {}
+            fee_keys = (
+                "brokerage",
+                "exchange_transaction",
+                "stt",
+                "gst",
+                "sebi",
+                "ipft",
+                "stamp_duty",
+            )
+            for key in fee_keys:
+                entry_val = float(entry_bd.get(key, 0.0)) * share_ratio if isinstance(entry_bd, dict) else 0.0
+                exit_val = float(exit_cost_breakdown.get(key, 0.0)) if isinstance(exit_cost_breakdown, dict) else 0.0
+                combined_breakdown[key] = entry_val + exit_val
+            combined_breakdown["total"] = sum(combined_breakdown.values())
 
         outcome = TradeOutcome(
             symbol=symbol,
@@ -211,6 +238,7 @@ class PaperTradeLifecycle:
             holding_minutes=(timestamp - order.timestamp).total_seconds() / 60.0,
             mae=float(record["mae"]),
             mfe=float(record["mfe"]),
+            cost_breakdown=combined_breakdown,
         )
         self._outcomes.append(outcome)
 
@@ -221,6 +249,18 @@ class PaperTradeLifecycle:
             record["quantity"] = remaining
             record["entry_fees"] = float(record["entry_fees"]) - entry_fee_share
             record["entry_slippage_cost"] = float(record["entry_slippage_cost"]) - entry_slippage_share
+            if isinstance(entry_bd, dict):
+                for key in (
+                    "brokerage",
+                    "exchange_transaction",
+                    "stt",
+                    "gst",
+                    "sebi",
+                    "ipft",
+                    "stamp_duty",
+                ):
+                    if key in entry_bd:
+                        entry_bd[key] = float(entry_bd[key]) * (1.0 - share_ratio)
             record["mae"] = 0.0
             record["mfe"] = 0.0
 
@@ -235,6 +275,7 @@ class PaperTradeLifecycle:
         exit_fees: float = 0.0,
         exit_slippage_cost: float = 0.0,
         reference_price: float | None = None,
+        exit_cost_breakdown: dict[str, float | str] | None = None,
     ) -> TradeOutcome:
         """Close an open trade and create its immutable outcome record."""
         symbol = symbol.upper()
@@ -263,4 +304,5 @@ class PaperTradeLifecycle:
             exit_fees=exit_fees,
             exit_slippage_cost=exit_slippage_cost,
             reference_price=reference_price,
+            exit_cost_breakdown=exit_cost_breakdown,
         )
