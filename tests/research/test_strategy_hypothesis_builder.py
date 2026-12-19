@@ -32,6 +32,7 @@ from candidate_improvement.engine import CandidateImprovementEngine
 from candidate_improvement.models import CandidateStatus
 from desktop.server import create_desktop_server
 from experiments.definition import ExperimentDefinition
+from experiments.registry import ExperimentRegistry
 from learning.models import ErrorClass, LearningExperience, LearningPattern
 from research.hypothesis import (
     DEFAULT_FALSIFICATION_CRITERIA,
@@ -265,12 +266,15 @@ def test_hypothesis_store_atomic_persistence() -> None:
         assert len(val_list) == 2
 
 
-def test_controlled_backtest_bridge_against_real_dataset() -> None:
+def test_controlled_backtest_bridge_against_real_dataset(tmp_path: Path) -> None:
     """Verify HypothesisBacktestBridge executes historical backtest against parquet candles."""
     dataset_path = Path("data/paper/strategy_ready_20260803_20260915.parquet")
     assert dataset_path.exists(), f"Real market dataset missing at {dataset_path}"
 
-    bridge = HypothesisBacktestBridge(cost_config=CostConfig(brokerage_bps=3.0, stt_bps=2.5))
+    bridge = HypothesisBacktestBridge(
+        experiment_registry=ExperimentRegistry(path=tmp_path / "experiments.jsonl"),
+        cost_config=CostConfig(brokerage_bps=3.0, stt_bps=2.5),
+    )
 
     # Construct hypothesis with specific falsification thresholds
     hypo = StrategyHypothesisBuilder.create_hypothesis(

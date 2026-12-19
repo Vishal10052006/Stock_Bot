@@ -650,8 +650,8 @@ be supplied with current evidence before any live activation is considered.
 - **Previous version:** 1.0 (FROZEN)
 - **Revised version:** 1.1
 - **Revision date:** 2026-12-19
-- **Reason for revision:** Replace flat symmetric bps fee/slippage assumptions in historical backtesting with verified side-aware NSE equity intraday statutory charges (Upstox schedule, `config/costs/nse_intraday_equity_upstox.json`) and a deterministic causal dynamic slippage + volume participation-cap model (`config/slippage/nse_intraday_slippage.json`). Preserve legacy flat-bps mode (`cost_mode="legacy_bps"`, `slippage_mode="legacy_fixed"`) for backward-compatible reproduction.
-- **Affected sections:** §19 (Transaction Costs), §20 (Slippage), §28 (Change Control).
+- **Reason for revision:** Replace flat symmetric bps fee/slippage assumptions in historical backtesting with verified side-aware NSE equity intraday statutory charges (Upstox schedule, `config/costs/nse_intraday_equity_upstox.json`), a deterministic causal dynamic slippage + volume participation-cap model (`config/slippage/nse_intraday_slippage.json`), and configurable fill-timing modes (`FillTimingMode`: `SAME_BAR_CLOSE` legacy default, `NEXT_BAR_OPEN` for causal next-bar execution, and `DELAY_N_BARS` to model human-in-the-loop manual review latency). Preserve legacy flat-bps mode (`cost_mode="legacy_bps"`, `slippage_mode="legacy_fixed"`, `fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE`) for backward-compatible reproduction.
+- **Affected sections:** §19 (Transaction Costs), §20 (Slippage), §28 (Change Control), and execution timing assumptions.
 - **Affected artifacts & modules:** `backtesting/costs.py`, `backtesting/fills.py`, `backtesting/engine.py`, `backtesting/metrics.py`, `paper/runtime.py`, `trading/paper/lifecycle.py`, `config/costs/nse_intraday_equity_upstox.json`, `config/slippage/nse_intraday_slippage.json`.
 - **What must be revalidated:**
   1. All strategy backtests, walk-forward evaluations, and OOS validation reports must be re-run under `BacktestConfig.realistic()` (net P&L after realistic Upstox charges and dynamic slippage).

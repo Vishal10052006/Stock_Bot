@@ -224,3 +224,82 @@ def test_unverified_rate_logs_loud_warning(
         TransactionCostModel(cfg).calculate(price=100.0, quantity=10.0, side="BUY")
 
     assert any("UNVERIFIED" in rec.message and "sebi" in rec.message for rec in caplog.records)
+
+
+def test_short_round_trip_applies_stt_on_entry_sell_and_stamp_on_exit_buy() -> None:
+    """Verify SHORT round trip: entry is SELL (STT, no stamp), exit is BUY (stamp, no STT)."""
+    model = TransactionCostModel(CostConfig.nse_intraday_upstox())
+
+    # Entry: SHORT -> SELL 100 @ 2000 = 200,000
+    entry_sell = model.calculate(price=2000.0, quantity=100.0, side="SELL")
+    assert entry_sell.side == "SELL"
+    assert entry_sell.stt == pytest.approx(50.00)
+    assert entry_sell.stamp_duty == 0.0
+    assert entry_sell.brokerage == pytest.approx(20.00)
+    assert entry_sell.total == pytest.approx(81.08)
+
+    # Exit: cover SHORT -> BUY 100 @ 1990 = 199,000
+    exit_buy = model.calculate(price=1990.0, quantity=100.0, side="BUY")
+    assert exit_buy.side == "BUY"
+    assert exit_buy.stt == 0.0
+    assert exit_buy.stamp_duty == pytest.approx(5.97)  # 199000 * 0.00003 = 5.97
+    assert exit_buy.brokerage == pytest.approx(20.00)
+    assert exit_buy.exchange_transaction == pytest.approx(5.91)  # 199000 * 0.0000297 = 5.9103 -> 5.91
+    assert exit_buy.sebi == pytest.approx(0.20)
+    assert exit_buy.ipft == pytest.approx(0.20)
+    assert exit_buy.gst == pytest.approx(4.74)  # (20 + 5.91 + 0.20 + 0.20) * 0.18 = 4.7358 -> 4.74
+    assert exit_buy.total == pytest.approx(37.02)
+
+    # Engine SHORT round-trip test
+    df = pd.DataFrame(
+        [
+            {
+                "timestamp": "2026-01-01 10:00:00+05:30",
+                "symbol": "ITC",
+                "open": 2000.0,
+                "high": 2002.0,
+                "low": 1998.0,
+                "close": 2000.0,
+                "volume": 1_000_000.0,
+                "regime": "TREND_DOWN",
+                "regime_probability": 0.90,
+                "vwap_distance_pct": -1.0,
+                "rvol_20": 1.5,
+                "higher_high": False,
+                "higher_low": False,
+                "lower_low": True,
+                "lower_high": True,
+                "atr_14": 20.0,
+                "support_20": 1950.0,
+                "resistance_20": 2050.0,
+            },
+            {
+                "timestamp": "2026-01-01 10:05:00+05:30",
+                "symbol": "ITC",
+                "open": 1990.0,
+                "high": 1992.0,
+                "low": 1988.0,
+                "close": 1990.0,
+                "volume": 1_000_000.0,
+                "regime": "RANGE",
+                "regime_probability": 0.90,
+                "vwap_distance_pct": 0.0,
+                "rvol_20": 1.0,
+                "higher_high": False,
+                "higher_low": False,
+                "lower_low": False,
+                "lower_high": False,
+                "atr_14": 20.0,
+                "support_20": 1950.0,
+                "resistance_20": 2050.0,
+            },
+        ]
+    )
+    res = HistoricalBacktestEngine(config=BacktestConfig.realistic(starting_equity=500_000.0)).run(df)
+    assert len(res.outcomes) == 1
+    out = res.outcomes[0]
+    assert out.direction.value == "SHORT"
+    assert out.cost_breakdown is not None
+    assert out.cost_breakdown["stt"] > 0.0
+    assert out.cost_breakdown["stamp_duty"] > 0.0
+    assert out.fees == pytest.approx(out.cost_breakdown["total"])

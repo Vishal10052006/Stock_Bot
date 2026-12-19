@@ -374,7 +374,10 @@ class ExperimentRegistry:
     5. Full search and query filtering by symbol, hypothesis, status, dataset, decision, and dates.
     """
 
-    def __init__(self, path: str | Path = DEFAULT_EXPERIMENT_REGISTRY_PATH) -> None:
+    def __init__(self, path: str | Path | None = None) -> None:
+        if path is None:
+            env_path = os.environ.get("STOCK_BOT_EXPERIMENT_REGISTRY_PATH")
+            path = Path(env_path) if env_path else DEFAULT_EXPERIMENT_REGISTRY_PATH
         self.path = Path(path)
 
     def register(
