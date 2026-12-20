@@ -66,6 +66,9 @@ class BacktestConfig:
     slippage_mode: str = "legacy_fixed"
     fill_timing_mode: FillTimingMode = FillTimingMode.SAME_BAR_CLOSE
     fill_delay_bars: int = 0
+    sizing_policy: str | None = None
+    advisory_position_cap_fraction: float = 0.75
+    advisory_max_concurrent_positions: int = 1
 
     @classmethod
     def realistic(cls, **kwargs: object) -> "BacktestConfig":
@@ -112,6 +115,12 @@ class BacktestConfig:
             and self.fill_delay_bars < 1
         ):
             raise ValueError("fill_delay_bars must be >= 1 for DELAY_N_BARS")
+        if self.sizing_policy not in (None, "advisory_clamped_v1"):
+            raise ValueError(f"unsupported sizing_policy: {self.sizing_policy!r}")
+        if not 0 < float(self.advisory_position_cap_fraction) <= 0.75:
+            raise ValueError("advisory_position_cap_fraction must be in (0, 0.75]")
+        if self.advisory_max_concurrent_positions < 1:
+            raise ValueError("advisory_max_concurrent_positions must be >= 1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,23 +327,80 @@ class HistoricalBacktestEngine:
             )
             risk = assessment.decision
 
-            authorization = authorize_risk_decision(
-                risk,
-                approved_quantity=(
+            approved_qty = (
+                float(assessment.position_size)
+                if assessment.position_size is not None
+                else 0.0
+            )
+            approved_notional = (
+                float(assessment.entry_price) * approved_qty
+                if assessment.entry_price is not None
+                else 0.0
+            )
+            eff_risk = risk
+            if (
+                self.config.sizing_policy == "advisory_clamped_v1"
+                and strategy.direction is not StrategyDirection.NO_TRADE
+                and assessment.entry_price is not None
+                and float(assessment.entry_price) > 0
+                and assessment.stop_price is not None
+            ):
+                reason_str = str(getattr(risk.reason, "value", risk.reason) or "")
+                non_cap_block = (
+                    str(getattr(risk.status, "value", risk.status)) != "APPROVED"
+                    and reason_str not in (
+                        "POSITION_SIZE_EXCEEDS_MAX_NOTIONAL",
+                        "GROSS_EXPOSURE_LIMIT",
+                        "INVALID_QUANTITY",
+                        "MAX_GROSS_EXPOSURE_EXCEEDED",
+                        "POSITION_NOTIONAL_EXCEEDED",
+                    )
+                )
+                equity_now = float(state["equity"])
+                entry_p = float(assessment.entry_price)
+                stop_dist = abs(entry_p - float(assessment.stop_price))
+                risk_budget = equity_now * float(
+                    getattr(self.risk_engine.config, "risk_per_trade_fraction", 0.005)
+                )
+                risk_qty = (
                     float(assessment.position_size)
-                    if assessment.position_size is not None
-                    else 0.0
-                ),
-                approved_notional=(
-                    float(assessment.entry_price)
-                    * float(assessment.position_size)
-                    if assessment.entry_price is not None
-                    and assessment.position_size is not None
-                    else 0.0
-                ),
+                    if (assessment.position_size is not None and float(assessment.position_size) > 0)
+                    else (float(math.floor(risk_budget / stop_dist)) if stop_dist > 0 else 0.0)
+                )
+                cap_qty = float(
+                    math.floor(
+                        float(self.config.advisory_position_cap_fraction)
+                        * equity_now
+                        / entry_p
+                    )
+                )
+                clamped_qty = float(min(risk_qty, cap_qty))
+                clamped_notional = clamped_qty * entry_p
+                can_open = (
+                    not non_cap_block
+                    and not bool(state["symbol_already_open"])
+                    and int(state["open_positions"]) < int(self.config.advisory_max_concurrent_positions)
+                    and (float(state["gross_exposure"]) + clamped_notional) <= (0.75 * equity_now + 1e-6)
+                    and clamped_qty >= 1.0
+                )
+                if can_open:
+                    approved_qty = clamped_qty
+                    approved_notional = clamped_notional
+                    from dataclasses import replace as _dc_replace
+                    eff_risk = _dc_replace(
+                        risk,
+                        status=type(risk.status)("APPROVED"),
+                        approved_quantity=clamped_qty,
+                        approved_notional=clamped_notional,
+                    )
+
+            authorization = authorize_risk_decision(
+                eff_risk,
+                approved_quantity=approved_qty,
+                approved_notional=approved_notional,
                 risk_decision_id=(
-                    f"{risk.timestamp.isoformat()}:{risk.symbol}:"
-                    f"{risk.risk_version}"
+                    f"{eff_risk.timestamp.isoformat()}:{eff_risk.symbol}:"
+                    f"{eff_risk.risk_version}"
                 ),
             )
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import json
 import logging
@@ -15,6 +15,23 @@ logger = logging.getLogger(__name__)
 DEFAULT_EDGE_GATE_RULES_PATH = (
     Path(__file__).resolve().parents[1] / "config" / "edge_gate_rules_v1.json"
 )
+
+STRATEGY_ALIASES: dict[str, str] = {
+    "TrendBreakoutStrategy": "BaselineStrategy_v1.0",
+}
+
+
+def canonical_strategy_id(strategy_id: str) -> str:
+    return STRATEGY_ALIASES.get(strategy_id, strategy_id)
+
+
+def equivalent_strategy_ids(strategy_id: str) -> set[str]:
+    canon = canonical_strategy_id(strategy_id)
+    ids = {strategy_id, canon}
+    for alias, target in STRATEGY_ALIASES.items():
+        if target == canon:
+            ids.add(alias)
+    return ids
 
 
 class EdgeState(str, Enum):
@@ -47,6 +64,7 @@ class GateRules:
     bootstrap_samples: int = 1000
     bootstrap_seed: int = 42
     null_seed: int = 42
+    null_replications: int = 1000
 
     def __post_init__(self) -> None:
         if not self.rules_version.strip():
@@ -82,6 +100,8 @@ class GateRules:
             bootstrap_samples=int(s["bootstrap_samples"]),
             bootstrap_seed=int(s["bootstrap_seed"]),
             null_seed=int(s["null_seed"]),
+            null_replications=int(s.get("null_replications", 1000)),
+            gating_fill_delay_bars=int(t.get("gating_fill_delay_bars", 2)),
         )
         logger.info(
             "Loaded EdgeGate rules version=%s status=%s from %s",
@@ -121,6 +141,20 @@ class ValidationRun:
     forward_shadow_passed: bool = False
     calendar_ok: bool = True
     error: str | None = None
+    null_status: str | None = None
+    null_replications: int = 1
+    null_percentiles: dict[str, float] = field(default_factory=dict)
+    strategy_null_percentile: float | None = None
+    null_p_value: float | None = None
+    sizing_policy: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.null_status is None:
+            object.__setattr__(
+                self,
+                "null_status",
+                "beats_null" if self.beats_null else "NOT_BEATS_NULL",
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -149,6 +183,12 @@ class ValidationRun:
             "forward_shadow_passed": self.forward_shadow_passed,
             "calendar_ok": self.calendar_ok,
             "error": self.error,
+            "null_status": self.null_status,
+            "null_replications": self.null_replications,
+            "null_percentiles": dict(self.null_percentiles),
+            "strategy_null_percentile": self.strategy_null_percentile,
+            "null_p_value": self.null_p_value,
+            "sizing_policy": self.sizing_policy,
         }
 
     @classmethod
@@ -179,6 +219,15 @@ class ValidationRun:
             forward_shadow_passed=bool(data.get("forward_shadow_passed", False)),
             calendar_ok=bool(data.get("calendar_ok", True)),
             error=data.get("error"),
+            null_status=str(
+                data.get("null_status")
+                or ("beats_null" if bool(data.get("beats_null")) else "NOT_BEATS_NULL")
+            ),
+            null_replications=int(data.get("null_replications", 1)),
+            null_percentiles=dict(data.get("null_percentiles") or {}),
+            strategy_null_percentile=data.get("strategy_null_percentile"),
+            null_p_value=data.get("null_p_value"),
+            sizing_policy=data.get("sizing_policy"),
         )
 
 

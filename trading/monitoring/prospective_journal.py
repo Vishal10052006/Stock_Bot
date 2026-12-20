@@ -60,6 +60,7 @@ class ProspectiveDecisionRecord:
     sha256_checksum: str = ""
     chain_hash: str = ""
     live_broker_locked: bool = True
+    quarantine_tag: str | None = None
 
     def __post_init__(self) -> None:
         if not self.live_broker_locked:
@@ -309,6 +310,17 @@ class ProspectiveDecisionJournal:
 
     def append(self, record: ProspectiveDecisionRecord) -> None:
         """Append record to ring buffer and write-once journal file with fsync."""
+        from datetime import date as _date
+        from market.data.historical.nse_calendar import NSETradingCalendar
+
+        try:
+            s_day = _date.fromisoformat(record.session_date[:10])
+            if not NSETradingCalendar().is_trading_day(s_day):
+                # Non-trading day: never persist as prospective evidence
+                return
+        except ValueError:
+            pass
+
         with self._io_lock:
             # Idempotency check: refuse duplicate decision_id
             if record.decision_id in self._seen_ids:

@@ -787,7 +787,7 @@ def _get_live_canonical_decision(
 
         from zoneinfo import ZoneInfo
         _ist_now = datetime.now(ZoneInfo("Asia/Kolkata"))
-        is_trading_day = _ist_now.weekday() < 5
+        is_trading_day = NSETradingCalendar().is_trading_day(_ist_now.date())
         audit_meta = {"source": "snapshot_publisher"}
         if not is_trading_day:
             audit_meta["record_mode"] = "REPLAY"
@@ -2967,9 +2967,9 @@ def publish_snapshot(
         })
 
     # Journal canonical prospective decisions (Task 3 compliance)
-    # Guard: never write non-trading-day (weekend) records as prospective evidence
+    # Guard: never write non-trading-day records as prospective evidence
     from zoneinfo import ZoneInfo as _ZoneInfo
-    if datetime.now(_ZoneInfo("Asia/Kolkata")).weekday() < 5:
+    if NSETradingCalendar().is_trading_day(datetime.now(_ZoneInfo("Asia/Kolkata")).date()):
       try:
         from trading.monitoring.prospective_journal import (
             ProspectiveDecisionJournal,

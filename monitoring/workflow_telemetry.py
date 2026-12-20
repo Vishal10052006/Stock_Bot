@@ -82,7 +82,7 @@ def build_instrumented_node(
 def build_backtest_monitor(
     *,
     runtime_dir: str | Path | None = None,
-    strategy_id: str = "TrendBreakoutStrategy",
+    strategy_id: str = "BaselineStrategy_v1.0",
     policy_version: str = "structure_atr_v1.1",
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -120,11 +120,7 @@ def build_backtest_monitor(
     rules = GateRules.from_json()
     gate = EdgeGate(store=store, rules=rules)
     edge_status = gate.status(strategy_id=strategy_id, policy_version=policy_version, now=now)
-    runs = [
-        r
-        for r in store.load_runs()
-        if r.strategy_id == strategy_id and r.policy_version == policy_version
-    ]
+    runs = store.load_runs(strategy_id=strategy_id, policy_version=policy_version)
     latest = runs[-1] if runs else None
     previous = runs[-2] if len(runs) >= 2 else None
 

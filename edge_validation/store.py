@@ -10,7 +10,7 @@ from typing import Any
 
 import pandas as pd
 
-from .models import ValidationRun
+from .models import ValidationRun, equivalent_strategy_ids
 
 DEFAULT_EDGE_STORE_DIR = Path(".stock_bot_runtime/edge_validation")
 
@@ -89,7 +89,7 @@ class EdgeValidationStore:
                     )
 
                 run = ValidationRun.from_dict(payload)
-                if strategy_id is not None and run.strategy_id != strategy_id:
+                if strategy_id is not None and run.strategy_id not in equivalent_strategy_ids(strategy_id):
                     continue
                 if policy_version is not None and run.policy_version != policy_version:
                     continue

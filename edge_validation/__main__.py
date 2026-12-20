@@ -39,12 +39,14 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--informational-delays", default="1,3", help="Comma-separated informational delay bars")
     run_p.add_argument("--folds", type=int, default=5)
     run_p.add_argument("--force", action="store_true")
-    run_p.add_argument("--allow-internal-gaps", action="store_true")
+    run_p.add_argument("--sizing-policy", default=None, choices=["advisory_clamped_v1"])
+    run_p.add_argument("--advisory-cap", type=float, default=0.75)
+    run_p.add_argument("--advisory-max-positions", type=int, default=1)
     run_p.add_argument("--special-sessions-config", default=DEFAULT_SPECIAL_SESSIONS)
     run_p.add_argument("--timeout", type=int, default=0)
 
     stat_p = sub.add_parser("status", help="Query Edge Gate status")
-    stat_p.add_argument("--strategy", default="TrendBreakoutStrategy")
+    stat_p.add_argument("--strategy", default="BaselineStrategy_v1.0")
     stat_p.add_argument("--policy", default="structure_atr_v1.1")
     stat_p.add_argument("--store-dir", default=None)
     stat_p.add_argument("--rules", default=None)
@@ -72,7 +74,6 @@ def main(argv: list[str] | None = None) -> int:
     allowlist = load_special_sessions_allowlist(args.special_sessions_config)
     cal_rep = check_market_data_integrity(
         df,
-        allow_internal_gaps=args.allow_internal_gaps,
         special_sessions=allowlist,
     )
 
@@ -95,7 +96,9 @@ def main(argv: list[str] | None = None) -> int:
                 fill_delay_bars=d_val,
                 folds=args.folds,
                 force=args.force,
-                allow_internal_gaps=args.allow_internal_gaps,
+                sizing_policy=args.sizing_policy,
+                advisory_position_cap_fraction=args.advisory_cap,
+                advisory_max_concurrent_positions=args.advisory_max_positions,
             )
             info_results.append({
                 "fill_delay_bars": d_val,
@@ -105,7 +108,8 @@ def main(argv: list[str] | None = None) -> int:
                 "net_expectancy_per_entry": round(ir.net_expectancy_per_entry, 4),
                 "net_pnl": round(ir.net_pnl, 2),
                 "ci_lower": round(ir.ci_lower, 4),
-                "beats_null": ir.beats_null,
+                "null_status": ir.null_status,
+                "null_p_value": ir.null_p_value,
             })
 
     run = run_validation(
@@ -118,7 +122,9 @@ def main(argv: list[str] | None = None) -> int:
         fill_delay_bars=args.delay_bars,
         folds=args.folds,
         force=args.force,
-        allow_internal_gaps=args.allow_internal_gaps,
+        sizing_policy=args.sizing_policy,
+        advisory_position_cap_fraction=args.advisory_cap,
+        advisory_max_concurrent_positions=args.advisory_max_positions,
     )
     status = EdgeGate(store=store, rules=rules).status(args.strategy, args.policy)
     print(

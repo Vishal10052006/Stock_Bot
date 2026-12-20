@@ -184,10 +184,26 @@ class ShadowSessionRegistryManager:
         data.setdefault("actual_engine_deployment_ts", ACTUAL_ENGINE_DEPLOYMENT_TIMESTAMP)
 
         # Recompute milestone strictly from actual non-replay PROSPECTIVE_VALID_SESSION entries
+        # on valid NSE trading days
+        from datetime import date as _date
+        from market.data.historical.nse_calendar import NSETradingCalendar
+
+        _cal = NSETradingCalendar()
+
+        def _is_trading_session(s: dict[str, Any]) -> bool:
+            raw_d = s.get("exchange_date") or s.get("session_date") or s.get("date")
+            if not raw_d:
+                return True
+            try:
+                return _cal.is_trading_day(_date.fromisoformat(str(raw_d)[:10]))
+            except ValueError:
+                return True
+
         valid_prosp = [
             s for s in data.get("daily_sessions", [])
             if s.get("session_classification") == SessionClassification.PROSPECTIVE_VALID_SESSION.value
             and not s.get("is_replay", False)
+            and _is_trading_session(s)
         ]
         data["c6_milestone"]["completed_prospective_sessions"] = len(valid_prosp)
         if len(valid_prosp) >= data["c6_milestone"]["target_prospective_sessions"]:

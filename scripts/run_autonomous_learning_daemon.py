@@ -133,8 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     lock_path = Path(args.lock_file or os.environ.get("STOCK_BOT_AUTONOMOUS_LOCK_PATH") or DEFAULT_LOCK_PATH)
     instance_lock = SingleInstanceLock(lock_path)
     if not instance_lock.acquire():
-        logger.warning("Another autonomous learning daemon instance is already running (lock=%s); exiting.", lock_path)
-        return 1
+        logger.warning("Another autonomous learning daemon instance is already running (lock=%s); exiting cleanly (0) to avoid systemd Restart=on-failure loop.", lock_path)
+        return 0
 
     try:
         learner = AutonomousBackgroundLearner()

@@ -1,0 +1,24 @@
+{
+  "allowlist_version": "nse_intra_session_gaps_v1",
+  "description": "Explicit allowlist of documented intra-session 5m bar gaps in the frozen 2022-2026 dataset (all 30 gaps occur in TRAINING partitions; 0 in OOS).",
+  "dates": {
+    "2022-03-07": {
+      "missing_bars_per_symbol": 1,
+      "gap_to_ist": "09:35:00+05:30",
+      "partition": "TRAINING",
+      "reason": "Missing 09:30 IST 5m bar across all 10 symbols in historical vendor feed (TRAINING partition only)."
+    },
+    "2024-03-02": {
+      "missing_bars_per_symbol": 18,
+      "gap_to_ist": "11:30:00+05:30",
+      "partition": "TRAINING",
+      "reason": "Scheduled midday break between Session 1 (09:15-10:00 IST) and Session 2 (11:30-12:30 IST) during NSE DR switchover special session."
+    },
+    "2024-05-18": {
+      "missing_bars_per_symbol": 18,
+      "gap_to_ist": "11:30:00+05:30",
+      "partition": "TRAINING",
+      "reason": "Scheduled midday break between Session 1 (09:15-10:00 IST) and Session 2 (11:30-12:30 IST) during NSE DR switchover special session."
+    }
+  }
+}

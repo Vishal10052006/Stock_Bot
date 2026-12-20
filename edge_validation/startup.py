@@ -51,7 +51,7 @@ class StartupHookResult:
 
 def startup_edge_validation(
     *,
-    strategy_id: str = "TrendBreakoutStrategy",
+    strategy_id: str = "BaselineStrategy_v1.0",
     policy_version: str = "structure_atr_v1.1",
     dataset_path: str | Path | None = None,
     store: EdgeValidationStore | None = None,

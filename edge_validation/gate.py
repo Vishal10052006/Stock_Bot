@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from .models import EdgeState, EdgeStatus, GateRules, ValidationRun
+from .models import EdgeState, EdgeStatus, GateRules, ValidationRun, canonical_strategy_id
 from .store import EdgeValidationStore
 
 
@@ -36,8 +36,11 @@ class EdgeGate:
             failures.append(
                 f"positive_fold_fraction={run.positive_fold_fraction:.2f} < {self.rules.min_positive_fold_fraction:.2f}"
             )
-        if self.rules.require_beats_null and not run.beats_null:
-            failures.append("did not beat random-entry null control")
+        if self.rules.require_beats_null:
+            if run.null_status == "INSUFFICIENT_SAMPLE":
+                failures.append("null_status=INSUFFICIENT_SAMPLE")
+            elif run.null_status == "NOT_BEATS_NULL" or not run.beats_null:
+                failures.append("NOT_BEATS_NULL (did not beat random-entry null control)")
         return failures
 
     def _passed_candidate_rules(self, run: ValidationRun) -> bool:
@@ -50,7 +53,7 @@ class EdgeGate:
         *,
         now: datetime | None = None,
     ) -> EdgeStatus:
-        """Return fail-closed EdgeStatus. Any error or missing history -> UNVALIDATED."""
+        strategy_id = canonical_strategy_id(strategy_id)
         try:
             runs = self.store.load_runs(
                 strategy_id=strategy_id,

@@ -4,15 +4,18 @@
   "sessions": {
     "2024-03-02": {
       "reason": "NSE Special Live Trading Session (Disaster Recovery site switchover, Saturday)",
-      "source": "NSE Circular NSE/CMTR/60856 (2024-02-23)"
+      "source": "UNVERIFIED (not fetched from official NSE archive): NSE Circular NSE/CMTR/60856 (2024-02-23)",
+      "verified": false
     },
     "2024-05-18": {
       "reason": "NSE Special Live Trading Session (Disaster Recovery site switchover, Saturday)",
-      "source": "NSE Circular NSE/CMTR/61802 (2024-04-24)"
+      "source": "UNVERIFIED (not fetched from official NSE archive): NSE Circular NSE/CMTR/61802 (2024-04-24)",
+      "verified": false
     },
     "2025-10-21": {
       "reason": "NSE Muhurat Trading Special Session (Diwali 2025)",
-      "source": "NSE Trading Holidays / Muhurat Session Calendar 2025"
+      "source": "UNVERIFIED (not fetched from official NSE archive): NSE Trading Holidays / Muhurat Session Calendar 2025",
+      "verified": false
     }
   }
 }

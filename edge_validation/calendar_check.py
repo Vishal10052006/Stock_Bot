@@ -18,6 +18,25 @@ import pandas as pd
 DEFAULT_SPECIAL_SESSIONS_PATH = (
     Path(__file__).resolve().parents[1] / "config" / "special_sessions_allowlist.json"
 )
+DEFAULT_GAP_ALLOWLIST_PATH = (
+    Path(__file__).resolve().parents[1] / "config" / "intra_session_gaps_allowlist.json"
+)
+
+
+def load_intra_session_gaps_allowlist(path: str | Path | None = None) -> dict[str, dict[str, str]]:
+    """Load explicit allowlist of known intra-session 5m gaps with reasons."""
+    target = Path(path) if path is not None else DEFAULT_GAP_ALLOWLIST_PATH
+    if not target.is_file():
+        return {}
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    dates = payload.get("dates", {})
+    return {
+        str(k): {
+            "reason": str(v.get("reason", "")),
+            "partition": str(v.get("partition", "")),
+        }
+        for k, v in dates.items()
+    }
 
 
 def load_special_sessions_allowlist(path: str | Path | None = None) -> dict[str, dict[str, str]]:
@@ -57,6 +76,7 @@ def check_market_data_integrity(
     min_session_end_ist: time = time(15, 20),
     allow_internal_gaps: bool = False,
     special_sessions: Mapping[str, Mapping[str, str]] | None = None,
+    gap_allowlist: Mapping[str, Mapping[str, str]] | None = None,
 ) -> CalendarIntegrityReport:
     """Verify completed sessions, calendar continuity, volume, and UTC timestamps."""
     reasons: list[str] = []
@@ -151,14 +171,23 @@ def check_market_data_integrity(
 
     # 3. Intra-session calendar gap check per symbol/day
     expected_delta = pd.Timedelta(minutes=bar_minutes)
+    gaps_allow = (
+        dict(gap_allowlist)
+        if gap_allowlist is not None
+        else load_intra_session_gaps_allowlist()
+    )
     gap_count = 0
-    for (_sym, _day), grp in working.groupby(["symbol", "ist_date"], sort=False):
+    unallowed_gap_count = 0
+    for (_sym, day), grp in working.groupby(["symbol", "ist_date"], sort=False):
         diffs = grp["ts_utc"].diff().dropna()
         gaps = diffs[diffs > expected_delta]
-        gap_count += int(len(gaps))
+        n_g = int(len(gaps))
+        gap_count += n_g
+        if n_g > 0 and str(day) not in gaps_allow:
+            unallowed_gap_count += n_g
 
-    if gap_count > 0 and not allow_internal_gaps:
-        reasons.append(f"Detected {gap_count} intra-session {bar_minutes}m calendar gap(s).")
+    if unallowed_gap_count > 0 and not allow_internal_gaps:
+        reasons.append(f"Detected {unallowed_gap_count} unallowlisted intra-session {bar_minutes}m calendar gap(s).")
 
     return CalendarIntegrityReport(
         passed=(len(reasons) == 0),
