@@ -35,6 +35,7 @@ class RecommendationStatus(str, Enum):
     INVALIDATED = "INVALIDATED"
     EXECUTED_BY_USER = "EXECUTED_BY_USER"
     DISMISSED = "DISMISSED"
+    RESEARCH_ONLY = "RESEARCH_ONLY"
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,16 +103,19 @@ class RecommendationRecord:
     expiry_time: str
     risk_assessment_status: str  # "APPROVED", "RESIZED", "REJECTED"
     risk_reason_code: str
-    suggested_quantity: float
+    suggested_quantity: float | None
     reference_capital: float
-    estimated_capital_required: float
-    estimated_max_loss: float
+    estimated_capital_required: float | None
+    estimated_max_loss: float | None
     estimated_charges: float
     estimated_slippage_bps: float
     contradicting_evidence: tuple[str, ...] = ()
     data_quality_status: str = "LIVE_VERIFIED"
     prediction_snapshot: PredictionSnapshot | None = None
     status: RecommendationStatus = RecommendationStatus.ACTIVE
+    edge_status: str = "UNVALIDATED"
+    validation_run_id: str | None = None
+    valid_as_of: str | None = None
     immutable_hash: str = ""
     label: str = "HUMAN REVIEW REQUIRED — NOT EXECUTED. NO AUTOMATED BROKER ORDERS."
     live_broker_locked: bool = True

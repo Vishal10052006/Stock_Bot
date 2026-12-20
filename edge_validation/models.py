@@ -1,0 +1,208 @@
+"""Immutable models and PROPOSED rule loader for Edge Gate validation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+import json
+import logging
+import math
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_EDGE_GATE_RULES_PATH = (
+    Path(__file__).resolve().parents[1] / "config" / "edge_gate_rules_v1.json"
+)
+
+
+class EdgeState(str, Enum):
+    """Fail-closed Edge Gate state machine."""
+
+    UNVALIDATED = "UNVALIDATED"
+    REJECTED = "REJECTED"
+    CANDIDATE = "CANDIDATE"
+    VALIDATED = "VALIDATED"
+    DEGRADED = "DEGRADED"
+    SUSPENDED = "SUSPENDED"
+    STALE = "STALE"
+
+
+@dataclass(frozen=True, slots=True)
+class GateRules:
+    """Versioned Edge Gate thresholds (PROPOSED, not frozen)."""
+
+    rules_version: str = "edge_gate_rules_v1"
+    status: str = "PROPOSED"
+    min_entries: int = 300
+    min_days: int = 60
+    require_ci_lower_gt_zero: bool = True
+    min_positive_fold_fraction: float = 0.60
+    require_beats_null: bool = True
+    ttl_days: int = 7
+    degraded_expectancy_threshold: float = 0.0
+    suspended_consecutive_degraded_runs: int = 3
+    gating_fill_delay_bars: int = 2
+    bootstrap_samples: int = 1000
+    bootstrap_seed: int = 42
+    null_seed: int = 42
+
+    def __post_init__(self) -> None:
+        if not self.rules_version.strip():
+            raise ValueError("rules_version must not be empty")
+        if self.min_entries < 1 or self.min_days < 1 or self.ttl_days < 1:
+            raise ValueError("min_entries, min_days, and ttl_days must be >= 1")
+        if not 0.0 <= self.min_positive_fold_fraction <= 1.0:
+            raise ValueError("min_positive_fold_fraction must be in [0, 1]")
+        if not math.isfinite(float(self.degraded_expectancy_threshold)):
+            raise ValueError("degraded_expectancy_threshold must be finite")
+        if self.suspended_consecutive_degraded_runs < 1:
+            raise ValueError("suspended_consecutive_degraded_runs must be >= 1")
+        if self.bootstrap_samples < 10:
+            raise ValueError("bootstrap_samples must be >= 10")
+
+    @classmethod
+    def from_json(cls, path: str | Path | None = None) -> "GateRules":
+        target = Path(path) if path is not None else DEFAULT_EDGE_GATE_RULES_PATH
+        payload = json.loads(target.read_text(encoding="utf-8"))
+        t = payload["thresholds"]
+        s = payload["simulation"]
+        rules = cls(
+            rules_version=str(payload["rules_version"]),
+            status=str(payload.get("status", "PROPOSED")),
+            min_entries=int(t["min_entries"]),
+            min_days=int(t["min_days"]),
+            require_ci_lower_gt_zero=bool(t["require_ci_lower_gt_zero"]),
+            min_positive_fold_fraction=float(t["min_positive_fold_fraction"]),
+            require_beats_null=bool(t["require_beats_null"]),
+            ttl_days=int(t["ttl_days"]),
+            degraded_expectancy_threshold=float(t["degraded_expectancy_threshold"]),
+            suspended_consecutive_degraded_runs=int(t["suspended_consecutive_degraded_runs"]),
+            bootstrap_samples=int(s["bootstrap_samples"]),
+            bootstrap_seed=int(s["bootstrap_seed"]),
+            null_seed=int(s["null_seed"]),
+        )
+        logger.info(
+            "Loaded EdgeGate rules version=%s status=%s from %s",
+            rules.rules_version,
+            rules.status,
+            target,
+        )
+        return rules
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationRun:
+    """Immutable record of one continuous validation evaluation."""
+
+    run_id: str
+    strategy_id: str
+    policy_version: str
+    fingerprint: str
+    created_at: str
+    data_as_of: str
+    entries: int
+    days: int
+    net_expectancy_per_entry: float
+    ci_lower: float
+    ci_upper: float
+    positive_fold_fraction: float
+    fold_count: int
+    null_mean_expectancy: float
+    beats_null: bool
+    gross_pnl: float
+    total_fees: float
+    total_slippage: float
+    net_pnl: float
+    fill_timing_mode: str
+    fill_delay_bars: int
+    rules_version: str
+    forward_shadow_passed: bool = False
+    calendar_ok: bool = True
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "strategy_id": self.strategy_id,
+            "policy_version": self.policy_version,
+            "fingerprint": self.fingerprint,
+            "created_at": self.created_at,
+            "data_as_of": self.data_as_of,
+            "entries": self.entries,
+            "days": self.days,
+            "net_expectancy_per_entry": self.net_expectancy_per_entry,
+            "ci_lower": self.ci_lower,
+            "ci_upper": self.ci_upper,
+            "positive_fold_fraction": self.positive_fold_fraction,
+            "fold_count": self.fold_count,
+            "null_mean_expectancy": self.null_mean_expectancy,
+            "beats_null": self.beats_null,
+            "gross_pnl": self.gross_pnl,
+            "total_fees": self.total_fees,
+            "total_slippage": self.total_slippage,
+            "net_pnl": self.net_pnl,
+            "fill_timing_mode": self.fill_timing_mode,
+            "fill_delay_bars": self.fill_delay_bars,
+            "rules_version": self.rules_version,
+            "forward_shadow_passed": self.forward_shadow_passed,
+            "calendar_ok": self.calendar_ok,
+            "error": self.error,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ValidationRun":
+        return cls(
+            run_id=str(data["run_id"]),
+            strategy_id=str(data["strategy_id"]),
+            policy_version=str(data["policy_version"]),
+            fingerprint=str(data["fingerprint"]),
+            created_at=str(data["created_at"]),
+            data_as_of=str(data["data_as_of"]),
+            entries=int(data["entries"]),
+            days=int(data["days"]),
+            net_expectancy_per_entry=float(data["net_expectancy_per_entry"]),
+            ci_lower=float(data["ci_lower"]),
+            ci_upper=float(data["ci_upper"]),
+            positive_fold_fraction=float(data["positive_fold_fraction"]),
+            fold_count=int(data["fold_count"]),
+            null_mean_expectancy=float(data["null_mean_expectancy"]),
+            beats_null=bool(data["beats_null"]),
+            gross_pnl=float(data["gross_pnl"]),
+            total_fees=float(data["total_fees"]),
+            total_slippage=float(data["total_slippage"]),
+            net_pnl=float(data["net_pnl"]),
+            fill_timing_mode=str(data["fill_timing_mode"]),
+            fill_delay_bars=int(data["fill_delay_bars"]),
+            rules_version=str(data["rules_version"]),
+            forward_shadow_passed=bool(data.get("forward_shadow_passed", False)),
+            calendar_ok=bool(data.get("calendar_ok", True)),
+            error=data.get("error"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class EdgeStatus:
+    """Current Edge Gate status for a strategy + policy version."""
+
+    strategy_id: str
+    policy_version: str
+    state: EdgeState
+    run_id: str | None = None
+    valid_as_of: str | None = None
+    fingerprint: str | None = None
+    rules_version: str = "edge_gate_rules_v1"
+    reason: str = "No validation run recorded."
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "strategy_id": self.strategy_id,
+            "policy_version": self.policy_version,
+            "state": self.state.value,
+            "run_id": self.run_id,
+            "valid_as_of": self.valid_as_of,
+            "fingerprint": self.fingerprint,
+            "rules_version": self.rules_version,
+            "reason": self.reason,
+        }

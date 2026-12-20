@@ -53,6 +53,7 @@ class OperatorSnapshotWriter:
     feature_version: str
     initial_equity: float | None = None
     require_live_account_context: bool = False
+    edge_status: dict[str, Any] | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     prediction_count: int = 0
     signal_count: int = 0
@@ -75,6 +76,7 @@ class OperatorSnapshotWriter:
             {
                 "mode": "live_market_manual_review",
                 "authority": "OBSERVATION_ONLY",
+                "edge_gate": self.edge_status,
                 "timestamp": None,
                 "session": {
                     "symbol": self.symbol.upper(),

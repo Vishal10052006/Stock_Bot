@@ -44,6 +44,7 @@ class LiveRecommendationService:
         slippage_bps: float = 2.0,
         default_exchange: str = "NSE",
         default_timeframe: str = "15m",
+        edge_gate: Any | None = None,
     ) -> None:
         self.reference_capital = float(reference_capital)
         self.risk_per_trade_pct = float(risk_per_trade_pct)
@@ -52,6 +53,7 @@ class LiveRecommendationService:
         self.slippage_bps = float(slippage_bps)
         self.default_exchange = default_exchange
         self.default_timeframe = default_timeframe
+        self.edge_gate = edge_gate
 
     def evaluate_live_opportunity(
         self,
@@ -467,6 +469,28 @@ class LiveRecommendationService:
         expiry_iso = f"{ts.strftime('%Y-%m-%d')}T15:15:00+05:30"
         rec_id = f"REC-{symbol}-{ts.strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6]}"
 
+        strategy_name = str(strat_conf.get("strategy_name") or "TrendBreakoutStrategy")
+        strategy_version = str(strat_conf.get("strategy_version") or "v1.2-economic")
+
+        rec_status = RecommendationStatus.ACTIVE
+        out_qty: float | None = suggested_quantity
+        out_cap: float | None = est_capital
+        out_loss: float | None = est_max_loss
+        edge_state_str = "UNVALIDATED"
+        val_run_id: str | None = None
+        valid_as_of: str | None = None
+
+        if self.edge_gate is not None:
+            edge = self.edge_gate.status(strategy_name, strategy_version, now=ts)
+            edge_state_str = edge.state.value
+            val_run_id = edge.run_id
+            valid_as_of = edge.valid_as_of
+            if edge.state.value != "VALIDATED":
+                rec_status = RecommendationStatus.RESEARCH_ONLY
+                out_qty = None
+                out_cap = None
+                out_loss = None
+
         return RecommendationRecord(
             recommendation_id=rec_id,
             symbol=symbol,
@@ -486,8 +510,8 @@ class LiveRecommendationService:
             directional_probability=active_prob,
             probability_calibrated=is_calibrated,
             prediction_uncertainty=uncertainty,
-            strategy_name=str(strat_conf.get("strategy_name") or "TrendBreakoutStrategy"),
-            strategy_version=str(strat_conf.get("strategy_version") or "v1.2-economic"),
+            strategy_name=strategy_name,
+            strategy_version=strategy_version,
             model_name=model_name,
             model_version=model_version,
             market_regime=regime,
@@ -497,16 +521,19 @@ class LiveRecommendationService:
             expiry_time=expiry_iso,
             risk_assessment_status=RiskAction.APPROVE.value,
             risk_reason_code=RiskReasonCode.APPROVED.value,
-            suggested_quantity=suggested_quantity,
+            suggested_quantity=out_qty,
             reference_capital=self.reference_capital,
-            estimated_capital_required=est_capital,
-            estimated_max_loss=est_max_loss,
+            estimated_capital_required=out_cap,
+            estimated_max_loss=out_loss,
             estimated_charges=est_charges,
             estimated_slippage_bps=self.slippage_bps,
             contradicting_evidence=(),
             data_quality_status=freshness,
             prediction_snapshot=pred_snapshot,
-            status=RecommendationStatus.ACTIVE,
+            status=rec_status,
+            edge_status=edge_state_str,
+            validation_run_id=val_run_id,
+            valid_as_of=valid_as_of,
         )
 
     def _build_no_trade_record(

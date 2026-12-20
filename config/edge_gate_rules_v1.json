@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "rules_version": "edge_gate_rules_v1",
+  "status": "PROPOSED",
+  "frozen": false,
+  "note": "PROPOSED thresholds for Edge Gate continuous validation; not frozen.",
+  "thresholds": {
+    "min_entries": 300,
+    "min_days": 60,
+    "require_ci_lower_gt_zero": true,
+    "min_positive_fold_fraction": 0.60,
+    "require_beats_null": true,
+    "ttl_days": 7,
+    "degraded_expectancy_threshold": 0.0,
+    "suspended_consecutive_degraded_runs": 3
+  },
+  "simulation": {
+    "bootstrap_samples": 1000,
+    "bootstrap_seed": 42,
+    "null_seed": 42
+  }
+}

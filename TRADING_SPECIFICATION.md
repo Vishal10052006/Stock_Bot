@@ -658,3 +658,28 @@ be supplied with current evidence before any live activation is considered.
   2. Paper-trading evidence and live-readiness gates (§26) must be evaluated against the v1.1 cost and slippage schedule prior to any live activation.
   3. Broker/exchange/statutory rates in `config/costs/nse_intraday_equity_upstox.json` must be re-verified against official Upstox, NSE, and SEBI circulars before live deployment.
 
+---
+
+## 32. Controlled Specification Revision — v1.2 (Edge Gate — PROPOSED)
+
+- **Previous version:** 1.1
+- **Revised version:** 1.2
+- **Revision date:** 2026-12-20
+- **Status:** `PROPOSED` (Edge Gate thresholds in `config/edge_gate_rules_v1.json` are proposed, not frozen).
+- **Reason for revision:** Introduce a fail-closed continuous validation Edge Gate (`edge_validation/`) that evaluates frozen strategy/policy versions under realistic NSE intraday costs and causal `NEXT_BAR_OPEN` / `DELAY_N_BARS` fills, computes day-clustered bootstrap 95% CIs and a seeded random-entry null control, and downgrades recommendations to `RESEARCH_ONLY` (omitting quantity and sizing) whenever `EdgeState != VALIDATED`.
+- **Proposed Gate Rules (`edge_gate_rules_v1`, NOT frozen):**
+  - `min_entries = 300` (unique entries, not partial-exit legs)
+  - `min_days = 60` (completed IST trading sessions)
+  - `require_ci_lower_gt_zero = true` (95% day-clustered bootstrap lower bound > 0)
+  - `min_positive_fold_fraction = 0.60`
+  - `require_beats_null = true` (must beat seeded random-entry null control)
+  - `ttl_days = 7` (transitions to `STALE` after expiry)
+  - `degraded_expectancy_threshold = 0.0` (transitions to `DEGRADED`, or `SUSPENDED` after `3` consecutive degraded runs, **only** for strategies that previously reached `CANDIDATE` or `VALIDATED`)
+  - `REJECTED` state: strategies that have never reached `CANDIDATE` and fail the gate rules transition to `REJECTED` (preserving `DEGRADED` strictly for previously `CANDIDATE`/`VALIDATED` strategies that worsened).
+  - Phase A cap: `CANDIDATE` maximum until forward shadow gate is implemented and passed.
+- **Affected modules:** `edge_validation/`, `config/edge_gate_rules_v1.json`, `automation/orchestrator.py`, `trading/recommendation/models.py`, `trading/recommendation/service.py`, `monitoring/operator_snapshot.py`.
+- **What must be revalidated:**
+  - `RiskEngine` remains untouched and authoritative; the Edge Gate may only downgrade recommendations to `RESEARCH_ONLY` and never loosen risk or sizing.
+  - Forward shadow gate must be implemented and verified before any strategy can transition from `CANDIDATE` to `VALIDATED`.
+
+

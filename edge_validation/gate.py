@@ -1,0 +1,190 @@
+"""Fail-closed Edge Gate state machine."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from .models import EdgeState, EdgeStatus, GateRules, ValidationRun
+from .store import EdgeValidationStore
+
+
+class EdgeGate:
+    """Evaluates EdgeStatus for a strategy/policy from the append-only store."""
+
+    def __init__(
+        self,
+        *,
+        store: EdgeValidationStore | None = None,
+        rules: GateRules | None = None,
+    ) -> None:
+        self.store = store or EdgeValidationStore()
+        self.rules = rules or GateRules.from_json()
+
+    def _candidate_failures(self, run: ValidationRun) -> list[str]:
+        failures: list[str] = []
+        if run.net_expectancy_per_entry <= self.rules.degraded_expectancy_threshold:
+            failures.append(
+                f"net_expectancy={run.net_expectancy_per_entry:.2f} <= {self.rules.degraded_expectancy_threshold}"
+            )
+        if run.entries < self.rules.min_entries:
+            failures.append(f"entries={run.entries} < {self.rules.min_entries}")
+        if run.days < self.rules.min_days:
+            failures.append(f"days={run.days} < {self.rules.min_days}")
+        if self.rules.require_ci_lower_gt_zero and run.ci_lower <= 0.0:
+            failures.append(f"ci_lower={run.ci_lower:.2f} <= 0")
+        if run.positive_fold_fraction < self.rules.min_positive_fold_fraction:
+            failures.append(
+                f"positive_fold_fraction={run.positive_fold_fraction:.2f} < {self.rules.min_positive_fold_fraction:.2f}"
+            )
+        if self.rules.require_beats_null and not run.beats_null:
+            failures.append("did not beat random-entry null control")
+        return failures
+
+    def _passed_candidate_rules(self, run: ValidationRun) -> bool:
+        return (not run.error) and run.calendar_ok and (len(self._candidate_failures(run)) == 0)
+
+    def status(
+        self,
+        strategy_id: str,
+        policy_version: str,
+        *,
+        now: datetime | None = None,
+    ) -> EdgeStatus:
+        """Return fail-closed EdgeStatus. Any error or missing history -> UNVALIDATED."""
+        try:
+            runs = self.store.load_runs(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+            )
+        except Exception as exc:
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.UNVALIDATED,
+                rules_version=self.rules.rules_version,
+                reason=f"Store error (fail-closed): {exc}",
+            )
+
+        if not runs:
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.UNVALIDATED,
+                rules_version=self.rules.rules_version,
+                reason="No validation runs recorded.",
+            )
+
+        # Prefer manual-delay N=2 (fill_delay_bars == gating_fill_delay_bars) as the gating condition;
+        # keep N=1 and N=3 as informational when N=2 runs exist.
+        n2_runs = [
+            r for r in runs
+            if r.fill_timing_mode == "DELAY_N_BARS"
+            and r.fill_delay_bars == self.rules.gating_fill_delay_bars
+        ]
+        info_notes: list[str] = []
+        if n2_runs:
+            eval_runs = n2_runs
+            for info_n in (1, 3):
+                info_matches = [
+                    r for r in runs
+                    if r.fill_timing_mode == "DELAY_N_BARS" and r.fill_delay_bars == info_n
+                ]
+                if info_matches:
+                    ir = info_matches[-1]
+                    info_notes.append(
+                        f"N={info_n}: net_exp={ir.net_expectancy_per_entry:.2f}, entries={ir.entries}"
+                    )
+        else:
+            eval_runs = runs
+
+        latest = eval_runs[-1]
+        if latest.error or not latest.calendar_ok:
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.UNVALIDATED,
+                run_id=latest.run_id,
+                valid_as_of=latest.data_as_of,
+                fingerprint=latest.fingerprint,
+                rules_version=self.rules.rules_version,
+                reason=f"Latest run failed integrity/execution: {latest.error}",
+            )
+
+        ref_now = now or datetime.now(timezone.utc)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=timezone.utc)
+        created_dt = datetime.fromisoformat(latest.created_at)
+        if created_dt.tzinfo is None:
+            created_dt = created_dt.replace(tzinfo=timezone.utc)
+
+        if ref_now - created_dt > timedelta(days=self.rules.ttl_days):
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.STALE,
+                run_id=latest.run_id,
+                valid_as_of=latest.data_as_of,
+                fingerprint=latest.fingerprint,
+                rules_version=self.rules.rules_version,
+                reason=f"Validation TTL ({self.rules.ttl_days}d) expired.",
+            )
+
+        ever_candidate = any(self._passed_candidate_rules(r) for r in eval_runs[:-1])
+
+        # Check SUSPENDED (N consecutive degraded runs after reaching CANDIDATE/VALIDATED)
+        k = self.rules.suspended_consecutive_degraded_runs
+        if ever_candidate and len(eval_runs) >= k and all(
+            r.net_expectancy_per_entry <= self.rules.degraded_expectancy_threshold
+            for r in eval_runs[-k:]
+        ):
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.SUSPENDED,
+                run_id=latest.run_id,
+                valid_as_of=latest.data_as_of,
+                fingerprint=latest.fingerprint,
+                rules_version=self.rules.rules_version,
+                reason=f"{k} consecutive runs with net expectancy <= {self.rules.degraded_expectancy_threshold}.",
+            )
+
+        failures = self._candidate_failures(latest)
+        if failures:
+            if ever_candidate:
+                return EdgeStatus(
+                    strategy_id=strategy_id,
+                    policy_version=policy_version,
+                    state=EdgeState.DEGRADED,
+                    run_id=latest.run_id,
+                    valid_as_of=latest.data_as_of,
+                    fingerprint=latest.fingerprint,
+                    rules_version=self.rules.rules_version,
+                    reason="Previously CANDIDATE/VALIDATED strategy degraded: " + "; ".join(failures),
+                )
+            return EdgeStatus(
+                strategy_id=strategy_id,
+                policy_version=policy_version,
+                state=EdgeState.REJECTED,
+                run_id=latest.run_id,
+                valid_as_of=latest.data_as_of,
+                fingerprint=latest.fingerprint,
+                rules_version=self.rules.rules_version,
+                reason="Rejected (never reached CANDIDATE): " + "; ".join(failures),
+            )
+
+        # Phase A cap: VALIDATED requires the forward shadow gate.
+        state = EdgeState.VALIDATED if latest.forward_shadow_passed else EdgeState.CANDIDATE
+        return EdgeStatus(
+            strategy_id=strategy_id,
+            policy_version=policy_version,
+            state=state,
+            run_id=latest.run_id,
+            valid_as_of=latest.data_as_of,
+            fingerprint=latest.fingerprint,
+            rules_version=self.rules.rules_version,
+            reason=(
+                "Passed all backtest and forward shadow gates."
+                if state is EdgeState.VALIDATED
+                else "Passed backtest gate; capped at CANDIDATE (forward shadow gate not yet passed)."
+            ),
+        )
