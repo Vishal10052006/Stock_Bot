@@ -539,6 +539,18 @@ class MaahiLifecycleOrchestrator:
             elapsed_ms = (time_mod.perf_counter() - t0) * 1000.0
 
         outcome = "SUCCESS" if not failure_reasons else "FAILED"
+        self._emit_market_receipt(
+            "post_market",
+            run_id,
+            "finish" if not failure_reasons else "fail",
+            stage="post_market_close",
+            reason="; ".join(failure_reasons) if failure_reasons else f"Post-market reconciliation completed ({session_str})",
+            bars_ingested=int(getattr(self.market_feed, "bars_ingested", 0) or 0),
+            last_bar_timestamp=getattr(self.market_feed, "last_bar_timestamp", None),
+            decisions_produced=int(getattr(self, "_decisions_produced", 0) or 0),
+            errors=len(failure_reasons),
+            state="SUCCEEDED" if not failure_reasons else "FAILED",
+        )
         self._record_job(
             run_id=run_id,
             job_name=job_key,
@@ -569,6 +581,75 @@ class MaahiLifecycleOrchestrator:
     # =========================================================================
     # Stage B: ACTIVE_MARKET
     # =========================================================================
+
+    def _emit_market_receipt(
+        self,
+        node_id: str,
+        run_id: str,
+        action: str,
+        *,
+        stage: str,
+        reason: str,
+        bars_ingested: int = 0,
+        last_bar_timestamp: str | None = None,
+        decisions_produced: int = 0,
+        errors: int = 0,
+        state: str = "SUCCEEDED",
+    ) -> None:
+        """Emit real per-cycle proof-of-work NodeReceipt for active_market / post_market."""
+        try:
+            from monitoring.receipts import ReceiptStore, ReceiptWriter
+
+            rt_dir = getattr(self, "_runtime_dir", None)
+            store = ReceiptStore(runtime_dir=rt_dir) if rt_dir else ReceiptStore()
+            writer = ReceiptWriter(store)
+            outputs = {
+                "counters": {
+                    "bars_ingested": int(bars_ingested),
+                    "decisions_produced": int(decisions_produced),
+                    "errors": int(errors),
+                },
+                "last_bar_timestamp": last_bar_timestamp,
+            }
+            if action == "start":
+                writer.start(
+                    node_id,
+                    run_id,
+                    trigger="lifecycle",
+                    expected_every=60.0,
+                    stage=stage,
+                    reason=reason,
+                    outputs=outputs,
+                )
+            elif action == "heartbeat":
+                writer.heartbeat(
+                    node_id,
+                    run_id,
+                    stage=stage,
+                    outputs=outputs,
+                    reason=reason,
+                )
+            elif action == "fail" or state == "FAILED":
+                writer.fail(
+                    node_id,
+                    run_id,
+                    error=reason,
+                    stage=stage,
+                    reason=reason,
+                    outputs=outputs,
+                )
+            else:
+                writer.finish(
+                    node_id,
+                    run_id,
+                    state=state,
+                    stage=stage,
+                    progress=1.0,
+                    reason=reason,
+                    outputs=outputs,
+                )
+        except Exception:
+            pass
 
     def _run_active_market(self, now_ist: datetime) -> None:
         session_str = str(now_ist.date())
@@ -631,6 +712,17 @@ class MaahiLifecycleOrchestrator:
                 self._active_jobs[session_str] = active_rec
                 self._job_history.append(active_rec)
                 self._append_persisted_job(active_rec)
+                self._emit_market_receipt(
+                    "active_market",
+                    run_id,
+                    "start",
+                    stage="active_market_started",
+                    reason=f"Active market started ({session_str})",
+                    bars_ingested=int(getattr(self.market_feed, "bars_ingested", 0) or 0),
+                    last_bar_timestamp=getattr(self.market_feed, "last_bar_timestamp", None),
+                    decisions_produced=int(getattr(self, "_decisions_produced", 0) or 0),
+                    errors=len(self._degraded_reasons),
+                )
         else:
             # Heartbeat update on subsequent step() cycles
             updated_rec = JobRecord(
@@ -658,6 +750,17 @@ class MaahiLifecycleOrchestrator:
                 if j.run_id == updated_rec.run_id:
                     self._job_history[idx] = updated_rec
                     break
+            self._emit_market_receipt(
+                "active_market",
+                updated_rec.run_id,
+                "heartbeat",
+                stage="active_market_cycle",
+                reason=f"Active market heartbeat ({session_str})",
+                bars_ingested=int(getattr(self.market_feed, "bars_ingested", 0) or 0),
+                last_bar_timestamp=getattr(self.market_feed, "last_bar_timestamp", None),
+                decisions_produced=int(getattr(self, "_decisions_produced", 0) or 0),
+                errors=len(self._degraded_reasons),
+            )
 
         # In live mode, supervise workers if not dry run
         if not self.dry_run and not self._running:
@@ -733,6 +836,18 @@ class MaahiLifecycleOrchestrator:
             self._job_history.append(final_rec)
 
         self._append_persisted_job(final_rec)
+        self._emit_market_receipt(
+            "active_market",
+            final_rec.run_id,
+            "finish" if outcome != "FAILED" else "fail",
+            stage="active_market_finalized",
+            reason=failure_reason or f"Active market finalized ({outcome})",
+            bars_ingested=int(getattr(self.market_feed, "bars_ingested", 0) or 0),
+            last_bar_timestamp=getattr(self.market_feed, "last_bar_timestamp", None),
+            decisions_produced=int(getattr(self, "_decisions_produced", 0) or 0),
+            errors=1 if outcome == "FAILED" else 0,
+            state="SUCCEEDED" if outcome == "SUCCESS" else ("DEGRADED" if outcome == "DEGRADED" else "FAILED"),
+        )
         return final_rec
 
     # =========================================================================
@@ -767,6 +882,18 @@ class MaahiLifecycleOrchestrator:
             elapsed_ms = (time_mod.perf_counter() - t0) * 1000.0
 
         outcome = "SUCCESS" if not failure_reasons else "FAILED"
+        self._emit_market_receipt(
+            "post_market",
+            run_id,
+            "finish" if not failure_reasons else "fail",
+            stage="post_market_close",
+            reason="; ".join(failure_reasons) if failure_reasons else f"Post-market reconciliation completed ({session_str})",
+            bars_ingested=int(getattr(self.market_feed, "bars_ingested", 0) or 0),
+            last_bar_timestamp=getattr(self.market_feed, "last_bar_timestamp", None),
+            decisions_produced=int(getattr(self, "_decisions_produced", 0) or 0),
+            errors=len(failure_reasons),
+            state="SUCCEEDED" if not failure_reasons else "FAILED",
+        )
         self._record_job(
             run_id=run_id,
             job_name=job_key,

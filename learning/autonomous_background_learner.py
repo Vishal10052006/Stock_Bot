@@ -248,72 +248,117 @@ class AutonomousBackgroundLearner:
             raise RuntimeError("Live broker execution must remain locked during autonomous learning.")
 
         with self._lock:
-            started_at = datetime.now(timezone.utc)
-            target_symbols = list(symbols or self._discover_active_symbols())
+            from uuid import uuid4
+            from monitoring.receipts import ReceiptWriter
 
-            internet_summary = (
-                self._learn_from_internet(target_symbols)
-                if include_internet
-                else {
-                    "status": "SKIPPED",
-                    "fetched_count": 0,
-                    "new_insights": 0,
-                    "symbol_bias": {},
-                    "symbol_risk_adjustments": {},
-                    "recent_headlines": [],
-                }
+            receipt_writer = ReceiptWriter()
+            receipt_run_id = f"LEARN-{uuid4().hex[:10]}"
+            receipt_writer.start(
+                "self_learning",
+                receipt_run_id,
+                trigger="autonomous_background_learner",
+                expected_every=3600.0,
+                stage="internet_and_outcomes",
+                reason="Starting autonomous learning cycle",
             )
-            outcome_summary = self._learn_from_trade_outcomes()
-            resolved_df, dataset_info = self._resolve_market_dataframe(market_df=market_df)
-            backtest_results = self._run_multi_strategy_backtests(market_df=resolved_df)
-            selection = self._select_best_strategies(
-                backtest_results=backtest_results,
-                outcome_summary=outcome_summary,
-                internet_summary=internet_summary,
-            )
+            try:
+                started_at = datetime.now(timezone.utc)
+                target_symbols = list(symbols or self._discover_active_symbols())
 
-            completed_at = datetime.now(timezone.utc)
-            cycle_count = int(self._state.get("cycle_count", 0)) + 1
-            self._state["cycle_count"] = cycle_count
-            self._state["last_run_at"] = completed_at.isoformat()
-
-            maintenance_info: dict[str, Any] | None = None
-            if self.rotate_every_n_cycles > 0 and (cycle_count % self.rotate_every_n_cycles == 0):
-                try:
-                    from learning.runtime_maintenance import rotate_runtime_logs
-                    rep = rotate_runtime_logs(self.runtime_dir.parent, max_file_mb=250.0, keep_archives=5)
-                    maintenance_info = {
-                        "rotated_files": list(rep.rotated_files),
-                        "pruned_archives": list(rep.pruned_archives),
-                        "bytes_reclaimed_estimate": rep.bytes_reclaimed_estimate,
+                internet_summary = (
+                    self._learn_from_internet(target_symbols)
+                    if include_internet
+                    else {
+                        "status": "SKIPPED",
+                        "fetched_count": 0,
+                        "new_insights": 0,
+                        "symbol_bias": {},
+                        "symbol_risk_adjustments": {},
+                        "recent_headlines": [],
                     }
-                except Exception as exc:
-                    maintenance_info = {"error": str(exc)}
+                )
+                outcome_summary = self._learn_from_trade_outcomes()
+                receipt_writer.progress(
+                    "self_learning",
+                    receipt_run_id,
+                    stage="multi_strategy_backtests",
+                    progress=0.5,
+                    reason=f"Running backtests on {len(target_symbols)} symbols",
+                )
+                resolved_df, dataset_info = self._resolve_market_dataframe(market_df=market_df)
+                backtest_results = self._run_multi_strategy_backtests(market_df=resolved_df)
+                selection = self._select_best_strategies(
+                    backtest_results=backtest_results,
+                    outcome_summary=outcome_summary,
+                    internet_summary=internet_summary,
+                )
 
-            self._save_state()
+                completed_at = datetime.now(timezone.utc)
+                cycle_count = int(self._state.get("cycle_count", 0)) + 1
+                self._state["cycle_count"] = cycle_count
+                self._state["last_run_at"] = completed_at.isoformat()
 
-            status_payload: dict[str, Any] = {
-                "status": "OPERATIONAL",
-                "authority": "OBSERVATION_ONLY",
-                "live_broker_locked": True,
-                "background_loop_active": self.is_running(),
-                "cycle_count": cycle_count,
-                "started_at": started_at.isoformat(),
-                "completed_at": completed_at.isoformat(),
-                "duration_ms": round((completed_at - started_at).total_seconds() * 1000.0, 2),
-                "dataset_info": dataset_info,
-                "internet_learning": internet_summary,
-                "sl_target_learning": outcome_summary,
-                "backtest_leaderboard": selection["leaderboard"],
-                "best_strategy": selection["best_strategy"],
-                "regime_winners": selection["regime_winners"],
-                "recommendations": selection["recommendations"],
-                "twenty_year_benchmark": self._evaluate_20y_benchmark(),
-                "maintenance": maintenance_info,
-            }
-            self._last_status = status_payload
-            self._save_status(status_payload)
-            return dict(status_payload)
+                maintenance_info: dict[str, Any] | None = None
+                if self.rotate_every_n_cycles > 0 and (cycle_count % self.rotate_every_n_cycles == 0):
+                    try:
+                        from learning.runtime_maintenance import rotate_runtime_logs
+                        rep = rotate_runtime_logs(self.runtime_dir.parent, max_file_mb=250.0, keep_archives=5)
+                        maintenance_info = {
+                            "rotated_files": list(rep.rotated_files),
+                            "pruned_archives": list(rep.pruned_archives),
+                            "bytes_reclaimed_estimate": rep.bytes_reclaimed_estimate,
+                        }
+                    except Exception as exc:
+                        maintenance_info = {"error": str(exc)}
+
+                self._save_state()
+
+                status_payload: dict[str, Any] = {
+                    "status": "OPERATIONAL",
+                    "authority": "OBSERVATION_ONLY",
+                    "live_broker_locked": True,
+                    "background_loop_active": self.is_running(),
+                    "cycle_count": cycle_count,
+                    "started_at": started_at.isoformat(),
+                    "completed_at": completed_at.isoformat(),
+                    "duration_ms": round((completed_at - started_at).total_seconds() * 1000.0, 2),
+                    "dataset_info": dataset_info,
+                    "internet_learning": internet_summary,
+                    "sl_target_learning": outcome_summary,
+                    "backtest_leaderboard": selection["leaderboard"],
+                    "best_strategy": selection["best_strategy"],
+                    "regime_winners": selection["regime_winners"],
+                    "recommendations": selection["recommendations"],
+                    "twenty_year_benchmark": self._evaluate_20y_benchmark(),
+                    "maintenance": maintenance_info,
+                }
+                self._last_status = status_payload
+                self._save_status(status_payload)
+                receipt_writer.finish(
+                    "self_learning",
+                    receipt_run_id,
+                    state="SUCCEEDED",
+                    stage="completed",
+                    progress=1.0,
+                    reason=f"Completed cycle {cycle_count}",
+                    outputs={
+                        "counters": {
+                            "cycle_count": cycle_count,
+                            "symbols": len(target_symbols),
+                            "recommendations": len(selection.get("recommendations") or []),
+                        },
+                    },
+                )
+                return dict(status_payload)
+            except Exception as exc:
+                receipt_writer.fail(
+                    "self_learning",
+                    receipt_run_id,
+                    error=str(exc),
+                    stage="failed",
+                    reason=f"Learning cycle failed: {exc}",
+                )
+                raise
 
     # ------------------------------------------------------------------
     # 1. Internet Learning

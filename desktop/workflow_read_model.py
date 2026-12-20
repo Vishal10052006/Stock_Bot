@@ -33,6 +33,13 @@ from market.data.historical.nse_calendar import (
     NSE_2026_HOLIDAY_NAMES,
     NSETradingCalendar,
 )
+from monitoring.model_telemetry import build_model_telemetry
+from monitoring.receipts import ReceiptReader, ReceiptStore
+from monitoring.workflow_telemetry import (
+    apply_receipt_to_node,
+    build_backtest_monitor,
+    build_instrumented_node,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -1044,52 +1051,105 @@ def build_daily_workflow_state(
         error_patterns=error_patterns,
     )
 
+    ref_utc = now_ist.astimezone(timezone.utc)
+    receipt_reader = ReceiptReader(ReceiptStore(runtime_dir=rt))
+
+    dc_receipt = receipt_reader.effective_status("data_collecting", now=ref_utc)
+    am_receipt = ReceiptReader.not_instrumented(
+        "active_market",
+        reason="Active market composite loop not instrumented; see feature_building and prediction_inference",
+    )
+    pm_receipt = ReceiptReader.not_instrumented(
+        "post_market",
+        reason="Post-market reconciliation not instrumented with NodeReceipt",
+    )
+    sl_receipt = receipt_reader.effective_status("self_learning", now=ref_utc)
+    feat_receipt = receipt_reader.effective_status("feature_building", now=ref_utc)
+    pred_receipt = receipt_reader.effective_status("prediction_inference", now=ref_utc)
+
+    apply_receipt_to_node(node1, dc_receipt)
+    apply_receipt_to_node(node2, am_receipt)
+    apply_receipt_to_node(node3, pm_receipt)
+    apply_receipt_to_node(node4, sl_receipt)
+
+    node5 = build_instrumented_node(
+        node_id="feature_building",
+        title="Feature Building",
+        time_window="On Bar Close",
+        description="Phase 4 indicator & feature calculation (IndicatorEngine)",
+        status=feat_receipt,
+    )
+    node6 = build_instrumented_node(
+        node_id="prediction_inference",
+        title="Prediction / Inference",
+        time_window="On Feature Ready",
+        description="Versioned ML classification inference boundary",
+        status=pred_receipt,
+    )
+
+    backtest_monitor = build_backtest_monitor(runtime_dir=rt, now=ref_utc)
+    if backtest_monitor.get("implemented"):
+        bv_receipt = receipt_reader.effective_status("backtest_validation", now=ref_utc)
+    else:
+        bv_receipt = ReceiptReader.not_implemented(
+            "backtest_validation",
+            reason="edge_validation package not installed",
+        )
+    node7 = build_instrumented_node(
+        node_id="backtest_validation",
+        title="Backtest & Edge Validation",
+        time_window="After Close / Manual",
+        description="Continuous walk-forward OOS validation & Edge Gate",
+        status=bv_receipt,
+    )
+
+    model_telemetry = build_model_telemetry(runtime_dir=rt, now=ref_utc)
+
     if in_data_collecting:
         current_phase_id = "data_collecting"
-        current_activity = "Collecting pre-open market & internet research feeds (09:00–09:15 IST)"
+        current_activity = "Session window: 09:00–09:15 IST (status derived strictly from NodeReceipts)"
     elif in_active_market:
         current_phase_id = "active_market"
-        current_activity = "Executing 8-stage active market analysis & setup scanner (09:15–15:30 IST)"
+        current_activity = "Session window: 09:15–15:30 IST (status derived strictly from NodeReceipts)"
     elif in_post_market:
         current_phase_id = "post_market"
-        current_activity = "Wrapping up session: 7-gate reconciliation & evidence ledger sealing (15:30–16:30 IST)"
+        current_activity = "Session window: 15:30–16:30 IST (status derived strictly from NodeReceipts)"
     else:
         current_phase_id = "self_learning"
-        current_activity = "Self-Learning active: analyzing daily trade setups & internet news catalysts"
+        current_activity = "Off-market window (status derived strictly from NodeReceipts)"
 
-    # Interlink definitions so glowing neon-green lines track the exact execution path
     flow_links = [
         {
-            "id": "link_collect_to_market",
+            "id": "link_collect_to_features",
             "from": "data_collecting",
-            "to": "active_market",
-            "label": "Pre-Open Ready → Market Open",
-            "active": current_phase_id in ("data_collecting", "active_market"),
-            "completed": past_data_collecting,
+            "to": "feature_building",
+            "label": "Market Data -> Feature Building",
+            "active": dc_receipt.effective_state in ("RUNNING", "SUCCEEDED"),
+            "completed": dc_receipt.effective_state == "SUCCEEDED",
         },
         {
-            "id": "link_market_to_post",
-            "from": "active_market",
-            "to": "post_market",
-            "label": "15:30 Close → 7-Gate Reconciliation",
-            "active": current_phase_id in ("active_market", "post_market"),
-            "completed": past_post_market,
+            "id": "link_features_to_predict",
+            "from": "feature_building",
+            "to": "prediction_inference",
+            "label": "Features -> Prediction Inference",
+            "active": feat_receipt.effective_state in ("RUNNING", "SUCCEEDED"),
+            "completed": feat_receipt.effective_state == "SUCCEEDED",
         },
         {
             "id": "link_post_to_learning",
             "from": "post_market",
             "to": "self_learning",
-            "label": "Sealed Evidence → Self-Learning",
-            "active": current_phase_id in ("post_market", "self_learning"),
-            "completed": False,
+            "label": "Session Evidence -> Self-Learning",
+            "active": sl_receipt.effective_state in ("RUNNING", "SUCCEEDED"),
+            "completed": sl_receipt.effective_state == "SUCCEEDED",
         },
         {
-            "id": "link_learning_to_collect",
+            "id": "link_learning_to_validation",
             "from": "self_learning",
-            "to": "data_collecting",
-            "label": "Overnight Research & Models → 09:00 Pre-Open",
-            "active": current_phase_id in ("self_learning", "data_collecting"),
-            "is_feedback": True,
+            "to": "backtest_validation",
+            "label": "Policy -> Continuous Edge Validation",
+            "active": bv_receipt.effective_state in ("RUNNING", "SUCCEEDED"),
+            "completed": bv_receipt.effective_state == "SUCCEEDED",
         },
     ]
 
@@ -1118,10 +1178,13 @@ def build_daily_workflow_state(
         "current_phase_id": current_phase_id,
         "current_activity": current_activity,
         "data_collecting_working": node1["is_working"],
-        "data_collecting_sign": node1["collecting_sign"],
+        "data_collecting_sign": node1["effective_state"],
         "power_off_advisory": power_off_advisory,
         "authority": "OBSERVATION_ONLY",
         "live_broker_locked": True,
-        "nodes": [node1, node2, node3, node4],
+        "nodes": [node1, node2, node3, node4, node5, node6, node7],
         "flow_links": flow_links,
+        "edge_status": backtest_monitor["edge_status"],
+        "backtest_monitor": backtest_monitor,
+        "model_telemetry": model_telemetry,
     }

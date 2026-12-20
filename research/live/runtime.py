@@ -369,8 +369,21 @@ class LiveResearchRuntime:
 
     def refresh_once(self, *, now: datetime | None = None) -> int:
         """Perform one bounded provider refresh, protected from concurrent overlaps."""
+        from uuid import uuid4
+        from monitoring.receipts import ReceiptWriter
+
+        writer = ReceiptWriter()
+        run_id = f"DATA-{uuid4().hex[:10]}"
         with self._refresh_lock:
             current = _require_aware(now or self.clock(), "now")
+            writer.start(
+                "data_collecting",
+                run_id,
+                trigger="research_runtime_refresh",
+                expected_every=300.0,
+                stage="refresh_cache",
+                reason=f"Refreshing {len(self.symbols)} symbols",
+            )
             try:
                 count = self.cache.refresh(
                     symbols=self.symbols,
@@ -382,10 +395,32 @@ class LiveResearchRuntime:
                 self._last_error = None
                 self._refresh_count += 1
                 self._total_ingested += count
+                writer.finish(
+                    "data_collecting",
+                    run_id,
+                    state="SUCCEEDED",
+                    stage="completed",
+                    progress=1.0,
+                    reason=f"Ingested {count} items for {len(self.symbols)} symbols",
+                    outputs={
+                        "counters": {
+                            "ingested": count,
+                            "symbols": len(self.symbols),
+                            "refresh_count": self._refresh_count,
+                        },
+                    },
+                )
                 return count
             except Exception as exc:
                 self._last_refresh_at = current
                 self._last_error = exc
+                writer.fail(
+                    "data_collecting",
+                    run_id,
+                    error=str(exc),
+                    stage="refresh_cache",
+                    reason=f"Refresh failed: {exc}",
+                )
                 raise
 
     def start(self, *, initial_refresh: bool = True) -> None:

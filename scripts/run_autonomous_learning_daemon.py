@@ -13,6 +13,7 @@ summaries so you always know what the bot is doing in the background.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import logging
 import os
 from pathlib import Path
@@ -33,6 +34,44 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("stock_bot.autonomous_daemon")
+
+
+DEFAULT_LOCK_PATH = PROJECT_ROOT / ".stock_bot_runtime" / "locks" / "autonomous_learning_daemon.lock"
+
+
+class SingleInstanceLock:
+    """Non-blocking fcntl.flock single-instance guard."""
+
+    def __init__(self, lock_path: Path | str = DEFAULT_LOCK_PATH) -> None:
+        self.lock_path = Path(lock_path)
+        self._fh = None
+
+    def acquire(self) -> bool:
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = self.lock_path.open("a+", encoding="utf-8")
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fh.close()
+            return False
+        fh.seek(0)
+        fh.truncate()
+        fh.write(f"{os.getpid()}\n")
+        fh.flush()
+        self._fh = fh
+        return True
+
+    def release(self) -> None:
+        if self._fh is not None:
+            try:
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                self._fh.close()
+            except Exception:
+                pass
+            self._fh = None
 
 
 def notify_desktop(title: str, body: str, *, enabled: bool = True) -> None:
@@ -85,44 +124,54 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval", type=float, default=900.0, help="Seconds between cycles (default: 900s / 15m)")
     parser.add_argument("--once", action="store_true", help="Run a single cycle and exit")
     parser.add_argument("--no-notify", action="store_true", help="Disable desktop notifications")
+    parser.add_argument("--lock-file", default=None, help="Path to single-instance fcntl lock file")
     args = parser.parse_args(argv)
 
     # Hard safety lock: never enable live broker from the background learning daemon
     os.environ["STOCK_BOT_LIVE_BROKER_ENABLED"] = "false"
 
-    learner = AutonomousBackgroundLearner()
-    notify = not args.no_notify
+    lock_path = Path(args.lock_file or os.environ.get("STOCK_BOT_AUTONOMOUS_LOCK_PATH") or DEFAULT_LOCK_PATH)
+    instance_lock = SingleInstanceLock(lock_path)
+    if not instance_lock.acquire():
+        logger.warning("Another autonomous learning daemon instance is already running (lock=%s); exiting.", lock_path)
+        return 1
 
-    if args.once:
-        run_once(learner, notify=notify)
-        return 0
+    try:
+        learner = AutonomousBackgroundLearner()
+        notify = not args.no_notify
 
-    running = True
-
-    def _handle_signal(signum, _frame) -> None:
-        nonlocal running
-        logger.info("Received signal %s; shutting down autonomous daemon cleanly.", signum)
-        running = False
-
-    signal.signal(signal.SIGINT, _handle_signal)
-    signal.signal(signal.SIGTERM, _handle_signal)
-
-    interval = max(30.0, float(args.interval))
-    logger.info("Stock_Bot Autonomous Daemon online (interval=%.0fs, observation-only).", interval)
-    while running:
-        try:
+        if args.once:
             run_once(learner, notify=notify)
-        except Exception as exc:
-            logger.exception("Autonomous cycle failed: %s", exc)
-            notify_desktop("Stock_Bot: Cycle Error", str(exc)[:180], enabled=notify)
+            return 0
 
-        slept = 0.0
-        while running and slept < interval:
-            step = min(1.0, interval - slept)
-            time.sleep(step)
-            slept += step
+        running = True
 
-    return 0
+        def _handle_signal(signum, _frame) -> None:
+            nonlocal running
+            logger.info("Received signal %s; shutting down autonomous daemon cleanly.", signum)
+            running = False
+
+        signal.signal(signal.SIGINT, _handle_signal)
+        signal.signal(signal.SIGTERM, _handle_signal)
+
+        interval = max(30.0, float(args.interval))
+        logger.info("Stock_Bot Autonomous Daemon online (interval=%.0fs, observation-only).", interval)
+        while running:
+            try:
+                run_once(learner, notify=notify)
+            except Exception as exc:
+                logger.exception("Autonomous cycle failed: %s", exc)
+                notify_desktop("Stock_Bot: Cycle Error", str(exc)[:180], enabled=notify)
+
+            slept = 0.0
+            while running and slept < interval:
+                step = min(1.0, interval - slept)
+                time.sleep(step)
+                slept += step
+
+        return 0
+    finally:
+        instance_lock.release()
 
 
 if __name__ == "__main__":

@@ -9,12 +9,14 @@ Reference:
 from __future__ import annotations
 
 import pandas as pd
+from uuid import uuid4
 
 from market.indicators.momentum import add_momentum_indicators
 from market.indicators.structure import add_structure_indicators
 from market.indicators.trend import add_trend_indicators
 from market.indicators.volatility import add_volatility_indicators
 from market.indicators.volume import add_volume_indicators
+from monitoring.receipts import ReceiptWriter
 
 
 class IndicatorEngine:
@@ -99,6 +101,16 @@ class IndicatorEngine:
         The input DataFrame is never mutated.
         """
         self._validate_input(data)
+        writer = ReceiptWriter()
+        run_id = f"FEAT-{uuid4().hex[:10]}"
+        writer.start(
+            "feature_building",
+            run_id,
+            trigger="indicator_engine",
+            expected_every=900.0,
+            stage="calculate_indicators",
+            reason=f"Computing indicators for {len(data)} bars",
+        )
 
         result = data.copy()
 
@@ -152,6 +164,21 @@ class IndicatorEngine:
             period=self.structure_period,
         )
 
+        last_ts = None
+        if "timestamp" in result.columns and not result.empty:
+            last_ts = str(result["timestamp"].iloc[-1])
+        writer.finish(
+            "feature_building",
+            run_id,
+            state="SUCCEEDED",
+            stage="completed",
+            progress=1.0,
+            reason=f"Computed {len(result.columns)} columns on {len(result)} bars",
+            outputs={
+                "counters": {"rows": len(result), "columns": len(result.columns)},
+                "last_bar_timestamp": last_ts,
+            },
+        )
         return result
 
 

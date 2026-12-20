@@ -785,6 +785,14 @@ def _get_live_canonical_decision(
         cid = f"CAND-{symbol.upper()}-{int(as_of.timestamp())}"
         dec_id = compute_decision_id(symbol, as_of, cid, "M4-DECISION-v1.0")
 
+        from zoneinfo import ZoneInfo
+        _ist_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+        is_trading_day = _ist_now.weekday() < 5
+        audit_meta = {"source": "snapshot_publisher"}
+        if not is_trading_day:
+            audit_meta["record_mode"] = "REPLAY"
+            audit_meta["non_trading_day"] = True
+
         record = CanonicalDecisionRecord(
             decision_id=dec_id,
             candidate_id=cid,
@@ -808,7 +816,7 @@ def _get_live_canonical_decision(
             warnings=tuple(news_risk.get("reason_codes", [])) if news_warn else (),
             uncertainty_flags=tuple(news_risk.get("uncertainty_flags", ())),
             explanation=expl,
-            audit_metadata={"source": "snapshot_publisher"},
+            audit_metadata=audit_meta,
             manual_review_required=True,
             execution_locked=True,
         )
@@ -2959,7 +2967,10 @@ def publish_snapshot(
         })
 
     # Journal canonical prospective decisions (Task 3 compliance)
-    try:
+    # Guard: never write non-trading-day (weekend) records as prospective evidence
+    from zoneinfo import ZoneInfo as _ZoneInfo
+    if datetime.now(_ZoneInfo("Asia/Kolkata")).weekday() < 5:
+      try:
         from trading.monitoring.prospective_journal import (
             ProspectiveDecisionJournal,
             ProspectiveDecisionRecord,
@@ -3013,7 +3024,7 @@ def publish_snapshot(
                     live_broker_locked=True,
                 )
                 _journal.append(r_rec)
-    except Exception:
+      except Exception:
         pass
 
     # Derive authoritative summary & operational status using backend integrity rules

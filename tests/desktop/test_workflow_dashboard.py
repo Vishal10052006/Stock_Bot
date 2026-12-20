@@ -34,6 +34,37 @@ def populated_runtime(tmp_path: Path):
     snap_path = rt / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json"
 
     now_iso = "2026-11-25T11:30:00+05:30"
+    from monitoring.receipts import NodeReceipt, ReceiptStore
+
+    rstore = ReceiptStore(runtime_dir=rt)
+    rstore.append(
+        NodeReceipt(
+            node_id="data_collecting",
+            run_id="RUN-DC-1",
+            trigger="fixture",
+            state="RUNNING",
+            started_at="2026-11-25T09:00:00+05:30",
+            last_heartbeat="2026-11-25T09:04:50+05:30",
+            expected_every=None,
+            stage="collecting",
+            progress=0.5,
+            reason="Active collector fixture",
+        )
+    )
+    rstore.append(
+        NodeReceipt(
+            node_id="self_learning",
+            run_id="RUN-SL-1",
+            trigger="fixture",
+            state="RUNNING",
+            started_at="2026-11-25T19:59:00+05:30",
+            last_heartbeat="2026-11-25T19:59:50+05:30",
+            expected_every=None,
+            stage="learning",
+            progress=0.5,
+            reason="Active self-learning fixture",
+        )
+    )
     _write_json(
         rt / "daily_observation_status.json",
         {
@@ -167,7 +198,7 @@ def populated_runtime(tmp_path: Path):
 def test_workflow_phase_windows_and_subparts(populated_runtime) -> None:
     rt, pdir, snap_path = populated_runtime
 
-    # 1. 09:05 IST -> Data Collecting active & Working (Green)
+    # 1. 09:05 IST -> Data Collecting active & Working (Green) via NodeReceipt
     dc = build_daily_workflow_state(
         runtime_root=rt,
         paper_dir=pdir,
@@ -176,12 +207,12 @@ def test_workflow_phase_windows_and_subparts(populated_runtime) -> None:
     )
     assert dc["current_phase_id"] == "data_collecting"
     assert dc["data_collecting_working"] is True
-    assert dc["data_collecting_sign"] == "WORKING"
+    assert dc["data_collecting_sign"] == "RUNNING"
     node1 = next(n for n in dc["nodes"] if n["id"] == "data_collecting")
     assert node1["badge_tone"] == "green"
     assert len(node1["subparts"]) == 4
 
-    # 2. 11:30 IST -> Active Market Session with 8 codebase subparts
+    # 2. 11:30 IST -> Active Market Session is NOT_INSTRUMENTED (never fake green from clock)
     am = build_daily_workflow_state(
         runtime_root=rt,
         paper_dir=pdir,
@@ -190,12 +221,13 @@ def test_workflow_phase_windows_and_subparts(populated_runtime) -> None:
     )
     assert am["current_phase_id"] == "active_market"
     node2 = next(n for n in am["nodes"] if n["id"] == "active_market")
-    assert node2["is_active"] is True
+    assert node2["effective_state"] == "NOT_INSTRUMENTED"
+    assert node2["is_active"] is False
     assert len(node2["subparts"]) == 8
     assert node2["indicators"]["symbols_scanned"] == 6
     assert node2["indicators"]["valid_setups"] == 1
 
-    # 3. 15:45 IST -> Post-Market Processing shows WRAPPING UP (ACTIVE)
+    # 3. 15:45 IST -> Post-Market Processing is NOT_INSTRUMENTED (never fake green from clock)
     pm = build_daily_workflow_state(
         runtime_root=rt,
         paper_dir=pdir,
@@ -204,8 +236,8 @@ def test_workflow_phase_windows_and_subparts(populated_runtime) -> None:
     )
     assert pm["current_phase_id"] == "post_market"
     node3 = next(n for n in pm["nodes"] if n["id"] == "post_market")
-    assert node3["is_active"] is True
-    assert "WRAPPING UP" in node3["activity_label"]
+    assert node3["effective_state"] == "NOT_INSTRUMENTED"
+    assert node3["is_active"] is False
 
     # 4. 20:00 IST -> Self-Learning Phase shows both trade setup & internet learning
     sl = build_daily_workflow_state(
@@ -240,9 +272,9 @@ def test_data_collecting_not_working_when_collectors_offline(tmp_path: Path) -> 
         now=datetime(2026, 11, 25, 9, 5, tzinfo=IST),
     )
     assert state["data_collecting_working"] is False
-    assert state["data_collecting_sign"] == "NOT WORKING"
+    assert state["data_collecting_sign"] == "SCHEDULED"
     node1 = next(n for n in state["nodes"] if n["id"] == "data_collecting")
-    assert node1["badge_tone"] == "red"
+    assert node1["badge_tone"] == "grey"
 
 
 def test_sim_time_does_not_stale_live_collectors_and_telemetry_hb_keeps_preflight_online(
@@ -306,7 +338,7 @@ def test_sim_time_does_not_stale_live_collectors_and_telemetry_hb_keeps_prefligh
     )
     assert preview["current_phase_id"] == "active_market"
     assert preview["data_collecting_working"] is True
-    assert preview["data_collecting_sign"] == "WORKING"
+    assert preview["data_collecting_sign"] == "RUNNING"
     n1_subs = {sp["id"]: sp for sp in preview["nodes"][0]["subparts"]}
     assert n1_subs["observation_preflight"]["status"] == "WORKING"
     assert n1_subs["internet_news_collector"]["status"] == "WORKING"
@@ -314,7 +346,19 @@ def test_sim_time_does_not_stale_live_collectors_and_telemetry_hb_keeps_prefligh
     assert "OK (Feed Connected)" in n1_subs["pre_open_orchestrator"]["detail"]
 
 
-def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path) -> None:
+def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path, monkeypatch) -> None:
+    # Freeze clock to a trading weekday (Friday 2026-12-18 09:05 IST) so test passes on weekends
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    import desktop.workflow_read_model as wrm
+
+    frozen_ist = datetime(2026, 12, 18, 9, 5, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    monkeypatch.setattr(
+        wrm,
+        "_resolve_now_ist",
+        lambda now=None, sim_time=None: (frozen_ist, frozen_ist, True),
+    )
+
     # Ensure base and Jarvis desktop view counts remain untouched
     assert len(DesktopApplication().snapshot().views) == 11
     assert len(JarvisDesktopApplication().snapshot().views) == 13
@@ -336,8 +380,11 @@ def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path) -> None:
             data = json.loads(resp.read().decode("utf-8"))
             assert data["current_phase_id"] == "data_collecting"
             assert data["live_broker_locked"] is True
-            assert len(data["nodes"]) == 4
+            assert len(data["nodes"]) == 7
             assert len(data["flow_links"]) == 4
+            assert "edge_status" in data
+            assert "backtest_monitor" in data
+            assert "model_telemetry" in data
 
         with urlopen(f"http://127.0.0.1:{port}/") as resp:
             assert resp.status == 200
