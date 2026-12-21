@@ -19,9 +19,17 @@ import hashlib
 import json
 import math
 import time
+from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
+
+from execution.oms_store import (
+    CanonicalOmsState,
+    DurableOrderRecord,
+    PartialFillPolicy,
+    SqliteOmsStore,
+)
 
 from execution.trading_execution import (
     ExecutionAuthorization,
@@ -361,15 +369,36 @@ class ExecutionEngine:
 
     VERSION = "EXEC-v1.0"
 
-    def __init__(self, adapter: BrokerAdapter, *, audit_store: object | None = None) -> None:
+    def __init__(
+        self,
+        adapter: BrokerAdapter,
+        *,
+        audit_store: object | None = None,
+        oms_db_path: str | Path | None = None,
+        oms_store: SqliteOmsStore | None = None,
+        partial_fill_policy: PartialFillPolicy = PartialFillPolicy.SCALE_EXIT_TO_FILLED,
+    ) -> None:
         self.adapter = adapter
         # Optional durable audit sink; trading remains functional without it.
         self.audit_store = audit_store
+        self.oms_store: SqliteOmsStore | None = (
+            oms_store if oms_store is not None else (SqliteOmsStore(oms_db_path) if oms_db_path is not None else None)
+        )
+        self.partial_fill_policy = partial_fill_policy
         self._orders: dict[str, OrderSnapshot] = {}
         self._requests: dict[str, OrderRequest] = {}
         self._fills: dict[str, tuple[Fill, ...]] = {}
         self._states: dict[str, OrderStatus] = {}
         self._events: list[ExecutionEvent] = []
+
+    def resolve_protective_exit_qty(self, requested_qty: float, filled_qty: float) -> float:
+        """Apply the configured partial-fill policy for protective SL/target sizing."""
+        if self.partial_fill_policy is PartialFillPolicy.SCALE_EXIT_TO_FILLED:
+            return max(0.0, float(filled_qty))
+        if self.partial_fill_policy is PartialFillPolicy.COMPLETE_REMAINDER:
+            return max(0.0, float(requested_qty))
+        # FLATTEN_ON_TIMEOUT: exit whatever has filled
+        return max(0.0, float(filled_qty))
 
     @staticmethod
     def side_for_direction(direction: StrategyDirection) -> OrderSide:
