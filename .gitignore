@@ -16,3 +16,5 @@ datasets/financial_phrasebank/
 *.onnx
 *.safetensors
 tasks.db
+catboost_info/
+catboost_training.json

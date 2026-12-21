@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17T15:30:00.165366+05:30",
+  "updated_at": "2026-12-21T09:15:07.659374+05:30",
   "active_block_id": 6,
   "active_block_status": "INITIALIZED_AWAITING_HOLDING_PERIOD",
   "active_block_details": {
@@ -179,7 +179,7 @@
       "expected_bars": 375,
       "qualification_reason": "BLOCKED: Preflight failed with 1 blocker(s)",
       "operator_action_required": "Resolve preflight diagnostic blockers",
-      "retry_count": 14,
+      "retry_count": 23,
       "max_retries": 3
     },
     "SESSION-20261118-TEST2": {
@@ -200,7 +200,7 @@
       "expected_bars": 375,
       "qualification_reason": "BLOCKED: Preflight failed with 3 blocker(s)",
       "operator_action_required": "Resolve preflight diagnostic blockers",
-      "retry_count": 14,
+      "retry_count": 23,
       "max_retries": 3
     },
     "SESSION-20261120-STAGE-B": {
@@ -548,6 +548,80 @@
       "received_bars": 803,
       "expected_bars": 825,
       "qualification_reason": "QUALIFIED: Full observation reconciled (803/825 bars, 97.3%); zero live broker orders.",
+      "operator_action_required": null,
+      "retry_count": 0,
+      "max_retries": 3
+    },
+    "SESSION-20261218-STAGE-B": {
+      "session_id": "SESSION-20261218-STAGE-B",
+      "target_date": "2026-12-18",
+      "created_at": "2026-12-18T09:15:10.099075+05:30",
+      "lifecycle_state": "INCOMPLETE",
+      "qualification_status": "INCOMPLETE",
+      "preflight_passed": true,
+      "preflight_blockers": [],
+      "start_time": "2026-12-18T09:15:10.102823+05:30",
+      "end_time": "2026-12-18T23:32:17.661581+05:30",
+      "received_bars": 583,
+      "expected_bars": 825,
+      "qualification_reason": "INCOMPLETE: Gates failed: Feed continuity 70.7% < 95.0%; Candle completeness 583/825 < 95.0%",
+      "operator_action_required": null,
+      "retry_count": 0,
+      "max_retries": 3
+    },
+    "SESSION-20261219-STAGE-B": {
+      "session_id": "SESSION-20261219-STAGE-B",
+      "target_date": "2026-12-19",
+      "created_at": "2026-12-19T21:21:01.903193+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Target date 2026-12-19 is not an active NSE trading day (weekend/holiday).",
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 825,
+      "qualification_reason": "BLOCKED: Preflight failed with 2 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 2,
+      "max_retries": 3
+    },
+    "SESSION-20261220-STAGE-B": {
+      "session_id": "SESSION-20261220-STAGE-B",
+      "target_date": "2026-12-20",
+      "created_at": "2026-12-20T00:09:04.226560+05:30",
+      "lifecycle_state": "BLOCKED",
+      "qualification_status": "BLOCKED",
+      "preflight_passed": false,
+      "preflight_blockers": [
+        "Target date 2026-12-20 is not an active NSE trading day (weekend/holiday).",
+        "Preflight check failed: Upstox API access error: Network or DNS transport failure: [Errno -3] Temporary failure in name resolution"
+      ],
+      "start_time": null,
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 825,
+      "qualification_reason": "BLOCKED: Preflight failed with 2 blocker(s)",
+      "operator_action_required": "Resolve preflight diagnostic blockers",
+      "retry_count": 7,
+      "max_retries": 3
+    },
+    "SESSION-20261221-STAGE-B": {
+      "session_id": "SESSION-20261221-STAGE-B",
+      "target_date": "2026-12-21",
+      "created_at": "2026-12-21T09:15:07.630918+05:30",
+      "lifecycle_state": "ACTIVE_OBSERVATION",
+      "qualification_status": "RUNNING",
+      "preflight_passed": true,
+      "preflight_blockers": [],
+      "start_time": "2026-12-21T09:15:07.656779+05:30",
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 825,
+      "qualification_reason": "Active live observation started at market open",
       "operator_action_required": null,
       "retry_count": 0,
       "max_retries": 3
