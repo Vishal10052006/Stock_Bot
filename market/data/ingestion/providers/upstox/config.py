@@ -31,6 +31,9 @@ class UpstoxFeedConfig:
     def from_env(
         cls,
         env_file: Path | str | None = None,
+        *,
+        scalping_active: bool = False,
+        lob_logging_active: bool = False,
     ) -> "UpstoxFeedConfig":
         """Build configuration from environment variables."""
         if env_file is not None:
@@ -43,7 +46,10 @@ class UpstoxFeedConfig:
                 "UPSTOX_ACCESS_TOKEN is required for the live market feed"
             )
 
-        mode = os.getenv("UPSTOX_FEED_MODE", "ltpc").strip().lower()
+        env_scalping = os.getenv("STOCK_BOT_SCALPING_ACTIVE", "").strip().lower() in {"1", "true", "yes", "on"}
+        env_lob = os.getenv("SCALPING_LOB_LOGGING_ACTIVE", "").strip().lower() in {"1", "true", "yes", "on"}
+        default_mode = "full" if (scalping_active or lob_logging_active or env_scalping or env_lob) else "ltpc"
+        mode = os.getenv("UPSTOX_FEED_MODE", default_mode).strip().lower()
 
         if mode not in {"ltpc", "full", "option_greeks", "full_d30"}:
             raise ValueError(f"Unsupported UPSTOX_FEED_MODE: {mode}")

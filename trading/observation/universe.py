@@ -34,6 +34,30 @@ AUTHORITATIVE_INSTRUMENT_MAP: dict[str, str] = {
 # Optional Benchmark Context
 BENCHMARK_SYMBOL = "NIFTY_50"
 BENCHMARK_INSTRUMENT_KEY = "NSE_INDEX|Nifty 50"
+INDIA_VIX_SYMBOL = "INDIA VIX"
+INDIA_VIX_INSTRUMENT_KEY = "NSE_INDEX|India VIX"
+
+
+def get_context_instrument_map() -> dict[str, str]:
+    """Return context instrument keys (India VIX + optional UPSTOX_CONTEXT_INSTRUMENT_MAP futures)."""
+    import os
+
+    mapping: dict[str, str] = {
+        INDIA_VIX_SYMBOL: INDIA_VIX_INSTRUMENT_KEY,
+    }
+    raw = os.getenv("UPSTOX_CONTEXT_INSTRUMENT_MAP", "").strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, Mapping):
+                for k, v in parsed.items():
+                    ks = str(k).strip().upper()
+                    vs = str(v).strip()
+                    if ks and vs:
+                        mapping[ks] = vs
+        except Exception:
+            pass
+    return mapping
 
 # Alias for Phase 4.x pilot universe
 PILOT_5_UNIVERSE: tuple[str, ...] = AUTHORITATIVE_UNIVERSE

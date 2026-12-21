@@ -35,8 +35,8 @@ class CandidateConfig:
     atr_period: int = 14
     atr_multiplier: float = 1.5
     structural_lookback: int = 20
-    policy_version: str = "structure_atr_v1.0"
-    entry_method: str = "DECISION_CLOSE"
+    policy_version: str = "structure_atr_v1.1"
+    entry_method: str = "NEXT_BAR_OPEN"
 
     def __post_init__(self) -> None:
         if self.atr_period <= 0:

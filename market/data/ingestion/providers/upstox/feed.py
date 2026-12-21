@@ -44,6 +44,7 @@ class UpstoxMarketFeed(MarketFeed):
         self._websocket = websocket_module
         self._ws = None
         self._subscribed_symbols: set[str] = set()
+        self._context_instrument_keys: set[str] = set()
         self._stopping = False
         self.event_validator = event_validator
         self.metrics = metrics
@@ -87,7 +88,7 @@ class UpstoxMarketFeed(MarketFeed):
 
         The existing symbol set is intentionally preserved during reconnect.
         """
-        if self._subscribed_symbols:
+        if self._subscribed_symbols or self._context_instrument_keys:
             symbols = sorted(self._subscribed_symbols)
 
             # Send the subscription without changing the stored symbol set.
@@ -97,6 +98,9 @@ class UpstoxMarketFeed(MarketFeed):
                 self.instrument_mapper.instrument_key(symbol)
                 for symbol in symbols
             ]
+            for ctx_key in sorted(self._context_instrument_keys):
+                if ctx_key not in instrument_keys:
+                    instrument_keys.append(ctx_key)
 
             request = {
                 "guid": str(uuid.uuid4()),
@@ -191,6 +195,34 @@ class UpstoxMarketFeed(MarketFeed):
             opcode=websocket.ABNF.OPCODE_BINARY,
         )
         self._subscribed_symbols.update(normalized)
+
+    def subscribe_context(self, extra_instrument_keys: Iterable[str] = ()) -> list[str]:
+        """Subscribe to India VIX and configured context futures keys (UPSTOX_CONTEXT_INSTRUMENT_MAP)."""
+        if not self.connected:
+            raise RuntimeError("market feed must be connected before subscribing")
+
+        from trading.observation.universe import get_context_instrument_map
+
+        ctx_map = get_context_instrument_map()
+        keys = sorted({*ctx_map.values(), *(str(k).strip() for k in extra_instrument_keys if str(k).strip())})
+        if not keys:
+            return []
+
+        websocket = self._load_websocket_module()
+        request = {
+            "guid": str(uuid.uuid4()),
+            "method": "sub",
+            "data": {
+                "mode": self.config.mode,
+                "instrumentKeys": keys,
+            },
+        }
+        self._ws.send(
+            json.dumps(request).encode("utf-8"),
+            opcode=websocket.ABNF.OPCODE_BINARY,
+        )
+        self._context_instrument_keys.update(keys)
+        return keys
 
     def events(self) -> Iterator[MarketEvent]:
         """Yield canonical trade events from decoded LTPC feed messages."""
@@ -296,6 +328,13 @@ class UpstoxMarketFeed(MarketFeed):
                 raw_message,
                 self._protobuf_module,
             )
+
+            # Non-blocking observation hook for real-time microstructure & heatmap
+            try:
+                from trading.market_structure.microstructure_engine import get_global_microstructure_registry
+                get_global_microstructure_registry().enqueue_upstox_feed_nonblocking(decoded)
+            except Exception:
+                pass
 
             # Keep protobuf-specific field extraction inside the adapter.
             records = extract_ltpc(decoded)

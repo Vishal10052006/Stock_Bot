@@ -98,11 +98,14 @@ from trading.observation.session_ledger import SessionEvidenceLedger
 from trading.observation.session_scheduler import (
     IST,
     NSE_HOLIDAYS_2026,
+    NSE_HOLIDAYS_2027,
+    NSE_HOLIDAYS_BY_YEAR,
     MarketWindowStatus,
     ObservationSessionScheduler,
     PrematureSessionSealingError,
     ScheduledSessionRecord,
     SessionLifecycleState,
+    is_nse_holiday,
 )
 from trading.risk.engine import RiskConfig
 from trading.observation.universe import (
@@ -122,7 +125,7 @@ DEFAULT_UNIVERSE = AUTHORITATIVE_UNIVERSE
 REGULAR_MARKET_OPEN = time(9, 15)
 REGULAR_MARKET_CLOSE = time(15, 30)
 
-ALL_NSE_HOLIDAYS = frozenset(NSE_HOLIDAYS_2026 | NSE_2026_TRADING_HOLIDAYS)
+ALL_NSE_HOLIDAYS = frozenset(NSE_HOLIDAYS_2026 | NSE_HOLIDAYS_2027 | NSE_2026_TRADING_HOLIDAYS)
 
 
 def get_process_resource_metrics() -> tuple[float, float]:
@@ -1582,8 +1585,14 @@ class DailyObservationScheduler:
                 feed.subscribe(self.universe)
         else:
             try:
+                from trading.observation.universe import get_context_instrument_map
+
                 feed_config = UpstoxFeedConfig.from_env()
-                mapper = UpstoxInstrumentMapper(active_instrument_map)
+                ctx_map = get_context_instrument_map()
+                sub_map = dict(active_instrument_map)
+                sub_map.update(ctx_map)
+                sub_symbols = list(self.universe) + [k for k in ctx_map if k not in self.universe]
+                mapper = UpstoxInstrumentMapper(sub_map)
                 feed = UpstoxMarketFeed(
                     config=feed_config,
                     instrument_mapper=mapper,
@@ -1591,8 +1600,8 @@ class DailyObservationScheduler:
                 )
                 logger.info("Connecting to Upstox Market Data Feed V3 for session %s...", s_id)
                 feed.connect()
-                logger.info("Connected. Subscribing to approved universe: %s", self.universe)
-                feed.subscribe(self.universe)
+                logger.info("Connected. Subscribing to approved universe + context: %s", sub_symbols)
+                feed.subscribe(sub_symbols)
             except Exception as exc:
                 logger.error("Failed to connect live Upstox feed for session %s: %s", s_id, exc)
                 self.active_pipeline.continuity_tracker.record_interruption(
@@ -2037,6 +2046,12 @@ class DailyObservationScheduler:
                 while self._running and (time_mod.monotonic() - sleep_start) < poll_interval:
                     time_mod.sleep(0.5)
         finally:
+            try:
+                from prediction_engine.lob_logger import get_global_lob_logger
+
+                get_global_lob_logger().stop(timeout=5.0)
+            except Exception:
+                pass
             self.release_process_lock()
             self._persist_daemon_status(status="STOPPED")
             logger.info("Daily Observation Scheduler daemon terminated cleanly.")

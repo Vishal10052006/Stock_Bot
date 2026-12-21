@@ -495,3 +495,34 @@ class PredictionReliabilityEngine:
             evaluation_window="None (0 resolved predictions)",
         )
 
+
+def log_calibration_before_after(
+    *,
+    brier_before: float | None,
+    brier_after: float | None,
+    ece_before: float | None,
+    ece_after: float | None,
+    method: str,
+    sample_count: int,
+    log_path: str = ".stock_bot_runtime/calibration_audit.jsonl",
+) -> dict[str, Any]:
+    """Persist before/after Brier Score and ECE calibration telemetry to JSONL."""
+    import json
+    from pathlib import Path
+    from datetime import datetime, timezone
+
+    record: dict[str, Any] = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "method": method,
+        "sample_count": int(sample_count),
+        "brier_before": brier_before,
+        "brier_after": brier_after,
+        "ece_before": ece_before,
+        "ece_after": ece_after,
+    }
+    p = Path(log_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    return record
+

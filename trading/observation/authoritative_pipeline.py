@@ -514,6 +514,12 @@ class AuthoritativeMarketDataPipeline:
 
         try:
             feed_response = decode_feed_message(payload_bytes, protobuf_module=protobuf_module)
+            try:
+                from prediction_engine.lob_logger import get_global_lob_logger
+
+                get_global_lob_logger().enqueue_upstox_feed(feed_response)
+            except Exception:
+                pass
             records = extract_ltpc(feed_response)
         except Exception as exc:
             self._record_rejection(

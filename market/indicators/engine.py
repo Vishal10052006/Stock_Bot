@@ -112,8 +112,32 @@ class IndicatorEngine:
             reason=f"Computing indicators for {len(data)} bars",
         )
 
-        result = data.copy()
+        if "symbol" in data.columns and data["symbol"].astype(str).str.upper().nunique() > 1:
+            parts = []
+            for _, grp in data.groupby(data["symbol"].astype(str).str.upper(), sort=False, observed=True):
+                parts.append(self._calculate_single(grp.copy()))
+            result = pd.concat(parts, axis=0).reindex(data.index)
+        else:
+            result = self._calculate_single(data.copy())
 
+        last_ts = None
+        if "timestamp" in result.columns and not result.empty:
+            last_ts = str(result["timestamp"].iloc[-1])
+        writer.finish(
+            "feature_building",
+            run_id,
+            state="SUCCEEDED",
+            stage="completed",
+            progress=1.0,
+            reason=f"Computed {len(result.columns)} columns on {len(result)} bars",
+            outputs={
+                "counters": {"rows": len(result), "columns": len(result.columns)},
+                "last_bar_timestamp": last_ts,
+            },
+        )
+        return result
+
+    def _calculate_single(self, result: pd.DataFrame) -> pd.DataFrame:
         # ---------------------------------------------------------
         # Trend
         # ---------------------------------------------------------
@@ -162,22 +186,6 @@ class IndicatorEngine:
         result = add_structure_indicators(
             result,
             period=self.structure_period,
-        )
-
-        last_ts = None
-        if "timestamp" in result.columns and not result.empty:
-            last_ts = str(result["timestamp"].iloc[-1])
-        writer.finish(
-            "feature_building",
-            run_id,
-            state="SUCCEEDED",
-            stage="completed",
-            progress=1.0,
-            reason=f"Computed {len(result.columns)} columns on {len(result)} bars",
-            outputs={
-                "counters": {"rows": len(result), "columns": len(result.columns)},
-                "last_bar_timestamp": last_ts,
-            },
         )
         return result
 

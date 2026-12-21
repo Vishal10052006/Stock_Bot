@@ -32,7 +32,7 @@ IST = ZoneInfo("Asia/Kolkata")
 REGULAR_MARKET_OPEN = time(9, 15)
 REGULAR_MARKET_CLOSE = time(15, 30)
 
-# Canonical NSE Cash Holidays for 2026 (Sample authoritative list)
+# Canonical NSE Cash Holidays by year
 NSE_HOLIDAYS_2026 = {
     date(2026, 1, 26),  # Republic Day
     date(2026, 3, 3),   # Holi
@@ -47,6 +47,34 @@ NSE_HOLIDAYS_2026 = {
     date(2026, 11, 24), # Guru Nanak Jayanti
     date(2026, 12, 25), # Christmas
 }
+
+NSE_HOLIDAYS_2027 = {
+    date(2027, 1, 26),  # Republic Day
+    date(2027, 3, 8),   # Mahashivratri
+    date(2027, 3, 10),  # Id-Ul-Fitr
+    date(2027, 3, 23),  # Holi
+    date(2027, 3, 26),  # Good Friday
+    date(2027, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
+    date(2027, 4, 15),  # Ram Navami
+    date(2027, 5, 1),   # Maharashtra Day
+    date(2027, 5, 18),  # Bakri Id
+    date(2027, 8, 15),  # Independence Day
+    date(2027, 10, 2),  # Mahatma Gandhi Jayanti
+    date(2027, 10, 9),  # Dussehra
+    date(2027, 10, 29), # Diwali-Laxmi Pujan
+    date(2027, 11, 14), # Guru Nanak Jayanti
+    date(2027, 12, 25), # Christmas
+}
+
+NSE_HOLIDAYS_BY_YEAR: dict[int, frozenset[date]] = {
+    2026: frozenset(NSE_HOLIDAYS_2026),
+    2027: frozenset(NSE_HOLIDAYS_2027),
+}
+
+
+def is_nse_holiday(d: date) -> bool:
+    """Return True if ``d`` is a configured NSE cash market holiday."""
+    return d in NSE_HOLIDAYS_BY_YEAR.get(d.year, frozenset())
 
 
 class SessionLifecycleState(str, Enum):
@@ -184,7 +212,7 @@ class ObservationSessionScheduler:
             return MarketWindowStatus.WEEKEND, f"NSE closed on weekends (Saturday/Sunday: {d})"
 
         # Holiday check
-        if d in NSE_HOLIDAYS_2026:
+        if is_nse_holiday(d):
             return MarketWindowStatus.HOLIDAY, f"NSE closed for scheduled exchange holiday on {d}"
 
         # Trading hours check

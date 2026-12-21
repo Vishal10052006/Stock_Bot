@@ -18,6 +18,8 @@ def is_setup_auto_paper_eligible(setup: Mapping[str, Any]) -> bool:
     """Return True when a setup is confirmed and eligible for automatic paper execution."""
     if not isinstance(setup, Mapping):
         return False
+    if setup.get("telegram_approved") is False:
+        return False
     direction = str(setup.get("direction") or setup.get("signal") or "").upper().strip()
     if direction not in ("LONG", "SHORT", "BUY", "SELL"):
         return False
@@ -138,9 +140,10 @@ def process_auto_paper_lifecycle(
             "session_state": session_state,
         }
 
-    # 3. Auto-execute paper trades when session is OPEN and setup is ACCEPT-eligible
+    # 3. Auto-execute paper trades when session is OPEN (>= 09:30 IST) and setup is ACCEPT-eligible
     is_open_session = session_state in ("OPEN", "LIVE_MARKET_OPEN", "LIVE", "ENTRY_WINDOW")
-    if auto_execute and is_open_session:
+    past_open_settle = (current_ist.hour, current_ist.minute) >= (9, 30)
+    if auto_execute and is_open_session and past_open_settle:
         active_trades = lifecycle_service.get_active_trades()
         active_symbols = {t.symbol for t in active_trades}
         active_decision_ids = {t.original_decision_id for t in active_trades if t.original_decision_id}

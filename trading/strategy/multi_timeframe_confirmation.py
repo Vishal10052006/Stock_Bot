@@ -305,8 +305,17 @@ class MultiTimeframeConfirmationEngine:
         - Pullback entry zone with structural stop-loss.
         - Minimum Reward-to-Risk ratio >= 1.5.
         """
-        ts = now or datetime.now(timezone.utc)
-        ts_iso = ts.isoformat()
+        if now is not None:
+            ts = now
+        elif candles_5m and getattr(candles_5m[-1], "timestamp", None) is not None:
+            ts = candles_5m[-1].timestamp
+        elif candles_15m and getattr(candles_15m[-1], "timestamp", None) is not None:
+            ts = candles_15m[-1].timestamp
+        elif candles_1h and getattr(candles_1h[-1], "timestamp", None) is not None:
+            ts = candles_1h[-1].timestamp
+        else:
+            raise ValueError("MultiTimeframeConfirmation requires explicit 'now' or candle timestamps")
+        ts_iso = ts.isoformat() if hasattr(ts, "isoformat") else str(ts)
 
         h1 = self.analyze_1h_timeframe(candles_1h, current_price)
         m15 = self.analyze_15m_timeframe(candles_15m, current_price)

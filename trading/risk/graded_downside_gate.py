@@ -25,6 +25,8 @@ class ProbabilityCalibrator:
     intercept: float = 0.0
 
     def transform(self, prob: float) -> float:
+        if prob is None or not math.isfinite(float(prob)):
+            return 1.0
         p = min(max(float(prob), 1e-6), 1.0 - 1e-6)
         logit = math.log(p / (1.0 - p))
         z = max(-30.0, min(30.0, self.slope * logit + self.intercept))
@@ -95,6 +97,8 @@ class GradedDownsideDecision:
 
 def calibrate_probability(prob: float, *, temperature: float = 1.0, bias_shift: float = 0.0) -> float:
     """Apply logit temperature scaling and shift calibration to a raw probability."""
+    if prob is None or not math.isfinite(float(prob)):
+        return 1.0
     p = min(max(float(prob), 1e-6), 1.0 - 1e-6)
     logit = math.log(p / (1.0 - p))
     scaled = (logit / max(0.1, float(temperature))) + float(bias_shift)
@@ -112,6 +116,8 @@ def evaluate_graded_downside_allocation(
     calibrator: ProbabilityCalibrator | None = None,
     internet_risk_adjustment: Mapping[str, Any] | None = None,
     symbol_risk_path: Path | None = None,
+    vpin_toxicity: float | None = None,
+    kyle_lambda_bps: float | None = None,
 ) -> GradedDownsideDecision:
     """Compute graded position sizing from downside probability, volatility, and news bias.
 
@@ -129,6 +135,30 @@ def evaluate_graded_downside_allocation(
     Returns:
         GradedDownsideDecision with continuous/tiered allocation multiplier.
     """
+    # Fail closed on non-finite or missing downside_prob / realized_atr_pct
+    if downside_prob is None or not math.isfinite(float(downside_prob)):
+        return GradedDownsideDecision(
+            symbol=symbol,
+            raw_downside_prob=float("nan") if downside_prob is None else float(downside_prob),
+            calibrated_prob=1.0,
+            effective_threshold=round(min(0.75, max(0.35, base_threshold)), 4),
+            allocation_multiplier=0.0,
+            sl_tightening_factor=0.50,
+            action="VETO_INVALID_INPUT",
+            reason="Fail-closed: downside_prob is None or non-finite",
+        )
+    if realized_atr_pct is not None and not math.isfinite(float(realized_atr_pct)):
+        return GradedDownsideDecision(
+            symbol=symbol,
+            raw_downside_prob=float(downside_prob),
+            calibrated_prob=1.0,
+            effective_threshold=round(min(0.75, max(0.35, base_threshold)), 4),
+            allocation_multiplier=0.0,
+            sl_tightening_factor=0.50,
+            action="VETO_INVALID_INPUT",
+            reason="Fail-closed: realized_atr_pct is non-finite",
+        )
+
     calibrated = (
         calibrator.transform(downside_prob)
         if calibrator is not None
@@ -173,6 +203,15 @@ def evaluate_graded_downside_allocation(
             net_sl = float(internet_risk_adjustment.get("sl_tightening_factor", 1.0))
             alloc = round(min(1.0, max(0.0, alloc * net_mult)), 3)
             sl_factor = round(min(sl_factor, net_sl), 3)
+
+    # Volume-clock flow toxicity scaling (Easley, Lopez de Prado & O'Hara 2012)
+    if vpin_toxicity is not None and float(vpin_toxicity) >= 0.75:
+        alloc = round(alloc * 0.50, 3)
+        sl_factor = round(min(sl_factor, 0.75), 3)
+        reason = f"{reason}; VPIN toxicity={float(vpin_toxicity):.2f} >= 0.75 (50% size)"
+    if kyle_lambda_bps is not None and abs(float(kyle_lambda_bps)) >= 1.0:
+        alloc = round(alloc * 0.80, 3)
+        reason = f"{reason}; elevated Kyle lambda={float(kyle_lambda_bps):.2f} bps"
 
     return GradedDownsideDecision(
         symbol=symbol.strip().upper(),
