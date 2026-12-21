@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import socket
+import sys
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,9 +20,21 @@ from typing import Any
 VALID_RECEIPT_STATES = frozenset(
     {"SCHEDULED", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED", "STALE"}
 )
-EFFECTIVE_EXTRA_STATES = frozenset({"NOT_INSTRUMENTED", "NOT_IMPLEMENTED"})
+EFFECTIVE_EXTRA_STATES = frozenset({"NOT_INSTRUMENTED", "NOT_IMPLEMENTED", "IDLE"})
+TRADING_DAY_ONLY_NODES = frozenset(
+    {"data_collecting", "feature_building", "prediction_inference"}
+)
 DEFAULT_RUNTIME_DIR = Path(".stock_bot_runtime")
 DEFAULT_HEARTBEAT_MULTIPLIER = 3.0
+
+
+def default_writer_info() -> dict[str, Any]:
+    proc = Path(sys.argv[0]).name if sys.argv and sys.argv[0] else "python"
+    return {
+        "process_name": proc or "python",
+        "pid": os.getpid(),
+        "hostname": socket.gethostname(),
+    }
 
 
 def utc_now() -> datetime:
@@ -80,6 +94,7 @@ class NodeReceipt:
     reason: str | None = None
     error: str | None = None
     recorded_at: str = field(default_factory=utc_now_iso)
+    writer: dict[str, Any] = field(default_factory=default_writer_info)
     prev_hash: str | None = None
     record_hash: str | None = None
 
@@ -106,12 +121,16 @@ class NodeReceipt:
             "reason": self.reason,
             "error": self.error,
             "recorded_at": self.recorded_at,
+            "writer": self.writer,
             "prev_hash": self.prev_hash,
         }
 
-    def compute_hash(self) -> str:
+    def compute_hash(self, *, include_writer: bool = True) -> str:
+        payload = self.canonical_payload()
+        if not include_writer:
+            payload.pop("writer", None)
         encoded = json.dumps(
-            self.canonical_payload(), sort_keys=True, separators=(",", ":"), default=str
+            payload, sort_keys=True, separators=(",", ":"), default=str
         ).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
@@ -132,6 +151,7 @@ class NodeReceipt:
             reason=self.reason,
             error=self.error,
             recorded_at=self.recorded_at,
+            writer=dict(self.writer or default_writer_info()),
             prev_hash=prev_hash if prev_hash is not None else self.prev_hash,
             record_hash=None,
         )
@@ -161,6 +181,7 @@ class NodeReceipt:
             reason=data.get("reason"),
             error=data.get("error"),
             recorded_at=str(data.get("recorded_at") or utc_now_iso()),
+            writer=dict(data.get("writer") or {}),
             prev_hash=data.get("prev_hash"),
             record_hash=data.get("record_hash"),
         )
@@ -186,6 +207,7 @@ class EffectiveNodeStatus:
     integrity_ok: bool = True
     duration_seconds: float | None = None
     instrumented: bool = True
+    writer: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -237,7 +259,7 @@ class ReceiptStore:
                         receipts,
                         f"hash chain mismatch at line {idx}: expected prev_hash={expected_prev}, got {rec.prev_hash}",
                     )
-                actual_hash = rec.compute_hash()
+                actual_hash = rec.compute_hash(include_writer=("writer" in payload))
                 if rec.record_hash != actual_hash:
                     return (
                         receipts,
@@ -510,6 +532,7 @@ class ReceiptReader:
         node_id: str,
         now: datetime | None = None,
         expected_every_override: float | None = None,
+        is_trading_day: bool | None = None,
     ) -> EffectiveNodeStatus:
         ref_now = (now or utc_now()).astimezone(timezone.utc)
         latest, integrity_err = self.store.latest(node_id)
@@ -533,12 +556,14 @@ class ReceiptReader:
                 integrity_ok=False,
                 duration_seconds=None,
                 instrumented=True,
+                writer=dict(latest.writer) if latest else {},
             )
 
         if latest is None:
+            non_trading_idle = (node_id in TRADING_DAY_ONLY_NODES) and (is_trading_day is False)
             return EffectiveNodeStatus(
                 node_id=node_id,
-                effective_state="SCHEDULED",
+                effective_state="IDLE" if non_trading_idle else "SCHEDULED",
                 raw_state=None,
                 run_id=None,
                 trigger=None,
@@ -548,9 +573,13 @@ class ReceiptReader:
                 expected_every=expected_every_override,
                 inputs_fingerprint=None,
                 outputs={},
-                stage="awaiting_receipt",
+                stage="non_trading_day" if non_trading_idle else "awaiting_receipt",
                 progress=0.0,
-                reason="No receipt recorded yet (never green from clock alone)",
+                reason=(
+                    "Not expected today (non-trading day per NSETradingCalendar)"
+                    if non_trading_idle
+                    else "No receipt recorded yet (never green from clock alone)"
+                ),
                 error=None,
                 integrity_ok=True,
                 duration_seconds=None,
@@ -593,6 +622,11 @@ class ReceiptReader:
                         f"(expected every {expected_every:g}s)"
                     )
 
+        if (node_id in TRADING_DAY_ONLY_NODES) and (is_trading_day is False):
+            if effective_state != "FAILED":
+                effective_state = "IDLE"
+                reason = "Not expected today (non-trading day per NSETradingCalendar)"
+
         return EffectiveNodeStatus(
             node_id=node_id,
             effective_state=effective_state,
@@ -612,4 +646,5 @@ class ReceiptReader:
             integrity_ok=True,
             duration_seconds=duration_seconds,
             instrumented=True,
+            writer=dict(latest.writer or {}),
         )

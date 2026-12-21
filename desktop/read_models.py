@@ -2152,6 +2152,44 @@ def build_market_dashboard(
         model_readiness_dict[req.model_id] = eval_res.as_dict()
 
     active_trades_list: list[dict[str, Any]] = []
+    try:
+        from desktop.accept_trade_notifier import (
+            _load_runtime_nifty_candles,
+            evaluate_entry_quality_guard,
+            is_accept_active as _notifier_is_accept_active,
+            is_best_trade_quality,
+        )
+
+        _nifty_for_guard = (
+            charts_all.get("NIFTY 50")
+            or charts_all.get("NIFTY50")
+            or charts_all.get("NIFTY")
+            or _load_runtime_nifty_candles()
+        )
+        for ms, mset in multi_trade_setups.items():
+            if not isinstance(mset, dict):
+                continue
+            sym_c = charts_all.get(ms)
+            guard_ok, guard_reason = evaluate_entry_quality_guard(
+                mset,
+                sym_candles=sym_c if isinstance(sym_c, (list, tuple)) else None,
+                nifty_candles=_nifty_for_guard if isinstance(_nifty_for_guard, (list, tuple)) else None,
+            )
+            tg_ok = is_best_trade_quality(
+                mset,
+                min_rvol=0.55,
+                min_risk_reward=0.5,
+                sym_candles=sym_c if isinstance(sym_c, (list, tuple)) else None,
+                nifty_candles=_nifty_for_guard if isinstance(_nifty_for_guard, (list, tuple)) else None,
+            )
+            mset["quality_guard_ok"] = bool(guard_ok)
+            mset["quality_guard_reason"] = str(guard_reason or "")
+            mset["telegram_approved"] = bool(tg_ok)
+            if _notifier_is_accept_active(mset) and not tg_ok:
+                mset["accept_blocked_reason"] = str(guard_reason or "Telegram quality gate not met")
+    except Exception as exc:
+        logger.debug("Quality guard annotation failed in read_models: %s", exc)
+
     closed_trades_list: list[dict[str, Any]] = []
     trade_perf_dict: dict[str, Any] = {}
     try:

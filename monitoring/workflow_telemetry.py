@@ -38,6 +38,7 @@ def format_receipt_inspector(status: EffectiveNodeStatus) -> dict[str, Any]:
         "progress": status.progress,
         "reason": status.reason,
         "error": status.error,
+        "writer": dict(status.writer or {}),
     }
 
 

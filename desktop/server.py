@@ -388,6 +388,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             body = path.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -627,34 +629,192 @@ class DesktopHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def _build_live_snapshot_dict(self, *, symbol: str | None = None, timeframe: str | None = None) -> dict[str, Any]:
+        """Build the complete live DesktopSnapshot across all 14+ views."""
+        if not hasattr(self, "desktop_app") or self.desktop_app is None:
+            return {}
+        try:
+            snapshot = self.desktop_app.snapshot(
+                monitoring=self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None),
+                orchestrator=self.orchestrator,
+                task_service=self.task_service,
+                memory_service=self.memory_service,
+                notification_sink=self.notification_sink,
+                snapshot_path=self.snapshot_path,
+                snapshot_bridge=self.snapshot_bridge,
+                telemetry_service=self.telemetry_service,
+                timeline_reader=self.timeline_reader,
+                replay_controller=self.replay_controller,
+                screen_service=self._get_screen_service(),
+                symbol=symbol,
+                timeframe=timeframe,
+            )
+            return snapshot.as_dict()
+        except Exception:
+            return {}
+
     def do_GET(self) -> None:  # noqa: N802
         parsed_url = urlparse(self.path)
         route = parsed_url.path
         try:
             if route == "/":
-                self._send_file(self.index_html_path)
+                target_html = self.index_html_path
+                try:
+                    raw_html = target_html.read_text(encoding="utf-8", errors="ignore")
+                    if "</html>" not in raw_html or "... [truncated for diff preview]" in raw_html:
+                        backup_html = target_html.parent / "index_backup.html"
+                        if backup_html.exists():
+                            target_html = backup_html
+                except Exception:
+                    pass
+                self._send_file(target_html)
+                return
+
+            if route == "/api/maahi/audit":
+                live_snap = self._build_live_snapshot_dict()
+                from jarvis.integrations.maahi_companion import MaahiCompanion
+                companion = MaahiCompanion(snapshot_path=self.snapshot_path, live_snapshot=live_snap)
+                self._send_json(200, companion.audit_system_and_upgrades(live_snap, proxy_mode=False))
+                return
+
+            if route == "/api/maahi/day_summary":
+                from maahi.hud import DaySummaryAggregator
+                live_snap = self._build_live_snapshot_dict()
+                agg = DaySummaryAggregator(snapshot_path=self.snapshot_path)
+                self._send_json(200, agg.build_day_summary(live_snapshot=live_snap))
+                return
+
+            if route == "/api/maahi/timeline":
+                from maahi.hud import DaySummaryAggregator
+                agg = DaySummaryAggregator(snapshot_path=self.snapshot_path)
+                self._send_json(200, agg.build_timeline())
+                return
+
+            if route == "/api/maahi/status":
+                from maahi.hud import DaySummaryAggregator, IncidentEngine, ResearchTruthMonitor
+                live_snap = self._build_live_snapshot_dict()
+                agg = DaySummaryAggregator(snapshot_path=self.snapshot_path)
+                rt = ResearchTruthMonitor()
+                ie = IncidentEngine()
+                self._send_json(200, {
+                    "settings": agg.load_hud_state(),
+                    "away_briefing": agg.since_you_were_away(live_snapshot=live_snap),
+                    "research_truth": rt.evaluate_all(),
+                    "auto_fix_enabled": ie.is_auto_fix_enabled(),
+                    "open_incidents": len([i for i in ie.list_incidents() if i.get("outcome") not in ("FIXED_VERIFIED", "REJECTED", "PATCH_APPLIED")]),
+                })
+                return
+
+            if route == "/api/maahi/research_truth":
+                from maahi.hud import ResearchTruthMonitor
+                self._send_json(200, ResearchTruthMonitor().evaluate_all())
+                return
+
+            if route == "/api/maahi/incidents":
+                from maahi.hud import IncidentEngine
+                ie = IncidentEngine()
+                self._send_json(200, {"incidents": ie.list_incidents(), "auto_fix_enabled": ie.is_auto_fix_enabled()})
+                return
+
+            if route == "/api/maahi/reports":
+                from maahi.hud import ReportsAggregator
+                self._send_json(200, ReportsAggregator(snapshot_path=self.snapshot_path).build_all())
+                return
+
+            if route == "/api/maahi/learning":
+                from maahi.hud import LearningGovernor
+                gov = LearningGovernor()
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc:
+                    try:
+                        closed = [t.to_dict() for t in l_svc.get_closed_trades()]
+                        if closed:
+                            gov.ingest_trade_outcomes(closed, l_svc.get_performance_summary())
+                    except Exception:
+                        pass
+                self._send_json(200, gov.summary())
+                return
+
+            if route == "/api/maahi/settings":
+                from maahi.hud import DaySummaryAggregator
+                self._send_json(200, DaySummaryAggregator(snapshot_path=self.snapshot_path).load_hud_state())
+                return
+
+            if route == "/api/maahi/events":
+                from maahi.hud import DaySummaryAggregator, IncidentEngine, ResearchTruthMonitor
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                agg = DaySummaryAggregator(snapshot_path=self.snapshot_path)
+                rt = ResearchTruthMonitor()
+                ie = IncidentEngine()
+                try:
+                    for _ in range(12):
+                        payload = {
+                            "day_summary": agg.build_day_summary(live_snapshot=self._build_live_snapshot_dict()),
+                            "research_truth": rt.evaluate_all(),
+                            "incidents": ie.list_incidents(20),
+                            "auto_fix_enabled": ie.is_auto_fix_enabled(),
+                        }
+                        self.wfile.write(f"event: maahi_update\ndata: {json.dumps(payload, default=str)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        import time as _time
+                        _time.sleep(2.0)
+                except Exception:
+                    pass
+                return
+
+            if route == "/api/scalping/state":
+                from trading.scalping_manager import get_global_scalping_manager
+                self._send_json(200, get_global_scalping_manager().get_dashboard_state())
+                return
+
+            if route == "/api/scalping/watchlist":
+                from prediction_engine.universe import get_global_watchlist_selector
+                from trading.scalping_manager import get_global_scalping_manager
+                cd = get_global_scalping_manager().get_cooldown_map()
+                self._send_json(200, get_global_watchlist_selector().get_watchlist_payload(cooldown_map=cd))
+                return
+
+            if route == "/api/microstructure/snapshot":
+                from trading.market_structure.microstructure_engine import get_global_microstructure_registry
+                query_params = parse_qs(parsed_url.query)
+                sym_param = str(query_params.get("symbol", ["RELIANCE"])[0] or "RELIANCE").strip().upper()
+                reg = get_global_microstructure_registry()
+                snap = reg.get_snapshot(sym_param)
+                snap["available_symbols"] = sorted(set(reg.list_symbols()) | {"RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "SBIN", "NIFTY 50"})
+                self._send_json(200, snap)
+                return
+
+            if route == "/api/microstructure/stream":
+                from trading.market_structure.microstructure_engine import get_global_microstructure_registry
+                query_params = parse_qs(parsed_url.query)
+                sym_param = str(query_params.get("symbol", ["RELIANCE"])[0] or "RELIANCE").strip().upper()
+                reg = get_global_microstructure_registry()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                try:
+                    import time as _time
+                    for _ in range(180):
+                        snap = reg.get_snapshot(sym_param)
+                        snap["available_symbols"] = sorted(set(reg.list_symbols()) | {"RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "SBIN", "NIFTY 50"})
+                        self.wfile.write(f"event: microstructure_update\ndata: {json.dumps(snap, default=str)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        _time.sleep(0.35)
+                except Exception:
+                    pass
                 return
 
             if route == "/api/snapshot":
                 query_params = parse_qs(parsed_url.query)
                 sym_param = query_params.get("symbol", [None])[0]
                 tf_param = query_params.get("timeframe", [None])[0]
-                snapshot = self.desktop_app.snapshot(
-                    monitoring=self.monitoring_runtime or getattr(self.desktop_app, "monitoring", None),
-                    orchestrator=self.orchestrator,
-                    task_service=self.task_service,
-                    memory_service=self.memory_service,
-                    notification_sink=self.notification_sink,
-                    snapshot_path=self.snapshot_path,
-                    snapshot_bridge=self.snapshot_bridge,
-                    telemetry_service=self.telemetry_service,
-                    timeline_reader=self.timeline_reader,
-                    replay_controller=self.replay_controller,
-                    screen_service=self._get_screen_service(),
-                    symbol=sym_param,
-                    timeframe=tf_param,
-                )
-                self._send_json(200, snapshot.as_dict())
+                self._send_json(200, self._build_live_snapshot_dict(symbol=sym_param, timeframe=tf_param))
                 return
 
             if route == "/api/snapshot/status":
@@ -762,6 +922,40 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     })
                 except Exception as exc:
                     self._send_json(200, {"symbol": "NIFTY 50", "candles": [], "order_flow": {}, "error": str(exc)})
+                return
+
+            if route == "/api/microstructure/ingest":
+                from trading.market_structure.microstructure_engine import (
+                    DepthLevel,
+                    NormalizedTick,
+                    get_global_microstructure_registry,
+                )
+                payload = self._request_json() or {}
+                reg = get_global_microstructure_registry()
+                if "feeds" in payload:
+                    count = reg.ingest_upstox_feed(payload)
+                    self._send_json(200, {"ingested": count})
+                    return
+                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
+                bids = tuple(
+                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
+                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
+                )
+                asks = tuple(
+                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
+                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
+                )
+                tick = NormalizedTick(
+                    symbol=sym,
+                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
+                    ltp=float(payload.get("ltp") or 0.0),
+                    ltq=float(payload.get("ltq") or 0.0),
+                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
+                    bids=bids,
+                    asks=asks,
+                )
+                events = reg.ingest_tick(tick)
+                self._send_json(200, {"ingested": 1, "events": events})
                 return
 
             if route == "/api/market/pinned":
@@ -1260,7 +1454,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 conv_id = query_params.get("conversation_id", ["conv_default"])[0]
                 orch = getattr(self, "orchestrator", None)
                 msgs = []
-                if orch is not None and hasattr(orch, "get_conversation_history"):
+                try:
+                    from jarvis.integrations.maahi_companion import MaahiCompanion
+                    persisted = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None)).load_chat_history(conv_id)
+                    if persisted:
+                        msgs = persisted
+                except Exception:
+                    pass
+                if not msgs and orch is not None and hasattr(orch, "get_conversation_history"):
                     history_turns = orch.get_conversation_history(conv_id)
                     import dataclasses
                     for t in history_turns:
@@ -2872,9 +3073,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
                 resp_dict = dataclasses.asdict(turn_resp)
                 if payload.get("conversational") and resp_dict.get("intent_type") in ("UNSUPPORTED", "GREETING"):
+                    live_snap = self._build_live_snapshot_dict()
                     from jarvis.integrations.maahi_companion import MaahiCompanion
-                    companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None))
-                    comp_out = companion.reply(message, history=payload.get("history"))
+                    companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None), live_snapshot=live_snap)
+                    comp_out = companion.reply(
+                        message,
+                        history=payload.get("history"),
+                        conversation_id=getattr(turn_resp, "conversation_id", None) or conv_id or "conv_default",
+                        live_snapshot=live_snap,
+                        proxy_mode=bool(payload.get("proxy_mode")),
+                    )
                     resp_dict["response_text"] = comp_out["response_text"]
                     resp_dict["status"] = "SUCCESS"
                     resp_dict["intent_type"] = "CONVERSATION"
@@ -2893,6 +3101,25 @@ class DesktopHandler(BaseHTTPRequestHandler):
                             )
                     except Exception:
                         pass
+                try:
+                    from jarvis.integrations.maahi_companion import MaahiCompanion
+                    conv_key = resp_dict.get("conversation_id") or conv_id or "conv_default"
+                    meta_parts = [
+                        str(x) for x in (
+                            resp_dict.get("companion_source"),
+                            f"tool:{resp_dict['tool_used']}" if resp_dict.get("tool_used") else None,
+                            f"{resp_dict['latency_ms']}ms" if resp_dict.get("latency_ms") is not None else None,
+                        ) if x
+                    ]
+                    MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None)).record_chat_turn(
+                        conv_key,
+                        message,
+                        str(resp_dict.get("response_text") or ""),
+                        meta=" • ".join(meta_parts),
+                        intent_type=str(resp_dict.get("intent_type") or "CONVERSATION"),
+                    )
+                except Exception:
+                    pass
                 self._send_json(200, resp_dict)
                 return
             if route == "/api/voice/transcribe":
@@ -2936,6 +3163,154 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(mp3_bytes)
                 return
+            if route == "/api/maahi/proxy/regulate":
+                live_snap = self._build_live_snapshot_dict()
+                from jarvis.integrations.maahi_companion import MaahiCompanion
+                companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None), live_snapshot=live_snap)
+                audit = companion.audit_system_and_upgrades(live_snap, proxy_mode=True)
+                self._send_json(200, audit)
+                return
+
+            if route == "/api/maahi/chat":
+                payload = self._request_json() or {}
+                query = str(payload.get("message") or payload.get("query") or "").strip()
+                conv_id = str(payload.get("conversation_id") or "conv_default")
+                if not query:
+                    self._send_json(400, {"error": "message is required"})
+                    return
+                from maahi.hud import (
+                    DaySummaryAggregator,
+                    IncidentEngine,
+                    LearningGovernor,
+                    ReportsAggregator,
+                    ResearchTruthMonitor,
+                    build_maahi_chat_response,
+                )
+                live_snap = self._build_live_snapshot_dict()
+                res = build_maahi_chat_response(
+                    query,
+                    snapshot_path=self.snapshot_path,
+                    live_snapshot=live_snap,
+                    truth_monitor=ResearchTruthMonitor(),
+                    incident_engine=IncidentEngine(),
+                    reports_agg=ReportsAggregator(snapshot_path=self.snapshot_path),
+                    learning_gov=LearningGovernor(),
+                    conversation_id=conv_id,
+                )
+                try:
+                    from jarvis.integrations.maahi_companion import MaahiCompanion
+                    MaahiCompanion(snapshot_path=self.snapshot_path).record_chat_turn(
+                        conv_id, query, res["text"], meta=", ".join(res.get("sources") or []), intent_type="MAAHI_HUD"
+                    )
+                except Exception:
+                    pass
+                self._send_json(200, res)
+                return
+
+            if route == "/api/maahi/settings":
+                from maahi.hud import DaySummaryAggregator
+                payload = self._request_json() or {}
+                updated = DaySummaryAggregator(snapshot_path=self.snapshot_path).save_hud_state(payload)
+                self._send_json(200, updated)
+                return
+
+            if route == "/api/maahi/incidents/approve":
+                from maahi.hud import IncidentEngine
+                payload = self._request_json() or {}
+                inc_id = str(payload.get("incident_id") or "").strip()
+                if not inc_id:
+                    self._send_json(400, {"error": "incident_id is required"})
+                    return
+                try:
+                    self._send_json(200, IncidentEngine().approve_tier1(inc_id))
+                except Exception as exc:
+                    self._send_json(403, {"error": str(exc)})
+                return
+
+            if route == "/api/maahi/incidents/reject":
+                from maahi.hud import IncidentEngine
+                payload = self._request_json() or {}
+                inc_id = str(payload.get("incident_id") or "").strip()
+                if not inc_id:
+                    self._send_json(400, {"error": "incident_id is required"})
+                    return
+                self._send_json(200, IncidentEngine().reject_incident(inc_id))
+                return
+
+            if route == "/api/maahi/kill_switch":
+                from maahi.hud import IncidentEngine
+                payload = self._request_json() or {}
+                enabled = bool(payload.get("auto_fix_enabled", False))
+                self._send_json(200, IncidentEngine().set_auto_fix_enabled(enabled))
+                return
+
+            if route == "/api/maahi/learning/propose":
+                from maahi.hud import LearningGovernor
+                payload = self._request_json() or {}
+                rec = LearningGovernor().record_lesson(
+                    lesson=str(payload.get("lesson") or "Operator lesson"),
+                    evidence=dict(payload.get("evidence") or {}),
+                    source_run_ids=list(payload.get("source_run_ids") or []),
+                    proposed_change=str(payload.get("proposed_change") or "Review required"),
+                    status=str(payload.get("status") or "NEEDS_DATA"),
+                    category=str(payload.get("category") or "OPERATIONAL"),
+                )
+                self._send_json(200, rec)
+                return
+
+            if route == "/api/maahi/learning/ingest_trades":
+                from maahi.hud import LearningGovernor
+                gov = LearningGovernor()
+                l_svc = self._get_trade_lifecycle_service()
+                closed = [t.to_dict() for t in l_svc.get_closed_trades()] if l_svc else []
+                perf = l_svc.get_performance_summary() if l_svc else {}
+                res = gov.ingest_trade_outcomes(closed, perf)
+                self._send_json(200, {**res, "performance": perf, "summary": gov.summary()})
+                return
+
+            if route == "/api/maahi/learning/approve":
+                from maahi.hud import LearningGovernor
+                payload = self._request_json() or {}
+                lid = str(payload.get("lesson_id") or "").strip()
+                try:
+                    self._send_json(200, LearningGovernor().approve_operational_lesson(lid))
+                except Exception as exc:
+                    self._send_json(403, {"error": str(exc)})
+                return
+            if route == "/api/microstructure/ingest":
+                from trading.market_structure.microstructure_engine import (
+                    DepthLevel,
+                    NormalizedTick,
+                    get_global_microstructure_registry,
+                )
+                payload = self._request_json() or {}
+                reg = get_global_microstructure_registry()
+                if "feeds" in payload:
+                    count = reg.ingest_upstox_feed(payload)
+                    self._send_json(200, {"ingested": count})
+                    return
+                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
+                bids = tuple(
+                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
+                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
+                )
+                asks = tuple(
+                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
+                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
+                )
+                tick = NormalizedTick(
+                    symbol=sym,
+                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
+                    ltp=float(payload.get("ltp") or 0.0),
+                    ltq=float(payload.get("ltq") or 0.0),
+                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
+                    bids=bids,
+                    asks=asks,
+                )
+                events = reg.ingest_tick(tick)
+                self._send_json(200, {"ingested": 1, "events": events})
+                return
+
             if route == "/api/market/pinned":
                 payload = self._request_json() or {}
                 sym = str(payload.get("symbol") or "").strip().upper()
@@ -4541,6 +4916,74 @@ class DesktopHandler(BaseHTTPRequestHandler):
         parsed_url = urlparse(self.path)
         route = parsed_url.path
         try:
+            if route == "/api/scalping/override/hold":
+                from trading.scalping_manager import get_global_scalping_manager
+                payload = self._safe_request_json() or {}
+                trade_id = str(payload.get("trade_id") or "").strip()
+                if not trade_id:
+                    self._send_json(400, {"ok": False, "error": "trade_id is required"})
+                    return
+                res = get_global_scalping_manager().override_hold(trade_id)
+                self._send_json(200 if res.get("ok") else 404, res)
+                return
+
+            if route == "/api/scalping/override/exit":
+                from trading.scalping_manager import get_global_scalping_manager
+                payload = self._safe_request_json() or {}
+                trade_id = str(payload.get("trade_id") or "").strip()
+                if not trade_id:
+                    self._send_json(400, {"ok": False, "error": "trade_id is required"})
+                    return
+                res = get_global_scalping_manager().override_exit_now(trade_id)
+                self._send_json(200 if res.get("ok") else 404, res)
+                return
+
+            if route == "/api/scalping/override/kill_switch":
+                from trading.scalping_manager import get_global_scalping_manager
+                payload = self._safe_request_json() or {}
+                reason = str(payload.get("reason") or "MAAHI_DASHBOARD_KILL_SWITCH").strip()
+                closed = get_global_scalping_manager().trigger_kill_switch(reason)
+                self._send_json(200, {
+                    "ok": True,
+                    "flattened_count": len(closed),
+                    "closed_trades": [c.to_dict() for c in closed],
+                })
+                return
+
+            if route == "/api/microstructure/ingest":
+                from trading.market_structure.microstructure_engine import (
+                    DepthLevel,
+                    NormalizedTick,
+                    get_global_microstructure_registry,
+                )
+                payload = self._request_json() or {}
+                reg = get_global_microstructure_registry()
+                if "feeds" in payload:
+                    count = reg.ingest_upstox_feed(payload)
+                    self._send_json(200, {"ingested": count})
+                    return
+                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
+                bids = tuple(
+                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
+                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
+                )
+                asks = tuple(
+                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
+                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
+                )
+                tick = NormalizedTick(
+                    symbol=sym,
+                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
+                    ltp=float(payload.get("ltp") or 0.0),
+                    ltq=float(payload.get("ltq") or 0.0),
+                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
+                    bids=bids,
+                    asks=asks,
+                )
+                events = reg.ingest_tick(tick)
+                self._send_json(200, {"ingested": 1, "events": events})
+                return
+
             if route == "/api/market/pinned":
                 query_params = parse_qs(parsed_url.query)
                 sym = query_params.get("symbol", [None])[0]
@@ -4981,8 +5424,19 @@ if __name__ == "__main__":
     from desktop.accept_trade_notifier import AcceptTradeNotifier
     from learning.autonomous_background_learner import AutonomousBackgroundLearner
 
+    import logging as _logging
+
+    _srv_logger = _logging.getLogger("desktop.server")
     autonomous_learner = AutonomousBackgroundLearner()
-    autonomous_learner.start_background_loop(interval_seconds=900.0, run_immediately=True)
+    if os.environ.get("STOCK_BOT_SERVER_LEARNER", "0").strip().lower() in ("1", "true", "yes"):
+        _srv_logger.info(
+            "STOCK_BOT_SERVER_LEARNER=1: starting in-process AutonomousBackgroundLearner loop (interval=900s)."
+        )
+        autonomous_learner.start_background_loop(interval_seconds=900.0, run_immediately=True)
+    else:
+        _srv_logger.info(
+            "STOCK_BOT_SERVER_LEARNER=0 (default): in-process AutonomousBackgroundLearner loop DISABLED; manual /api/autonomous-learning/run remains available."
+        )
 
     accept_notifier = AcceptTradeNotifier(notif_mgr)
     server = create_desktop_server(
@@ -5042,10 +5496,8 @@ if __name__ == "__main__":
                 )
                 market_dict = market_state.as_dict()
                 charts_map = (snap_data.get("views") or {}).get("charts") if isinstance(snap_data, dict) else None
-                accept_notifier.emit_morning_update_if_due(market_dict, scanner_payload, charts=charts_map)
-                fired = accept_notifier.process_market_state(market_dict, charts=charts_map)
-                if not fired:
-                    accept_notifier.emit_channel_engagement_if_due(market_dict, scanner_payload, charts=charts_map)
+                auto_paper_svc = None
+                all_trades = None
                 try:
                     from trading.lifecycle.auto_paper import process_auto_paper_lifecycle
                     from trading.lifecycle.service import TradeLifecycleService
@@ -5055,8 +5507,18 @@ if __name__ == "__main__":
                         auto_paper_svc = TradeLifecycleService()
                         server._auto_paper_lifecycle_svc = auto_paper_svc
                     process_auto_paper_lifecycle(market_dict, auto_paper_svc)
+                    all_trades = auto_paper_svc.get_all_trades()
                 except Exception:
                     pass
+                accept_notifier.emit_morning_update_if_due(market_dict, scanner_payload, charts=charts_map)
+                fired = accept_notifier.process_market_state(market_dict, charts=charts_map)
+                if not fired:
+                    accept_notifier.emit_channel_engagement_if_due(
+                        market_dict,
+                        scanner_payload,
+                        charts=charts_map,
+                        today_trades=all_trades,
+                    )
             except Exception:
                 pass
 

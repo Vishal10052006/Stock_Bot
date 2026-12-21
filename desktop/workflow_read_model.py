@@ -1054,7 +1054,9 @@ def build_daily_workflow_state(
     ref_utc = now_ist.astimezone(timezone.utc)
     receipt_reader = ReceiptReader(ReceiptStore(runtime_dir=rt))
 
-    dc_receipt = receipt_reader.effective_status("data_collecting", now=ref_utc)
+    dc_receipt = receipt_reader.effective_status(
+        "data_collecting", now=ref_utc, is_trading_day=is_trading_day
+    )
     am_receipt = ReceiptReader.not_instrumented(
         "active_market",
         reason="Active market composite loop not instrumented; see feature_building and prediction_inference",
@@ -1064,8 +1066,12 @@ def build_daily_workflow_state(
         reason="Post-market reconciliation not instrumented with NodeReceipt",
     )
     sl_receipt = receipt_reader.effective_status("self_learning", now=ref_utc)
-    feat_receipt = receipt_reader.effective_status("feature_building", now=ref_utc)
-    pred_receipt = receipt_reader.effective_status("prediction_inference", now=ref_utc)
+    feat_receipt = receipt_reader.effective_status(
+        "feature_building", now=ref_utc, is_trading_day=is_trading_day
+    )
+    pred_receipt = receipt_reader.effective_status(
+        "prediction_inference", now=ref_utc, is_trading_day=is_trading_day
+    )
 
     apply_receipt_to_node(node1, dc_receipt)
     apply_receipt_to_node(node2, am_receipt)

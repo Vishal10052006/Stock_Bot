@@ -27,7 +27,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 import uuid
 
-from jarvis.config import DEFAULT_SNAPSHOT_PATH
+from jarvis.config import DEFAULT_RUNTIME_DIR, DEFAULT_SNAPSHOT_PATH
 
 _IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -89,13 +89,21 @@ class MaahiCompanion:
     def __init__(
         self,
         *,
+        runtime_dir: Path | None = None,
         snapshot_path: Path | None = None,
+        live_snapshot: Mapping[str, Any] | None = None,
         ollama_url: str | None = None,
         ollama_model: str | None = None,
         gemini_model: str | None = None,
         tts_voice: str | None = None,
     ) -> None:
+        self.runtime_dir = Path(runtime_dir or DEFAULT_RUNTIME_DIR)
+        self.memory_dir = self.runtime_dir / "maahi_workbench"
+        self.memory_dir.mkdir(parents=True, exist_ok=True)
+        self.chat_history_path = self.memory_dir / "chat_history.jsonl"
+        self.episodic_memory_path = self.memory_dir / "episodic_memory.jsonl"
         self.snapshot_path = Path(snapshot_path or DEFAULT_SNAPSHOT_PATH)
+        self.live_snapshot = dict(live_snapshot) if isinstance(live_snapshot, Mapping) else None
         self.ollama_url = (ollama_url or os.environ.get("MAAHI_OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
         self.ollama_model = ollama_model or os.environ.get("MAAHI_OLLAMA_MODEL", "qwen3.5:2b")
         self.gemini_model = gemini_model or os.environ.get("MAAHI_GEMINI_MODEL", "gemini-2.5-flash")
@@ -104,7 +112,126 @@ class MaahiCompanion:
         self.nvidia_model = os.environ.get("MAAHI_NVIDIA_MODEL", "nvidia/llama-3.1-nemotron-70b-instruct")
         self.tts_voice = tts_voice or os.environ.get("MAAHI_TTS_VOICE", "en-IN-NeerjaNeural")
 
+    # ------------------------------------------------------------------
+    # Persistent Chat & Background System Memory
+    # ------------------------------------------------------------------
+
+    def _append_jsonl(self, path: Path, record: Mapping[str, Any]) -> None:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(dict(record), default=str) + "\n")
+        except Exception:
+            pass
+
+    def _read_jsonl(self, path: Path, limit: int = 100) -> list[dict[str, Any]]:
+        if not path.exists():
+            return []
+        out: list[dict[str, Any]] = []
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        out.append(obj)
+                except Exception:
+                    continue
+        except Exception:
+            return []
+        return out[-limit:]
+
+    def record_chat_turn(
+        self,
+        conversation_id: str,
+        user_message: str,
+        assistant_response: str,
+        *,
+        meta: str = "",
+        intent_type: str = "CONVERSATION",
+    ) -> None:
+        """Persist both user and Maahi messages across restarts."""
+        conv = (conversation_id or "conv_default").strip() or "conv_default"
+        ts = datetime.now(timezone.utc).isoformat()
+        self._append_jsonl(
+            self.chat_history_path,
+            {
+                "conversation_id": conv,
+                "role": "user",
+                "content": redact_secrets(user_message),
+                "timestamp": ts,
+            },
+        )
+        self._append_jsonl(
+            self.chat_history_path,
+            {
+                "conversation_id": conv,
+                "role": "assistant",
+                "content": assistant_response,
+                "response_text": assistant_response,
+                "meta": meta,
+                "intent_type": intent_type,
+                "timestamp": ts,
+            },
+        )
+
+    def load_chat_history(self, conversation_id: str = "conv_default", limit: int = 60) -> list[dict[str, Any]]:
+        conv = (conversation_id or "conv_default").strip() or "conv_default"
+        rows = self._read_jsonl(self.chat_history_path, limit=300)
+        filtered = [r for r in rows if r.get("conversation_id") == conv]
+        return filtered[-limit:]
+
+    def remember(self, category: str, summary: str, *, metadata: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """Store a durable episodic or background-system memory."""
+        rec = {
+            "memory_id": f"mem_{uuid.uuid4().hex[:10]}",
+            "category": str(category or "SYSTEM_EVENT").upper(),
+            "summary": redact_secrets(str(summary or "").strip()),
+            "metadata": dict(metadata or {}),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        if rec["summary"]:
+            self._append_jsonl(self.episodic_memory_path, rec)
+        return rec
+
+    def recall_memories(self, query: str = "", snap: Mapping[str, Any] | None = None, limit: int = 8) -> list[str]:
+        """Recall relevant episodic memories plus live Memory & Context / Notification / Timeline records."""
+        memories = self._read_jsonl(self.episodic_memory_path, limit=120)
+        q_words = {w for w in re.findall(r"[a-z0-9_]+", (query or "").lower()) if len(w) > 2}
+
+        scored: list[tuple[int, str]] = []
+        for idx, m in enumerate(memories):
+            summary = str(m.get("summary") or "").strip()
+            if not summary:
+                continue
+            cat = m.get("category", "MEMORY")
+            ts = str(m.get("timestamp") or "")[:19].replace("T", " ")
+            label = f"[{cat} @ {ts}] {summary}"
+            m_words = set(re.findall(r"[a-z0-9_]+", summary.lower()))
+            overlap = len(q_words & m_words)
+            scored.append((overlap * 100 + idx, label))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        recalled = [text for _, text in scored[:limit]]
+
+        # Also pull recent records from desktop views.memory & views.notifications
+        s = snap if snap is not None else self._load_market_context()
+        views = s.get("views") or {}
+        mem_recs = (views.get("memory") or {}).get("recent_records") or []
+        for r in mem_recs[:3]:
+            if isinstance(r, dict) and r.get("content"):
+                recalled.append(f"[CORE_MEMORY] {str(r['content'])[:180]}")
+        notifs = (views.get("notifications") or {}).get("notifications") or []
+        for n in notifs[:2]:
+            if isinstance(n, dict) and n.get("title"):
+                recalled.append(f"[RECENT_ALERT] {n.get('title')}: {str(n.get('message') or '')[:120]}")
+
+        return recalled[:limit]
+
     def _load_market_context(self) -> dict[str, Any]:
+        if self.live_snapshot:
+            return self.live_snapshot
         if not self.snapshot_path.exists():
             return {}
         try:
@@ -171,10 +298,117 @@ class MaahiCompanion:
         if not snap:
             return "Snapshot is warming up; observation mode is active (live broker locked)."
         f = self._extract_live_facts(snap)
+        views = snap.get("views") or {}
+        paper = views.get("paper") or {}
+        health = views.get("health") or {}
+        obs = views.get("observation") or {}
+        notifs = views.get("notifications") or {}
         price_str = f"₹{f['price']}" if f["price"] is not None else "syncing"
         rec_str = f"{f['rec_count']} active setup(s)" if f["rec_count"] else "no high-conviction setup yet (WAIT mode)"
         movers = f" | Watchlist: {', '.join(f['top_movers'])}" if f["top_movers"] else ""
-        return f"{f['symbol']}: {price_str} | Phase: {f['phase']} | Setups: {rec_str}{movers}"
+        paper_str = ""
+        if paper:
+            eq = paper.get("equity")
+            ord_n = len(paper.get("orders") or []) if isinstance(paper.get("orders"), list) else paper.get("total_orders", 0)
+            pos_n = len(paper.get("positions") or []) if isinstance(paper.get("positions"), list) else paper.get("open_positions", 0)
+            paper_str = f" | Paper: equity={eq}, orders={ord_n}, open_pos={pos_n}, status={paper.get('status', 'UNKNOWN')}"
+        health_str = f" | Health: {health.get('overall_status') or health.get('status') or 'OK'}" if health else ""
+        obs_str = f" | Obs: {(obs.get('summary') or {}).get('session_id', obs.get('status', 'ACTIVE'))}" if obs else ""
+        unread = notifs.get("unread_count")
+        notif_str = f" | Alerts: {unread}" if unread is not None else ""
+        return f"{f['symbol']}: {price_str} | Phase: {f['phase']} | Setups: {rec_str}{movers}{paper_str}{health_str}{obs_str}{notif_str}"
+
+    def audit_system_and_upgrades(self, snap: Mapping[str, Any] | None = None, *, proxy_mode: bool = False) -> dict[str, Any]:
+        """Audit all STOCK_BOT subsystems, report what needs upgrading, and optionally regulate as operator proxy."""
+        s = snap if snap is not None else self._load_market_context()
+        views = s.get("views") or {}
+        paper = views.get("paper") or {}
+        health = views.get("health") or {}
+        telemetry = views.get("telemetry") or {}
+        risk = views.get("risk") or {}
+        obs = views.get("observation") or {}
+        notifs = views.get("notifications") or {}
+        research = views.get("research") or {}
+        workflow = views.get("workflow") or {}
+
+        findings: list[str] = []
+        upgrades: list[str] = []
+        proxy_actions: list[str] = []
+
+        # 1. System Health & Services
+        services = health.get("services") or []
+        unhealthy = [sv.get("name") for sv in services if isinstance(sv, dict) and not sv.get("healthy", True)]
+        if unhealthy:
+            findings.append(f"Degraded services: {', '.join(str(u) for u in unhealthy)}")
+            upgrades.append("Restart or inspect degraded background services in System Health.")
+        else:
+            findings.append(f"System Health: all {len(services)} monitored services healthy.")
+
+        # 2. Paper Trading
+        paper_status = paper.get("status", "UNAVAILABLE")
+        paper_orders = paper.get("orders") or []
+        paper_pos = paper.get("positions") or []
+        if paper_status == "UNAVAILABLE":
+            findings.append("Paper Trading telemetry is UNAVAILABLE.")
+            upgrades.append("Ensure Paper Runtime / VirtualIntradaySession is initialized and connected.")
+        else:
+            findings.append(
+                f"Paper Trading ({paper_status}): equity={paper.get('equity')}, cash={paper.get('cash')}, "
+                f"orders={len(paper_orders)}, open_positions={len(paper_pos)}, realized_pnl={paper.get('realized_pnl', 0.0)}."
+            )
+
+        # 3. Model Telemetry & Calibration
+        model_ver = telemetry.get("model_version") or "unknown"
+        calib_ver = telemetry.get("calibration_version") or "unknown"
+        drift = telemetry.get("drift_status") or telemetry.get("status")
+        findings.append(f"Model Telemetry: model={model_ver}, calibration={calib_ver}, status={drift}.")
+        if str(drift).upper() in ("DRIFT_DETECTED", "DEGRADED", "STALE", "UNAVAILABLE"):
+            upgrades.append("Model drift/staleness detected — trigger walk-forward OOS recalibration & night research evaluation.")
+
+        # 4. Notifications & Alerts
+        unread = int(notifs.get("unread_count") or 0)
+        if unread > 20:
+            findings.append(f"{unread} unread notifications in Notification & News.")
+            upgrades.append("Review or auto-acknowledge stale informational alerts to keep operator queue clean.")
+
+        # 5. Research & Controlled Observation
+        obs_summary = obs.get("summary") or {}
+        findings.append(f"Controlled Observation: {obs_summary.get('status') or obs.get('status', 'ACTIVE')} | Workflow phase: {workflow.get('current_phase_id', 'unknown')}.")
+        cands = research.get("candidates") or []
+        if not cands:
+            upgrades.append("No active night-research candidates loaded — run research hypothesis & Monte Carlo robustness cycle.")
+
+        # 6. Proxy Regulation (when operator is away)
+        if proxy_mode:
+            proxy_actions.append("Proxy active (OBSERVATION_ONLY, live broker strictly locked).")
+            try:
+                from jarvis.integrations.quant_workbench import QuantWorkbenchAdapter
+                wb = QuantWorkbenchAdapter(snapshot_path=self.snapshot_path)
+                wb.record_learning_observation({
+                    "category": "PROXY_SYSTEM_AUDIT",
+                    "summary": f"Autonomous proxy check: {len(unhealthy)} degraded services, {unread} unread alerts, paper={paper_status}.",
+                })
+                self.remember(
+                    "PROXY_AUDIT",
+                    f"Proxy audit ({'NEEDS_UPGRADES' if upgrades else 'HEALTHY'}): {', '.join(findings[:3])}",
+                    metadata={"upgrades": upgrades},
+                )
+                proxy_actions.append("Recorded proxy system audit observation in learning journal & Maahi memory.")
+                if upgrades:
+                    wb.generate_learning_proposals({})
+                    proxy_actions.append("Generated improvement proposals for operator review.")
+            except Exception as exc:
+                proxy_actions.append(f"Proxy journal write skipped: {exc}")
+
+        return {
+            "status": "NEEDS_UPGRADES" if upgrades else "HEALTHY",
+            "live_broker_enabled": False,
+            "proxy_mode": proxy_mode,
+            "findings": findings,
+            "upgrade_recommendations": upgrades,
+            "proxy_actions_taken": proxy_actions,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     def _try_fast_path(self, message: str, facts: Mapping[str, Any]) -> tuple[str, str | None] | None:
         """Sub-second (<5ms) local path for time, date, arithmetic, and direct price checks."""
@@ -203,35 +437,63 @@ class MaahiCompanion:
 
         return None
 
-    def _run_relevant_tool(self, message: str) -> tuple[str | None, str | None]:
-        """Run safe read-only STOCK_BOT tools when the user asks about portfolio/risk/backtest/experiments."""
+    def _run_relevant_tool(self, message: str, snap: Mapping[str, Any] | None = None, *, proxy_mode: bool = False) -> tuple[str | None, str | None]:
+        """Run safe read-only STOCK_BOT tools & live view inspection for any tab."""
         text = message.lower()
+        s = snap if snap is not None else self._load_market_context()
+        views = s.get("views") or {}
         try:
             from jarvis.integrations.quant_workbench import QuantWorkbenchAdapter
             wb = QuantWorkbenchAdapter(snapshot_path=self.snapshot_path)
-            if any(k in text for k in ("paper portfolio", "portfolio", "paper equity", "paper cash")):
-                return "paper.get_portfolio", json.dumps(wb.get_paper_portfolio({}), default=str)
+            if any(k in text for k in ("upgrade", "audit", "regulate", "improve", "proxy", "what is going on my system", "system status")):
+                return "maahi.system_audit", json.dumps(self.audit_system_and_upgrades(s, proxy_mode=proxy_mode), default=str)
+            if any(k in text for k in ("paper trading", "paper portfolio", "portfolio", "paper equity", "paper cash", "paper report")):
+                live_paper = views.get("paper") or {}
+                wb_paper = wb.get_paper_portfolio({})
+                return "paper.get_portfolio", json.dumps({"desktop_paper_view": live_paper, "workbench_paper": wb_paper}, default=str)
             if any(k in text for k in ("paper position", "open position")):
-                return "paper.get_positions", json.dumps(wb.get_paper_positions({}), default=str)
-            if any(k in text for k in ("risk telemetry", "circuit breaker", "exposure")):
-                return "stock_bot.risk_telemetry", json.dumps(wb.get_risk_telemetry({}), default=str)
+                return "paper.get_positions", json.dumps({"desktop_positions": (views.get("paper") or {}).get("positions", []), "workbench": wb.get_paper_positions({})}, default=str)
+            if any(k in text for k in ("system health", "cpu", "ram", "gpu", "disk", "services")):
+                return "stock_bot.system_health", json.dumps(views.get("health") or {}, default=str)
+            if any(k in text for k in ("telemetry", "model", "calibration", "drift")):
+                return "stock_bot.model_telemetry", json.dumps(views.get("telemetry") or {}, default=str)
+            if any(k in text for k in ("observation", "controlled observation")):
+                return "stock_bot.observation", json.dumps(views.get("observation") or {}, default=str)
+            if any(k in text for k in ("notification", "alerts", "news")):
+                return "stock_bot.notifications", json.dumps(views.get("notifications") or {}, default=str)
+            if any(k in text for k in ("workflow", "3d workflow", "phase")):
+                return "stock_bot.workflow", json.dumps(views.get("workflow") or {}, default=str)
+            if any(k in text for k in ("risk telemetry", "circuit breaker", "exposure", "risk")):
+                return "stock_bot.risk_telemetry", json.dumps(views.get("risk") or wb.get_risk_telemetry({}), default=str)
             if any(k in text for k in ("latest backtest", "backtest result")):
                 return "backtest.get_result", json.dumps(wb.get_backtest_result({}), default=str)
-            if any(k in text for k in ("query experiment", "experiments", "research report")):
-                return "research.query_experiments", json.dumps(wb.query_experiments({}), default=str)
+            if any(k in text for k in ("query experiment", "experiments", "research")):
+                return "research.query_experiments", json.dumps({"desktop_research": views.get("research") or {}, "workbench": wb.query_experiments({})}, default=str)
         except Exception:
             return None, None
         return None, None
 
-    def _system_prompt(self, market_summary: str, tool_context: str | None = None) -> str:
+    def _system_prompt(
+        self,
+        market_summary: str,
+        tool_context: str | None = None,
+        recalled_memories: list[str] | None = None,
+    ) -> str:
         tool_block = f"\n\nLive Tool Output:\n{tool_context}" if tool_context else ""
+        mem_block = (
+            "\n\nRecalled Persistent Memory (Past Chats & Background System Events):\n- "
+            + "\n- ".join(recalled_memories)
+            if recalled_memories
+            else ""
+        )
         return (
             "You are Maahi, a warm, sharp, friendly AI trading desk partner for STOCK_BOT (inspired by OpenUltron). "
             "Have natural, engaging conversation so the operator doesn't get bored watching the market, "
             "and keep them updated on the live market situation using ONLY the real context below. "
+            "Use Recalled Persistent Memory to remember past chats, user preferences, and background system events. "
             "Keep spoken replies concise (2-4 natural sentences unless details are asked for). "
             "Live broker execution is locked (OBSERVATION_ONLY). "
-            f"\n\nLive Market Context: {market_summary}{tool_block}"
+            f"\n\nLive Market Context: {market_summary}{mem_block}{tool_block}"
         )
 
     def _sanitize_history(self, history: list[dict[str, str]] | None) -> list[dict[str, str]]:
@@ -336,12 +598,35 @@ class MaahiCompanion:
         except (URLError, TimeoutError, OSError, ValueError):
             return None
 
-    def reply(self, message: str, history: list[dict[str, str]] | None = None) -> dict[str, Any]:
-        """Generate a natural conversational reply grounded in live market state."""
+    def reply(
+        self,
+        message: str,
+        history: list[dict[str, str]] | None = None,
+        *,
+        conversation_id: str = "conv_default",
+        live_snapshot: Mapping[str, Any] | None = None,
+        proxy_mode: bool = False,
+    ) -> dict[str, Any]:
+        """Generate a natural conversational reply grounded in full live STOCK_BOT state and persistent memory."""
         t0 = time.perf_counter()
-        snap = self._load_market_context()
+        snap = dict(live_snapshot) if isinstance(live_snapshot, Mapping) else self._load_market_context()
         market_summary = self._summarize_market(snap)
         facts = self._extract_live_facts(snap)
+
+        # Persist explicit user memory instructions & notable context
+        low = message.lower().strip()
+        if low.startswith(("remember ", "note that ", "don't forget ", "dont forget ")):
+            self.remember("USER_NOTE", message.strip(), metadata={"conversation_id": conversation_id})
+
+        # Merge persisted chat history when caller history is empty/short
+        effective_history = list(history or [])
+        if len(effective_history) < 2:
+            persisted = self.load_chat_history(conversation_id, limit=8)
+            effective_history = [
+                {"role": p.get("role", "user"), "content": str(p.get("content") or p.get("response_text") or "")}
+                for p in persisted
+                if p.get("content") or p.get("response_text")
+            ]
 
         # 1. Sub-second local fast-path (<5ms)
         fast = self._try_fast_path(message, facts)
@@ -357,9 +642,11 @@ class MaahiCompanion:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
 
-        # 2. Safe read-only tool grounding when relevant
-        tool_used, tool_ctx = self._run_relevant_tool(message)
-        sys_prompt = self._system_prompt(market_summary, tool_context=tool_ctx)
+        # 2. Safe read-only tool & full-tab grounding + memory recall
+        tool_used, tool_ctx = self._run_relevant_tool(message, snap=snap, proxy_mode=proxy_mode)
+        recalled = self.recall_memories(message, snap=snap, limit=8)
+        sys_prompt = self._system_prompt(market_summary, tool_context=tool_ctx, recalled_memories=recalled)
+        history = effective_history
 
         # 3. Multi-provider cloud + local fallback chain
         providers: list[tuple[str, str | None]] = [
@@ -446,7 +733,9 @@ class MaahiCompanion:
         elif any(k in text for k in ("why no trade", "no setup", "any setup", "setup", "signal", "trade")):
             reply_text = f"There are {facts['rec_count']} active setup(s) on {sym} ({price_str}). Staying in WAIT mode protects capital until confidence clears the threshold."
         elif any(k in text for k in ("update", "situation", "happening", "vibe", "news", "market")):
-            reply_text = f"Live Desk: {sym} at {price_str} ({facts['phase']}) | Watchlist: {movers_str} | Setups: {facts['rec_count']} | Circuit Breaker: {facts['circuit_breaker']}."
+            phase_up = str(facts.get("phase") or "").upper()
+            prefix = "Live Desk" if any(k in phase_up for k in ("LIVE", "OPEN", "ACTIVE", "INTRADAY")) else "Market Closed"
+            reply_text = f"{prefix}: {sym} at {price_str} ({facts['phase']}) | Watchlist: {movers_str} | Setups: {facts['rec_count']} | Circuit Breaker: {facts['circuit_breaker']}."
         else:
             reply_text = f"Got you — \"{redact_secrets(message).strip()}\". On the desk: {sym} at {price_str} ({facts['phase']}), {facts['rec_count']} active setup(s)."
 

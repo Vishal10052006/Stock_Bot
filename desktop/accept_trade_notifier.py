@@ -121,7 +121,7 @@ def evaluate_entry_quality_guard(
     *,
     sym_candles: Sequence[Mapping[str, Any]] | None = None,
     nifty_candles: Sequence[Mapping[str, Any]] | None = None,
-    max_vwap_stretch_pct: float = 0.0075,
+    max_vwap_stretch_pct: float = 0.0120,
     min_obstacle_r: float = 0.35,
 ) -> tuple[bool, str | None]:
     """Reject chased vertical peaks, zero-room obstacles, adverse regime/index trends, and NIFTY ceiling/floor traps."""
@@ -150,6 +150,25 @@ def evaluate_entry_quality_guard(
             return False, f"Sector trend leading for SHORT ({sector_trend})"
 
     risk = abs(entry - stop_loss)
+    if entry > 0 and risk > 0 and (risk / entry) < 0.0020:
+        return False, f"Stop-loss too tight ({(risk / entry) * 100:.2f}% < 0.20%)"
+
+    # 0b. Opening-bell volatility guard (block 09:15-09:29 IST opening auction whips)
+    raw_ts = setup.get("candle_timestamp") or setup.get("observed_at")
+    if isinstance(raw_ts, str) and raw_ts.strip():
+        try:
+            dt_ist = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+            if dt_ist.tzinfo is None:
+                dt_ist = dt_ist.replace(tzinfo=timezone.utc)
+            dt_ist = dt_ist.astimezone(_IST)
+            hm = dt_ist.hour * 60 + dt_ist.minute
+            if 9 * 60 <= hm < 9 * 60 + 30:
+                return False, "Opening-bell volatility window (before 09:30 IST) — wait for range to settle"
+            if hm >= 15 * 60 + 15:
+                return False, "Post-cutoff / closing-auction candle (after 15:15 IST) — no intraday entry"
+        except ValueError:
+            pass
+
     ref_price = entry
     if current_price is not None and current_price > 0:
         if direction in ("LONG", "BUY") and current_price > entry:
@@ -201,6 +220,9 @@ def evaluate_entry_quality_guard(
             if vol_sum > 0:
                 vwap = pv_sum / vol_sum
         if len(parsed_bars) >= 2:
+            last_range = parsed_bars[-1][1] - parsed_bars[-1][2]
+            if risk > 0 and last_range > 3.5 * risk:
+                return False, "Trigger candle range exceeds 3.5x stop-loss — opening/spike volatility too high"
             consec = 0
             base_open = parsed_bars[-1][0]
             for o, _h, _l, c, _v, _d in reversed(parsed_bars[-6:]):
@@ -250,9 +272,9 @@ def evaluate_entry_quality_guard(
                 d_rng = d_high - d_low
                 if d_high > 0 and d_rng > 0 and (d_rng / d_high) >= 0.010:
                     pos_in_rng = (ref_price - d_low) / d_rng
-                    if direction in ("SHORT", "SELL") and pos_in_rng <= 0.15 and ((vwap - ref_price) / vwap) > 0.0040:
+                    if direction in ("SHORT", "SELL") and pos_in_rng <= 0.15 and ((vwap - ref_price) / vwap) > 0.0085:
                         return False, "Exhausted at intraday low — wait for VWAP bounce"
-                    if direction in ("LONG", "BUY") and pos_in_rng >= 0.85 and ((ref_price - vwap) / vwap) > 0.0040:
+                    if direction in ("LONG", "BUY") and pos_in_rng >= 0.85 and ((ref_price - vwap) / vwap) > 0.0085:
                         return False, "Exhausted at intraday high — wait for VWAP pullback"
 
     # 3. Benchmark NIFTY 50 intraday ceiling/floor guard (prevent buying stock into NIFTY resistance)
@@ -302,7 +324,20 @@ def evaluate_entry_quality_guard(
                 if near_sup or oversold_floor or bouncing_sup or two_green_off_low or nifty_uptrend:
                     return False, "NIFTY 50 pressing/bouncing off intraday support or in uptrend"
 
-    # 4. Order-Flow Delta & Absorption Guard (block entries into heavy opposing absorption/delta)
+    # 4. Contextual Liquidity Sweep Guard (block stop-hunt traps & SLs inside swept liquidity)
+    if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 6:
+        try:
+            from trading.market_structure.liquidity_sweep import evaluate_liquidity_sweep_guard
+
+            ls_ok, ls_reason, _ls_ctx = evaluate_liquidity_sweep_guard(
+                direction, sym_candles=sym_candles, stop_loss=stop_loss
+            )
+            if not ls_ok:
+                return False, ls_reason
+        except Exception:
+            pass
+
+    # 5. Order-Flow Delta & Absorption Guard (block entries into heavy opposing absorption/delta)
     if isinstance(sym_candles, (list, tuple)) and len(sym_candles) >= 2:
         try:
             from trading.market_structure.order_flow import evaluate_order_flow_alignment
@@ -763,12 +798,59 @@ class AcceptTradeNotifier:
         except Exception:
             return None
 
+    @staticmethod
+    def _format_today_trades_line(
+        today_trades: Sequence[Any] | None,
+        market_state: Mapping[str, Any],
+        today_key: str,
+    ) -> str:
+        """Summarize today's actual trades (from lifecycle records or market_state) for channel updates."""
+        raw_items: list[Any] = []
+        if isinstance(today_trades, (list, tuple)):
+            raw_items.extend(today_trades)
+        elif isinstance(market_state.get("today_trades"), (list, tuple)):
+            raw_items.extend(market_state.get("today_trades") or [])
+        if not raw_items:
+            return ""
+        parts: list[str] = []
+        for item in raw_items:
+            if isinstance(item, Mapping):
+                sym = str(item.get("symbol") or "").strip().upper()
+                direction = str(item.get("direction") or "").strip().upper()
+                status_raw = item.get("outcome") or item.get("current_trade_status") or item.get("status") or "OPEN"
+                acc_at = str(item.get("accepted_at") or item.get("executed_at") or "").strip()
+            else:
+                sym = str(getattr(item, "symbol", "") or "").strip().upper()
+                direction = str(getattr(item, "direction", "") or "").strip().upper()
+                status_raw = getattr(item, "outcome", None) or getattr(item, "current_trade_status", None) or "OPEN"
+                acc_at = str(getattr(item, "accepted_at", "") or getattr(item, "executed_at", "") or "").strip()
+            if not sym:
+                continue
+            if acc_at:
+                try:
+                    dt = datetime.fromisoformat(acc_at.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=_IST)
+                    if dt.astimezone(_IST).strftime("%Y-%m-%d") != today_key:
+                        continue
+                except Exception:
+                    pass
+            st_val = str(getattr(status_raw, "value", status_raw) or "OPEN").replace("_", " ").upper()
+            dir_str = f"{direction} · " if direction else ""
+            parts.append(f"{sym} ({dir_str}{st_val})")
+        if not parts:
+            return ""
+        shown = ", ".join(parts[:4])
+        extra = f" +{len(parts) - 4} more" if len(parts) > 4 else ""
+        return f"✅ Today's Actual Trades ({len(parts)}): {shown}{extra}"
+
     def emit_channel_engagement_if_due(
         self,
         market_state: Mapping[str, Any] | None,
         scanner_state: Mapping[str, Any] | None = None,
         *,
         charts: Mapping[str, Any] | None = None,
+        today_trades: Sequence[Any] | None = None,
         now_ist: datetime | None = None,
     ) -> Notification | None:
         """Keep the channel lively with witty radar updates, polls, and trading GIFs during quiet stretches."""
@@ -778,6 +860,8 @@ class AcceptTradeNotifier:
         cur_ist = now_ist or datetime.now(_IST)
         today_key = cur_ist.strftime("%Y-%m-%d")
         hm = cur_ist.hour * 60 + cur_ist.minute
+        today_trades_line = self._format_today_trades_line(today_trades, market_state, today_key)
+        today_trades_block = f"{today_trades_line}\n" if today_trades_line else ""
 
         # End-of-day wrap-up (15:20 – 15:45 IST)
         if 15 * 60 + 20 <= hm <= 15 * 60 + 45:
@@ -792,7 +876,8 @@ class AcceptTradeNotifier:
                 NotificationSeverity.INFO,
                 title="🔔 CLOSING BELL — THAT'S A WRAP!",
                 message=(
-                    f"📊 Market closed for {today_key}.\n\n"
+                    f"📊 Market closed for {today_key}.\n"
+                    f"{today_trades_block}\n"
                     "Whether we caught a clean move or protected our capital from a choppy trap, "
                     "surviving to trade tomorrow is always a win. 🛡️\n\n"
                     "Drop a 🔥 if you stayed disciplined today—see you sharp at 9:15 AM!"
@@ -862,7 +947,7 @@ class AcceptTradeNotifier:
                 hinglish_jokes = [
                     f"Arre bhai, volume itna slow hai (avg RVOL ~{avg_rvol:.2f}x) ki kachhua bhi overtake kar de 🐢😂 — yahan trade liya toh broker ko chai-samosa sponsor karna padega! ☕💸",
                     f"Market aaj full 'Hum Saath Saath Hain' sideways chal raha hai (RVOL ~{avg_rvol:.2f}x) 🍿😅 — jab tak volume na aaye, ungli keyboard se door rakho bhai! 🛑🫡",
-                    f"Bina volume ke breakout pe entry lena matlab 'Aa bail mujhe maar' 🐂💥 — patience rakho, asli move aane pe bot khud bajayega alarm! 🚨🎯",
+                    f"Bina volume ke breakout pe entry lena matlab 'Aa bail mujhe maar' 🐂💥 — patience rakho, asli move aane pe Maahi aapko bata degi! 🚨🎯",
                     f"Trader life: Subah se 5m candle dekh rahe hain jaise crush ka 'typing...' dikh raha ho 👀🤣 — par entry tabhi jab confirmation mile! 💯🚀",
                 ]
                 joke_block = hinglish_jokes[(step + cur_ist.day) % len(hinglish_jokes)] + "\n\n"
@@ -872,6 +957,7 @@ class AcceptTradeNotifier:
                 title=f"{e1} Market Pulse & Hinglish Desk Humor {e3}",
                 message=(
                     f"{joke_block}"
+                    f"{today_trades_block}"
                     f"👀 Radar pe: {radar_text} (avg RVOL ~{avg_rvol:.2f}x)\n"
                     f"🎯 Scanner watch: {q_text}\n\n"
                     f"{e2} Sabar ka fal meetha hota hai bhai—real volume aane do!"
@@ -897,7 +983,7 @@ class AcceptTradeNotifier:
                 NotificationType.MARKET_ALERT,
                 NotificationSeverity.INFO,
                 title=f"{e1} Desk Mood Abhi {e2}",
-                message=f"{caption}\n\n👀 Radar: {radar_text}. Alert rehna bhai log! {e3}",
+                message=f"{caption}\n\n{today_trades_block}👀 Radar: {radar_text}. Alert rehna bhai log! {e3}",
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "gif", "animation_url": gif_url},
             )
@@ -909,7 +995,7 @@ class AcceptTradeNotifier:
                 },
                 {
                     "question": f"Sach bolna—aaj patience kaisa chal raha hai? {e2}",
-                    "options": ["🧘 Full Zen mode (0 faltu trade)", "👀 Buy button pe ungli hai", "🛑 Bot signal ka wait", "🍿 Bas market drama dekh raha"],
+                    "options": ["🧘 Full Zen mode (0 faltu trade)", "👀 Buy button pe ungli hai", "🛑 Maahi signal ka wait", "🍿 Bas market drama dekh raha"],
                 },
             ]
             poll_cfg = polls[(step + cur_ist.day) % len(polls)]
@@ -928,6 +1014,7 @@ class AcceptTradeNotifier:
                 title=f"{e1} Boredom Tax Alert! {e2}",
                 message=(
                     f"Boriyat mein trade lena matlab market ko free mein donation dena {e3}\n\n"
+                    f"{today_trades_block}"
                     f"• Radar pe nazar: {radar_text} 🔍\n"
                     "• Golden Rule: 'No Trade' bhi ek profitable position hai! 🛡️💎\n\n"
                     "👍 Dabao agar abhi bhi discipline ke saath wait kar rahe ho!"
@@ -941,10 +1028,11 @@ class AcceptTradeNotifier:
                 NotificationSeverity.INFO,
                 title=f"{e1} Live Watchlist Radar Check {e2}",
                 message=(
+                    f"{today_trades_block}"
                     f"🎯 Scanner Focus: {q_text}\n"
                     f"📌 Price Action: {radar_text}\n\n"
                     "Abhi green light nahi hai—fakeout mein nahi fasna hai bhai! 🚫🪤\n"
-                    f"Jaise hi volume + structure match hoga, seedha chart alert aayega! {e3}"
+                    f"Jaise hi volume + structure match hoga, Maahi aapko bata degi! {e3}"
                 ),
                 correlation_id=f"engage:{today_key}:{step}",
                 metadata={"telegram": True, "event": "channel_engagement", "slot": "radar_check", **proof_meta},
@@ -968,6 +1056,7 @@ class AcceptTradeNotifier:
             title="☕ Mid-Session Chai & Capital Check",
             message=(
                 "Half the battle in intraday trading is NOT losing money during dead hours! ⏳💰\n\n"
+                f"{today_trades_block}"
                 f"• Avg Market RVOL: {avg_rvol:.2f}x 📊\n"
                 f"• Radar: {radar_text} 👀\n\n"
                 "Drop a 🔥 in comments if your capital is still 100% safe today!"
@@ -1020,6 +1109,10 @@ class AcceptTradeNotifier:
     ) -> list[Notification]:
         """Inspect market dashboard state and emit notifications for newly active ACCEPT TRADE setups."""
         if not isinstance(market_state, Mapping):
+            return []
+
+        sess_state = str(market_state.get("session_state") or "").strip().upper()
+        if sess_state in ("CLOSED", "POST_MARKET", "MARKET_CLOSED", "PRE_OPEN", "HOLIDAY"):
             return []
 
         setups: dict[str, Mapping[str, Any]] = {}
