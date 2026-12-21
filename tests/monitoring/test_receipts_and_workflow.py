@@ -58,7 +58,14 @@ def test_receipt_append_only_and_hash_chain_tamper_detection(tmp_path: Path) -> 
     assert eff.effective_state == "FAILED"
 
 
-def test_effective_state_heartbeat_timeout_and_kill_test(tmp_path: Path) -> None:
+def test_effective_state_heartbeat_timeout_and_kill_test(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pin to a trading weekday (Friday 2026-12-18 10:00 IST) so test is deterministic on weekends
+    frozen_utc = datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr("monitoring.receipts.utc_now", lambda: frozen_utc)
+    monkeypatch.setattr("monitoring.receipts.utc_now_iso", lambda: frozen_utc.isoformat())
+
     store = ReceiptStore(runtime_dir=tmp_path)
     writer = ReceiptWriter(store)
     reader = ReceiptReader(store)

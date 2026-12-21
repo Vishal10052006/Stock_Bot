@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 from backtesting.fills import FillConfig, FillModel
 from backtesting.leakage_audit import audit_training_dataset
 from trading.strategy.models import StrategyDirection
@@ -202,7 +202,7 @@ def test_engine_slippage_is_causal_and_deterministic() -> None:
         ]
     )
 
-    cfg = BacktestConfig.realistic()
+    cfg = BacktestConfig.realistic(fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE)
     res1 = HistoricalBacktestEngine(config=cfg).run(df1)
     res2 = HistoricalBacktestEngine(config=cfg).run(df2)
 

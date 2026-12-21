@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 
 
 def test_volume_merge_has_no_future_lookahead() -> None:
@@ -86,7 +86,7 @@ def test_volume_merge_has_no_future_lookahead() -> None:
         how="left",
     )
 
-    cfg = BacktestConfig.realistic()
+    cfg = BacktestConfig.realistic(fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE)
     r1 = HistoricalBacktestEngine(config=cfg).run(m1)
     r2 = HistoricalBacktestEngine(config=cfg).run(m2)
 

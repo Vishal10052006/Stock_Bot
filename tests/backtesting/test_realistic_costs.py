@@ -15,7 +15,7 @@ from backtesting.costs import (
     load_cost_config,
     round_paise,
 )
-from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 from backtesting.reports import build_report
 from paper.runtime import PaperTradingConfig, PaperTradingRuntime
 
@@ -166,7 +166,7 @@ def test_partial_exit_charges_per_order_and_populates_breakdown() -> None:
         }
 
     result = HistoricalBacktestEngine(
-        config=BacktestConfig.realistic()
+        config=BacktestConfig.realistic(fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE)
     ).run(
         pd.DataFrame(
             [
@@ -295,7 +295,7 @@ def test_short_round_trip_applies_stt_on_entry_sell_and_stamp_on_exit_buy() -> N
             },
         ]
     )
-    res = HistoricalBacktestEngine(config=BacktestConfig.realistic(starting_equity=500_000.0)).run(df)
+    res = HistoricalBacktestEngine(config=BacktestConfig.realistic(starting_equity=500_000.0, fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE)).run(df)
     assert len(res.outcomes) == 1
     out = res.outcomes[0]
     assert out.direction.value == "SHORT"

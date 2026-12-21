@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from backtesting.engine import HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 
 
 def _row(
@@ -36,7 +36,13 @@ def _row(
 
 
 def test_target_partially_exits_and_remaining_position_is_closed() -> None:
-    result = HistoricalBacktestEngine().run(
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(
         pd.DataFrame(
             [
                 _row(
@@ -68,7 +74,13 @@ def test_target_partially_exits_and_remaining_position_is_closed() -> None:
 
 
 def test_stop_takes_precedence_when_stop_and_target_share_a_bar() -> None:
-    result = HistoricalBacktestEngine().run(
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(
         pd.DataFrame(
             [
                 _row(

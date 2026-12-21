@@ -77,3 +77,46 @@ def test_desktop_server_chat_provenance_and_tts_validation(tmp_path: Path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_system_audit_and_proxy_endpoints():
+    srv = create_desktop_server(host="127.0.0.1", port=0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        audit = json.loads(urlopen(f"http://127.0.0.1:{port}/api/maahi/audit").read().decode())
+        assert audit["live_broker_enabled"] is False
+        assert audit["proxy_mode"] is False
+        assert len(audit["findings"]) >= 3
+
+        req = Request(
+            f"http://127.0.0.1:{port}/api/maahi/proxy/regulate",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        reg = json.loads(urlopen(req).read().decode())
+        assert reg["proxy_mode"] is True
+        assert reg["live_broker_enabled"] is False
+        assert len(reg["proxy_actions_taken"]) >= 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_persistent_chat_and_episodic_memory(tmp_path: Path):
+    c1 = MaahiCompanion(runtime_dir=tmp_path)
+    c1.remember("SYSTEM_EVENT", "Paper trading session started with 1M capital")
+    c1.record_chat_turn("conv_mem", "remember I prefer 2R minimum setups", "Noted! I will keep 2R minimum in mind.")
+
+    # Simulate fresh instance after server restart
+    c2 = MaahiCompanion(runtime_dir=tmp_path)
+    hist = c2.load_chat_history("conv_mem")
+    assert len(hist) == 2
+    assert hist[0]["role"] == "user"
+    assert "2R minimum" in hist[0]["content"]
+    assert hist[1]["role"] == "assistant"
+
+    recalled = c2.recall_memories("paper trading 2R")
+    assert any("Paper trading session started" in r for r in recalled)

@@ -49,8 +49,12 @@ def _next_bar_row(ts: str = "2026-01-01 09:20:00+05:30", *, open_p: float = 101.
     )
 
 
-def test_v1_0_default_is_untouched_and_byte_identical() -> None:
-    cfg = CandidateConfig()
+def test_v1_1_is_default_and_v1_0_opt_in_is_byte_identical() -> None:
+    default_cfg = CandidateConfig()
+    assert default_cfg.policy_version == "structure_atr_v1.1"
+    assert default_cfg.entry_method == "NEXT_BAR_OPEN"
+
+    cfg = CandidateConfig(policy_version="structure_atr_v1.0", entry_method="DECISION_CLOSE")
     assert cfg.policy_version == "structure_atr_v1.0"
     assert cfg.entry_method == "DECISION_CLOSE"
 

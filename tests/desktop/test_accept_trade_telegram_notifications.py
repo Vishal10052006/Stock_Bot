@@ -2117,13 +2117,23 @@ def test_channel_engagement_sarcasm_gif_poll_and_closing_wrap(tmp_path) -> None:
     # First engagement call initializes activity baseline without spamming immediately
     assert notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am, charts=sample_charts) is None
 
-    # After 35 mins -> Slot 0: Live internet trading joke + radar + live chart PNG proof
+    sample_today_trades = [
+        {"symbol": "GRASIM", "direction": "LONG", "outcome": "OPEN", "accepted_at": "2026-12-15T09:40:00+05:30"},
+    ]
+
+    # After 35 mins -> Slot 0: Live internet trading joke + radar + live chart PNG proof + today's actual trades
     mono_now[0] += 2105.0
-    n0 = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_10am + timedelta(minutes=35), charts=sample_charts)
+    n0 = notifier.emit_channel_engagement_if_due(
+        market_state,
+        now_ist=ist_10am + timedelta(minutes=35),
+        charts=sample_charts,
+        today_trades=sample_today_trades,
+    )
     assert n0 is not None and photo_calls[-1][0] == "sendPhoto"
     assert b"\x89PNG" in photo_calls[-1][1]
     assert "resistance level" in n0.message
     assert "EICHERMOT" in n0.message
+    assert "Today's Actual Trades (1): GRASIM (LONG · OPEN)" in n0.message
 
     # After another 35 mins -> Slot 1: Live internet trading meme GIF (sendAnimation)
     mono_now[0] += 2105.0
@@ -2139,8 +2149,14 @@ def test_channel_engagement_sarcasm_gif_poll_and_closing_wrap(tmp_path) -> None:
 
     # Closing bell wrap-up (15:25 IST)
     ist_close = datetime(2026, 12, 15, 15, 25, tzinfo=timezone(timedelta(hours=5, minutes=30)))
-    n_close = notifier.emit_channel_engagement_if_due(market_state, now_ist=ist_close, charts=sample_charts)
+    n_close = notifier.emit_channel_engagement_if_due(
+        market_state,
+        now_ist=ist_close,
+        charts=sample_charts,
+        today_trades=sample_today_trades,
+    )
     assert n_close is not None and "CLOSING BELL" in n_close.title
+    assert "Today's Actual Trades (1): GRASIM (LONG · OPEN)" in n_close.message
     notifier_after_close = AcceptTradeNotifier(
         mgr,
         engagement_interval_seconds=2100.0,
@@ -2309,3 +2325,92 @@ def test_flexible_0_5r_scalp_target_is_accepted_with_warning() -> None:
     assert len(emitted) == 1
     assert "⚡ SCALP" in emitted[0].message
     assert "SCALPING / SMALL MOVE — BE CAREFUL" in emitted[0].message
+
+
+def test_dec18_opening_bell_wipro_and_tight_sl_are_blocked() -> None:
+    from desktop.accept_trade_notifier import evaluate_entry_quality_guard
+
+    # 1. 09:15 IST opening-bell candle (WIPRO / AXISBANK trap) must be blocked before 09:30 IST
+    wipro_open = {
+        "direction": "SHORT",
+        "setup_status": "CONFIRMED",
+        "entry": 186.49,
+        "stop_loss": 187.31,
+        "target_1": 185.54,
+        "target_2": 185.23,
+        "price": 186.49,
+        "rvol": 5.21,
+        "candle_timestamp": "2026-12-18T09:15:00+05:30",
+    }
+    ok_open, reason_open = evaluate_entry_quality_guard(wipro_open)
+    assert ok_open is False
+    assert "09:30" in (reason_open or "")
+
+    # 2. Tight SL (< 0.20%) or giant whip candle (> 2.2x risk) must be blocked even after 09:30 IST
+    tight_sl = {
+        "direction": "SHORT",
+        "setup_status": "CONFIRMED",
+        "entry": 1420.0,
+        "stop_loss": 1422.0,  # 0.14% < 0.20%
+        "target_1": 1414.0,
+        "price": 1420.0,
+        "candle_timestamp": "2026-12-18T09:35:00+05:30",
+    }
+    ok_tight, _ = evaluate_entry_quality_guard(tight_sl)
+    assert ok_tight is False
+
+
+def test_liquidity_sweep_context_blocks_traps_and_protects_sl() -> None:
+    from desktop.accept_trade_notifier import evaluate_entry_quality_guard
+
+    # 1. Bearish liquidity sweep above 1020.0 (bull trap) must block LONG
+    bear_sweep_bars = [
+        {"open": 1005.0, "high": 1012.0, "low": 1002.0, "close": 1010.0, "volume": 1000},
+        {"open": 1010.0, "high": 1016.0, "low": 1008.0, "close": 1014.0, "volume": 1050},
+        {"open": 1014.0, "high": 1020.0, "low": 1012.0, "close": 1018.0, "volume": 1100},
+        {"open": 1018.0, "high": 1019.0, "low": 1013.0, "close": 1015.0, "volume": 950},
+        {"open": 1015.0, "high": 1018.0, "low": 1012.0, "close": 1016.0, "volume": 900},
+        # Sweep above 1020.0 to 1028.0 then reject back to 1017.0 (long upper wick)
+        {"open": 1016.0, "high": 1028.0, "low": 1015.0, "close": 1017.0, "volume": 2400},
+    ]
+    long_setup = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED",
+        "entry": 1017.0,
+        "stop_loss": 1010.0,
+        "target_1": 1031.0,
+        "price": 1017.0,
+        "vwap": 1015.0,
+        "candle_timestamp": "2026-12-18T10:15:00+05:30",
+    }
+    ok_trap, reason_trap = evaluate_entry_quality_guard(long_setup, sym_candles=bear_sweep_bars)
+    assert ok_trap is False
+    assert "sweep" in (reason_trap or "").lower()
+
+    # 2. Bullish liquidity sweep below 990.0 and reclaim -> LONG allowed if SL below 990.0, blocked if SL above 990.0
+    bull_sweep_bars = [
+        {"open": 1000.0, "high": 1004.0, "low": 994.0, "close": 996.0, "volume": 1000},
+        {"open": 996.0, "high": 999.0, "low": 991.0, "close": 993.0, "volume": 1000},
+        {"open": 993.0, "high": 996.0, "low": 990.0, "close": 992.0, "volume": 1100},
+        {"open": 992.0, "high": 995.0, "low": 990.5, "close": 994.0, "volume": 950},
+        {"open": 994.0, "high": 996.0, "low": 991.0, "close": 993.0, "volume": 900},
+        # Sweep below 990.0 to 983.0 and reclaim back to 994.0 (long lower wick + buying pressure)
+        {"open": 993.0, "high": 995.0, "low": 983.0, "close": 994.0, "volume": 2500},
+    ]
+    safe_long = {
+        "direction": "LONG",
+        "setup_status": "CONFIRMED",
+        "entry": 994.0,
+        "stop_loss": 982.0,
+        "target_1": 1012.0,
+        "price": 994.0,
+        "vwap": 993.0,
+        "candle_timestamp": "2026-12-18T10:20:00+05:30",
+    }
+    ok_safe, reason_safe = evaluate_entry_quality_guard(safe_long, sym_candles=bull_sweep_bars)
+    assert ok_safe is True, reason_safe
+
+    tight_sweep_sl = dict(safe_long, entry=1000.0, price=1000.0, stop_loss=992.0)
+    ok_tight_sweep, reason_tight_sweep = evaluate_entry_quality_guard(tight_sweep_sl, sym_candles=bull_sweep_bars)
+    assert ok_tight_sweep is False
+    assert "swept liquidity" in (reason_tight_sweep or "").lower()
