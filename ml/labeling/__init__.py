@@ -17,6 +17,10 @@ from .models import (
     TradeDirection,
 )
 
+from .triple_barrier import (
+    TripleBarrierConfig,
+    build_triple_barrier_events,
+)
 from .validation import (
     validate_candidate_against_candles,
     validate_candle_frame,
@@ -37,4 +41,6 @@ __all__ = [
     "validate_labeling_output",
     "DecisionLabelingOutcome",
     "label_decision",
+    "TripleBarrierConfig",
+    "build_triple_barrier_events",
 ]

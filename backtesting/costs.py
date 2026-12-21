@@ -251,6 +251,28 @@ class CostConfig:
         """Load the default versioned Upstox NSE equity intraday cost config."""
         return cls.from_json(_DEFAULT_UPSTOX_CONFIG_PATH)
 
+    @classmethod
+    def from_2026_preset(cls, preset: str = "zerodha_discount") -> "CostConfig":
+        """Construct a CostConfig from core.costs 2026 NSE Equity Intraday presets."""
+        from core.costs import BROKER_PRESETS, BrokerPreset, StatutorySchedule2026
+
+        broker = BROKER_PRESETS[BrokerPreset(preset)]
+        stat = StatutorySchedule2026()
+        return cls(
+            mode="nse_intraday",
+            config_id=f"nse_2026_{broker.preset.value}",
+            brokerage_rate=broker.brokerage_rate,
+            brokerage_cap_per_order=broker.brokerage_cap_inr,
+            stt_rate_sell=stat.stt_sell_rate,
+            exchange_txn_rate=stat.exchange_txn_rate,
+            sebi_rate=stat.sebi_fee_rate,
+            ipft_rate=0.0,
+            stamp_duty_rate_buy=stat.stamp_duty_buy_rate,
+            gst_rate=stat.gst_rate,
+            round_to_paise=True,
+            unverified_fields=(),
+        )
+
 
 def load_cost_config(path: str | Path | None = None) -> CostConfig:
     """Load a CostConfig from JSON, defaulting to Upstox NSE intraday."""

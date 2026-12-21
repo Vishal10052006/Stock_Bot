@@ -257,7 +257,7 @@ class AutonomousBackgroundLearner:
                 "self_learning",
                 receipt_run_id,
                 trigger="autonomous_background_learner",
-                expected_every=3600.0,
+                expected_every=900.0,
                 stage="internet_and_outcomes",
                 reason="Starting autonomous learning cycle",
             )

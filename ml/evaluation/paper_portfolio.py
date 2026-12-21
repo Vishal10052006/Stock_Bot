@@ -371,9 +371,10 @@ class PaperPortfolioSimulator:
         boot_means = []
         n = len(net_returns)
         if n >= block_size:
+            rng = np.random.default_rng(42)
             n_blocks = int(np.ceil(n / block_size))
             for _ in range(B):
-                start_indices = np.random.randint(0, n - block_size + 1, size=n_blocks)
+                start_indices = rng.integers(0, n - block_size + 1, size=n_blocks)
                 sample = np.concatenate([net_returns[idx : idx + block_size] for idx in start_indices])[:n]
                 boot_means.append(sample.mean() * 10000.0)
             ci_low = float(np.percentile(boot_means, 2.5))

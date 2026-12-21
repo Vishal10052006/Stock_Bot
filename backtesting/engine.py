@@ -62,9 +62,9 @@ class BacktestConfig:
     partial_exit_fraction: float = 0.50
     quantity_step: float = 1.0
     candidate_config: CandidateConfig = CandidateConfig()
-    cost_mode: str = "legacy_bps"
-    slippage_mode: str = "legacy_fixed"
-    fill_timing_mode: FillTimingMode = FillTimingMode.SAME_BAR_CLOSE
+    cost_mode: str = "zerodha_discount"
+    slippage_mode: str = "nse_intraday"
+    fill_timing_mode: FillTimingMode = FillTimingMode.NEXT_BAR_OPEN
     fill_delay_bars: int = 0
     sizing_policy: str | None = None
     advisory_position_cap_fraction: float = 0.75
@@ -102,7 +102,13 @@ class BacktestConfig:
             raise ValueError("partial_exit_fraction must be in (0, 1]")
         if self.quantity_step <= 0:
             raise ValueError("quantity_step must be positive")
-        if self.cost_mode not in {"legacy_bps", "nse_intraday"}:
+        if self.cost_mode not in {
+            "legacy_bps",
+            "nse_intraday",
+            "zerodha_discount",
+            "navia_zero",
+            "upstox_standard",
+        }:
             raise ValueError(f"unsupported cost_mode: {self.cost_mode!r}")
         if self.slippage_mode not in {"legacy_fixed", "nse_intraday"}:
             raise ValueError(f"unsupported slippage_mode: {self.slippage_mode!r}")
@@ -191,6 +197,14 @@ class HistoricalBacktestEngine:
         self.runtime = self.broker.runtime
         if cost_model is not None:
             self.cost_model = cost_model
+        elif (
+            self.config.cost_mode in {"zerodha_discount", "navia_zero", "upstox_standard"}
+            and runtime is None
+            and broker is None
+        ):
+            self.cost_model = TransactionCostModel(
+                CostConfig.from_2026_preset(self.config.cost_mode)
+            )
         elif self.config.cost_mode == "nse_intraday" and runtime is None and broker is None:
             self.cost_model = TransactionCostModel(
                 CostConfig.nse_intraday_upstox()
@@ -323,7 +337,10 @@ class HistoricalBacktestEngine:
                 symbol_already_open=bool(state["symbol_already_open"]),
                 liquidity_available=bool(state["liquidity_available"]),
                 risk_enabled=self.config.risk_enabled,
-                candidate_config=self.config.candidate_config,
+                candidate_config=replace(
+                    self.config.candidate_config,
+                    entry_method="DECISION_CLOSE",
+                ),
             )
             risk = assessment.decision
 
@@ -919,6 +936,19 @@ class HistoricalBacktestEngine:
         if symbols.eq("").any():
             raise ValueError("backtest symbols must not be empty")
         working["symbol"] = symbols
+
+        # Prefer corporate-action-adjusted OHLCV columns when present and valid
+        for raw_col, adj_col in (
+            ("open", "adj_open"),
+            ("high", "adj_high"),
+            ("low", "adj_low"),
+            ("close", "adj_close"),
+            ("volume", "adj_volume"),
+        ):
+            if adj_col in working.columns:
+                adj_vals = pd.to_numeric(working[adj_col], errors="coerce")
+                if not adj_vals.isna().any() and (adj_vals > 0).all():
+                    working[raw_col] = adj_vals
 
         for column in ("close",):
             values = pd.to_numeric(working[column], errors="coerce")

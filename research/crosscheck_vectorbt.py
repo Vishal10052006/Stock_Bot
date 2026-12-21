@@ -97,6 +97,8 @@ def run_scenario(
             starting_equity=starting_equity,
             max_holding_minutes=600.0,  # Only EOD flatten closes
             fill_timing_mode=fill_timing_mode,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
         ),
         runtime=runtime,
         cost_model=TransactionCostModel(CostConfig.legacy(brokerage_bps=fee_bps)),

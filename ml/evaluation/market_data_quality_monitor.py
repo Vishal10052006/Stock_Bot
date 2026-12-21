@@ -271,3 +271,42 @@ class MarketDataQualityMonitor:
             summary.status = "REJECTED"
 
         return summary
+
+    def validate_lob_depth_health(
+        self,
+        symbol: str,
+        depth_count: int,
+        timestamp_ms: int,
+        *,
+        ltp: float = 1.0,
+        monitor: object | None = None,
+    ) -> tuple[bool, str | None]:
+        """Runtime LOB depth health check during 09:15–15:30 IST.
+
+        If ``depth_count == 0`` for >15 consecutive seconds on an equity symbol,
+        raises a structured incident and returns ``(False, "MISSING_LOB_DEPTH")``.
+        """
+        from prediction_engine.lob_logger import get_global_lob_health_monitor
+        from trading.market_structure.microstructure_engine import DepthLevel, NormalizedTick
+
+        health_mon = monitor or get_global_lob_health_monitor()
+        bids = (DepthLevel(price=ltp, qty=1.0),) if depth_count > 0 else ()
+        asks = (DepthLevel(price=ltp, qty=1.0),) if depth_count > 0 else ()
+        tick = NormalizedTick(
+            symbol=symbol,
+            timestamp_ms=int(timestamp_ms),
+            ltp=float(ltp) if ltp > 0 else 1.0,
+            ltq=0.0,
+            bids=bids,
+            asks=asks,
+        )
+        healthy, reason = health_mon.record_tick(tick)
+        if not healthy:
+            self.incident_manager.create_incident(
+                category=IncidentCategory.MARKET_DATA_MISSING,
+                severity=IncidentSeverity.ERROR,
+                affected_entity=symbol.strip().upper(),
+                details=f"LOB depth_count == 0 for >15s during market hours ({reason})",
+                processing_stage="LOB_DEPTH_HEALTH",
+            )
+        return healthy, reason

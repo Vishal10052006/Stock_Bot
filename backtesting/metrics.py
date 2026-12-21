@@ -32,10 +32,19 @@ class BacktestMetrics:
     exposure_minutes: float
     turnover: float
     cost_breakdown: dict[str, float] = field(default_factory=dict)
+    deflated_sharpe_ratio: float | None = None
+    pbo: float | None = None
+    cpcv_mean_sharpe: float | None = None
+    daily_sharpe_ratio: float | None = None
 
 
 def calculate_metrics(
     outcomes: tuple[TradeOutcome, ...] | list[TradeOutcome],
+    *,
+    n_trials: int = 1,
+    cpcv_mean_sharpe: float | None = None,
+    pbo: float | None = None,
+    daily_returns: np.ndarray | list[float] | None = None,
 ) -> BacktestMetrics:
     """Calculate deterministic trade-level performance metrics."""
 
@@ -160,6 +169,12 @@ def calculate_metrics(
             )
         aggregated_breakdown["total"] = float(sum(aggregated_breakdown.values()))
 
+    from .cpcv import compute_daily_sharpe, compute_deflated_sharpe_ratio
+
+    dsr_series = np.asarray(daily_returns, dtype=float) if daily_returns is not None else pnls
+    dsr = compute_deflated_sharpe_ratio(dsr_series, n_trials=n_trials)
+    daily_sr = compute_daily_sharpe(daily_returns) if daily_returns is not None else None
+
     return BacktestMetrics(
         trade_count=len(trades),
         winning_trades=len(wins),
@@ -179,4 +194,8 @@ def calculate_metrics(
         exposure_minutes=float(exposure_minutes),
         turnover=float(turnover),
         cost_breakdown=aggregated_breakdown,
+        deflated_sharpe_ratio=dsr,
+        pbo=pbo,
+        cpcv_mean_sharpe=cpcv_mean_sharpe,
+        daily_sharpe_ratio=daily_sr,
     )
