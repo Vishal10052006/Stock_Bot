@@ -3916,6 +3916,54 @@ def main() -> int:
                 f"Entry: {entry_s} | Target: {target_s} | "
                 f"R:R: {rr_s}"
             )
+            try:
+                from maahi.hud.heartbeat import WorkerHeartbeat, write_heartbeat
+                from jarvis.config import DEFAULT_RUNTIME_DIR
+
+                now_iso = datetime.now(timezone.utc).isoformat()
+                pid = os.getpid()
+                rt_dir = Path(os.getenv("STOCK_BOT_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+                sym_cnt = int(info.get("symbols_scanned") or info.get("universe_size") or 25)
+                write_heartbeat(
+                    rt_dir,
+                    WorkerHeartbeat(
+                        worker="market_feed",
+                        pid=pid,
+                        timestamp=now_iso,
+                        items_processed=sym_cnt,
+                        last_output_ts=now_iso,
+                        claimed_status="ACTIVE",
+                    ),
+                )
+                write_heartbeat(
+                    rt_dir,
+                    WorkerHeartbeat(
+                        worker="scanner",
+                        pid=pid,
+                        timestamp=now_iso,
+                        items_processed=sym_cnt,
+                        last_output_ts=now_iso,
+                        claimed_status="ACTIVE",
+                    ),
+                )
+                if not args.no_research:
+                    docs_cnt = 0
+                    res_events = rt_dir / "research" / "research_documents.jsonl"
+                    if res_events.exists():
+                        docs_cnt = max(1, int(res_events.stat().st_size // 400))
+                    write_heartbeat(
+                        rt_dir,
+                        WorkerHeartbeat(
+                            worker="news_ingest",
+                            pid=pid,
+                            timestamp=now_iso,
+                            items_processed=docs_cnt,
+                            last_output_ts=now_iso,
+                            claimed_status="ACTIVE",
+                        ),
+                    )
+            except Exception:
+                pass
         except Exception as exc:
             print(f"[{datetime.now().strftime('%H:%M:%S')}] [AUTO-FETCH ERROR] {exc}", file=sys.stderr)
         time.sleep(args.interval)

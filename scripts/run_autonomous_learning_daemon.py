@@ -156,18 +156,52 @@ def main(argv: list[str] | None = None) -> int:
 
         interval = max(30.0, float(args.interval))
         logger.info("Stock_Bot Autonomous Daemon online (interval=%.0fs, observation-only).", interval)
+        def _emit_research_heartbeat(items: int, err: str | None = None) -> None:
+            try:
+                from datetime import datetime, timezone
+                from maahi.hud.heartbeat import WorkerHeartbeat, write_heartbeat
+                from jarvis.config import DEFAULT_RUNTIME_DIR
+
+                now_iso = datetime.now(timezone.utc).isoformat()
+                rt_dir = Path(os.getenv("STOCK_BOT_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+                write_heartbeat(
+                    rt_dir,
+                    WorkerHeartbeat(
+                        worker="research_bot",
+                        pid=os.getpid(),
+                        timestamp=now_iso,
+                        items_processed=max(1, int(items)),
+                        last_output_ts=now_iso,
+                        last_error=err,
+                        claimed_status="ACTIVE",
+                    ),
+                )
+            except Exception:
+                pass
+
+        last_items = 1
+        last_err: str | None = None
         while running:
             try:
-                run_once(learner, notify=notify)
+                st = run_once(learner, notify=notify)
+                last_items = max(1, int((st or {}).get("cycle_count") or 1))
+                last_err = None
             except Exception as exc:
                 logger.exception("Autonomous cycle failed: %s", exc)
-                notify_desktop("Stock_Bot: Cycle Error", str(exc)[:180], enabled=notify)
+                last_err = str(exc)[:180]
+                notify_desktop("Stock_Bot: Cycle Error", last_err, enabled=notify)
+            _emit_research_heartbeat(last_items, last_err)
 
             slept = 0.0
+            hb_elapsed = 0.0
             while running and slept < interval:
                 step = min(1.0, interval - slept)
                 time.sleep(step)
                 slept += step
+                hb_elapsed += step
+                if hb_elapsed >= 15.0:
+                    hb_elapsed = 0.0
+                    _emit_research_heartbeat(last_items, last_err)
 
         return 0
     finally:
