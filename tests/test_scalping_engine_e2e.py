@@ -143,6 +143,7 @@ def test_triple_barrier_purged_cv_and_2stage_latency():
     assert audit.total_folds >= 1
 
     predictor = train_scalping_predictor(df)
+    predictor.predict_tick(ticks[-2])  # Warm up sklearn/joblib predictors before measuring per-tick latency
     sig = predictor.predict_tick(ticks[-1])
     assert sig.latency_ms < 50.0
     assert sig.side in {"BUY", "SHORT", "NO_TRADE"}
