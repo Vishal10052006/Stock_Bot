@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21T09:15:07.659374+05:30",
+  "updated_at": "2026-12-22T09:15:07.988338+05:30",
   "active_block_id": 6,
   "active_block_status": "INITIALIZED_AWAITING_HOLDING_PERIOD",
   "active_block_details": {
@@ -618,6 +618,23 @@
       "preflight_passed": true,
       "preflight_blockers": [],
       "start_time": "2026-12-21T09:15:07.656779+05:30",
+      "end_time": null,
+      "received_bars": 0,
+      "expected_bars": 825,
+      "qualification_reason": "Active live observation started at market open",
+      "operator_action_required": null,
+      "retry_count": 0,
+      "max_retries": 3
+    },
+    "SESSION-20261222-STAGE-B": {
+      "session_id": "SESSION-20261222-STAGE-B",
+      "target_date": "2026-12-22",
+      "created_at": "2026-12-22T09:15:07.962117+05:30",
+      "lifecycle_state": "ACTIVE_OBSERVATION",
+      "qualification_status": "RUNNING",
+      "preflight_passed": true,
+      "preflight_blockers": [],
+      "start_time": "2026-12-22T09:15:07.987002+05:30",
       "end_time": null,
       "received_bars": 0,
       "expected_bars": 825,
