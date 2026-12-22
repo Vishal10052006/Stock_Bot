@@ -360,6 +360,18 @@ class TradeLifecycleService:
                 ):
                     continue
 
+                # Outlier / cross-symbol quote guard: reject >35% single-tick price jumps
+                ref_px = t.current_market_price if t.current_market_price > 0 else t.actual_entry_price
+                if current_price <= 0 or (ref_px > 0 and abs(current_price - ref_px) / ref_px > 0.35):
+                    logger.warning(
+                        "Ignoring anomalous price %.2f for %s (ref %.2f, trade %s) to prevent cross-symbol SL corruption.",
+                        current_price,
+                        sym_clean,
+                        ref_px,
+                        t.trade_id,
+                    )
+                    continue
+
                 # Compute holding duration and ignore historical/stale ticks older than trade entry
                 try:
                     entry_dt = datetime.fromisoformat(t.executed_at or t.accepted_at)
