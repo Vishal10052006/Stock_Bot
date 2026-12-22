@@ -7513,6 +7513,7 @@ async function loadFreqhubStrategyLab() {
 let paperFilterSymbol = "";
 let paperFilterSide = "ALL";
 let paperFilterStatus = "ALL";
+let _lastPaperAutoHydrateMs = 0;
 
 function renderPaper(v){
  const status = v.status || (v.execution_state === "IDLE" ? "UNAVAILABLE" : "READY");
@@ -7520,6 +7521,13 @@ function renderPaper(v){
  const execState = v.execution_state || "PAPER_ONLY";
  const authority = v.authority || "OBSERVATION_ONLY";
  const dataSource = v.data_source || (isUnavailable ? "NOT_CONNECTED" : "PAPER_RUNTIME");
+ if (isUnavailable && dataSource === "NOT_CONNECTED") {
+  const nowMs = Date.now();
+  if (nowMs - _lastPaperAutoHydrateMs > 3000) {
+   _lastPaperAutoHydrateMs = nowMs;
+   setTimeout(() => { if (typeof refreshPaperAccount === "function") refreshPaperAccount(); }, 50);
+  }
+ }
  const lastUpdated = v.timestamp || v.last_synced_at || "—";
  const initialCapital = v.initial_equity != null ? Number(v.initial_equity) : 100000.0;
  
@@ -8169,28 +8177,110 @@ async function loadAutoPaperTrades() {
      }).join("")
    : '<p class="muted">No active paper positions right now. Confirmed setups during live market hours auto-execute here.</p>';
 
-  const netPnlVal = Number(perfRes.net_pnl != null ? perfRes.net_pnl : (perfRes.net_realized_pnl || 0));
-  const netColor = netPnlVal >= 0 ? '#34d399' : '#f87171';
-  const winsCnt = closed.filter(t => Number(t.realized_pnl || 0) > 0).length;
-  const lossCnt = closed.filter(t => Number(t.realized_pnl || 0) < 0).length;
-  const flatCnt = closed.length - winsCnt - lossCnt;
-  const closedHtml = closed.slice(0, 50).map(t => {
-   const pnl = Number(t.realized_pnl || 0);
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  function tradeIstDate(t) {
+   const raw = t.exit_timestamp || t.accepted_at || '';
+   if (!raw) return '';
+   const d = new Date(raw);
+   if (isNaN(d.getTime())) return String(raw).slice(0, 10);
+   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  }
+  function tradeIstTime(t) {
+   const raw = t.exit_timestamp || t.accepted_at || '';
+   if (!raw) return '';
+   const d = new Date(raw);
+   if (isNaN(d.getTime())) return String(raw).replace('T', ' ').slice(0, 19);
+   return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function summarizeTrades(list) {
+   let pnl = 0, w = 0, l = 0, be = 0;
+   for (const t of list) {
+    const v = Number(t.realized_pnl != null ? t.realized_pnl : (t.net_pnl || 0));
+    pnl += v;
+    if (v > 0) w++;
+    else if (v < 0) l++;
+    else be++;
+   }
+   const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : '0';
+   return { count: list.length, pnl, w, l, be, wr };
+  }
+  function renderTradeRow(t) {
+   const pnl = Number(t.realized_pnl != null ? t.realized_pnl : (t.net_pnl || 0));
    const pnlColor = pnl > 0 ? '#34d399' : (pnl < 0 ? '#f87171' : '#94a3b8');
+   const dirColor = String(t.direction || '').toUpperCase() === 'LONG' ? '#38bdf8' : '#f59e0b';
    const entryPx = Number(t.actual_entry_price || 0).toFixed(2);
    const exitPx = t.exit_price != null ? Number(t.exit_price).toFixed(2) : '—';
-   const ts = String(t.exit_timestamp || t.accepted_at || '').replace('T', ' ').slice(0, 19);
-   return '<div class="row">' +
-    '<span><b>' + esc(t.symbol) + '</b> (' + esc(t.direction) + ') · ' + esc(t.current_trade_status) + ' · Entry ₹' + entryPx + ' → Exit ₹' + exitPx + (ts ? ' <span class="muted">(' + esc(ts) + ')</span>' : '') + '</span>' +
-    '<span style="color:' + pnlColor + ';font-weight:700;">₹' + pnl.toFixed(2) + '</span>' +
+   const qty = Number(t.actual_quantity || 0);
+   const ts = tradeIstTime(t);
+   return '<div class="row" style="padding:8px 10px;border-bottom:1px solid rgba(148,163,184,0.1);display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+    '<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+     '<b>' + esc(t.symbol) + '</b>' +
+     '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid ' + dirColor + ';color:' + dirColor + ';">' + esc(t.direction) + '</span>' +
+     '<span class="badge badge-muted" style="font-size:10px;">' + esc(t.current_trade_status) + '</span>' +
+     '<span style="font-size:12px;">Entry ₹' + entryPx + ' → Exit ₹' + exitPx + (qty ? ' · Qty ' + qty : '') + '</span>' +
+     (ts ? '<span class="muted" style="font-size:11px;">(' + esc(ts) + ' IST)</span>' : '') +
+    '</span>' +
+    '<span style="color:' + pnlColor + ';font-weight:800;font-family:ui-monospace,monospace;">' + (pnl >= 0 ? '+' : '') + '₹' + pnl.toFixed(2) + '</span>' +
+   '</div>';
+  }
+
+  const todayClosed = closed.filter(t => tradeIstDate(t) === todayIst);
+  const historyClosed = closed.filter(t => tradeIstDate(t) !== todayIst);
+  const todaySum = summarizeTrades(todayClosed);
+  const histSum = summarizeTrades(historyClosed);
+  const allNetPnl = Number(perfRes.net_pnl != null ? perfRes.net_pnl : (todaySum.pnl + histSum.pnl));
+  const todayColor = todaySum.pnl >= 0 ? '#34d399' : '#f87171';
+  const histColor = histSum.pnl >= 0 ? '#34d399' : '#f87171';
+  const allColor = allNetPnl >= 0 ? '#34d399' : '#f87171';
+
+  const todayBlockHtml =
+   '<div style="margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.28);background:rgba(15,23,42,0.75);">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">' +
+     '<div>' +
+      '<div style="font-size:13px;font-weight:800;color:#f8fafc;">📅 Today\'s Trades (' + esc(todayIst) + ' IST)</div>' +
+      '<div style="font-size:12px;margin-top:2px;">' +
+       'Trades: <b>' + todaySum.count + '</b> · Today\'s Net P&amp;L: <span style="color:' + todayColor + ';font-weight:800;">' + (todaySum.pnl >= 0 ? '+' : '') + '₹' + todaySum.pnl.toFixed(2) + '</span> · ' +
+       '<span class="muted">' + todaySum.w + 'W / ' + todaySum.l + 'L / ' + todaySum.be + 'BE (' + todaySum.wr + '% win)</span>' +
+      '</div>' +
+     '</div>' +
+     '<button type="button" class="btn" style="padding:4px 10px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;" onclick="learnFromPaperTrades(this)">Learn From Today\'s Trades</button>' +
+    '</div>' +
+    (todayClosed.length
+     ? '<div style="max-height:280px;overflow-y:auto;">' + todayClosed.map(renderTradeRow).join("") + '</div>'
+     : '<div class="muted" style="font-size:12px;padding:6px 0;">No closed paper trades yet today (' + esc(todayIst) + ' IST).</div>') +
+   '</div>';
+
+  const historyByDate = {};
+  for (const t of historyClosed) {
+   const d = tradeIstDate(t) || 'Unknown';
+   if (!historyByDate[d]) historyByDate[d] = [];
+   historyByDate[d].push(t);
+  }
+  const histDates = Object.keys(historyByDate).sort((a, b) => b.localeCompare(a));
+  const histGroupsHtml = histDates.map(d => {
+   const list = historyByDate[d];
+   const ds = summarizeTrades(list);
+   const dc = ds.pnl >= 0 ? '#34d399' : '#f87171';
+   return '<div style="margin-top:8px;border:1px solid rgba(148,163,184,0.16);border-radius:8px;background:rgba(10,14,21,0.65);">' +
+    '<div style="padding:7px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;">' +
+     '<span><b>' + esc(d) + '</b> · ' + ds.count + ' trades · <span class="muted">' + ds.w + 'W / ' + ds.l + 'L / ' + ds.be + 'BE</span></span>' +
+     '<span style="color:' + dc + ';font-weight:800;">' + (ds.pnl >= 0 ? '+' : '') + '₹' + ds.pnl.toFixed(2) + '</span>' +
+    '</div>' +
+    list.map(renderTradeRow).join("") +
    '</div>';
   }).join("");
 
+  const historyBlockHtml =
+   '<details style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.2);background:rgba(15,23,42,0.45);">' +
+    '<summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;font-weight:700;color:#cbd5e1;">' +
+     '<span>🗂️ Trade History — Previous Sessions (' + histSum.count + ' trades across ' + histDates.length + ' day(s))</span>' +
+     '<span>History Net P&amp;L: <span style="color:' + histColor + ';">' + (histSum.pnl >= 0 ? '+' : '') + '₹' + histSum.pnl.toFixed(2) + '</span> · All-Time (' + closed.length + '): <span style="color:' + allColor + ';">' + (allNetPnl >= 0 ? '+' : '') + '₹' + allNetPnl.toFixed(2) + '</span></span>' +
+    '</summary>' +
+    '<div style="max-height:360px;overflow-y:auto;margin-top:8px;">' + (histGroupsHtml || '<div class="muted" style="font-size:12px;">No previous session trades.</div>') + '</div>' +
+   '</details>';
+
   el.innerHTML = '<div style="margin-bottom:8px;"><b>Active Paper Positions (' + active.length + ')</b></div>' + activeHtml +
-   (closedHtml ? '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px 0;">' +
-    '<div><b>Recent Closed Paper Trades (' + closed.length + ')</b> · Net P&amp;L: <span style="color:' + netColor + ';font-weight:800;">₹' + netPnlVal.toFixed(2) + '</span> · <span class="muted">' + winsCnt + 'W / ' + lossCnt + 'L / ' + flatCnt + 'BE · Avg R: ' + Number(perfRes.average_r_multiple || 0).toFixed(2) + '</span></div>' +
-    '<button type="button" class="btn" style="padding:4px 10px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;" onclick="learnFromPaperTrades(this)">Learn From Today\'s Trades</button>' +
-   '</div><div style="max-height:360px;overflow-y:auto;">' + closedHtml + '</div>' : '');
+   todayBlockHtml + historyBlockHtml;
  } catch (e) {
   el.innerHTML = '<span class="warn">Unable to load paper trades: ' + esc(e.message || e) + '</span>';
  }

@@ -2195,12 +2195,15 @@ def build_market_dashboard(
     try:
         from trading.lifecycle.service import TradeLifecycleService
         lifecycle_svc = TradeLifecycleService()
-        if price is not None and price > 0:
+        market_sym = str(_get(market, "symbol") or "").strip().upper()
+        if price is not None and price > 0 and (not market_sym or market_sym == sym_clean):
             lifecycle_svc.update_price_and_evaluate(sym_clean, price, timestamp=candle_iso)
         for ms, mset in multi_trade_setups.items():
-            mp = mset.get("price")
-            if mp is not None and mp > 0 and ms != sym_clean:
-                lifecycle_svc.update_price_and_evaluate(ms, mp)
+            mp = mset.get("price") if isinstance(mset, Mapping) else None
+            ms_clean = str(ms).strip().upper()
+            mset_sym = str(mset.get("symbol") or ms_clean).strip().upper() if isinstance(mset, Mapping) else ms_clean
+            if mp is not None and mp > 0 and ms_clean != sym_clean and mset_sym == ms_clean:
+                lifecycle_svc.update_price_and_evaluate(ms_clean, mp)
         active_trades_list = [t.to_dict() for t in lifecycle_svc.get_active_trades()]
         trade_perf_dict = lifecycle_svc.get_performance_summary()
         closed_trades_list = [t.to_dict() for t in lifecycle_svc.get_closed_trades()]

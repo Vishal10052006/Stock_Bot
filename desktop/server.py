@@ -2506,6 +2506,56 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
                 if paper_payload is None:
                     paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
+                if paper_payload is None:
+                    try:
+                        l_svc = self._get_trade_lifecycle_service()
+                        if l_svc is not None:
+                            act = l_svc.get_active_trades() or []
+                            cls = l_svc.get_closed_trades() or []
+                            if act or cls:
+                                real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls)
+                                un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
+                                pos_list = [
+                                    {
+                                        "symbol": str(getattr(t, "symbol", "")),
+                                        "direction": str(getattr(t, "direction", "LONG")),
+                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                        "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                        "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
+                                        "target": float(getattr(t, "target_1", 0.0) or 0.0),
+                                        "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
+                                        "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
+                                    }
+                                    for t in act
+                                ]
+                                ord_list = [
+                                    {
+                                        "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
+                                        "symbol": str(getattr(t, "symbol", "")),
+                                        "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
+                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                        "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
+                                        "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                        "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
+                                    }
+                                    for t in (list(cls) + list(act))
+                                ]
+                                paper_payload = {
+                                    "status": "ACTIVE",
+                                    "execution_state": "PAPER_ONLY",
+                                    "reconciliation_state": "OBSERVED",
+                                    "data_source": "ACCEPTED_TRADES_JOURNAL",
+                                    "initial_equity": 100000.0,
+                                    "cash": 100000.0 + real_pnl,
+                                    "equity": 100000.0 + real_pnl + un_pnl,
+                                    "realized_pnl": real_pnl,
+                                    "unrealized_pnl": un_pnl,
+                                    "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
+                                    "positions": pos_list,
+                                    "orders": ord_list,
+                                }
+                    except Exception:
+                        pass
 
                 paper_state = build_paper_account(paper_payload)
                 res_dict = paper_state.as_dict()
@@ -3714,6 +3764,56 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
                 if paper_payload is None:
                     paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
+                if paper_payload is None:
+                    try:
+                        l_svc = self._get_trade_lifecycle_service()
+                        if l_svc is not None:
+                            act = l_svc.get_active_trades() or []
+                            cls = l_svc.get_closed_trades() or []
+                            if act or cls:
+                                real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls)
+                                un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
+                                pos_list = [
+                                    {
+                                        "symbol": str(getattr(t, "symbol", "")),
+                                        "direction": str(getattr(t, "direction", "LONG")),
+                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                        "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                        "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
+                                        "target": float(getattr(t, "target_1", 0.0) or 0.0),
+                                        "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
+                                        "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
+                                    }
+                                    for t in act
+                                ]
+                                ord_list = [
+                                    {
+                                        "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
+                                        "symbol": str(getattr(t, "symbol", "")),
+                                        "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
+                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                        "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
+                                        "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                        "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
+                                    }
+                                    for t in (list(cls) + list(act))
+                                ]
+                                paper_payload = {
+                                    "status": "ACTIVE",
+                                    "execution_state": "PAPER_ONLY",
+                                    "reconciliation_state": "OBSERVED",
+                                    "data_source": "ACCEPTED_TRADES_JOURNAL",
+                                    "initial_equity": 100000.0,
+                                    "cash": 100000.0 + real_pnl,
+                                    "equity": 100000.0 + real_pnl + un_pnl,
+                                    "realized_pnl": real_pnl,
+                                    "unrealized_pnl": un_pnl,
+                                    "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
+                                    "positions": pos_list,
+                                    "orders": ord_list,
+                                }
+                    except Exception:
+                        pass
 
                 paper_state = build_paper_account(paper_payload)
                 res_dict = paper_state.as_dict()
@@ -5560,6 +5660,14 @@ if __name__ == "__main__":
         except Exception as exc:
             print(f"Telegram interactive listener failed to start: {exc}")
 
+    try:
+        from trading.live_upstox_scalping_feed import start_live_upstox_scalping_feed
+
+        start_live_upstox_scalping_feed()
+        print("Upstox V3 Scalping & LOB Feed: ENABLED (background async boot)")
+    except Exception as exc:
+        print(f"Upstox V3 Scalping Feed failed to start: {exc}")
+
     print(f"Maahi Desktop Server running at http://{args.host}:{args.port}/")
     try:
         server.serve_forever()
@@ -5567,6 +5675,13 @@ if __name__ == "__main__":
         print("\nShutting down server...")
     finally:
         stop_accept_watcher.set()
+        try:
+            from trading.live_upstox_scalping_feed import _GLOBAL_SCALPING_FEED
+            if _GLOBAL_SCALPING_FEED is not None:
+                _GLOBAL_SCALPING_FEED.stop()
+                _GLOBAL_SCALPING_FEED.lob_logger.flush()
+        except Exception:
+            pass
         if telegram_poller is not None:
             telegram_poller.stop(timeout=2.0)
         autonomous_learner.stop_background_loop(timeout=5.0)

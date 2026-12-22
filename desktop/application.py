@@ -174,6 +174,59 @@ class DesktopApplication:
                         return content
                 except Exception:
                     pass
+
+        # Fallback: derive paper account state from TradeLifecycleService accepted_trades.jsonl
+        try:
+            from trading.lifecycle.service import TradeLifecycleService
+
+            l_svc = TradeLifecycleService()
+            act = l_svc.get_active_trades() or []
+            cls_trades = l_svc.get_closed_trades() or []
+            if act or cls_trades:
+                real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls_trades)
+                un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
+                pos_list = [
+                    {
+                        "symbol": str(getattr(t, "symbol", "")),
+                        "direction": str(getattr(t, "direction", "LONG")),
+                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                        "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
+                        "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
+                        "target": float(getattr(t, "target_1", 0.0) or 0.0),
+                        "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
+                        "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
+                    }
+                    for t in act
+                ]
+                ord_list = [
+                    {
+                        "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
+                        "symbol": str(getattr(t, "symbol", "")),
+                        "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
+                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                        "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
+                        "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
+                        "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
+                    }
+                    for t in (list(cls_trades) + list(act))
+                ]
+                return {
+                    "status": "ACTIVE",
+                    "execution_state": "PAPER_ONLY",
+                    "reconciliation_state": "OBSERVED",
+                    "data_source": "ACCEPTED_TRADES_JOURNAL",
+                    "initial_equity": 100_000.0,
+                    "cash": 100_000.0 + real_pnl,
+                    "equity": 100_000.0 + real_pnl + un_pnl,
+                    "realized_pnl": real_pnl,
+                    "unrealized_pnl": un_pnl,
+                    "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
+                    "positions": pos_list,
+                    "orders": ord_list,
+                    "session_id": sid,
+                }
+        except Exception:
+            pass
         return None
 
     def __init__(
