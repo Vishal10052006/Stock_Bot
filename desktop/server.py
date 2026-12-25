@@ -629,6 +629,134 @@ class DesktopHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def _handle_microstructure_ingest(self) -> None:
+        from trading.market_structure.microstructure_engine import (
+            DepthLevel,
+            NormalizedTick,
+            get_global_microstructure_registry,
+        )
+        payload = self._request_json() or {}
+        reg = get_global_microstructure_registry()
+        if "feeds" in payload:
+            count = reg.ingest_upstox_feed(payload)
+            self._send_json(200, {"ingested": count})
+            return
+        sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
+        bids = tuple(
+            DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
+            for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
+        )
+        asks = tuple(
+            DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
+            for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
+        )
+        tick = NormalizedTick(
+            symbol=sym,
+            timestamp_ms=int(payload.get("timestamp_ms") or 0),
+            ltp=float(payload.get("ltp") or 0.0),
+            ltq=float(payload.get("ltq") or 0.0),
+            vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
+            bids=bids,
+            asks=asks,
+        )
+        events = reg.ingest_tick(tick)
+        self._send_json(200, {"ingested": 1, "events": events})
+
+    def _handle_paper_account_view(self, req_session: str | None = None) -> None:
+        from desktop.read_models import build_paper_account
+        from desktop.snapshot_bridge import RuntimeSnapshotBridge
+
+        snap_data = None
+        if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
+            snap_data, _ = self.snapshot_bridge.read_snapshot()
+        elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
+            try:
+                snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
+            except Exception:
+                snap_data = None
+
+        eff_sid = req_session or (snap_data.get("session_id") if isinstance(snap_data, dict) else None) or "LOCAL-REVIEW"
+
+        pbridge = self._get_paper_bridge()
+        paper_payload = None
+        if pbridge is not None and getattr(pbridge, "session_id", "") == eff_sid:
+            paper_payload = pbridge.get_account_payload()
+        if paper_payload is None:
+            paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
+        if paper_payload is None:
+            paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
+        if paper_payload is None:
+            try:
+                l_svc = self._get_trade_lifecycle_service()
+                if l_svc is not None:
+                    act = l_svc.get_active_trades() or []
+                    cls = l_svc.get_closed_trades() or []
+                    if act or cls:
+                        real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls)
+                        un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
+                        pos_list = [
+                            {
+                                "symbol": str(getattr(t, "symbol", "")),
+                                "direction": str(getattr(t, "direction", "LONG")),
+                                "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
+                                "target": float(getattr(t, "target_1", 0.0) or 0.0),
+                                "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
+                                "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
+                            }
+                            for t in act
+                        ]
+                        ord_list = [
+                            {
+                                "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
+                                "symbol": str(getattr(t, "symbol", "")),
+                                "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
+                                "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
+                                "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
+                                "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
+                                "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
+                            }
+                            for t in (list(cls) + list(act))
+                        ]
+                        paper_payload = {
+                            "status": "ACTIVE",
+                            "execution_state": "PAPER_ONLY",
+                            "reconciliation_state": "OBSERVED",
+                            "data_source": "ACCEPTED_TRADES_JOURNAL",
+                            "initial_equity": 100000.0,
+                            "cash": 100000.0 + real_pnl,
+                            "equity": 100000.0 + real_pnl + un_pnl,
+                            "realized_pnl": real_pnl,
+                            "unrealized_pnl": un_pnl,
+                            "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
+                            "positions": pos_list,
+                            "orders": ord_list,
+                        }
+            except Exception:
+                pass
+
+        paper_state = build_paper_account(paper_payload)
+        res_dict = paper_state.as_dict()
+        try:
+            from desktop.read_models import build_paper_trading_evidence_workspace
+            res_dict["evidence"] = build_paper_trading_evidence_workspace(session_id=eff_sid)
+        except Exception:
+            pass
+        try:
+            from desktop.read_models import build_autonomous_workspace
+            eng = self._get_autonomous_engine()
+            notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
+            res_dict["autonomous"] = build_autonomous_workspace(
+                engine=eng,
+                paper_bridge=pbridge,
+                notification_store=notif_sink,
+                session_id=eff_sid,
+            )
+        except Exception:
+            pass
+        self._send_json(200, res_dict)
+
     def _build_live_snapshot_dict(self, *, symbol: str | None = None, timeframe: str | None = None) -> dict[str, Any]:
         """Build the complete live DesktopSnapshot across all 14+ views."""
         if not hasattr(self, "desktop_app") or self.desktop_app is None:
@@ -925,37 +1053,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/microstructure/ingest":
-                from trading.market_structure.microstructure_engine import (
-                    DepthLevel,
-                    NormalizedTick,
-                    get_global_microstructure_registry,
-                )
-                payload = self._request_json() or {}
-                reg = get_global_microstructure_registry()
-                if "feeds" in payload:
-                    count = reg.ingest_upstox_feed(payload)
-                    self._send_json(200, {"ingested": count})
-                    return
-                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
-                bids = tuple(
-                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
-                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
-                )
-                asks = tuple(
-                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
-                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
-                )
-                tick = NormalizedTick(
-                    symbol=sym,
-                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
-                    ltp=float(payload.get("ltp") or 0.0),
-                    ltq=float(payload.get("ltq") or 0.0),
-                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
-                    bids=bids,
-                    asks=asks,
-                )
-                events = reg.ingest_tick(tick)
-                self._send_json(200, {"ingested": 1, "events": events})
+                self._handle_microstructure_ingest()
                 return
 
             if route == "/api/market/pinned":
@@ -2481,102 +2579,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/paper":
-                from desktop.read_models import build_paper_account
-                from desktop.snapshot_bridge import RuntimeSnapshotBridge
                 query_params = parse_qs(parsed_url.query)
                 req_session = query_params.get("session_id", [None])[0]
-
-                snap_data = None
-                if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
-                    snap_data, _ = self.snapshot_bridge.read_snapshot()
-                elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
-                    try:
-                        snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
-                    except Exception:
-                        snap_data = None
-
-                eff_sid = req_session or (snap_data.get("session_id") if isinstance(snap_data, dict) else None) or "LOCAL-REVIEW"
-                
-                # Prefer paper review bridge if active for current session
-                pbridge = self._get_paper_bridge()
-                paper_payload = None
-                if pbridge is not None and getattr(pbridge, "session_id", "") == eff_sid:
-                    paper_payload = pbridge.get_account_payload()
-                if paper_payload is None:
-                    paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
-                if paper_payload is None:
-                    paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
-                if paper_payload is None:
-                    try:
-                        l_svc = self._get_trade_lifecycle_service()
-                        if l_svc is not None:
-                            act = l_svc.get_active_trades() or []
-                            cls = l_svc.get_closed_trades() or []
-                            if act or cls:
-                                real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls)
-                                un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
-                                pos_list = [
-                                    {
-                                        "symbol": str(getattr(t, "symbol", "")),
-                                        "direction": str(getattr(t, "direction", "LONG")),
-                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
-                                        "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
-                                        "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
-                                        "target": float(getattr(t, "target_1", 0.0) or 0.0),
-                                        "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
-                                        "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
-                                    }
-                                    for t in act
-                                ]
-                                ord_list = [
-                                    {
-                                        "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
-                                        "symbol": str(getattr(t, "symbol", "")),
-                                        "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
-                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
-                                        "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
-                                        "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
-                                        "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
-                                    }
-                                    for t in (list(cls) + list(act))
-                                ]
-                                paper_payload = {
-                                    "status": "ACTIVE",
-                                    "execution_state": "PAPER_ONLY",
-                                    "reconciliation_state": "OBSERVED",
-                                    "data_source": "ACCEPTED_TRADES_JOURNAL",
-                                    "initial_equity": 100000.0,
-                                    "cash": 100000.0 + real_pnl,
-                                    "equity": 100000.0 + real_pnl + un_pnl,
-                                    "realized_pnl": real_pnl,
-                                    "unrealized_pnl": un_pnl,
-                                    "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
-                                    "positions": pos_list,
-                                    "orders": ord_list,
-                                }
-                    except Exception:
-                        pass
-
-                paper_state = build_paper_account(paper_payload)
-                res_dict = paper_state.as_dict()
-                try:
-                    from desktop.read_models import build_paper_trading_evidence_workspace
-                    res_dict["evidence"] = build_paper_trading_evidence_workspace(session_id=eff_sid)
-                except Exception:
-                    pass
-                try:
-                    from desktop.read_models import build_autonomous_workspace
-                    eng = self._get_autonomous_engine()
-                    notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
-                    res_dict["autonomous"] = build_autonomous_workspace(
-                        engine=eng,
-                        paper_bridge=pbridge,
-                        notification_store=notif_sink,
-                        session_id=eff_sid,
-                    )
-                except Exception:
-                    pass
-                self._send_json(200, res_dict)
+                self._handle_paper_account_view(req_session=req_session)
                 return
 
             if route == "/api/paper/positions":
@@ -3328,37 +3333,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(403, {"error": str(exc)})
                 return
             if route == "/api/microstructure/ingest":
-                from trading.market_structure.microstructure_engine import (
-                    DepthLevel,
-                    NormalizedTick,
-                    get_global_microstructure_registry,
-                )
-                payload = self._request_json() or {}
-                reg = get_global_microstructure_registry()
-                if "feeds" in payload:
-                    count = reg.ingest_upstox_feed(payload)
-                    self._send_json(200, {"ingested": count})
-                    return
-                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
-                bids = tuple(
-                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
-                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
-                )
-                asks = tuple(
-                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
-                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
-                )
-                tick = NormalizedTick(
-                    symbol=sym,
-                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
-                    ltp=float(payload.get("ltp") or 0.0),
-                    ltq=float(payload.get("ltq") or 0.0),
-                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
-                    bids=bids,
-                    asks=asks,
-                )
-                events = reg.ingest_tick(tick)
-                self._send_json(200, {"ingested": 1, "events": events})
+                self._handle_microstructure_ingest()
                 return
 
             if route == "/api/market/pinned":
@@ -3744,97 +3719,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route in ("/api/paper/refresh", "/api/paper"):
-                from desktop.read_models import build_paper_account
-                from desktop.snapshot_bridge import RuntimeSnapshotBridge
-                snap_data = None
-                if self.snapshot_bridge is not None and hasattr(self.snapshot_bridge, "read_snapshot"):
-                    snap_data, _ = self.snapshot_bridge.read_snapshot()
-                elif self.snapshot_path is not None and Path(self.snapshot_path).exists():
-                    try:
-                        snap_data = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
-                    except Exception:
-                        snap_data = None
-
-                eff_sid = (snap_data.get("session_id") if isinstance(snap_data, dict) else None) or "LOCAL-REVIEW"
-                pbridge = self._get_paper_bridge()
-                paper_payload = None
-                if pbridge is not None and getattr(pbridge, "session_id", "") == eff_sid:
-                    paper_payload = pbridge.get_account_payload()
-                if paper_payload is None:
-                    paper_payload = RuntimeSnapshotBridge.extract_paper_payload(snap_data, session_id=eff_sid)
-                if paper_payload is None:
-                    paper_payload = self.desktop_app._load_runtime_paper(session_id=eff_sid)
-                if paper_payload is None:
-                    try:
-                        l_svc = self._get_trade_lifecycle_service()
-                        if l_svc is not None:
-                            act = l_svc.get_active_trades() or []
-                            cls = l_svc.get_closed_trades() or []
-                            if act or cls:
-                                real_pnl = sum(float(getattr(t, "net_pnl", 0.0) or 0.0) for t in cls)
-                                un_pnl = sum(float(getattr(t, "unrealized_pnl", 0.0) or 0.0) for t in act)
-                                pos_list = [
-                                    {
-                                        "symbol": str(getattr(t, "symbol", "")),
-                                        "direction": str(getattr(t, "direction", "LONG")),
-                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
-                                        "average_price": float(getattr(t, "actual_entry_price", 0.0) or 0.0),
-                                        "stop_loss": float(getattr(t, "stop_loss", 0.0) or 0.0),
-                                        "target": float(getattr(t, "target_1", 0.0) or 0.0),
-                                        "mark_price": float(getattr(t, "current_market_price", getattr(t, "actual_entry_price", 0.0)) or 0.0),
-                                        "unrealized_pnl": float(getattr(t, "unrealized_pnl", 0.0) or 0.0),
-                                    }
-                                    for t in act
-                                ]
-                                ord_list = [
-                                    {
-                                        "timestamp": str(getattr(t, "exit_timestamp", None) or getattr(t, "accepted_at", "")),
-                                        "symbol": str(getattr(t, "symbol", "")),
-                                        "side": "BUY" if str(getattr(t, "direction", "LONG")).upper() == "LONG" else "SELL",
-                                        "quantity": float(getattr(t, "actual_quantity", 0.0) or 0.0),
-                                        "status": "SQUARED_OFF" if str(getattr(t, "current_trade_status", "")).upper() == "CLOSED" else "FILLED",
-                                        "fill_price": float(getattr(t, "exit_price", None) or getattr(t, "actual_entry_price", 0.0) or 0.0),
-                                        "net_pnl": float(getattr(t, "net_pnl", 0.0) or 0.0),
-                                    }
-                                    for t in (list(cls) + list(act))
-                                ]
-                                paper_payload = {
-                                    "status": "ACTIVE",
-                                    "execution_state": "PAPER_ONLY",
-                                    "reconciliation_state": "OBSERVED",
-                                    "data_source": "ACCEPTED_TRADES_JOURNAL",
-                                    "initial_equity": 100000.0,
-                                    "cash": 100000.0 + real_pnl,
-                                    "equity": 100000.0 + real_pnl + un_pnl,
-                                    "realized_pnl": real_pnl,
-                                    "unrealized_pnl": un_pnl,
-                                    "gross_exposure": sum(p["quantity"] * p["average_price"] for p in pos_list),
-                                    "positions": pos_list,
-                                    "orders": ord_list,
-                                }
-                    except Exception:
-                        pass
-
-                paper_state = build_paper_account(paper_payload)
-                res_dict = paper_state.as_dict()
-                try:
-                    from desktop.read_models import build_paper_trading_evidence_workspace
-                    res_dict["evidence"] = build_paper_trading_evidence_workspace(session_id=eff_sid)
-                except Exception:
-                    pass
-                try:
-                    from desktop.read_models import build_autonomous_workspace
-                    eng = self._get_autonomous_engine()
-                    notif_sink = self.notification_sink or getattr(self.desktop_app, "notification_sink", None)
-                    res_dict["autonomous"] = build_autonomous_workspace(
-                        engine=eng,
-                        paper_bridge=pbridge,
-                        notification_store=notif_sink,
-                        session_id=eff_sid,
-                    )
-                except Exception:
-                    pass
-                self._send_json(200, res_dict)
+                self._handle_paper_account_view()
                 return
 
             if route == "/api/paper/candle":
@@ -5051,37 +4936,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/microstructure/ingest":
-                from trading.market_structure.microstructure_engine import (
-                    DepthLevel,
-                    NormalizedTick,
-                    get_global_microstructure_registry,
-                )
-                payload = self._request_json() or {}
-                reg = get_global_microstructure_registry()
-                if "feeds" in payload:
-                    count = reg.ingest_upstox_feed(payload)
-                    self._send_json(200, {"ingested": count})
-                    return
-                sym = str(payload.get("symbol") or "RELIANCE").strip().upper()
-                bids = tuple(
-                    DepthLevel(price=float(b["price"]), qty=float(b["qty"]), orders=int(b.get("orders", 0)))
-                    for b in (payload.get("bids") or []) if float(b.get("price", 0)) > 0 and float(b.get("qty", 0)) > 0
-                )
-                asks = tuple(
-                    DepthLevel(price=float(a["price"]), qty=float(a["qty"]), orders=int(a.get("orders", 0)))
-                    for a in (payload.get("asks") or []) if float(a.get("price", 0)) > 0 and float(a.get("qty", 0)) > 0
-                )
-                tick = NormalizedTick(
-                    symbol=sym,
-                    timestamp_ms=int(payload.get("timestamp_ms") or 0),
-                    ltp=float(payload.get("ltp") or 0.0),
-                    ltq=float(payload.get("ltq") or 0.0),
-                    vtt=float(payload["vtt"]) if payload.get("vtt") is not None else None,
-                    bids=bids,
-                    asks=asks,
-                )
-                events = reg.ingest_tick(tick)
-                self._send_json(200, {"ingested": 1, "events": events})
+                self._handle_microstructure_ingest()
                 return
 
             if route == "/api/market/pinned":

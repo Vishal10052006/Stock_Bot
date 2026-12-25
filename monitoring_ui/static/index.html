@@ -369,8 +369,25 @@
       let lwChart = null;
       let candleSeries = null;
       let vwapSeries = null;
+      let upper1sSeries = null;
+      let lower1sSeries = null;
       let upper2sSeries = null;
       let lower2sSeries = null;
+
+      const IST_OFFSET_SEC = 19800;
+      const istTimeFmt = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+
+      function toIstChartTime(candle, offsetSec = IST_OFFSET_SEC) {
+        if (candle && Number.isFinite(Number(candle.display_time_ist))) {
+          return Number(candle.display_time_ist);
+        }
+        return Number(candle.time) + Number(offsetSec || IST_OFFSET_SEC);
+      }
 
       function ensureLightweightChart() {
         if (lwChart || typeof window.LightweightCharts === "undefined") return Boolean(lwChart);
@@ -386,6 +403,8 @@
           wickUpColor: "#34d399", wickDownColor: "#f87171",
         });
         vwapSeries = lwChart.addSeries(window.LightweightCharts.LineSeries, { color: "#38bdf8", lineWidth: 2 });
+        upper1sSeries = lwChart.addSeries(window.LightweightCharts.LineSeries, { color: "#38bdf8", lineWidth: 1, lineStyle: 1 });
+        lower1sSeries = lwChart.addSeries(window.LightweightCharts.LineSeries, { color: "#38bdf8", lineWidth: 1, lineStyle: 1 });
         upper2sSeries = lwChart.addSeries(window.LightweightCharts.LineSeries, { color: "#fbbf24", lineWidth: 1, lineStyle: 2 });
         lower2sSeries = lwChart.addSeries(window.LightweightCharts.LineSeries, { color: "#fbbf24", lineWidth: 1, lineStyle: 2 });
         return true;
@@ -407,10 +426,10 @@
         const step = canvas.width / candles.length;
         candles.forEach((c, idx) => {
           const x = idx * step + step * 0.5;
-          const yHigh = canvas.height - ((c.high - minP) / span) * (canvas.height - 20) - 10;
-          const yLow = canvas.height - ((c.low - minP) / span) * (canvas.height - 20) - 10;
-          const yOpen = canvas.height - ((c.open - minP) / span) * (canvas.height - 20) - 10;
-          const yClose = canvas.height - ((c.close - minP) / span) * (canvas.height - 20) - 10;
+          const yHigh = canvas.height - ((c.high - minP) / span) * (canvas.height - 30) - 10;
+          const yLow = canvas.height - ((c.low - minP) / span) * (canvas.height - 30) - 10;
+          const yOpen = canvas.height - ((c.open - minP) / span) * (canvas.height - 30) - 10;
+          const yClose = canvas.height - ((c.close - minP) / span) * (canvas.height - 30) - 10;
           ctx.strokeStyle = c.close >= c.open ? "#34d399" : "#f87171";
           ctx.fillStyle = ctx.strokeStyle;
           ctx.beginPath();
@@ -419,6 +438,12 @@
           ctx.stroke();
           ctx.fillRect(x - Math.max(1, step * 0.28), Math.min(yOpen, yClose), Math.max(2, step * 0.56), Math.max(1, Math.abs(yClose - yOpen)));
         });
+        ctx.fillStyle = "#8b9bb4";
+        ctx.font = "11px monospace";
+        const firstLabel = istTimeFmt.format(new Date(candles[0].time * 1000)) + " IST";
+        const lastLabel = istTimeFmt.format(new Date(candles[candles.length - 1].time * 1000)) + " IST";
+        ctx.fillText(firstLabel, 8, canvas.height - 6);
+        ctx.fillText(lastLabel, Math.max(8, canvas.width - 78), canvas.height - 6);
       }
 
       async function loadCandles(symbol) {
@@ -432,12 +457,18 @@
           }
           const payload = await resp.json();
           const candles = payload.candles || [];
-          statusEl.textContent = `${symbol} · ${candles.length} bars (5m + causal VWAP)`;
+          const offsetSec = Number(payload.ist_offset_seconds ?? IST_OFFSET_SEC);
+          const rangeLabel = candles.length
+            ? `${istTimeFmt.format(new Date(candles[0].time * 1000))}–${istTimeFmt.format(new Date(candles[candles.length - 1].time * 1000))} IST`
+            : "0 bars";
+          statusEl.textContent = `${symbol} · ${candles.length} bars · ${rangeLabel} (5m + causal VWAP)`;
           if (ensureLightweightChart() && candleSeries) {
-            candleSeries.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
-            vwapSeries.setData(candles.filter((c) => c.vwap !== null).map((c) => ({ time: c.time, value: c.vwap })));
-            upper2sSeries.setData(candles.filter((c) => c.vwap_upper_2s !== null).map((c) => ({ time: c.time, value: c.vwap_upper_2s })));
-            lower2sSeries.setData(candles.filter((c) => c.vwap_lower_2s !== null).map((c) => ({ time: c.time, value: c.vwap_lower_2s })));
+            candleSeries.setData(candles.map((c) => ({ time: toIstChartTime(c, offsetSec), open: c.open, high: c.high, low: c.low, close: c.close })));
+            vwapSeries.setData(candles.filter((c) => c.vwap !== null).map((c) => ({ time: toIstChartTime(c, offsetSec), value: c.vwap })));
+            upper1sSeries.setData(candles.filter((c) => c.vwap_upper_1s !== null).map((c) => ({ time: toIstChartTime(c, offsetSec), value: c.vwap_upper_1s })));
+            lower1sSeries.setData(candles.filter((c) => c.vwap_lower_1s !== null).map((c) => ({ time: toIstChartTime(c, offsetSec), value: c.vwap_lower_1s })));
+            upper2sSeries.setData(candles.filter((c) => c.vwap_upper_2s !== null).map((c) => ({ time: toIstChartTime(c, offsetSec), value: c.vwap_upper_2s })));
+            lower2sSeries.setData(candles.filter((c) => c.vwap_lower_2s !== null).map((c) => ({ time: toIstChartTime(c, offsetSec), value: c.vwap_lower_2s })));
           } else {
             drawFallbackCanvas(candles);
           }

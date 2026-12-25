@@ -203,6 +203,15 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 .back-to-screener-btn{display:inline-flex;align-items:center;gap:6px;background:#181926;border:1px solid #2a2b3b;color:#ffd60a;padding:7px 14px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;transition:all 0.15s ease}
 .back-to-screener-btn:hover{background:#232536;border-color:#ffd60a}
 .custom-search-box{display:inline-flex;align-items:center;gap:6px}
+main.quant-monitor-active{padding:0;overflow:hidden;display:flex;flex-direction:column}
+main.quant-monitor-active > .view.active{display:flex;flex-direction:column;height:100%;min-height:0;flex:1 1 auto}
+.qm-embed-shell{display:flex;flex-direction:column;height:100%;min-height:0;flex:1 1 auto;background:#0b0f17}
+.qm-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 18px;background:#09090e;border-bottom:1px solid #222330;flex:0 0 auto}
+.qm-toolbar-left,.qm-toolbar-right{display:flex;align-items:center;gap:10px}
+.qm-frame-wrap{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
+.qm-iframe{width:100%;height:100%;border:0;display:block;background:#0b0f17}
+.qm-offline{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0b0f17;color:#e6edf7;z-index:2}
+.qm-offline.visible{display:flex}
 .custom-search-input{background:#090a10;border:1px solid #2a2b3b;color:#ffffff;padding:6px 12px;border-radius:6px;font-size:12px;outline:none;width:150px;text-transform:uppercase}
 .custom-search-input:focus{border-color:#ffd60a}
 .intel-tab-bar{display:flex;gap:8px;border-bottom:1px solid #1e202e;padding-bottom:10px;margin-bottom:14px;overflow-x:auto}
@@ -1669,8 +1678,9 @@ if(!snapshot.views) snapshot.views={};
 if(!snapshot.views.observation) snapshot.views.observation=DEFAULT.views.observation;
 if(!snapshot.views.workflow) snapshot.views.workflow=DEFAULT.views.workflow;
 if(!snapshot.views.microstructure) snapshot.views.microstructure=DEFAULT.views.microstructure;
+if(!snapshot.views["quant-monitor"]) snapshot.views["quant-monitor"]={status:"EMBEDDED",url:"http://127.0.0.1:8767"};
 if(!snapshot.views.chat) snapshot.views.chat={status:"READY",messages:[]};
-const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["microstructure","Order Flow & Heatmap"],["paper","Paper Trading"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
+const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["microstructure","Order Flow & Heatmap"],["quant-monitor","Quant Monitor (v2)"],["paper","Paper Trading"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
 const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
 
 function getInitialActiveView() {
@@ -8570,44 +8580,6 @@ const WF_ISO_LAYOUT = {
   post_market:     { x: 785, y: 565, w: 255, h: 145 },
   self_learning:   { x: 250, y: 560, w: 270, h: 150 }
  },
- branches: {
-  data_collecting: [
-   { x: 35,  y: 42,  w: 198, h: 66 },
-   { x: 35,  y: 128, w: 198, h: 66 },
-   { x: 35,  y: 214, w: 198, h: 66 },
-   { x: 285, y: 36,  w: 225, h: 66 }
-  ],
-  active_market: [
-   { x: 565,  y: 36,  w: 185, h: 66 },
-   { x: 770,  y: 36,  w: 185, h: 66 },
-   { x: 975,  y: 36,  w: 185, h: 66 },
-   { x: 1030, y: 130, w: 205, h: 66 },
-   { x: 1030, y: 220, w: 205, h: 66 },
-   { x: 1030, y: 310, w: 205, h: 66 },
-   { x: 795,  y: 382, w: 200, h: 66 },
-   { x: 570,  y: 382, w: 200, h: 66 }
-  ],
-  post_market: [
-   { x: 1090, y: 495, w: 210, h: 66 },
-   { x: 1090, y: 582, w: 210, h: 66 },
-   { x: 1090, y: 669, w: 210, h: 66 },
-   { x: 815,  y: 755, w: 215, h: 66 }
-  ],
-  self_learning: [
-   { x: 25,  y: 475, w: 198, h: 68 },
-   { x: 25,  y: 564, w: 198, h: 68 },
-   { x: 25,  y: 653, w: 198, h: 68 },
-   { x: 245, y: 760, w: 215, h: 68 },
-   { x: 485, y: 760, w: 225, h: 68 }
-  ]
- }
-};
-
-function fitWorkflowScale() {
- if (workflowState.userZoomed) return;
- const vp = document.getElementById("wf-stage-viewport");
- if (!vp) return;
- const w = vp.clientWidth || 1200;
  const h = vp.clientHeight || 620;
  const radZ = Math.abs(workflowState.rotZ || 0) * Math.PI / 180;
  const radX = Math.abs(workflowState.rotX || 0) * Math.PI / 180;
@@ -9592,8 +9564,70 @@ function render(id){
  if(id==="health") return renderSystemHealth(v);
  if(id==="notifications") return renderNotifications(v);
  if(id==="microstructure") return renderMicrostructureView(v);
+ if(id==="quant-monitor") return renderQuantMonitor(v);
  if(id==="chat") return renderMaahiChat(v);
  return '<div class="card">No view data.</div>';
+}
+
+function renderQuantMonitor(v) {
+ const url = (v && v.url) ? String(v.url) : "http://127.0.0.1:8767";
+ return '<section class="qm-embed-shell" aria-label="Quant Monitor v2 Workspace">' +
+  '<div class="qm-toolbar">' +
+   '<div class="qm-toolbar-left">' +
+    '<h2 style="margin:0;font-size:15px;">Quant Monitor (v2)</h2>' +
+    '<span class="badge badge-muted" id="qm-status-pill">CHECKING :8767…</span>' +
+   '</div>' +
+   '<div class="qm-toolbar-right">' +
+    '<button type="button" class="btn" id="qm-retry-btn">↻ Retry</button>' +
+    '<a class="btn btn-primary" href="' + esc(url) + '/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Open in New Tab ↗</a>' +
+   '</div>' +
+  '</div>' +
+  '<div class="qm-frame-wrap">' +
+   '<iframe id="qm-iframe" class="qm-iframe" src="' + esc(url) + '" title="STOCK_BOT Phase 7 Quant Monitor (v2)"></iframe>' +
+   '<div id="qm-offline-banner" class="qm-offline" role="status">' +
+    '<div class="badge badge-bad">PORT 8767 OFFLINE</div>' +
+    '<h3 style="margin:0;color:#ffffff;">Phase 7 Quant Monitor (port 8767) is not reachable</h3>' +
+    '<p class="muted" style="max-width:520px;font-size:13px;">Start the background user service or run Uvicorn cleanly to stream live FastAPI telemetry, WebSocket charts, and self-learning state.</p>' +
+    '<pre style="max-width:640px;margin:4px 0;">systemctl --user enable --now stock-bot-monitor-ui.service</pre>' +
+    '<div style="display:flex;gap:10px;margin-top:6px;">' +
+     '<button type="button" class="btn btn-primary" id="qm-offline-retry-btn">↻ Retry Port 8767</button>' +
+     '<a class="btn" href="' + esc(url) + '/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Open in New Tab ↗</a>' +
+    '</div>' +
+   '</div>' +
+  '</div>' +
+ '</section>';
+}
+
+async function probeQuantMonitorHealth(forceReloadFrame) {
+ const pill = document.getElementById("qm-status-pill");
+ const offlineEl = document.getElementById("qm-offline-banner");
+ const frame = document.getElementById("qm-iframe");
+ if (!pill || !offlineEl || !frame) return;
+ try {
+  const signal = (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function")
+   ? AbortSignal.timeout(2500)
+   : undefined;
+  const resp = await fetch("http://127.0.0.1:8767/api/v2/state", { signal });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  pill.className = "badge badge-ok";
+  pill.textContent = "PORT 8767 · ONLINE";
+  offlineEl.classList.remove("visible");
+  if (forceReloadFrame) {
+   frame.src = "http://127.0.0.1:8767/?t=" + Date.now();
+  }
+ } catch (err) {
+  pill.className = "badge badge-bad";
+  pill.textContent = "PORT 8767 · OFFLINE";
+  offlineEl.classList.add("visible");
+ }
+}
+
+function initQuantMonitorView() {
+ const retryBtn = document.getElementById("qm-retry-btn");
+ const offlineRetryBtn = document.getElementById("qm-offline-retry-btn");
+ if (retryBtn) retryBtn.addEventListener("click", () => probeQuantMonitorHealth(true));
+ if (offlineRetryBtn) offlineRetryBtn.addEventListener("click", () => probeQuantMonitorHealth(true));
+ probeQuantMonitorHealth(false);
 }
 
 const msState = {
@@ -12954,12 +12988,18 @@ function select(id){
   }
  } catch(e){}
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.id===id));
- main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>';
+ main.classList.toggle("quant-monitor-active", id === "quant-monitor");
+ if(id==="quant-monitor"){
+  main.innerHTML='<div class="view active">'+render(id)+'</div>';
+ }else{
+  main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>';
+ }
  if(RefreshManager && RefreshManager.lastViewData) {
   RefreshManager.lastViewData[id] = JSON.stringify((snapshot.views||{})[id] || {});
  }
  if(id==="observation") setTimeout(loadObservationData,50);
  if(id==="workflow") setTimeout(function(){ loadWorkflowData(); drawWorkflowConnectors(); }, 30);
+ if(id==="quant-monitor") setTimeout(initQuantMonitorView, 20);
  if(id==="replay"){
   setTimeout(loadReplaySessions,50);
   if((snapshot.views.replay||{}).status === "PLAYING" && !replayTimer) startReplayTimer();
@@ -13986,7 +14026,7 @@ async function refreshSnapshot(){
    const tlInput=document.getElementById("tl-query-input");
    const paperInput=document.getElementById("paper-search-sym");
    const isTyping=(inp&&document.activeElement===inp)||(revNote&&document.activeElement===revNote)||(tlInput&&document.activeElement===tlInput)||(paperInput&&document.activeElement===paperInput);
-   if(!isTyping && active !== "timeline" && active !== "chat"){
+   if(!isTyping && active !== "timeline" && active !== "chat" && active !== "quant-monitor"){
     const cur=active;
     if(names.some(x=>x[0]===cur)){
      if (cur === "market" && document.getElementById("market-dashboard-view")) {

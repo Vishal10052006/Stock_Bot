@@ -84,11 +84,16 @@ def test_fastapi_ui_state_candles_ws_and_control_overrides(tmp_path: Path) -> No
     app, mgr, _adwin, _shadow = _make_test_app(tmp_path)
     client = TestClient(app)
 
-    # 1. Index HTML serves dark/light responsive UI + LightweightCharts v5 script
+    # 1. Index HTML serves dark/light responsive UI + LightweightCharts v5 + IST + frame-ancestors
     r_idx = client.get("/")
     assert r_idx.status_code == 200
     assert "LightweightCharts" in r_idx.text
     assert 'name="color-scheme"' in r_idx.text
+    assert "IST_OFFSET_SEC = 19800" in r_idx.text
+    assert "Asia/Kolkata" in r_idx.text
+    assert "x-frame-options" not in {k.lower() for k in r_idx.headers.keys()}
+    csp = r_idx.headers.get("content-security-policy", "")
+    assert "frame-ancestors 'self' http://127.0.0.1:8766 http://localhost:8766" in csp
 
     # 2. /api/v2/state reports unified telemetry & Mar 1, 2026 cost truth
     r_state = client.get("/api/v2/state")
@@ -101,16 +106,33 @@ def test_fastapi_ui_state_candles_ws_and_control_overrides(tmp_path: Path) -> No
     assert payload["self_learning"]["adwin"]["status"] == "DORMANT_INSUFFICIENT_TRADES"
     assert payload["risk_and_compliance"]["paper_certification"]["progress_label"] == "0 / 20"
 
-    # 3. /api/v2/candles/{symbol} joins real 5m OHLCV + causal VWAP bands
+    # 3. /api/v2/candles/{symbol} joins real 5m OHLCV + causal VWAP bands + IST chart offset
     r_candles = client.get("/api/v2/candles/RELIANCE?limit=50")
     assert r_candles.status_code == 200
     cdata = r_candles.json()
     assert cdata["symbol"] == "RELIANCE"
+    assert cdata["timezone"] == "Asia/Kolkata"
+    assert cdata["ist_offset_seconds"] == 19800
     assert cdata["count"] == 50
     first_bar = cdata["candles"][0]
     assert isinstance(first_bar["time"], int)
+    assert first_bar["display_time_ist"] == first_bar["time"] + 19800
+    # Verify display_time_ist UTC wall-clock matches time_ist (IST +05:30)
+    from datetime import timezone as _tz
+    dt_disp = datetime.fromtimestamp(first_bar["display_time_ist"], tz=_tz.utc)
+    dt_ist = datetime.fromisoformat(first_bar["time_ist"])
+    assert (dt_disp.hour, dt_disp.minute) == (dt_ist.hour, dt_ist.minute)
     assert first_bar["vwap"] is not None
     assert "vwap_upper_2s" in first_bar
+
+    # 3b. Verify systemd monitor UI unit & unified start_all.sh launcher wiring
+    unit_text = Path("systemd/stock-bot-monitor-ui.service").read_text(encoding="utf-8")
+    assert "monitoring_ui.app:app --host 127.0.0.1 --port 8767" in unit_text
+    assert "MemoryMax=512M" in unit_text
+    assert "STOCK_BOT_LIVE_BROKER_ENABLED=false" in unit_text
+    assert "OMP_NUM_THREADS=1" in unit_text
+    start_sh = Path("start_all.sh").read_text(encoding="utf-8")
+    assert "monitoring_ui.app:app" in start_sh and "MONITOR_PORT" in start_sh
 
     # 4. Control overrides: HOLD -> runner mode, EXIT NOW -> close, KILL SWITCH -> flatten & halt
     t_ms = int(datetime(2026, 12, 24, 10, 15, tzinfo=IST).timestamp() * 1000)

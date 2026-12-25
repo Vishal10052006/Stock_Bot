@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 import pandas as pd
 import polars as pl
@@ -105,6 +106,28 @@ def create_app(
         version="2.0.0",
         description="Institutional intraday execution, risk, Edge Gate, and shadow self-learning desk.",
     )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://127.0.0.1:8766",
+            "http://localhost:8766",
+            "http://127.0.0.1:8767",
+            "http://localhost:8767",
+        ],
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def _frame_ancestors_header(request: Request, call_next: Any):  # type: ignore[no-untyped-def]
+        response = await call_next(request)
+        if "x-frame-options" in response.headers:
+            del response.headers["x-frame-options"]
+        response.headers["Content-Security-Policy"] = (
+            "frame-ancestors 'self' http://127.0.0.1:8766 http://localhost:8766"
+        )
+        return response
 
     resolved_candles = Path(candles_path)
     resolved_p4 = Path(phase4_summary_path)
@@ -277,14 +300,17 @@ def create_app(
         for col in vb.columns:
             pdf[col] = vb[col].to_numpy()
 
+        ist_offset_sec = 19800
         records: list[dict[str, Any]] = []
         for row in pdf.itertuples(index=False):
             ts_ist = pd.Timestamp(row.timestamp).tz_convert(IST)
-            # TradingView Lightweight Charts expects unique integer UNIX epoch seconds
+            # Keep true UTC Unix epoch seconds in ``time`` alongside shifted ``display_time_ist``
+            # (+19800s) so Lightweight Charts renders exact IST (09:15-15:30) cleanly.
             epoch_s = int(ts_ist.timestamp())
             records.append(
                 {
                     "time": epoch_s,
+                    "display_time_ist": epoch_s + ist_offset_sec,
                     "time_ist": ts_ist.isoformat(),
                     "open": round(float(row.open), 2),
                     "high": round(float(row.high), 2),
@@ -303,6 +329,8 @@ def create_app(
             {
                 "symbol": sym,
                 "timeframe": "5m",
+                "timezone": "Asia/Kolkata",
+                "ist_offset_seconds": ist_offset_sec,
                 "count": len(records),
                 "candles": records,
             }

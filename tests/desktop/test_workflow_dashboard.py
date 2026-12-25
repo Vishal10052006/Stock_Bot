@@ -394,6 +394,17 @@ def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path, monkeypa
             assert "wf-path-flow" in html
             assert "drawWorkflowConnectors" in html
             assert "LIVE BROKER: LOCKED" in html
+            assert "Quant Monitor (v2)" in html
+            assert '["quant-monitor","Quant Monitor (v2)"]' in html
+            assert "http://127.0.0.1:8767" in html
+            assert "Open in New Tab" in html
+            assert "quant-monitor-active" in html
+            assert "qm-offline-banner" in html
+
+        with urlopen(f"http://127.0.0.1:{port}/api/paper") as resp:
+            assert resp.status == 200
+            paper_json = json.loads(resp.read().decode("utf-8"))
+            assert "status" in paper_json
     finally:
         server.shutdown()
         server.server_close()

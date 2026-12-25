@@ -6,6 +6,7 @@ cd "$SCRIPT_DIR"
 
 PORT="${1:-8766}"
 INTERVAL="${2:-5.0}"
+MONITOR_PORT="${3:-8767}"
 
 if [ -f ".venv/bin/python" ]; then
     PYTHON_BIN=".venv/bin/python"
@@ -17,8 +18,9 @@ echo "=========================================================="
 echo "  STOCK_BOT MAAHI — UNIFIED FULL-SYSTEM LAUNCHER"
 echo "=========================================================="
 echo "Safety: STOCK_BOT_LIVE_BROKER_ENABLED=false (OBSERVATION ONLY)"
-echo "Port  : $PORT"
-echo "Feed  : Every ${INTERVAL}s cadence"
+echo "Desktop Port : $PORT"
+echo "Monitor Port : $MONITOR_PORT"
+echo "Feed         : Every ${INTERVAL}s cadence"
 echo "=========================================================="
 
 # 1. Run Preflight Safety Diagnostics (Observation / Paper mode)
@@ -44,6 +46,9 @@ cleanup() {
     if [ -n "$PUB_PID" ] && kill -0 "$PUB_PID" 2>/dev/null; then
         kill "$PUB_PID" 2>/dev/null || true
     fi
+    if [ -n "$MONITOR_PID" ] && kill -0 "$MONITOR_PID" 2>/dev/null; then
+        kill "$MONITOR_PID" 2>/dev/null || true
+    fi
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         kill "$SERVER_PID" 2>/dev/null || true
     fi
@@ -54,7 +59,19 @@ cleanup() {
 
 trap cleanup SIGINT SIGTERM EXIT
 
-# 2. Start Live Snapshot Publisher in Background
+# 2. Start or Verify Phase 7 Quant Monitoring UI (Port $MONITOR_PORT)
+MONITOR_PID=""
+if "$PYTHON_BIN" -c "import socket, sys; s = socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=0.5); s.close()" "$MONITOR_PORT" 2>/dev/null; then
+    echo "Phase 7 Quant Monitor already online on http://127.0.0.1:$MONITOR_PORT (reusing existing instance)"
+else
+    echo "Launching Phase 7 Quant Monitor on http://127.0.0.1:$MONITOR_PORT..."
+    PYTHONPATH=. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 STOCK_BOT_LIVE_BROKER_ENABLED=false \
+        "$PYTHON_BIN" -m uvicorn monitoring_ui.app:app --host 127.0.0.1 --port "$MONITOR_PORT" &
+    MONITOR_PID=$!
+    sleep 1
+fi
+
+# 3. Start Live Snapshot Publisher in Background
 echo "Launching Live Snapshot Publisher (Upstox Feed)..."
 "$PYTHON_BIN" scripts/publish_live_review_snapshot.py --continuous --interval "$INTERVAL" &
 PUB_PID=$!
@@ -74,7 +91,8 @@ fi
 echo ""
 echo "=========================================================="
 echo " STOCK_BOT MAAHI is ONLINE and STREAMING LIVE DATA"
-echo " Dashboard UI: http://127.0.0.1:$PORT/"
+echo " Desktop UI   : http://127.0.0.1:$PORT/"
+echo " Quant Monitor: http://127.0.0.1:$PORT/#quant-monitor (via :$MONITOR_PORT)"
 echo " Press Ctrl+C to cleanly stop all services."
 echo "=========================================================="
 
