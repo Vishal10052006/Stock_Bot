@@ -1544,6 +1544,7 @@ def run_validation(
                 "max_year_profit_share": run.max_year_profit_share,
                 "beats_coin_toss": run.beats_coin_toss,
                 "is_benchmark_only": run.is_benchmark_only,
+                "dataset_sha256": ds_hash,
                 "status": gate_verdict.state.value,
                 "decision": gate_verdict.decision,
             },
@@ -1600,6 +1601,7 @@ def run_phase2_validation(
     null_replications: int | None = None,
     param_perturbation_variants: Sequence[Mapping[str, Any]] | None = None,
     is_benchmark_only: bool | None = None,
+    dataset_hash_override: str | None = None,
     force: bool = True,
     allow_internal_gaps: bool = False,
 ) -> tuple[ValidationRun, EdgeStatus]:
@@ -1659,6 +1661,7 @@ def run_phase2_validation(
         train_ratio=train_ratio,
         force=force,
         allow_internal_gaps=allow_internal_gaps,
+        dataset_hash_override=dataset_hash_override,
         sizing_policy=sizing_policy,
         advisory_position_cap_fraction=advisory_position_cap_fraction,
         advisory_max_concurrent_positions=advisory_max_concurrent_positions,
