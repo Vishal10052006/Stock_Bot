@@ -730,6 +730,7 @@ class DailyObservationScheduler:
         ml_decision_accounting: Mapping[str, Any] | None = None,
         rejected_tick_count_by_reason: Mapping[str, int] | None = None,
         raw_accepted_tick_count: int | None = None,
+        lob_tick_count: int | None = None,
     ) -> dict[str, Any]:
         """Persist structured real-time observability telemetry to daily_observation_telemetry.json."""
         if expected_bars is None:
@@ -771,6 +772,8 @@ class DailyObservationScheduler:
             "max_ms": None,
         }
 
+        raw_ticks_val = self._loop_tick_count if raw_accepted_tick_count is None else raw_accepted_tick_count
+        lob_ticks_val = max(0, int(lob_tick_count or 0))
         payload = {
             "pid": os.getpid() if self._is_locked else None,
             "session_id": session_id,
@@ -781,8 +784,9 @@ class DailyObservationScheduler:
             "last_transport_heartbeat": (self._last_heartbeat_time or now).isoformat(),
             "last_tick_timestamp": self._last_tick_time.isoformat() if self._last_tick_time else now.isoformat(),
             "symbol_freshness": dict(symbol_freshness or self._get_symbol_freshness_snapshot(now)),
-            "tick_count": self._loop_tick_count if raw_accepted_tick_count is None else raw_accepted_tick_count,
-            "raw_accepted_tick_count": self._loop_tick_count if raw_accepted_tick_count is None else raw_accepted_tick_count,
+            "tick_count": max(int(raw_ticks_val), lob_ticks_val),
+            "raw_accepted_tick_count": raw_ticks_val,
+            "lob_tick_count": lob_ticks_val,
             "rejected_tick_count_by_reason": dict(rejected_tick_count_by_reason or {}),
             "received_bars": received_bars,
             "expected_bars": expected_bars,
@@ -1579,10 +1583,11 @@ class DailyObservationScheduler:
 
         # 4. Live / Pipeline Observation Mode
         feed = None
+        sub_symbols = list(self.universe)
         if self.feed_factory is not None:
             feed = self.feed_factory()
             if hasattr(feed, "subscribe"):
-                feed.subscribe(self.universe)
+                feed.subscribe(sub_symbols)
         else:
             try:
                 from trading.observation.universe import get_context_instrument_map
@@ -1655,7 +1660,10 @@ class DailyObservationScheduler:
                             receipt_dt=receipt_dt,
                             protobuf_module=MarketDataFeedV3_pb2,
                         )
-                        self._loop_tick_count = self.active_pipeline.accepted_tick_count
+                        self._loop_tick_count = max(
+                            self.active_pipeline.accepted_tick_count,
+                            int(getattr(self.active_pipeline, "_lob_enqueued_tick_count", 0) or 0),
+                        )
                         self._last_tick_time = now
                     except Exception as exc:
                         is_timeout = isinstance(exc, TimeoutError) or "timed out" in str(exc).lower()
@@ -1675,7 +1683,7 @@ class DailyObservationScheduler:
                                     self.active_pipeline.continuity_tracker.record_reconnection(
                                         self.clock.now(timezone.utc).isoformat()
                                     )
-                                    feed.subscribe(self.universe)
+                                    feed.subscribe(sub_symbols)
                                     ws = getattr(feed, "_ws", None)
                                 else:
                                     logger.warning("Reconnection attempt failed for session %s; will retry in next loop tick", s_id)
@@ -1694,7 +1702,7 @@ class DailyObservationScheduler:
                                 self.active_pipeline.continuity_tracker.record_reconnection(
                                     self.clock.now(timezone.utc).isoformat()
                                 )
-                                feed.subscribe(self.universe)
+                                feed.subscribe(sub_symbols)
                                 ws = getattr(feed, "_ws", None)
                                 logger.info("Successfully reconnected feed for session %s", s_id)
                         except Exception as rec_err:
@@ -1718,6 +1726,7 @@ class DailyObservationScheduler:
                     ml_decision_accounting=pipe_snap.get("ml_decision_accounting"),
                     rejected_tick_count_by_reason=pipe_snap["rejected_tick_count_by_reason"],
                     raw_accepted_tick_count=pipe_snap["raw_accepted_tick_count"],
+                    lob_tick_count=pipe_snap.get("lob_tick_count", 0),
                 )
                 active_rec = self.session_scheduler._sessions.get(s_id)
                 self._persist_daemon_status(
@@ -1725,6 +1734,12 @@ class DailyObservationScheduler:
                     active_session=active_rec.as_dict() if active_rec is not None else None,
                 )
         finally:
+            try:
+                from prediction_engine.lob_logger import get_global_lob_logger
+
+                get_global_lob_logger().flush()
+            except Exception:
+                pass
             if feed is not None:
                 try:
                     feed._stopping = True
@@ -1966,6 +1981,7 @@ class DailyObservationScheduler:
                 candidate_signal_accounting=pipe_snap["candidate_signal_accounting"],
                 rejected_tick_count_by_reason=pipe_snap["rejected_tick_count_by_reason"],
                 raw_accepted_tick_count=pipe_snap["raw_accepted_tick_count"],
+                lob_tick_count=pipe_snap.get("lob_tick_count", 0),
             )
         else:
             disk_counts = {s: 0 for s in self.universe}

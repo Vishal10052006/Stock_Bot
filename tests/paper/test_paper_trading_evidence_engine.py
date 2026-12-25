@@ -339,8 +339,8 @@ class TestTradeAndPortfolioReconciliation:
             "requested_entry_price": 1000.0,
             "requested_exit_price": 1000.0,
             "gross_pnl": 0.0,
-            "net_pnl": -182.45,
-            "total_friction": 182.45,
+            "net_pnl": -182.68,
+            "total_friction": 182.68,
             "entry_time": "2026-10-31T09:30:00+00:00",
             "exit_time": "2026-10-31T10:00:00+00:00",
         }
@@ -348,14 +348,14 @@ class TestTradeAndPortfolioReconciliation:
         assert rec.reconciliation_status == ReconciliationStatus.RECONCILED
         assert rec.brokerage == 40.00
         assert rec.stt == 25.00
-        assert rec.exchange_charges == 5.94
+        assert rec.exchange_charges == 6.14
         assert rec.sebi_charges == 0.20
         assert rec.stamp_duty == 3.00
-        assert round(rec.gst, 2) == 8.31
-        assert rec.total_statutory_fees == 82.45
+        assert round(rec.gst, 2) == 8.34
+        assert rec.total_statutory_fees == 82.68
         assert rec.slippage_cost == 100.00
-        assert rec.total_friction == 182.45
-        assert rec.net_pnl == -182.45
+        assert rec.total_friction == 182.68
+        assert rec.net_pnl == -182.68
 
     def test_reconciliation_fails_closed_on_accounting_discrepancy(self):
         rec_engine = PaperReconciliationEngine()

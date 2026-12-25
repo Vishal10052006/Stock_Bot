@@ -35,6 +35,18 @@ class BacktestReport:
             for key, value in data.items()
         }
 
+    def format_cost_summary(self) -> str:
+        """Render a concise single-line backtest cost summary including breakeven_gross_bps."""
+        cs = self.metrics.cost_summary or {}
+        return (
+            f"profile={cs.get('profile', 'unknown')} "
+            f"slippage_source={cs.get('slippage_source', 'unknown')} "
+            f"breakeven_gross_bps={float(cs.get('breakeven_gross_bps', 0.0)):.2f} "
+            f"fees={self.metrics.total_fees:.2f} "
+            f"slippage={self.metrics.total_slippage:.2f} "
+            f"net_pnl={self.metrics.net_pnl:.2f}"
+        )
+
     @staticmethod
     def _json_safe(value: Any) -> Any:
         """Convert non-finite floating-point values to null-compatible None."""
@@ -61,10 +73,11 @@ def build_report(
         raise TypeError("result must be a BacktestResult")
 
     metrics = calculate_metrics(result.outcomes)
-
-    return BacktestReport(
+    report = BacktestReport(
         metrics=metrics,
         step_count=len(result.steps),
         order_count=len(result.orders),
         completed_trade_count=result.completed_trades,
     )
+    print(f"[BacktestCostSummary] {report.format_cost_summary()}")
+    return report

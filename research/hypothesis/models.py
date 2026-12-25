@@ -267,6 +267,12 @@ class StrategyHypothesis:
     updated_at: str = ""
     evaluation_result: HypothesisEvaluationResult | None = None
     revision_history: tuple[HypothesisRevision, ...] = ()
+    universe: tuple[str, ...] = ()
+    cost_preset: str = "navia_intraday_equity"
+    slippage_tier: str = "high"
+    signal_spec: dict[str, Any] = field(default_factory=dict)
+    pass_thresholds: dict[str, Any] = field(default_factory=dict)
+    experiment_family: str = "ohlcv_v1"
 
     def __post_init__(self) -> None:
         for req in (
@@ -324,11 +330,23 @@ class StrategyHypothesis:
             "required_features": sorted(self.required_features),
             "decision_timestamp": self.decision_timestamp,
         }
+        if self.signal_spec:
+            payload["signal_spec"] = dict(self.signal_spec)
+        if self.universe:
+            payload["universe"] = list(self.universe)
+        if self.pass_thresholds:
+            payload["pass_thresholds"] = dict(self.pass_thresholds)
+        if self.cost_preset != "navia_intraday_equity":
+            payload["cost_preset"] = self.cost_preset
+        if self.slippage_tier != "high":
+            payload["slippage_tier"] = self.slippage_tier
+        if self.experiment_family != "ohlcv_v1":
+            payload["experiment_family"] = self.experiment_family
         encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "hypothesis_id": self.hypothesis_id,
             "version": self.version,
             "title": self.title,
@@ -356,6 +374,15 @@ class StrategyHypothesis:
             "revision_history": [r.to_dict() for r in self.revision_history],
             "fingerprint": self.fingerprint(),
         }
+        if self.universe:
+            data["universe"] = list(self.universe)
+        if self.cost_preset != "navia_intraday_equity" or self.signal_spec or self.pass_thresholds:
+            data["cost_preset"] = self.cost_preset
+            data["slippage_tier"] = self.slippage_tier
+            data["signal_spec"] = dict(self.signal_spec)
+            data["pass_thresholds"] = dict(self.pass_thresholds)
+            data["experiment_family"] = self.experiment_family
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> StrategyHypothesis:
@@ -397,4 +424,10 @@ class StrategyHypothesis:
             updated_at=str(data.get("updated_at", "")),
             evaluation_result=eval_res,
             revision_history=revisions,
+            universe=tuple(str(u).strip().upper() for u in data.get("universe", ()) if str(u).strip()),
+            cost_preset=str(data.get("cost_preset", "navia_intraday_equity")),
+            slippage_tier=str(data.get("slippage_tier", "high")),
+            signal_spec=dict(data.get("signal_spec") or {}),
+            pass_thresholds=dict(data.get("pass_thresholds") or {}),
+            experiment_family=str(data.get("experiment_family", "ohlcv_v1")),
         )

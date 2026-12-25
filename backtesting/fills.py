@@ -137,6 +137,40 @@ class FillConfig:
         """Load the default versioned NSE intraday slippage config."""
         return cls.from_json(_DEFAULT_SLIPPAGE_CONFIG_PATH)
 
+    @classmethod
+    def from_conservative_tier(
+        cls,
+        *,
+        tier: str = "high",
+        notional_inr: float = 100_000.0,
+        time_bucket_30m: str = "12:00-12:30",
+        open_close_multiplier: float = 1.5,
+    ) -> "FillConfig":
+        """Bridge Phase 1 CONSERVATIVE_FALLBACK_LIQUIDITY_TIER slippage into FillConfig."""
+        from backtesting.slippage import estimate_slippage
+
+        quote = estimate_slippage(
+            symbol="NIFTY50_PROXY",
+            time_bucket_30m=time_bucket_30m,
+            notional=notional_inr,
+            side="BUY",
+            tier=tier,
+        )
+        per_leg = float(quote.slippage_bps)
+        return cls(
+            mode="nse_intraday",
+            config_id=f"{quote.source}:{tier}:{int(notional_inr)}",
+            base_bps=per_leg,
+            k_vol=0.0,
+            k_size=0.0,
+            min_bps=per_leg,
+            max_bps=max(per_leg * max(1.0, float(open_close_multiplier)), 50.0),
+            open_close_window_minutes=15,
+            open_close_multiplier=float(open_close_multiplier),
+            max_participation_rate=0.10,
+            unfilled_behavior="CANCEL",
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class SimulatedFill:

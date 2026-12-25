@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
+from typing import Any
 
 import numpy as np
 
+from backtesting.costs import breakeven_gross_bps
 from trading.paper.lifecycle import TradeOutcome
 
 
@@ -32,10 +34,47 @@ class BacktestMetrics:
     exposure_minutes: float
     turnover: float
     cost_breakdown: dict[str, float] = field(default_factory=dict)
+    cost_summary: dict[str, Any] = field(default_factory=dict)
     deflated_sharpe_ratio: float | None = None
     pbo: float | None = None
     cpcv_mean_sharpe: float | None = None
     daily_sharpe_ratio: float | None = None
+
+
+def _build_cost_summary(
+    *,
+    turnover: float,
+    fees: float,
+    slippage: float,
+    gross_pnl: float,
+    net_pnl: float,
+    profile: str = "navia_intraday_equity",
+    slippage_source: str = "CONSERVATIVE_FALLBACK_LIQUIDITY_TIER",
+) -> dict[str, Any]:
+    """Compute realized cost bps and breakeven gross bps for backtest reporting."""
+    half_turnover = 0.5 * turnover if turnover > 0 else 0.0
+    realized_fee_bps = (fees / half_turnover) * 10_000.0 if half_turnover > 0 else 0.0
+    realized_slip_rt_bps = (slippage / half_turnover) * 10_000.0 if half_turnover > 0 else 0.0
+    slip_per_leg_bps = 0.5 * realized_slip_rt_bps
+    try:
+        be_bps = breakeven_gross_bps(
+            profile=profile,
+            slippage_bps_per_leg=slip_per_leg_bps,
+        )
+    except Exception:
+        be_bps = realized_fee_bps + realized_slip_rt_bps
+    return {
+        "profile": profile,
+        "slippage_source": slippage_source,
+        "realized_fee_rt_bps": float(realized_fee_bps),
+        "realized_slippage_per_leg_bps": float(slip_per_leg_bps),
+        "realized_slippage_rt_bps": float(realized_slip_rt_bps),
+        "breakeven_gross_bps": float(be_bps),
+        "gross_pnl": float(gross_pnl),
+        "total_fees": float(fees),
+        "total_slippage": float(slippage),
+        "net_pnl": float(net_pnl),
+    }
 
 
 def calculate_metrics(
@@ -69,6 +108,13 @@ def calculate_metrics(
             sortino_ratio=0.0,
             exposure_minutes=0.0,
             turnover=0.0,
+            cost_summary=_build_cost_summary(
+                turnover=0.0,
+                fees=0.0,
+                slippage=0.0,
+                gross_pnl=0.0,
+                net_pnl=0.0,
+            ),
         )
 
     pnls = np.asarray(
@@ -194,6 +240,13 @@ def calculate_metrics(
         exposure_minutes=float(exposure_minutes),
         turnover=float(turnover),
         cost_breakdown=aggregated_breakdown,
+        cost_summary=_build_cost_summary(
+            turnover=float(turnover),
+            fees=float(fees),
+            slippage=float(slippage),
+            gross_pnl=float(gross_pnl),
+            net_pnl=float(net_pnl),
+        ),
         deflated_sharpe_ratio=dsr,
         pbo=pbo,
         cpcv_mean_sharpe=cpcv_mean_sharpe,

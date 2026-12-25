@@ -372,6 +372,60 @@ class PromotionScorecard:
     dsr: DsrResult
     gates: dict[str, bool]
     holdout_degradation_pct: float | None = None
+    profit_factor: float = 0.0
+    pf_pass: bool = False
+    ci_lower_bps: float = 0.0
+    ci_upper_bps: float = 0.0
+    beats_shifted_placebo: bool = False
+    beats_null_permutation: bool = False
+    null_p_value: float | None = None
+
+
+def _compute_profit_factor(returns: np.ndarray) -> float:
+    arr = np.asarray(returns, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return 0.0
+    gross_wins = float(np.sum(arr[arr > 0.0]))
+    gross_losses = abs(float(np.sum(arr[arr < 0.0])))
+    if gross_losses > 0.0:
+        return gross_wins / gross_losses
+    return float("inf") if gross_wins > 0.0 else 0.0
+
+
+def _day_clustered_bps_ci(
+    events_df: pd.DataFrame,
+    *,
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> tuple[float, float]:
+    if events_df.empty or "net_bps" not in events_df.columns:
+        return 0.0, 0.0
+    if "date" not in events_df.columns:
+        vals = events_df["net_bps"].to_numpy(dtype=np.float64)
+        mean_v = float(np.mean(vals)) if vals.size else 0.0
+        return mean_v, mean_v
+    grouped = (
+        events_df.groupby("date", sort=True)["net_bps"]
+        .agg(["sum", "count"])
+        .reset_index()
+    )
+    sums = grouped["sum"].to_numpy(dtype=np.float64)
+    counts = grouped["count"].to_numpy(dtype=np.float64)
+    n_days = len(sums)
+    if n_days == 0 or counts.sum() == 0:
+        return 0.0, 0.0
+    if n_days == 1:
+        exp = float(sums[0] / counts[0])
+        return exp, exp
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n_boot, dtype=np.float64)
+    for b in range(n_boot):
+        idx = rng.integers(0, n_days, size=n_days)
+        tot_cnt = float(counts[idx].sum())
+        boot[b] = float(sums[idx].sum() / tot_cnt) if tot_cnt > 0 else 0.0
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    return float(lo), float(hi)
 
 
 def evaluate_promotion_gates(
@@ -386,6 +440,13 @@ def evaluate_promotion_gates(
     allow_holdout_unlock: bool = False,
     holdout_eval_fn: Callable[[], dict[str, float]] | None = None,
     holdout_consumed_path: Path = HOLDOUT_CONSUMED_PATH,
+    shifted_placebo_net_exp_bps: float | None = None,
+    null_p_value: float | None = None,
+    min_oos_trades: int = 300,
+    min_days: int = 60,
+    min_profit_factor: float = 1.3,
+    bootstrap_samples: int = 1000,
+    bootstrap_seed: int = 42,
 ) -> PromotionScorecard:
     """Two-Stage Hard Go / No-Go Promotion Gate with Sequestered Holdout Vault Lock."""
     cpcv = run_cpcv_validation(dev_events, dev_dates)
@@ -403,11 +464,32 @@ def evaluate_promotion_gates(
 
     dev_trades = len(dev_events)
     dev_net_exp = float(dev_events["net_bps"].mean()) if dev_trades > 0 else 0.0
+    net_bps_arr = dev_events["net_bps"].to_numpy(dtype=np.float64) if dev_trades > 0 else np.array([], dtype=np.float64)
+    profit_factor = _compute_profit_factor(net_bps_arr)
+    pf_pass = bool(profit_factor > float(min_profit_factor))
+    ci_lo, ci_hi = _day_clustered_bps_ci(dev_events, n_boot=bootstrap_samples, seed=bootstrap_seed)
+    beats_null_perm = bool(
+        (dev_net_exp > placebo_net_exp_bps)
+        and (null_p_value is None or float(null_p_value) < 0.05)
+    )
+    shifted_ref = placebo_net_exp_bps if shifted_placebo_net_exp_bps is None else float(shifted_placebo_net_exp_bps)
+    beats_shifted = bool(dev_net_exp > shifted_ref)
 
     gates = {
         "prefix_invariance_100pct": bool(leakage_tests_passed),
         "chaos_replay_100pct": bool(chaos_tests_passed),
-        "dev_positive_edge_over_placebo": (dev_trades >= 100) and (dev_net_exp > 0.0) and (dev_net_exp > placebo_net_exp_bps),
+        "min_oos_trades_ge_300": dev_trades >= int(min_oos_trades),
+        "min_days_ge_60": len(set(dev_dates)) >= int(min_days),
+        "ci_lower_gt_zero": ci_lo > 0.0,
+        "profit_factor_gt_1_3": pf_pass,
+        "dev_positive_edge_over_placebo": (
+            (dev_trades >= int(min_oos_trades))
+            and (dev_net_exp > 0.0)
+            and beats_null_perm
+            and beats_shifted
+        ),
+        "beats_null_permutation": beats_null_perm,
+        "beats_shifted_placebo": beats_shifted,
         "wfa_wfe_ge_50pct": wfa.passed,
         "cpcv_pbo_lt_0_35": cpcv.pbo < 0.35,
         "dsr_ge_0_95": dsr_res.dsr >= 0.95,
@@ -433,6 +515,13 @@ def evaluate_promotion_gates(
             dsr=dsr_res,
             gates=gates,
             holdout_degradation_pct=None,
+            profit_factor=round(profit_factor, 4) if math.isfinite(profit_factor) else float("inf"),
+            pf_pass=pf_pass,
+            ci_lower_bps=round(ci_lo, 4),
+            ci_upper_bps=round(ci_hi, 4),
+            beats_shifted_placebo=beats_shifted,
+            beats_null_permutation=beats_null_perm,
+            null_p_value=null_p_value,
         )
 
     if holdout_consumed_path.exists():
@@ -472,4 +561,11 @@ def evaluate_promotion_gates(
         dsr=dsr_res,
         gates=gates,
         holdout_degradation_pct=round(degradation, 2),
+        profit_factor=round(profit_factor, 4) if math.isfinite(profit_factor) else float("inf"),
+        pf_pass=pf_pass,
+        ci_lower_bps=round(ci_lo, 4),
+        ci_upper_bps=round(ci_hi, 4),
+        beats_shifted_placebo=beats_shifted,
+        beats_null_permutation=beats_null_perm,
+        null_p_value=null_p_value,
     )

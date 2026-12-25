@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "config_id": "nse_intraday_slippage_v1",
   "market": "NSE",
   "segment": "EQUITY_CASH_INTRADAY",
@@ -51,6 +51,53 @@
       "unit": "enum",
       "allowed": ["CANCEL", "CARRY"],
       "description": "Default behavior for unfilled quantity exceeding the participation cap."
+    }
+  },
+  "empirical_depth_model": {
+    "min_sessions_for_empirical": 5,
+    "notional_tiers_inr": [25000.0, 100000.0, 500000.0],
+    "extrapolation_multiplier": 2.0,
+    "minimum_unfilled_penalty_bps": 10.0,
+    "default_parquet_path": "data/calibration/slippage_depth_table.parquet"
+  },
+  "latency_penalty": {
+    "latency_ms": null,
+    "default_mid_move_bps_per_sqrt_sec": 1.5,
+    "status": "UNSET",
+    "note": "Latency penalty remains unset-with-warning (0.0 bps added) until real Navia round-trip order latency is measured."
+  },
+  "fallback_tier_table": {
+    "source_label": "CONSERVATIVE_FALLBACK_LIQUIDITY_TIER",
+    "default_tier": "medium",
+    "open_close_multiplier": 1.5,
+    "tiers": {
+      "high": {
+        "label": "High Liquidity (Nifty 50 large caps)",
+        "per_leg_bps_by_notional": {
+          "25000": 3.0,
+          "100000": 4.0,
+          "500000": 7.0
+        },
+        "p90_multiplier": 1.75
+      },
+      "medium": {
+        "label": "Medium Liquidity (Nifty Next 50 / liquid midcaps)",
+        "per_leg_bps_by_notional": {
+          "25000": 6.0,
+          "100000": 8.0,
+          "500000": 14.0
+        },
+        "p90_multiplier": 1.75
+      },
+      "low": {
+        "label": "Low Liquidity (Thinner mid/small caps)",
+        "per_leg_bps_by_notional": {
+          "25000": 12.0,
+          "100000": 18.0,
+          "500000": 30.0
+        },
+        "p90_multiplier": 2.0
+      }
     }
   }
 }

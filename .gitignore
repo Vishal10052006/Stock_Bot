@@ -7,6 +7,14 @@ Thumbs.db
 PIPELINE
 .env
 /data/
+data/raw/
+data/health/
+data/ticks/
+data/depth/
+data/ohlc/
+data/rejects/
+data/decoded/
+data/calibration/
 datasets/financial_phrasebank/
 
 # Local runtime / deployment state

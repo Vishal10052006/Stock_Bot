@@ -235,8 +235,8 @@ def test_indian_transaction_cost_schedule(cost_model: IndianIntradayCostModel):
     # STT: 0.025% on sell side only: 100,000 * 0.00025 = ₹25.0
     assert cost.stt == 25.0
 
-    # Exchange txn charge: 0.00297% on total turnover (200k * 0.0000297) = ₹5.94
-    assert pytest.approx(cost.exchange_txn_charge, abs=0.01) == 5.94
+    # Exchange txn + IPFT charge: 0.00307% combined on total turnover (200k * 0.0000307) = ₹6.14
+    assert pytest.approx(cost.exchange_txn_charge, abs=0.01) == 6.14
 
     # SEBI turnover fee: ₹10 per crore (0.0001% of 200k) = ₹0.20
     assert pytest.approx(cost.sebi_charges, abs=0.01) == 0.20

@@ -61,21 +61,21 @@ class TestTransactionCostMathematicsAudit:
         assert c.brokerage == 6.0
         # STT = 0.025% on 10k sell = ₹2.50
         assert c.stt == 2.50
-        # Exchange txn = 0.00297% on 20k = ₹0.594
-        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 0.59
+        # Exchange txn + IPFT = 0.00307% on 20k = ₹0.614 -> ₹0.62
+        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 0.62
         # SEBI fee = 0.0001% on 20k = ₹0.02
         assert pytest.approx(c.sebi_charges, abs=0.01) == 0.02
         # Stamp duty = 0.003% on 10k buy = ₹0.30
         assert c.stamp_duty == 0.30
-        # GST = 18% on (6.00 + 0.594 + 0.02) = ₹1.19
-        assert pytest.approx(c.gst, abs=0.01) == 1.19
-        # Total statutory = ₹10.60
-        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 10.60
+        # GST = 18% on (6.00 + 0.614 + 0.02) = ₹1.20
+        assert pytest.approx(c.gst, abs=0.01) == 1.20
+        # Total statutory = ₹10.64
+        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 10.64
         # Slippage = 5 bps on 10k buy + 5 bps on 10k sell = ₹10.00
         assert c.slippage == 10.00
-        # Total friction = ₹20.60 (20.60 bps of notional)
-        assert pytest.approx(c.total_friction, abs=0.02) == 20.60
-        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 20.60
+        # Total friction = ₹20.64 (20.64 bps of notional)
+        assert pytest.approx(c.total_friction, abs=0.02) == 20.64
+        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 20.64
 
     def test_case_b_standard_intraday_100k_notional(self, cost_model: IndianIntradayCostModel):
         """₹100,000 notional: Brokerage hits ₹20 cap per leg."""
@@ -86,21 +86,21 @@ class TestTransactionCostMathematicsAudit:
         assert c.brokerage == 40.0
         # STT = 0.025% on 100k sell = ₹25.00
         assert c.stt == 25.0
-        # Exchange txn = 0.00297% on 200k = ₹5.94
-        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 5.94
+        # Exchange txn + IPFT = 0.00307% on 200k = ₹6.14
+        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 6.14
         # SEBI fee = ₹0.20
         assert pytest.approx(c.sebi_charges, abs=0.01) == 0.20
         # Stamp duty = ₹3.00
         assert c.stamp_duty == 3.0
-        # GST = 18% on (40.00 + 5.94 + 0.20) = ₹8.31
-        assert pytest.approx(c.gst, abs=0.01) == 8.31
-        # Total statutory = ₹82.45
-        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 82.45
+        # GST = 18% on (40.00 + 6.14 + 0.20) = ₹8.34
+        assert pytest.approx(c.gst, abs=0.01) == 8.34
+        # Total statutory = ₹82.68
+        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 82.68
         # Slippage = ₹100.00
         assert c.slippage == 100.0
-        # Total friction = ₹182.45 (18.25 bps of notional)
-        assert pytest.approx(c.total_friction, abs=0.02) == 182.45
-        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 18.25
+        # Total friction = ₹182.68 (18.27 bps of notional)
+        assert pytest.approx(c.total_friction, abs=0.02) == 182.68
+        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 18.27
 
     def test_case_c_large_trade_500k_notional(self, cost_model: IndianIntradayCostModel):
         """₹500,000 notional: Fixed brokerage cap significantly lowers effective bps."""
@@ -112,20 +112,20 @@ class TestTransactionCostMathematicsAudit:
         # STT = 0.025% on 500k sell = ₹125.00
         assert c.stt == 125.0
         # Exchange txn = 0.00297% on 1M = ₹29.70
-        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 29.70
+        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 30.70
         # SEBI fee = ₹1.00
         assert pytest.approx(c.sebi_charges, abs=0.01) == 1.00
         # Stamp duty = 0.003% on 500k buy = ₹15.00
         assert c.stamp_duty == 15.0
         # GST = 18% on (40.00 + 29.70 + 1.00) = ₹12.73
-        assert pytest.approx(c.gst, abs=0.01) == 12.73
-        # Total statutory = ₹223.43 (4.47 bps of notional)
-        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 223.43
+        assert pytest.approx(c.gst, abs=0.01) == 12.90
+        # Total statutory = ₹224.60 (4.49 bps of notional)
+        assert pytest.approx(c.total_statutory_fees, abs=0.02) == 224.60
         # Slippage = ₹500.00 (10.00 bps)
         assert c.slippage == 500.0
         # Total friction = ₹723.43 (14.47 bps of notional)
-        assert pytest.approx(c.total_friction, abs=0.02) == 723.43
-        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 14.47
+        assert pytest.approx(c.total_friction, abs=0.02) == 724.60
+        assert pytest.approx(c.effective_round_trip_bps, abs=0.1) == 14.49
 
     def test_case_d_asymmetric_turnover_profitable_trade(self, cost_model: IndianIntradayCostModel):
         """Buy ₹100,000, Sell ₹105,000 (+5.0% gain)."""
@@ -134,13 +134,13 @@ class TestTransactionCostMathematicsAudit:
         assert c.turnover == 205000.0
         assert c.brokerage == 40.0
         assert c.stt == 26.25  # 0.025% on 105k
-        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 6.09
+        assert pytest.approx(c.exchange_txn_charge, abs=0.01) == 6.29
         assert pytest.approx(c.sebi_charges, abs=0.01) == 0.21
         assert c.stamp_duty == 3.0  # 0.003% on 100k buy
-        assert pytest.approx(c.gst, abs=0.01) == 8.33
-        assert pytest.approx(c.total_statutory_fees, abs=0.05) == 83.88
+        assert pytest.approx(c.gst, abs=0.01) == 8.37
+        assert pytest.approx(c.total_statutory_fees, abs=0.05) == 84.12
         assert pytest.approx(c.slippage, abs=0.01) == 102.50
-        assert pytest.approx(c.total_friction, abs=0.05) == 186.38
+        assert pytest.approx(c.total_friction, abs=0.05) == 186.62
 
 
 # ==============================================================================

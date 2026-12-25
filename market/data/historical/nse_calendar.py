@@ -16,6 +16,38 @@ from market.data.historical.calendar import (
 
 NSE_REGULAR_OPEN = time(9, 15)
 NSE_REGULAR_CLOSE = time(15, 30)
+NSE_MARKET_GUARD_START_IST = time(8, 55)
+NSE_MARKET_GUARD_END_IST = time(15, 40)
+_IST_ZONE = ZoneInfo("Asia/Kolkata")
+
+
+def is_nse_market_guard_active(
+    now_ist: datetime | None = None,
+    *,
+    start_ist: time = NSE_MARKET_GUARD_START_IST,
+    end_ist: time = NSE_MARKET_GUARD_END_IST,
+    calendar: "NSETradingCalendar | None" = None,
+) -> tuple[bool, str]:
+    """Return ``(active, reason)`` when compute-heavy jobs must pause for live NSE capture.
+
+    Active from ``08:55`` (inclusive) to ``15:40`` (exclusive) ``Asia/Kolkata`` on
+    NSE trading days so CPU, RAM, and disk I/O stay isolated for live capture.
+    """
+    current = now_ist or datetime.now(_IST_ZONE)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=_IST_ZONE)
+    else:
+        current = current.astimezone(_IST_ZONE)
+
+    cal = calendar or NSETradingCalendar()
+    session_date = current.date()
+    if not cal.is_trading_day(session_date):
+        return False, "NON_TRADING_DAY"
+
+    local_time = current.timetz().replace(tzinfo=None)
+    if start_ist <= local_time < end_ist:
+        return True, f"NSE_MARKET_HOURS_GUARD_{session_date.isoformat()}"
+    return False, "OUTSIDE_MARKET_HOURS"
 
 
 # NSE 2026 regular-session holidays represented by this calendar.

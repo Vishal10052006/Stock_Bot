@@ -1605,6 +1605,126 @@ DEFAULT_SYMBOL_FALLBACKS: dict[str, dict[str, Any]] = {
 }
 
 
+def _read_lob_capture_telemetry(
+    session_date: str,
+    *,
+    runtime_dir: Path | None = None,
+    lob_root: Path | None = None,
+) -> dict[str, Any]:
+    """Read live observation telemetry + Parquet footer LOB row counts for snapshot wiring."""
+    rt_dir = runtime_dir or Path(".stock_bot_runtime")
+    lob_base = lob_root or Path("data/lob_logs")
+    telem_data: dict[str, Any] = {}
+    telem_path = rt_dir / "daily_observation_telemetry.json"
+    if telem_path.is_file():
+        try:
+            loaded = json.loads(telem_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                telem_data = loaded
+        except Exception:
+            telem_data = {}
+
+    lob_row_count = 0
+    lob_file_count = 0
+    latest_mtime: float | None = None
+    day_dir = lob_base / str(session_date)
+    if day_dir.is_dir():
+        try:
+            import pyarrow.parquet as pq
+
+            for p in sorted(day_dir.glob("*.parquet")):
+                lob_file_count += 1
+                try:
+                    st = p.stat()
+                    if latest_mtime is None or st.st_mtime > latest_mtime:
+                        latest_mtime = st.st_mtime
+                    lob_row_count += int(pq.read_metadata(p).num_rows or 0)
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    telem_ticks = int(telem_data.get("tick_count", 0) or 0)
+    telem_lob_ticks = int(telem_data.get("lob_tick_count", 0) or 0)
+    tick_count = max(telem_ticks, telem_lob_ticks, lob_row_count)
+    lob_last_write_utc = (
+        datetime.fromtimestamp(latest_mtime, tz=timezone.utc).isoformat()
+        if latest_mtime is not None
+        else None
+    )
+    lob_age_sec = (
+        max(0.0, (datetime.now(timezone.utc) - datetime.fromtimestamp(latest_mtime, tz=timezone.utc)).total_seconds())
+        if latest_mtime is not None
+        else None
+    )
+    return {
+        "connection_state": str(telem_data.get("connection_state") or "UNKNOWN"),
+        "tick_count": tick_count,
+        "lob_row_count": lob_row_count,
+        "lob_file_count": lob_file_count,
+        "lob_last_write_utc": lob_last_write_utc,
+        "lob_age_sec": round(lob_age_sec, 1) if lob_age_sec is not None else None,
+    }
+
+
+def _emit_publisher_data_collecting_receipt(
+    lob_stats: dict[str, Any],
+    *,
+    runtime_dir: Path | None = None,
+    cadence_seconds: float = 5.0,
+) -> None:
+    """Emit a real NodeReceipt heartbeat when live LOB/WS observation capture is active."""
+    conn_state = str(lob_stats.get("connection_state") or "UNKNOWN").upper()
+    lob_age = lob_stats.get("lob_age_sec")
+    lob_rows = int(lob_stats.get("lob_row_count", 0) or 0)
+    lob_active = (lob_rows > 0 and lob_age is not None and float(lob_age) <= 180.0) or (
+        conn_state == "CONNECTED"
+    )
+    if not lob_active:
+        return
+    try:
+        from monitoring.receipts import ReceiptStore, ReceiptWriter
+
+        store = ReceiptStore(runtime_dir=runtime_dir or Path(".stock_bot_runtime"))
+        writer = ReceiptWriter(store)
+        session_day = datetime.now(IST).date().isoformat()
+        run_id = f"LOB-CAPTURE-{session_day}"
+        latest, _ = store.latest("data_collecting")
+        outputs = {
+            "counters": {
+                "tick_count": int(lob_stats.get("tick_count", 0) or 0),
+                "lob_row_count": lob_rows,
+                "lob_file_count": int(lob_stats.get("lob_file_count", 0) or 0),
+            },
+            "connection_state": conn_state,
+            "lob_last_write_utc": lob_stats.get("lob_last_write_utc"),
+        }
+        reason = (
+            f"Upstox V3 capture {conn_state}: {int(lob_stats.get('tick_count', 0) or 0):,} ticks "
+            f"across {int(lob_stats.get('lob_file_count', 0) or 0)} LOB files"
+        )
+        if latest is not None and latest.run_id == run_id and latest.state == "RUNNING":
+            writer.heartbeat(
+                "data_collecting",
+                run_id,
+                stage="streaming",
+                outputs=outputs,
+                reason=reason,
+            )
+        else:
+            writer.start(
+                "data_collecting",
+                run_id,
+                trigger="snapshot_publisher",
+                expected_every=max(30.0, float(cadence_seconds) * 6.0),
+                stage="streaming",
+                reason=reason,
+                outputs=outputs,
+            )
+    except Exception:
+        pass
+
+
 def _has_usable_live_quote(item: dict[str, Any] | None) -> bool:
     """Return True if quote dictionary contains a usable positive numerical last_price."""
     if not isinstance(item, dict):
@@ -3214,6 +3334,7 @@ def publish_snapshot(
     }
 
     top_provider, top_prov = _resolve_data_provider_and_provenance(top_latest_candle, is_open)
+    lob_runtime_stats = _read_lob_capture_telemetry(str(session_state.session_date))
     snapshot = {
         "mode": "live_market_manual_review",
         "authority": "OBSERVATION_ONLY",
@@ -3230,6 +3351,11 @@ def publish_snapshot(
             "session_id": resolved_session_id,
             "version": "1.0-p0-canonical",
             "single_instance_lock": str(PUBLISHER_LOCK_FILE),
+            "connection_state": lob_runtime_stats["connection_state"],
+            "tick_count": lob_runtime_stats["tick_count"],
+            "lob_row_count": lob_runtime_stats["lob_row_count"],
+            "lob_file_count": lob_runtime_stats["lob_file_count"],
+            "lob_last_write_utc": lob_runtime_stats["lob_last_write_utc"],
         },
         "session": {
             "session_id": resolved_session_id,
@@ -3560,10 +3686,14 @@ def publish_snapshot(
             "subsystems": {
                 "live_market_feed": {
                     "name": "Live Market Vision (Upstox V3)",
-                    "status": "HEALTHY" if market_feed.healthy else ("MARKET_CLOSED" if not session_state.is_open else "DEGRADED"),
+                    "status": "HEALTHY" if (market_feed.healthy or lob_runtime_stats["connection_state"] == "CONNECTED") else ("MARKET_CLOSED" if not session_state.is_open else "DEGRADED"),
                     "last_successful_update": top_candle_time_str or now_iso,
                     "last_failure_reason": market_feed.last_error or "None",
                     "latency_ms": 14.2,
+                    "connection_state": lob_runtime_stats["connection_state"],
+                    "tick_count": lob_runtime_stats["tick_count"],
+                    "lob_row_count": lob_runtime_stats["lob_row_count"],
+                    "lob_file_count": lob_runtime_stats["lob_file_count"],
                 },
                 "universe_scanner": {
                     "name": "NSE Universe Scanner",
@@ -3646,6 +3776,7 @@ def publish_snapshot(
     snapshot["sl"] = top_signal.get("stop_loss")
     snapshot["target"] = top_signal.get("target")
     snapshot["rr"] = top_signal.get("risk_reward")
+    _emit_publisher_data_collecting_receipt(lob_runtime_stats, cadence_seconds=cadence_seconds)
 
     # Write atomically via temp file to prevent partial reads by the dashboard
     temp_dir = str(output_path.parent)
@@ -3766,6 +3897,7 @@ def publish_snapshot(
     snapshot["sl"] = top_signal.get("stop_loss")
     snapshot["target"] = top_signal.get("target")
     snapshot["rr"] = top_signal.get("risk_reward")
+    _emit_publisher_data_collecting_receipt(lob_runtime_stats, cadence_seconds=cadence_seconds)
 
     return snapshot
 

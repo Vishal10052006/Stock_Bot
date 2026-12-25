@@ -48,10 +48,18 @@ def _i(val: Any, default: int = 0) -> int:
 def _attr_or_key(obj: Any, *names: str) -> Any:
     if obj is None:
         return None
+    has_field = getattr(obj, "HasField", None)
     for name in names:
         if isinstance(obj, Mapping) and name in obj:
             return obj[name]
         if hasattr(obj, name):
+            if callable(has_field):
+                try:
+                    if not has_field(name):
+                        continue
+                except ValueError:
+                    # Repeated or scalar proto3 field: fall back to getattr check below.
+                    pass
             val = getattr(obj, name)
             if val is not None:
                 return val
@@ -81,7 +89,11 @@ class NormalizedTick:
     vwap_hint: float | None = None
 
 
-def extract_upstox_v3_ticks(feed_response: Any) -> list[NormalizedTick]:
+def extract_upstox_v3_ticks(
+    feed_response: Any,
+    *,
+    symbol_map: Mapping[str, str] | None = None,
+) -> list[NormalizedTick]:
     """Extract normalized ticks + depth (5-level ``full`` or 30-level ``full_d30``)
     from an Upstox V3 protobuf ``FeedResponse`` or equivalent Python mapping.
     """
@@ -147,9 +159,17 @@ def extract_upstox_v3_ticks(feed_response: Any) -> list[NormalizedTick]:
 
         bids.sort(key=lambda x: x.price, reverse=True)
         asks.sort(key=lambda x: x.price)
+        raw_key = str(instrument_key)
+        resolved_sym = raw_key
+        if symbol_map is not None:
+            resolved_sym = (
+                symbol_map.get(raw_key)
+                or symbol_map.get(raw_key.upper())
+                or raw_key
+            )
         out.append(
             NormalizedTick(
-                symbol=str(instrument_key).upper(),
+                symbol=str(resolved_sym).upper(),
                 timestamp_ms=ts_ms,
                 ltp=ltp,
                 ltq=ltq,

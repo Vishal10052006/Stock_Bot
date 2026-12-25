@@ -20,6 +20,7 @@ import pandas as pd
 from backtesting.broker_simulator import BrokerSimulator
 from backtesting.fills import FillConfig, FillModel
 from backtesting.costs import CostConfig, TransactionCostModel
+from core.fills import ExitReason, IntrabarOrder, resolve_intrabar_exit
 from execution.trading_execution import (
     ExecutionAuthorization,
     ExecutionAuthorizationStatus,
@@ -66,6 +67,7 @@ class BacktestConfig:
     slippage_mode: str = "nse_intraday"
     fill_timing_mode: FillTimingMode = FillTimingMode.NEXT_BAR_OPEN
     fill_delay_bars: int = 0
+    intrabar_order: IntrabarOrder = IntrabarOrder.STOP_FIRST
     sizing_policy: str | None = None
     advisory_position_cap_fraction: float = 0.75
     advisory_max_concurrent_positions: int = 1
@@ -114,6 +116,8 @@ class BacktestConfig:
             raise ValueError(f"unsupported slippage_mode: {self.slippage_mode!r}")
         if not isinstance(self.fill_timing_mode, FillTimingMode):
             raise ValueError(f"unsupported fill_timing_mode: {self.fill_timing_mode!r}")
+        if not isinstance(self.intrabar_order, IntrabarOrder):
+            object.__setattr__(self, "intrabar_order", IntrabarOrder(str(self.intrabar_order)))
         if self.fill_delay_bars < 0:
             raise ValueError("fill_delay_bars must be non-negative")
         if (
@@ -150,6 +154,16 @@ class BacktestResult:
 
     steps: tuple[BacktestStep, ...]
     outcomes: tuple[TradeOutcome, ...]
+    ambiguous_bar_count: int = 0
+    managed_bar_count: int = 0
+
+    @property
+    def ambiguous_bar_rate(self) -> float:
+        return (
+            float(self.ambiguous_bar_count) / float(self.managed_bar_count)
+            if self.managed_bar_count > 0
+            else 0.0
+        )
 
     @property
     def fingerprint(self) -> str:
@@ -233,8 +247,12 @@ class HistoricalBacktestEngine:
         self._prev_bar_vol_bps: dict[str, float] = {}
         self._day_start_equity = self.config.starting_equity
         self._active_day: object | None = None
+        self._ambiguous_bar_count = 0
+        self._managed_bar_count = 0
 
     def run(self, rows: pd.DataFrame) -> BacktestResult:
+        self._ambiguous_bar_count = 0
+        self._managed_bar_count = 0
         working = self._prepare_rows(
             rows,
             require_positive_volume=(self.fill_model.config.mode == "legacy_fixed"),
@@ -363,15 +381,18 @@ class HistoricalBacktestEngine:
                 and assessment.stop_price is not None
             ):
                 reason_str = str(getattr(risk.reason, "value", risk.reason) or "")
+                reason_code_str = str(getattr(getattr(risk, "reason_code", None), "value", getattr(risk, "reason_code", "")) or "")
+                cap_tokens = (
+                    "POSITION_SIZE_EXCEEDS_MAX_NOTIONAL",
+                    "GROSS_EXPOSURE_LIMIT",
+                    "INVALID_QUANTITY",
+                    "MAX_GROSS_EXPOSURE_EXCEEDED",
+                    "POSITION_NOTIONAL_EXCEEDED",
+                )
                 non_cap_block = (
                     str(getattr(risk.status, "value", risk.status)) != "APPROVED"
-                    and reason_str not in (
-                        "POSITION_SIZE_EXCEEDS_MAX_NOTIONAL",
-                        "GROSS_EXPOSURE_LIMIT",
-                        "INVALID_QUANTITY",
-                        "MAX_GROSS_EXPOSURE_EXCEEDED",
-                        "POSITION_NOTIONAL_EXCEEDED",
-                    )
+                    and reason_str not in cap_tokens
+                    and reason_code_str not in cap_tokens
                 )
                 equity_now = float(state["equity"])
                 entry_p = float(assessment.entry_price)
@@ -474,6 +495,8 @@ class HistoricalBacktestEngine:
         return BacktestResult(
             steps=tuple(steps),
             outcomes=self.lifecycle.outcomes,
+            ambiguous_bar_count=int(self._ambiguous_bar_count),
+            managed_bar_count=int(self._managed_bar_count),
         )
 
     @staticmethod
@@ -641,6 +664,11 @@ class HistoricalBacktestEngine:
         if levels is None:
             return
 
+        bar_open = (
+            float(row["open"])
+            if "open" in row.index and pd.notna(row["open"]) and float(row["open"]) > 0
+            else close_price
+        )
         high = float(row.get("high", close_price))
         low = float(row.get("low", close_price))
         if high <= 0 or low <= 0 or low > high:
@@ -651,26 +679,57 @@ class HistoricalBacktestEngine:
         stop = levels["stop"]
         target = levels["target"]
 
-        if order.direction is StrategyDirection.LONG:
-            stop_hit = low <= stop
-            target_hit = high >= target
-        else:
-            stop_hit = high >= stop
-            target_hit = low <= target
+        # Post-partial-target trailing stop state uses non-finite targetsentinel
+        if not math.isfinite(target):
+            self._managed_bar_count += 1
+            stop_hit = (
+                low <= stop
+                if order.direction is StrategyDirection.LONG
+                else high >= stop
+            )
+            if stop_hit:
+                gapped_stop = (
+                    bar_open <= stop
+                    if order.direction is StrategyDirection.LONG
+                    else bar_open >= stop
+                )
+                self._close_trade(
+                    symbol=symbol,
+                    timestamp=timestamp,
+                    price=bar_open if gapped_stop else stop,
+                    volatility_bps=volatility_bps,
+                    bar_volume=bar_volume,
+                )
+                self._trade_levels.pop(symbol, None)
+            return
 
-        # Conservative OHLC ambiguity rule: stop takes precedence.
-        if stop_hit:
+        self._managed_bar_count += 1
+        exit_res = resolve_intrabar_exit(
+            direction=order.direction.value,
+            bar_open=bar_open,
+            bar_high=high,
+            bar_low=low,
+            stop_price=stop,
+            target_price=target,
+            mode=self.config.intrabar_order,
+        )
+        if exit_res.ambiguous_bar:
+            self._ambiguous_bar_count += 1
+        if not exit_res.triggered:
+            return
+
+        if exit_res.reason is ExitReason.STOP_LOSS:
             self._close_trade(
                 symbol=symbol,
                 timestamp=timestamp,
-                price=stop,
+                price=exit_res.exit_price,
                 volatility_bps=volatility_bps,
                 bar_volume=bar_volume,
             )
             self._trade_levels.pop(symbol, None)
             return
 
-        if target_hit:
+        if exit_res.reason is ExitReason.TARGET_PROFIT:
             quantity = (
                 int(
                     order.quantity
@@ -683,7 +742,7 @@ class HistoricalBacktestEngine:
                 self._close_trade(
                     symbol=symbol,
                     timestamp=timestamp,
-                    price=target,
+                    price=exit_res.exit_price,
                     volatility_bps=volatility_bps,
                     bar_volume=bar_volume,
                 )
@@ -693,7 +752,7 @@ class HistoricalBacktestEngine:
             self._close_partial_trade(
                 symbol=symbol,
                 timestamp=timestamp,
-                price=target,
+                price=exit_res.exit_price,
                 quantity=quantity,
                 volatility_bps=volatility_bps,
                 bar_volume=bar_volume,

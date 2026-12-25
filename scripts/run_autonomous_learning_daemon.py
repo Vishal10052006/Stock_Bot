@@ -13,6 +13,7 @@ summaries so you always know what the bot is doing in the background.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, time as dt_time, timezone
 import fcntl
 import logging
 import os
@@ -22,12 +23,21 @@ import signal
 import subprocess
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from learning.autonomous_background_learner import AutonomousBackgroundLearner
+from market.data.historical.nse_calendar import (
+    NSE_MARKET_GUARD_END_IST as MARKET_GUARD_END_IST,
+    NSE_MARKET_GUARD_START_IST as MARKET_GUARD_START_IST,
+    NSETradingCalendar,
+    is_nse_market_guard_active,
+)
+
+_IST = ZoneInfo("Asia/Kolkata")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -125,6 +135,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true", help="Run a single cycle and exit")
     parser.add_argument("--no-notify", action="store_true", help="Disable desktop notifications")
     parser.add_argument("--lock-file", default=None, help="Path to single-instance fcntl lock file")
+    parser.add_argument(
+        "--ignore-market-guard",
+        action="store_true",
+        help="Bypass the 08:55-15:40 IST NSE market-hours compute isolation guard",
+    )
     args = parser.parse_args(argv)
 
     # Hard safety lock: never enable live broker from the background learning daemon
@@ -140,7 +155,42 @@ def main(argv: list[str] | None = None) -> int:
         learner = AutonomousBackgroundLearner()
         notify = not args.no_notify
 
+        def _emit_research_heartbeat(
+            items: int,
+            err: str | None = None,
+            claimed_status: str = "ACTIVE",
+        ) -> None:
+            try:
+                from maahi.hud.heartbeat import WorkerHeartbeat, write_heartbeat
+                from jarvis.config import DEFAULT_RUNTIME_DIR
+
+                now_iso = datetime.now(timezone.utc).isoformat()
+                rt_dir = Path(os.getenv("STOCK_BOT_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
+                write_heartbeat(
+                    rt_dir,
+                    WorkerHeartbeat(
+                        worker="research_bot",
+                        pid=os.getpid(),
+                        timestamp=now_iso,
+                        items_processed=max(1, int(items)),
+                        last_output_ts=now_iso,
+                        last_error=err,
+                        claimed_status=claimed_status,
+                    ),
+                )
+            except Exception:
+                pass
+
         if args.once:
+            if not args.ignore_market_guard:
+                guard_active, guard_reason = is_nse_market_guard_active()
+                if guard_active:
+                    logger.info(
+                        "NSE market-hours guard active (%s, 08:55-15:40 IST); skipping --once learning cycle.",
+                        guard_reason,
+                    )
+                    _emit_research_heartbeat(1, None, claimed_status="PAUSED_MARKET_HOURS")
+                    return 0
             run_once(learner, notify=notify)
             return 0
 
@@ -156,52 +206,50 @@ def main(argv: list[str] | None = None) -> int:
 
         interval = max(30.0, float(args.interval))
         logger.info("Stock_Bot Autonomous Daemon online (interval=%.0fs, observation-only).", interval)
-        def _emit_research_heartbeat(items: int, err: str | None = None) -> None:
-            try:
-                from datetime import datetime, timezone
-                from maahi.hud.heartbeat import WorkerHeartbeat, write_heartbeat
-                from jarvis.config import DEFAULT_RUNTIME_DIR
-
-                now_iso = datetime.now(timezone.utc).isoformat()
-                rt_dir = Path(os.getenv("STOCK_BOT_RUNTIME_DIR") or DEFAULT_RUNTIME_DIR)
-                write_heartbeat(
-                    rt_dir,
-                    WorkerHeartbeat(
-                        worker="research_bot",
-                        pid=os.getpid(),
-                        timestamp=now_iso,
-                        items_processed=max(1, int(items)),
-                        last_output_ts=now_iso,
-                        last_error=err,
-                        claimed_status="ACTIVE",
-                    ),
-                )
-            except Exception:
-                pass
 
         last_items = 1
         last_err: str | None = None
+        last_guard_logged = False
         while running:
-            try:
-                st = run_once(learner, notify=notify)
-                last_items = max(1, int((st or {}).get("cycle_count") or 1))
-                last_err = None
-            except Exception as exc:
-                logger.exception("Autonomous cycle failed: %s", exc)
-                last_err = str(exc)[:180]
-                notify_desktop("Stock_Bot: Cycle Error", last_err, enabled=notify)
-            _emit_research_heartbeat(last_items, last_err)
+            guard_active, guard_reason = (
+                (False, "BYPASSED")
+                if args.ignore_market_guard
+                else is_nse_market_guard_active()
+            )
+            if guard_active:
+                if not last_guard_logged:
+                    logger.info(
+                        "NSE market-hours compute guard active (%s, 08:55-15:40 IST); pausing learning/backtests to isolate live capture.",
+                        guard_reason,
+                    )
+                    last_guard_logged = True
+                hb_status = "PAUSED_MARKET_HOURS"
+                sleep_window = min(interval, 60.0)
+            else:
+                last_guard_logged = False
+                hb_status = "ACTIVE"
+                sleep_window = interval
+                try:
+                    st = run_once(learner, notify=notify)
+                    last_items = max(1, int((st or {}).get("cycle_count") or 1))
+                    last_err = None
+                except Exception as exc:
+                    logger.exception("Autonomous cycle failed: %s", exc)
+                    last_err = str(exc)[:180]
+                    notify_desktop("Stock_Bot: Cycle Error", last_err, enabled=notify)
+
+            _emit_research_heartbeat(last_items, last_err, claimed_status=hb_status)
 
             slept = 0.0
             hb_elapsed = 0.0
-            while running and slept < interval:
-                step = min(1.0, interval - slept)
+            while running and slept < sleep_window:
+                step = min(1.0, sleep_window - slept)
                 time.sleep(step)
                 slept += step
                 hb_elapsed += step
                 if hb_elapsed >= 15.0:
                     hb_elapsed = 0.0
-                    _emit_research_heartbeat(last_items, last_err)
+                    _emit_research_heartbeat(last_items, last_err, claimed_status=hb_status)
 
         return 0
     finally:

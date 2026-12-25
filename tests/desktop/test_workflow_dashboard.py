@@ -397,3 +397,65 @@ def test_legacy_desktop_apps_and_workflow_http_endpoint(tmp_path: Path, monkeypa
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_workflow_live_lob_tick_counter_and_publisher_receipt(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from monitoring.receipts import ReceiptStore
+    from scripts.publish_live_review_snapshot import (
+        _emit_publisher_data_collecting_receipt,
+        _read_lob_capture_telemetry,
+    )
+
+    rt = tmp_path / ".stock_bot_runtime"
+    lob_dir = tmp_path / "data" / "lob_logs" / "2026-12-24"
+    lob_dir.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.table({"timestamp_ms": list(range(150))}), lob_dir / "RELIANCE.parquet")
+
+    _write_json(
+        rt / "daily_observation_status.json",
+        {
+            "status": "ACTIVE",
+            "pid": 888,
+            "is_locked": True,
+            "last_heartbeat": "2026-12-24T10:15:00+05:30",
+        },
+    )
+    _write_json(
+        rt / "daily_observation_telemetry.json",
+        {
+            "pid": 888,
+            "connection_state": "CONNECTED",
+            "lifecycle_state": "ACTIVE_OBSERVATION",
+            "tick_count": 0,
+            "raw_accepted_tick_count": 0,
+            "last_transport_heartbeat": "2026-12-24T10:15:00+05:30",
+            "updated_at": "2026-12-24T10:15:00+05:30",
+        },
+    )
+    _write_json(
+        rt / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json",
+        {"publisher": {"heartbeat": "2026-12-24T10:00:00+05:30", "pid": 999}},  # stale publisher (>180s)
+    )
+
+    lob_stats = _read_lob_capture_telemetry("2026-12-24", runtime_dir=rt, lob_root=tmp_path / "data" / "lob_logs")
+    assert lob_stats["connection_state"] == "CONNECTED"
+    assert lob_stats["lob_row_count"] == 150
+    assert lob_stats["tick_count"] == 150
+    _emit_publisher_data_collecting_receipt(lob_stats, runtime_dir=rt)
+
+    store = ReceiptStore(runtime_dir=rt)
+    latest, err = store.latest("data_collecting")
+    assert err is None and latest is not None and latest.state == "RUNNING"
+    assert latest.outputs["counters"]["tick_count"] == 150
+
+    state = build_daily_workflow_state(
+        runtime_root=rt,
+        paper_dir=tmp_path / "paper" / "sessions",
+        snapshot_path=rt / "sessions" / "LOCAL-REVIEW" / "operator_snapshot.json",
+        now=datetime(2026, 12, 24, 10, 15, 20, tzinfo=IST),
+    )
+    n1_subs = {sp["id"]: sp for sp in state["nodes"][0]["subparts"]}
+    assert n1_subs["market_feed_warmup"]["status"] == "WORKING"
+    assert "Conn: CONNECTED · 150 ticks" in n1_subs["market_feed_warmup"]["metric"]

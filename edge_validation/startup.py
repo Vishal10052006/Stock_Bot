@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 import logging
+import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any
 
 from backtesting.costs import CostConfig
 from backtesting.fills import FillConfig
+from market.data.historical.nse_calendar import is_nse_market_guard_active
 
 from .fingerprint import (
     compute_validation_fingerprint,
@@ -24,18 +25,10 @@ from .store import EdgeValidationStore
 
 logger = logging.getLogger(__name__)
 
-_IST_OPEN = time(9, 15)
-_IST_CLOSE = time(15, 30)
-
-
 def is_market_hours_ist(now: datetime | None = None) -> bool:
-    """Return True if now falls within NSE intraday hours (09:15-15:30 IST)."""
-    ts = now or datetime.now(timezone.utc)
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    import pandas as pd
-    ist_t = pd.Timestamp(ts).tz_convert("Asia/Kolkata").time()
-    return _IST_OPEN <= ist_t <= _IST_CLOSE
+    """Return True if now falls within NSE market compute guard (08:55-15:40 IST on trading days)."""
+    active, _ = is_nse_market_guard_active(now)
+    return bool(active)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +94,7 @@ def startup_edge_validation(
         )
 
     if is_market_hours_ist(now):
-        logger.info("Deferring heavy EdgeValidation walk-forward until after 15:30 IST market close.")
+        logger.info("Deferring heavy Phase 2/EdgeValidation walk-forward until after 15:40 IST market close.")
         return StartupHookResult(
             cached_status=cached_status,
             launched_background_job=False,
@@ -123,8 +116,14 @@ def startup_edge_validation(
         "--timeout",
         str(int(timeout_seconds)),
     ]
+    child_env = dict(os.environ)
+    child_env.setdefault("OMP_NUM_THREADS", "4")
+    child_env.setdefault("OPENBLAS_NUM_THREADS", "4")
+    child_env.setdefault("POLARS_MAX_THREADS", "4")
+    child_env["STOCK_BOT_LIVE_BROKER_ENABLED"] = "false"
     proc = subprocess.Popen(
         cmd,
+        env=child_env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,

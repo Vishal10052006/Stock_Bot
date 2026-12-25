@@ -32,6 +32,10 @@ class EdgeGate:
             failures.append(f"days={run.days} < {self.rules.min_days}")
         if self.rules.require_ci_lower_gt_zero and run.ci_lower <= 0.0:
             failures.append(f"ci_lower={run.ci_lower:.2f} <= 0")
+        if run.profit_factor is not None and not (run.profit_factor > self.rules.min_profit_factor):
+            failures.append(
+                f"profit_factor={run.profit_factor:.3f} <= {self.rules.min_profit_factor:.2f}"
+            )
         if run.positive_fold_fraction < self.rules.min_positive_fold_fraction:
             failures.append(
                 f"positive_fold_fraction={run.positive_fold_fraction:.2f} < {self.rules.min_positive_fold_fraction:.2f}"
@@ -41,6 +45,17 @@ class EdgeGate:
                 failures.append("null_status=INSUFFICIENT_SAMPLE")
             elif run.null_status == "NOT_BEATS_NULL" or not run.beats_null:
                 failures.append("NOT_BEATS_NULL (did not beat random-entry null control)")
+        if self.rules.require_beats_shifted_placebo and run.beats_shifted_placebo is not None:
+            if not run.beats_shifted_placebo:
+                failures.append("NOT_BEATS_SHIFTED_PLACEBO (did not beat date/circular-shifted signal control)")
+        if run.wfa_passed is False:
+            failures.append(f"WFA_FAIL (wfe_pct={run.wfe_pct})")
+        elif run.wfe_pct is not None and run.wfe_pct < self.rules.min_wfe_pct:
+            failures.append(f"wfe_pct={run.wfe_pct:.2f} < {self.rules.min_wfe_pct:.2f}")
+        if run.cpcv_pbo is not None and not (run.cpcv_pbo < self.rules.max_cpcv_pbo):
+            failures.append(f"cpcv_pbo={run.cpcv_pbo:.3f} >= {self.rules.max_cpcv_pbo:.2f}")
+        if run.dsr is not None and run.dsr < self.rules.min_dsr:
+            failures.append(f"dsr={run.dsr:.4f} < {self.rules.min_dsr:.2f}")
         return failures
 
     def _passed_candidate_rules(self, run: ValidationRun) -> bool:

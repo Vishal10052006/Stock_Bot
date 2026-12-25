@@ -8,8 +8,11 @@ Reference:
 
 from __future__ import annotations
 
-import pandas as pd
+from dataclasses import dataclass
+import math
+from typing import Final
 from uuid import uuid4
+import pandas as pd
 
 from market.indicators.momentum import add_momentum_indicators
 from market.indicators.structure import add_structure_indicators
@@ -197,3 +200,109 @@ def calculate_indicators(
     """Convenience function for one-shot indicator calculation."""
     engine = IndicatorEngine(**kwargs)
     return engine.calculate(data)
+
+
+DECISION_WARMUP_TOLERANCE: Final[float] = 1e-6
+FULL_CONVERGENCE_WARMUP_TOLERANCE: Final[float] = 1e-9
+BARS_PER_5M_SESSION_IST: Final[int] = 75
+MIN_BOOTSTRAP_SESSIONS_5M: Final[int] = 4
+RECOMMENDED_BOOTSTRAP_SESSIONS_5M: Final[int] = 7
+
+
+@dataclass(frozen=True, slots=True)
+class WarmupSpec:
+    """Warm-up requirement specification for a single registered indicator column."""
+
+    feature: str
+    category: str  # "recursive" | "rolling" | "session_reset" | "prior_session"
+    min_valid_bars: int
+    bars_1e_6: int
+    bars_1e_9: int
+    decay_alpha: float | None = None
+
+
+_WARMUP_SPECS: Final[dict[str, WarmupSpec]] = {
+    # Recursive (IIR / exponential) features — empirical upper envelope across NSE 5m & synthetic series
+    "ema_9": WarmupSpec("ema_9", "recursive", 9, 45, 80, decay_alpha=2.0 / 10.0),
+    "ema_20": WarmupSpec("ema_20", "recursive", 20, 100, 180, decay_alpha=2.0 / 21.0),
+    "ema_50": WarmupSpec("ema_50", "recursive", 50, 240, 450, decay_alpha=2.0 / 51.0),
+    "rsi_14": WarmupSpec("rsi_14", "recursive", 15, 225, 315, decay_alpha=1.0 / 14.0),
+    "macd": WarmupSpec("macd", "recursive", 26, 230, 320, decay_alpha=2.0 / 27.0),
+    "macd_signal": WarmupSpec("macd_signal", "recursive", 34, 230, 320, decay_alpha=2.0 / 27.0),
+    "macd_histogram": WarmupSpec("macd_histogram", "recursive", 34, 230, 320, decay_alpha=2.0 / 27.0),
+    "atr_14": WarmupSpec("atr_14", "recursive", 14, 190, 300, decay_alpha=1.0 / 14.0),
+    # Finite rolling-window features (zero IIR tail past min_valid_bars)
+    "sma": WarmupSpec("sma", "rolling", 20, 20, 20),
+    "bb_middle": WarmupSpec("bb_middle", "rolling", 20, 20, 20),
+    "bb_upper": WarmupSpec("bb_upper", "rolling", 20, 20, 20),
+    "bb_lower": WarmupSpec("bb_lower", "rolling", 20, 20, 20),
+    "bb_width": WarmupSpec("bb_width", "rolling", 20, 20, 20),
+    "realized_volatility_20": WarmupSpec("realized_volatility_20", "rolling", 21, 21, 21),
+    "roc_14": WarmupSpec("roc_14", "rolling", 15, 15, 15),
+    "rvol_20": WarmupSpec("rvol_20", "rolling", 21, 21, 21),
+    "volume_change_1": WarmupSpec("volume_change_1", "rolling", 2, 2, 2),
+    "higher_high": WarmupSpec("higher_high", "rolling", 2, 2, 2),
+    "higher_low": WarmupSpec("higher_low", "rolling", 2, 2, 2),
+    "lower_high": WarmupSpec("lower_high", "rolling", 2, 2, 2),
+    "lower_low": WarmupSpec("lower_low", "rolling", 2, 2, 2),
+    "swing_high": WarmupSpec("swing_high", "rolling", 5, 5, 5),
+    "swing_low": WarmupSpec("swing_low", "rolling", 5, 5, 5),
+    "support_20": WarmupSpec("support_20", "rolling", 21, 21, 21),
+    "resistance_20": WarmupSpec("resistance_20", "rolling", 21, 21, 21),
+    "distance_to_support_pct": WarmupSpec("distance_to_support_pct", "rolling", 21, 21, 21),
+    "distance_to_resistance_pct": WarmupSpec("distance_to_resistance_pct", "rolling", 21, 21, 21),
+    "retest_up": WarmupSpec("retest_up", "rolling", 21, 21, 21),
+    "retest_down": WarmupSpec("retest_down", "rolling", 21, 21, 21),
+    "retest_level": WarmupSpec("retest_level", "rolling", 21, 21, 21),
+    "retest_distance_pct": WarmupSpec("retest_distance_pct", "rolling", 21, 21, 21),
+    # Intraday session-reset features (must begin at 09:15 IST of the active session)
+    "vwap": WarmupSpec("vwap", "session_reset", 75, 75, 75),
+    "vwap_distance_pct": WarmupSpec("vwap_distance_pct", "session_reset", 75, 75, 75),
+    "opening_range_high": WarmupSpec("opening_range_high", "session_reset", 75, 75, 75),
+    "opening_range_low": WarmupSpec("opening_range_low", "session_reset", 75, 75, 75),
+    "opening_range_width": WarmupSpec("opening_range_width", "session_reset", 75, 75, 75),
+    # Prior-session reference features (must span full prior IST session + current IST session)
+    "previous_day_high": WarmupSpec("previous_day_high", "prior_session", 150, 150, 150),
+    "previous_day_low": WarmupSpec("previous_day_low", "prior_session", 150, 150, 150),
+}
+
+FEATURE_WARMUP_REQUIREMENTS: Final[dict[str, WarmupSpec]] = dict(_WARMUP_SPECS)
+
+
+def warmup_bars_required(feature: str, tol: float = DECISION_WARMUP_TOLERANCE) -> int:
+    """Return the minimum 5-minute warm-up bar count required for ``feature`` to converge within ``tol``.
+
+    Guarantees:
+    - Monotonic with respect to ``tol`` (tighter tolerances return >= bars).
+    - Exact handling of finite rolling, session-reset (75 bars/day), prior-session (150 bars),
+      and recursive IIR/Wilder features calibrated on empirical convergence measurements.
+
+    Does not guarantee:
+    - Dynamic runtime adjustment when non-default indicator periods are passed to ``IndicatorEngine``.
+    """
+    if not isinstance(tol, (int, float)) or math.isnan(float(tol)) or float(tol) <= 0.0:
+        raise ValueError(f"tol must be a positive finite float, got {tol!r}")
+
+    key = str(feature).strip()
+    spec = _WARMUP_SPECS.get(key)
+    if spec is None:
+        raise ValueError(f"Unknown registered indicator feature: {feature!r}")
+
+    tol_f = float(tol)
+    if spec.category != "recursive" or spec.decay_alpha is None:
+        return spec.min_valid_bars
+
+    if tol_f >= DECISION_WARMUP_TOLERANCE:
+        # Scale smoothly downwards only between DECISION (1e-6) and min_valid_bars for looser tol,
+        # returning exact spec.bars_1e_6 at tol == 1e-6.
+        if tol_f <= DECISION_WARMUP_TOLERANCE * 1.0000001:
+            return spec.bars_1e_6
+        extra = math.ceil(math.log(DECISION_WARMUP_TOLERANCE / tol_f) / math.log(1.0 - spec.decay_alpha))
+        return max(spec.min_valid_bars, spec.bars_1e_6 + extra)
+
+    if tol_f >= FULL_CONVERGENCE_WARMUP_TOLERANCE:
+        return spec.bars_1e_9
+
+    # Tighter than 1e-9: extrapolate using exponential IIR decay factor (1 - alpha)^k.
+    extra = math.ceil(math.log(tol_f / FULL_CONVERGENCE_WARMUP_TOLERANCE) / math.log(1.0 - spec.decay_alpha))
+    return max(spec.bars_1e_9, spec.bars_1e_9 + extra)

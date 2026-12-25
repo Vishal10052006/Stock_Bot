@@ -48,22 +48,18 @@ NSE_HOLIDAYS_2026 = {
     date(2026, 12, 25), # Christmas
 }
 
+# Official 2027 weekday trading holidays for NSE Equity & F&O (Circular NSE/FAOP/78112, Dec 22, 2026)
 NSE_HOLIDAYS_2027 = {
     date(2027, 1, 26),  # Republic Day
-    date(2027, 3, 8),   # Mahashivratri
-    date(2027, 3, 10),  # Id-Ul-Fitr
-    date(2027, 3, 23),  # Holi
+    date(2027, 3, 10),  # Id-Ul-Fitr (Ramzan Id)
+    date(2027, 3, 22),  # Holi
     date(2027, 3, 26),  # Good Friday
     date(2027, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
-    date(2027, 4, 15),  # Ram Navami
-    date(2027, 5, 1),   # Maharashtra Day
-    date(2027, 5, 18),  # Bakri Id
-    date(2027, 8, 15),  # Independence Day
-    date(2027, 10, 2),  # Mahatma Gandhi Jayanti
-    date(2027, 10, 9),  # Dussehra
-    date(2027, 10, 29), # Diwali-Laxmi Pujan
-    date(2027, 11, 14), # Guru Nanak Jayanti
-    date(2027, 12, 25), # Christmas
+    date(2027, 4, 15),  # Shri Ram Navami
+    date(2027, 4, 19),  # Shri Mahavir Jayanti
+    date(2027, 5, 17),  # Bakri Id (Id-Ul-Adha)
+    date(2027, 6, 16),  # Moharram
+    date(2027, 10, 29), # Diwali-Laxmi Pujan / Muhurat
 }
 
 NSE_HOLIDAYS_BY_YEAR: dict[int, frozenset[date]] = {

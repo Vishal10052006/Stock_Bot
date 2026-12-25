@@ -22,7 +22,11 @@ def audit_lob_directory(lob_dir: str | Path) -> dict[str, object]:
 
     raw_frames = [pl.read_parquet(f) for f in files]
     raw_df = pl.concat(raw_frames, how="vertical_relaxed")
-    norm_df = normalize_lob_schema(raw_df).sort(["symbol", "event_ts"])
+    norm_df = (
+        normalize_lob_schema(raw_df)
+        .sort(["symbol", "event_ts"])
+        .unique(subset=["symbol", "event_ts"], keep="first", maintain_order=True)
+    )
 
     per_symbol: list[dict[str, object]] = []
     for grp in norm_df.partition_by("symbol", maintain_order=True):
@@ -32,11 +36,13 @@ def audit_lob_directory(lob_dir: str | Path) -> dict[str, object]:
         max_gap_s = float(gaps.max()) if len(gaps) else 0.0
         drops_gt_30s = int((gaps > 30.0).sum())
 
-        bid1 = grp["bid_p1"].to_numpy()
-        ask1 = grp["ask_p1"].to_numpy()
+        bid1 = grp["bid_p1"].cast(pl.Float64).to_numpy()
+        ask1 = grp["ask_p1"].cast(pl.Float64).to_numpy()
         mid = 0.5 * (bid1 + ask1)
-        crossed = int(np.sum((bid1 >= ask1) | (bid1 <= 0) | (ask1 <= 0)))
-        spread = np.where((mid > 0) & (ask1 > bid1), ((ask1 - bid1) / mid) * 10_000.0, np.nan)
+        crossed = int(np.sum((~np.isfinite(bid1)) | (~np.isfinite(ask1)) | (bid1 >= ask1) | (bid1 <= 0) | (ask1 <= 0)))
+        valid_book = np.isfinite(bid1) & np.isfinite(ask1) & np.isfinite(mid) & (mid > 0) & (bid1 > 0) & (ask1 > bid1)
+        spread = np.full(len(mid), np.nan, dtype=np.float64)
+        np.divide((ask1 - bid1) * 10_000.0, mid, out=spread, where=valid_book)
         valid_sp = spread[np.isfinite(spread)]
 
         depth_pct = {}
@@ -63,7 +69,7 @@ def audit_lob_directory(lob_dir: str | Path) -> dict[str, object]:
         )
 
     # Dry run alpha/lob_features.py
-    feat_pl = extract_causal_lob_features(raw_df)
+    feat_pl = extract_causal_lob_features(norm_df)
     feat_pd = feat_pl.to_pandas()
     nan_counts = {
         c: int(feat_pd[c].isna().sum())

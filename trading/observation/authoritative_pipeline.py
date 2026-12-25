@@ -223,6 +223,7 @@ class AuthoritativeMarketDataPipeline:
 
         # Telemetry accounting
         self._accepted_tick_count = 0
+        self._lob_enqueued_tick_count = 0
         self._rejected_tick_count = 0
         self._rejected_by_reason: dict[str, int] = {
             TickRejectionReason.REJECTED_DUPLICATE: 0,
@@ -517,7 +518,13 @@ class AuthoritativeMarketDataPipeline:
             try:
                 from prediction_engine.lob_logger import get_global_lob_logger
 
-                get_global_lob_logger().enqueue_upstox_feed(feed_response)
+                lob_logger = get_global_lob_logger()
+                try:
+                    n_lob = int(lob_logger.enqueue_upstox_feed(feed_response, symbol_map=self._reverse_map) or 0)
+                except TypeError:
+                    n_lob = int(lob_logger.enqueue_upstox_feed(feed_response) or 0)
+                if n_lob > 0:
+                    self._lob_enqueued_tick_count += n_lob
             except Exception:
                 pass
             records = extract_ltpc(feed_response)
@@ -1177,6 +1184,7 @@ class AuthoritativeMarketDataPipeline:
             "last_transport_heartbeat": self._last_transport_heartbeat.isoformat() if self._last_transport_heartbeat else None,
             "symbol_freshness": self.get_symbol_freshness(),
             "raw_accepted_tick_count": self._accepted_tick_count,
+            "lob_tick_count": self._lob_enqueued_tick_count,
             "rejected_tick_count_by_reason": dict(self._rejected_by_reason),
             "completed_candle_count_by_symbol": dict(self._completed_candles_by_symbol),
             "total_completed_candles": sum(self._completed_candles_by_symbol.values()),

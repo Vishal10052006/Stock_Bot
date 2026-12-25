@@ -42,10 +42,16 @@ class LobReadinessResult:
         return asdict(self)
 
 
+def _ipv4_httpx_client(*, timeout: float = 5.0) -> httpx.Client:
+    """Create an httpx client pinned to local IPv4 (AF_INET) so ISP IPv6 cannot trigger UDAPI1221."""
+    return httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=timeout)
+
+
 def _default_fetch_ip() -> str:
-    resp = httpx.get("https://api.ipify.org", timeout=5.0)
-    resp.raise_for_status()
-    return resp.text.strip()
+    with _ipv4_httpx_client(timeout=5.0) as client:
+        resp = client.get("https://api.ipify.org")
+        resp.raise_for_status()
+        return resp.text.strip()
 
 
 def _default_check_upstox(token: str) -> tuple[bool, str]:
@@ -53,36 +59,42 @@ def _default_check_upstox(token: str) -> tuple[bool, str]:
         return False, "UPSTOX_ACCESS_TOKEN missing in environment/.env"
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     try:
-        r_prof = httpx.get("https://api.upstox.com/v2/user/profile", headers=headers, timeout=5.0)
-        if r_prof.status_code == 401:
-            body = r_prof.text
-            if "UDAPI1221" in body:
-                return False, "HTTP 401 UDAPI1221: Static IP mismatch on Upstox API key"
-            return False, "HTTP 401: UPSTOX_ACCESS_TOKEN expired/invalid; refresh daily OAuth token"
-        r_prof.raise_for_status()
+        with _ipv4_httpx_client(timeout=5.0) as client:
+            r_prof = client.get("https://api.upstox.com/v2/user/profile", headers=headers)
+            if r_prof.status_code == 401:
+                body = r_prof.text
+                if "UDAPI1221" in body:
+                    return False, "HTTP 401 UDAPI1221: Static IP mismatch on Upstox API key"
+                return False, "HTTP 401: UPSTOX_ACCESS_TOKEN expired/invalid; refresh daily OAuth token"
+            r_prof.raise_for_status()
 
-        r_ws = httpx.get(
-            "https://api.upstox.com/v3/feed/market-data-feed/authorize",
-            headers=headers,
-            timeout=5.0,
-        )
-        if r_ws.status_code == 401:
-            return False, "HTTP 401 on WS authorize endpoint"
-        r_ws.raise_for_status()
-        return True, "OK"
+            r_ws = client.get(
+                "https://api.upstox.com/v3/feed/market-data-feed/authorize",
+                headers=headers,
+            )
+            if r_ws.status_code == 401:
+                return False, "HTTP 401 on WS authorize endpoint"
+            r_ws.raise_for_status()
+            return True, "OK"
     except httpx.HTTPError as exc:
         return False, f"Upstox HTTP check failed: {exc}"
 
 
 def _default_check_service(service_name: str = "stock-bot-observation.service") -> bool:
     try:
-        res = subprocess.run(
+        for cmd in (
+            ["systemctl", "--user", "is-active", "--quiet", service_name],
             ["systemctl", "is-active", "--quiet", service_name],
-            capture_output=True,
-            timeout=3.0,
-            check=False,
-        )
-        return res.returncode == 0
+        ):
+            res = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=3.0,
+                check=False,
+            )
+            if res.returncode == 0:
+                return True
+        return False
     except Exception:
         return False
 

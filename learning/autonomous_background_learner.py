@@ -7,8 +7,8 @@ Continuously runs in the background (observation-only, live broker locked) to:
    outcome-detection records, attribute failure/success drivers, bridge into
    ExperienceLearningMemory, and detect recurring mistake patterns.
 3. Run various backtests: evaluate multiple distinct strategy families and
-   SL/Target configurations against historical market data with 14.0 bps
-   transaction friction.
+   SL/Target configurations against historical market data using unified
+   ``core.costs`` transaction + slippage modeling.
 4. Pick the best strategies automatically: rank strategies into a live
    leaderboard, select the overall champion and per-regime winners, and
    surface actionable parameter recommendations.
@@ -30,6 +30,7 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from core.costs import BrokerPreset, estimate_all_in_round_trip_with_slippage
 from trade_intelligence.contracts import (
     AuthoritativeOutcomeEventType,
     LearningEligibilityStatus,
@@ -150,7 +151,9 @@ class AutonomousBackgroundLearner:
         mistake_detector: RepeatedMistakeDetector | None = None,
         news_fetcher: Callable[[Sequence[str]], list[dict[str, Any]]] | None = None,
         strategy_suite: Sequence[StrategySpec] | None = None,
-        friction_bps: float = 14.0,
+        friction_bps: float | None = None,
+        cost_preset: str = BrokerPreset.NAVIA_INTRADAY_EQUITY.value,
+        slippage_tier: str = "high",
         max_internet_symbols: int = 25,
         rotate_every_n_cycles: int = 24,
     ) -> None:
@@ -173,7 +176,17 @@ class AutonomousBackgroundLearner:
         self.mistake_detector = mistake_detector or RepeatedMistakeDetector()
         self._custom_news_fetcher = news_fetcher
         self.strategy_suite = tuple(strategy_suite or DEFAULT_STRATEGY_SUITE)
-        self.friction_bps = float(friction_bps)
+        if friction_bps is None:
+            resolved_cost = estimate_all_in_round_trip_with_slippage(
+                notional_inr=100_000.0,
+                preset=cost_preset,
+                slippage_tier=slippage_tier,
+            )
+            self.friction_bps = float(resolved_cost["all_in_bps"])
+            self.cost_source = f"{cost_preset}+{resolved_cost['slippage_source']}({slippage_tier})"
+        else:
+            self.friction_bps = float(friction_bps)
+            self.cost_source = "EXPLICIT_OVERRIDE"
 
         self._lock = threading.RLock()
         self._stop_event = threading.Event()

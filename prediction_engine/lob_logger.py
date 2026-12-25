@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 import queue
 import threading
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 import pyarrow as pa
@@ -25,6 +25,7 @@ from trading.market_structure.microstructure_engine import (
     NormalizedTick,
     extract_upstox_v3_ticks,
 )
+from trading.observation.universe import resolve_canonical_lob_symbol
 
 IST = ZoneInfo("Asia/Kolkata")
 DEFAULT_LOB_LOG_DIR = Path("data/lob_logs")
@@ -87,6 +88,7 @@ class LOBDepthHealthMonitor:
         dt_ist = datetime.fromtimestamp(ts_ms / 1000.0, tz=IST)
         in_market_hours = MARKET_OPEN_IST <= dt_ist.time() <= MARKET_CLOSE_IST
 
+        incident_to_emit: dict[str, Any] | None = None
         with self._lock:
             if depth_count > 0:
                 self._zero_since_ms.pop(sym, None)
@@ -116,10 +118,16 @@ class LOBDepthHealthMonitor:
                 self._blocked_symbols[sym] = incident
                 if sym not in self._incident_emitted:
                     self._incident_emitted.add(sym)
-                    self._emit_incident(incident)
-                return False, "MISSING_LOB_DEPTH"
+                    incident_to_emit = incident
+                if incident_to_emit is None:
+                    return False, "MISSING_LOB_DEPTH"
+            else:
+                return True, None
 
-            return True, None
+        if incident_to_emit is not None:
+            self._emit_incident(incident_to_emit)
+            return False, "MISSING_LOB_DEPTH"
+        return True, None
 
     def is_blocked(self, symbol: str) -> tuple[bool, str | None]:
         sym = symbol.strip().upper()
@@ -244,8 +252,9 @@ class ParquetLOBLogger:
         self._queue: queue.Queue[NormalizedTick | None] = queue.Queue(maxsize=max_queue_size)
         self._stop_event = threading.Event()
         self._worker_thread: threading.Thread | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.dropped_ticks: int = 0
+        self.enqueued_ticks: int = 0
         self.written_ticks: int = 0
 
     def start(self) -> None:
@@ -269,29 +278,66 @@ class ParquetLOBLogger:
         if self._worker_thread is not None and self._worker_thread.is_alive():
             self._worker_thread.join(timeout=timeout)
 
-    def enqueue_tick(self, tick: NormalizedTick) -> bool:
-        """Non-blocking enqueue of a single NormalizedTick."""
-        self.health_monitor.record_tick(tick)
+    @staticmethod
+    def _canonicalize_tick(
+        tick: NormalizedTick,
+        *,
+        symbol_map: Mapping[str, str] | None = None,
+    ) -> NormalizedTick:
+        canonical_sym = resolve_canonical_lob_symbol(tick.symbol, extra_key_map=symbol_map)
+        if canonical_sym == tick.symbol:
+            return tick
+        return NormalizedTick(
+            symbol=canonical_sym,
+            timestamp_ms=tick.timestamp_ms,
+            ltp=tick.ltp,
+            ltq=tick.ltq,
+            vtt=tick.vtt,
+            bids=tick.bids,
+            asks=tick.asks,
+            vwap_hint=tick.vwap_hint,
+        )
+
+    def enqueue_tick(
+        self,
+        tick: NormalizedTick,
+        *,
+        symbol_map: Mapping[str, str] | None = None,
+    ) -> bool:
+        """Non-blocking enqueue of a single NormalizedTick with canonical symbol resolution."""
+        canonical_tick = self._canonicalize_tick(tick, symbol_map=symbol_map)
+        self.health_monitor.record_tick(canonical_tick)
         if self._worker_thread is None or not self._worker_thread.is_alive():
             self.start()
         try:
-            self._queue.put_nowait(tick)
+            self._queue.put_nowait(canonical_tick)
+            self.enqueued_ticks += 1
             return True
         except queue.Full:
             self.dropped_ticks += 1
             return False
 
-    def enqueue_ticks(self, ticks: Iterable[NormalizedTick]) -> int:
+    def enqueue_ticks(
+        self,
+        ticks: Iterable[NormalizedTick],
+        *,
+        symbol_map: Mapping[str, str] | None = None,
+    ) -> int:
         count = 0
         for tick in ticks:
-            if self.enqueue_tick(tick):
+            if self.enqueue_tick(tick, symbol_map=symbol_map):
                 count += 1
         return count
 
-    def enqueue_upstox_feed(self, feed_response: Any) -> int:
+    def enqueue_upstox_feed(
+        self,
+        feed_response: Any,
+        *,
+        symbol_map: Mapping[str, str] | None = None,
+    ) -> int:
         """Extract and enqueue Upstox V3 FeedResponse ticks without blocking."""
         ticks = extract_upstox_v3_ticks(feed_response)
-        return self.enqueue_ticks(ticks)
+        return self.enqueue_ticks(ticks, symbol_map=symbol_map)
 
     async def enqueue_upstox_feed_async(self, feed_response: Any) -> int:
         """Async wrapper for asyncio/uvloop WebSocket consumers."""
@@ -340,7 +386,8 @@ class ParquetLOBLogger:
         dt = datetime.fromtimestamp(timestamp_ms / 1000.0, tz=IST)
         date_dir = self.base_dir / dt.strftime("%Y-%m-%d")
         date_dir.mkdir(parents=True, exist_ok=True)
-        return date_dir / f"{_safe_symbol_filename(symbol)}.parquet"
+        canonical_sym = resolve_canonical_lob_symbol(symbol)
+        return date_dir / f"{_safe_symbol_filename(canonical_sym)}.parquet"
 
     def _write_batch(self, ticks: Sequence[NormalizedTick]) -> int:
         grouped: dict[Path, list[dict[str, Any]]] = defaultdict(list)
@@ -365,22 +412,28 @@ class ParquetLOBLogger:
 
 _GLOBAL_LOB_LOGGER: ParquetLOBLogger | None = None
 _GLOBAL_LOB_HEALTH_MONITOR: LOBDepthHealthMonitor | None = None
-_GLOBAL_LOB_LOCK = threading.Lock()
+_GLOBAL_LOB_LOCK = threading.RLock()
+
+
+def _get_global_lob_health_monitor_unlocked() -> LOBDepthHealthMonitor:
+    """Internal helper assuming caller already holds ``_GLOBAL_LOB_LOCK``."""
+    global _GLOBAL_LOB_HEALTH_MONITOR
+    if _GLOBAL_LOB_HEALTH_MONITOR is None:
+        _GLOBAL_LOB_HEALTH_MONITOR = LOBDepthHealthMonitor()
+    return _GLOBAL_LOB_HEALTH_MONITOR
 
 
 def get_global_lob_health_monitor() -> LOBDepthHealthMonitor:
     """Return process-wide singleton LOBDepthHealthMonitor."""
-    global _GLOBAL_LOB_HEALTH_MONITOR
     with _GLOBAL_LOB_LOCK:
-        if _GLOBAL_LOB_HEALTH_MONITOR is None:
-            _GLOBAL_LOB_HEALTH_MONITOR = LOBDepthHealthMonitor()
-        return _GLOBAL_LOB_HEALTH_MONITOR
+        return _get_global_lob_health_monitor_unlocked()
 
 
 def get_global_lob_logger() -> ParquetLOBLogger:
-    """Return process-wide singleton ParquetLOBLogger."""
+    """Return process-wide singleton ParquetLOBLogger (re-entrant lock safe)."""
     global _GLOBAL_LOB_LOGGER
     with _GLOBAL_LOB_LOCK:
+        health_monitor = _get_global_lob_health_monitor_unlocked()
         if _GLOBAL_LOB_LOGGER is None:
-            _GLOBAL_LOB_LOGGER = ParquetLOBLogger(health_monitor=get_global_lob_health_monitor())
+            _GLOBAL_LOB_LOGGER = ParquetLOBLogger(health_monitor=health_monitor)
         return _GLOBAL_LOB_LOGGER

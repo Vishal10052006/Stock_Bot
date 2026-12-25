@@ -27,12 +27,13 @@ def test_upstox_config_loads_and_validates() -> None:
     assert cfg.brokerage_rate == pytest.approx(0.001)
     assert cfg.brokerage_cap_per_order == pytest.approx(20.0)
     assert cfg.stt_rate_sell == pytest.approx(0.00025)
-    assert cfg.exchange_txn_rate == pytest.approx(0.0000297)
+    assert cfg.exchange_txn_rate == pytest.approx(0.000030699)
     assert cfg.sebi_rate == pytest.approx(0.000001)
-    assert cfg.ipft_rate == pytest.approx(0.000001)
+    assert cfg.ipft_rate == pytest.approx(0.000000001)
     assert cfg.stamp_duty_rate_buy == pytest.approx(0.00003)
     assert cfg.gst_rate == pytest.approx(0.18)
-    assert cfg.unverified_fields == ("ipft",)
+    assert cfg.gst_on_ipft is True
+    assert cfg.unverified_fields == ()
 
 
 @pytest.mark.parametrize(
@@ -44,16 +45,16 @@ def test_upstox_config_loads_and_validates() -> None:
             10.0,
             {
                 "brokerage": 0.50,
-                "exchange_transaction": 0.01,  # 500 * 0.0000297 = 0.01485 -> 0.01
+                "exchange_transaction": 0.02,  # 500 * 0.000030699 = 0.01535 -> 0.02
                 "sebi": 0.00,                  # 500 * 0.000001 = 0.0005 -> 0.00
-                "ipft": 0.00,                  # 500 * 0.000001 = 0.0005 -> 0.00
+                "ipft": 0.00,                  # 500 * 0.000000001 = 0.0000005 -> 0.00
                 "stt": 0.00,
                 "stamp_duty": 0.02,            # 500 * 0.00003 = 0.015 -> 0.02
-                "gst": 0.09,                   # (0.50 + 0.01) * 0.18 = 0.0918 -> 0.09
+                "gst": 0.09,                   # (0.50 + 0.02) * 0.18 = 0.0936 -> 0.09
             },
             {
                 "brokerage": 0.50,
-                "exchange_transaction": 0.01,
+                "exchange_transaction": 0.02,
                 "sebi": 0.00,
                 "ipft": 0.00,
                 "stt": 0.13,                   # 500 * 0.00025 = 0.125 -> 0.13
@@ -67,18 +68,18 @@ def test_upstox_config_loads_and_validates() -> None:
             100.0,
             {
                 "brokerage": 20.00,
-                "exchange_transaction": 0.59,  # 20000 * 0.0000297 = 0.594 -> 0.59
+                "exchange_transaction": 0.61,  # 20000 * 0.000030699 = 0.61398 -> 0.61
                 "sebi": 0.02,                  # 20000 * 0.000001 = 0.02
-                "ipft": 0.02,                  # 20000 * 0.000001 = 0.02
+                "ipft": 0.00,                  # 20000 * 0.000000001 = 0.00002 -> 0.00
                 "stt": 0.00,
                 "stamp_duty": 0.60,            # 20000 * 0.00003 = 0.60
-                "gst": 3.71,                   # (20 + 0.59 + 0.02 + 0.02) * 0.18 = 3.7134 -> 3.71
+                "gst": 3.71,                   # (20 + 0.61 + 0.02) * 0.18 = 3.7134 -> 3.71
             },
             {
                 "brokerage": 20.00,
-                "exchange_transaction": 0.59,
+                "exchange_transaction": 0.61,
                 "sebi": 0.02,
-                "ipft": 0.02,
+                "ipft": 0.00,
                 "stt": 5.00,                   # 20000 * 0.00025 = 5.00
                 "stamp_duty": 0.00,
                 "gst": 3.71,
@@ -90,18 +91,18 @@ def test_upstox_config_loads_and_validates() -> None:
             100.0,
             {
                 "brokerage": 20.00,
-                "exchange_transaction": 5.94,  # 200000 * 0.0000297 = 5.94
+                "exchange_transaction": 6.14,  # 200000 * 0.000030699 = 6.1398 -> 6.14
                 "sebi": 0.20,                  # 200000 * 0.000001 = 0.20
-                "ipft": 0.20,                  # 200000 * 0.000001 = 0.20
+                "ipft": 0.00,                  # 200000 * 0.000000001 = 0.0002 -> 0.00
                 "stt": 0.00,
                 "stamp_duty": 6.00,            # 200000 * 0.00003 = 6.00
-                "gst": 4.74,                   # (20 + 5.94 + 0.20 + 0.20) * 0.18 = 4.7412 -> 4.74
+                "gst": 4.74,                   # (20 + 6.14 + 0.20) * 0.18 = 4.7412 -> 4.74
             },
             {
                 "brokerage": 20.00,
-                "exchange_transaction": 5.94,
+                "exchange_transaction": 6.14,
                 "sebi": 0.20,
-                "ipft": 0.20,
+                "ipft": 0.00,
                 "stt": 50.00,                  # 200000 * 0.00025 = 50.00
                 "stamp_duty": 0.00,
                 "gst": 4.74,
@@ -129,9 +130,15 @@ def test_hand_computed_buy_sell_round_trip(
 
 
 def test_gst_excludes_stt_and_stamp_duty() -> None:
-    model = TransactionCostModel(CostConfig.nse_intraday_upstox())
+    cfg = CostConfig.nse_intraday_upstox()
+    model = TransactionCostModel(cfg)
     sell = model.calculate(price=1000.0, quantity=500.0, side="SELL")
-    expected_taxable = sell.brokerage + sell.exchange_transaction + sell.sebi + sell.ipft
+    expected_taxable = (
+        sell.brokerage
+        + sell.exchange_transaction
+        + sell.sebi
+        + (sell.ipft if cfg.gst_on_ipft else 0.0)
+    )
     assert sell.gst == pytest.approx(round_paise(expected_taxable * 0.18))
     assert sell.stt > 0.0
     assert sell.stamp_duty == 0.0
@@ -220,7 +227,7 @@ def test_unverified_rate_logs_loud_warning(
 
     with caplog.at_level(logging.WARNING):
         cfg = load_cost_config(bad_file)
-        assert cfg.unverified_fields == ("sebi", "ipft")
+        assert cfg.unverified_fields == ("sebi",)
         TransactionCostModel(cfg).calculate(price=100.0, quantity=10.0, side="BUY")
 
     assert any("UNVERIFIED" in rec.message and "sebi" in rec.message for rec in caplog.records)
@@ -244,10 +251,10 @@ def test_short_round_trip_applies_stt_on_entry_sell_and_stamp_on_exit_buy() -> N
     assert exit_buy.stt == 0.0
     assert exit_buy.stamp_duty == pytest.approx(5.97)  # 199000 * 0.00003 = 5.97
     assert exit_buy.brokerage == pytest.approx(20.00)
-    assert exit_buy.exchange_transaction == pytest.approx(5.91)  # 199000 * 0.0000297 = 5.9103 -> 5.91
+    assert exit_buy.exchange_transaction == pytest.approx(6.11)  # 199000 * 0.000030699 = 6.1091 -> 6.11
     assert exit_buy.sebi == pytest.approx(0.20)
-    assert exit_buy.ipft == pytest.approx(0.20)
-    assert exit_buy.gst == pytest.approx(4.74)  # (20 + 5.91 + 0.20 + 0.20) * 0.18 = 4.7358 -> 4.74
+    assert exit_buy.ipft == pytest.approx(0.00)
+    assert exit_buy.gst == pytest.approx(4.74)  # (20 + 6.11 + 0.20) * 0.18 = 4.7358 -> 4.74
     assert exit_buy.total == pytest.approx(37.02)
 
     # Engine SHORT round-trip test

@@ -15,7 +15,7 @@ from backtesting.engine import FillTimingMode
 from .calendar_check import check_market_data_integrity, load_special_sessions_allowlist
 from .gate import EdgeGate
 from .models import GateRules
-from .runner import run_validation
+from .runner import run_phase2_validation, run_validation
 from .store import EdgeValidationStore
 
 DEFAULT_DATASET = "data/paper/strategy_ready_5m_20220101_20261208.parquet"
@@ -43,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--advisory-cap", type=float, default=0.75)
     run_p.add_argument("--advisory-max-positions", type=int, default=1)
     run_p.add_argument("--special-sessions-config", default=DEFAULT_SPECIAL_SESSIONS)
+    run_p.add_argument("--hypothesis-id", default=None, help="Pre-registered Phase 2 hypothesis_id (enforces Phase 2 strict mode)")
+    run_p.add_argument("--hypothesis-store", default=None)
+    run_p.add_argument("--trial-ledger", default=None)
+    run_p.add_argument("--phase2", action="store_true", help="Force strict Phase 2 Navia + dual-mode + placebo + suite runner")
     run_p.add_argument("--timeout", type=int, default=0)
 
     stat_p = sub.add_parser("status", help="Query Edge Gate status")
@@ -111,6 +115,38 @@ def main(argv: list[str] | None = None) -> int:
                 "null_status": ir.null_status,
                 "null_p_value": ir.null_p_value,
             })
+
+    if args.phase2 or args.hypothesis_id is not None:
+        run, status = run_phase2_validation(
+            df,
+            hypothesis_id=args.hypothesis_id or "",
+            hypothesis_store_path=args.hypothesis_store,
+            store=store,
+            rules=rules,
+            trial_ledger_path=args.trial_ledger,
+            strategy_id=args.strategy,
+            policy_version=args.policy,
+            fill_timing_mode=FillTimingMode(args.timing),
+            fill_delay_bars=args.delay_bars,
+            folds=args.folds,
+            force=args.force,
+            sizing_policy=args.sizing_policy,
+            advisory_position_cap_fraction=args.advisory_cap,
+            advisory_max_concurrent_positions=args.advisory_max_positions,
+        )
+        print(
+            json.dumps(
+                {
+                    "phase2_strict": True,
+                    "hypothesis_id": run.hypothesis_id,
+                    "applied_special_sessions": list(cal_rep.applied_special_sessions),
+                    "run": run.to_dict(),
+                    "status": status.to_dict(),
+                },
+                indent=2,
+            )
+        )
+        return 0
 
     run = run_validation(
         df,

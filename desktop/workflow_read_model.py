@@ -136,8 +136,41 @@ def _resolve_now_ist(now: datetime | None = None, sim_time: str | None = None) -
     return real_base, real_base, False
 
 
+def _fast_lob_day_stats(lob_day_dir: Path, now_dt: datetime) -> tuple[int, int, float | None]:
+    """Read Parquet footer row counts & latest mtime age for a LOB session dir (read-only)."""
+    if not lob_day_dir.is_dir():
+        return 0, 0, None
+    try:
+        import pyarrow.parquet as pq
+    except Exception:
+        return 0, 0, None
+
+    total_rows = 0
+    file_count = 0
+    latest_mtime: float | None = None
+    try:
+        for p in sorted(lob_day_dir.glob("*.parquet")):
+            file_count += 1
+            try:
+                st = p.stat()
+                if latest_mtime is None or st.st_mtime > latest_mtime:
+                    latest_mtime = st.st_mtime
+                total_rows += int(pq.read_metadata(p).num_rows or 0)
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    age_sec: float | None = None
+    if latest_mtime is not None:
+        latest_dt = datetime.fromtimestamp(latest_mtime, tz=timezone.utc)
+        age_sec = _age_seconds(latest_dt, now_dt)
+    return total_rows, file_count, age_sec
+
+
 def _collect_data_collecting_node(
     *,
+    rt_root: Path | None = None,
     now_ist: datetime,
     age_ref_ist: datetime | None = None,
     is_trading_day: bool,
@@ -201,11 +234,13 @@ def _collect_data_collecting_node(
     sched_hb_age = _age_seconds(sched_hb_dt, ref_now)
     sched_fresh = sched_active and (sched_hb_age is None or sched_hb_age <= 120.0)
 
-    # 3. Snapshot Publisher Heartbeat
+    # 3. Snapshot Publisher Heartbeat & Live LOB Writer Stats
     pub = (snapshot or {}).get("publisher") or {}
     pub_dt = _parse_iso(pub.get("heartbeat") or pub.get("published_at") or (snapshot or {}).get("timestamp"))
     pub_age = _age_seconds(pub_dt, ref_now)
     pub_working = bool(pub) and (pub_age is None or pub_age <= 180.0)
+    lob_dir_today = (rt_root.parent if rt_root is not None else Path(".")) / "data" / "lob_logs" / today_str
+    disk_lob_rows, disk_lob_files, disk_lob_age_sec = _fast_lob_day_stats(lob_dir_today, ref_now)
 
     # 4. Pre-Open & Preflight Checks
     pre_open_job = today_jobs.get("PRE_OPEN")
@@ -214,10 +249,17 @@ def _collect_data_collecting_node(
     preflight_passed = today_sched_rec.get("preflight_passed")
     preflight_blockers = list(today_sched_rec.get("preflight_blockers") or [])
     telem_conn = (obs_telemetry or {}).get("connection_state", "UNKNOWN")
-    tick_count = int((obs_telemetry or {}).get("tick_count", 0) or 0)
+    telem_tick = int((obs_telemetry or {}).get("tick_count", 0) or 0)
+    telem_lob_tick = int((obs_telemetry or {}).get("lob_tick_count", 0) or 0)
+    pub_tick = int(pub.get("lob_row_count") or pub.get("tick_count") or 0)
+    tick_count = max(telem_tick, telem_lob_tick, pub_tick, disk_lob_rows)
+    feed_streaming = (telem_conn == "CONNECTED") and (
+        sched_fresh or (disk_lob_age_sec is not None and disk_lob_age_sec <= 180.0)
+    )
+    warmup_working = pub_working or feed_streaming
 
     # Clear "Data Collecting Working vs Not Working" verdict
-    active_collectors = sum([1 if research_working else 0, 1 if sched_fresh else 0, 1 if pub_working else 0])
+    active_collectors = sum([1 if research_working else 0, 1 if sched_fresh else 0, 1 if warmup_working else 0])
     if active_collectors >= 2 or (in_window and active_collectors >= 1):
         collecting_working = True
         collecting_verdict = "WORKING"
@@ -277,9 +319,13 @@ def _collect_data_collecting_node(
             "id": "market_feed_warmup",
             "name": "Upstox V3 Feed & Snapshot Publisher",
             "module": "scripts/publish_live_review_snapshot.py",
-            "status": "WORKING" if pub_working else "NOT_WORKING",
+            "status": "WORKING" if warmup_working else "NOT_WORKING",
             "metric": f"Conn: {telem_conn} · {tick_count:,} ticks",
-            "detail": f"Publisher heartbeat {_format_age(pub_age)} · PID {pub.get('pid', '—')}",
+            "detail": (
+                f"Publisher heartbeat {_format_age(pub_age)} · LOB {disk_lob_files} files ({disk_lob_rows:,} rows)"
+                if disk_lob_rows > 0
+                else f"Publisher heartbeat {_format_age(pub_age)} · PID {pub.get('pid', '—')}"
+            ),
         },
     ]
 
@@ -316,6 +362,8 @@ def _collect_data_collecting_node(
 
 def _collect_active_market_node(
     *,
+    rt_root: Path | None = None,
+    age_ref_ist: datetime | None = None,
     now_ist: datetime,
     is_trading_day: bool,
     in_window: bool,
@@ -345,7 +393,15 @@ def _collect_active_market_node(
     news_diag = (news_sub.get("diagnostics") or {}) if isinstance(news_sub, Mapping) else {}
     news_ov = (news_sub.get("overview") or {}) if isinstance(news_sub, Mapping) else {}
 
-    tick_count = int((obs_telemetry or {}).get("tick_count", 0) or 0)
+    pub = (snapshot or {}).get("publisher") or {}
+    lob_dir_today = (rt_root.parent if rt_root is not None else Path(".")) / "data" / "lob_logs" / now_ist.date().isoformat()
+    disk_lob_rows, _, _ = _fast_lob_day_stats(lob_dir_today, age_ref_ist or now_ist)
+    tick_count = max(
+        int((obs_telemetry or {}).get("tick_count", 0) or 0),
+        int((obs_telemetry or {}).get("lob_tick_count", 0) or 0),
+        int(pub.get("lob_row_count") or pub.get("tick_count") or 0),
+        disk_lob_rows,
+    )
     recv_bars = int((obs_telemetry or {}).get("received_bars", 0) or 0)
     exp_bars = int((obs_telemetry or {}).get("expected_bars", 375) or 375)
 
@@ -1003,6 +1059,7 @@ def build_daily_workflow_state(
     in_self_learning = (not is_trading_day) or (cur_t >= POST_MARKET_END) or (cur_t < DATA_COLLECTING_START)
 
     node1 = _collect_data_collecting_node(
+        rt_root=rt,
         now_ist=now_ist,
         age_ref_ist=age_ref_ist,
         is_trading_day=is_trading_day,
@@ -1017,6 +1074,8 @@ def build_daily_workflow_state(
         snapshot=snapshot,
     )
     node2 = _collect_active_market_node(
+        rt_root=rt,
+        age_ref_ist=age_ref_ist,
         now_ist=now_ist,
         is_trading_day=is_trading_day,
         in_window=in_active_market,

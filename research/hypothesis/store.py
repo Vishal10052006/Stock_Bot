@@ -5,12 +5,21 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Mapping, Sequence
 
-from .models import HypothesisStatus, StrategyHypothesis
+from .models import (
+    EvidenceReference,
+    FalsificationCriterion,
+    HypothesisStatus,
+    StrategyHypothesis,
+)
 
 
 DEFAULT_HYPOTHESIS_STORE_PATH = Path(".stock_bot_runtime/hypotheses/hypothesis_registry.jsonl")
+
+
+class UnregisteredHypothesisError(ValueError):
+    """Raised when an ad-hoc backtest omits a pre-registered hypothesis_id."""
 
 
 class HypothesisStore:
@@ -44,6 +53,102 @@ class HypothesisStore:
             if h.hypothesis_id == norm_id:
                 return h
         return None
+
+    def require_registered(self, hypothesis_id: str | None) -> StrategyHypothesis:
+        """Fail closed unless hypothesis_id is pre-registered in this store."""
+        if not hypothesis_id or not str(hypothesis_id).strip():
+            raise UnregisteredHypothesisError(
+                f"Ad-hoc backtest rejected: non-empty hypothesis_id registered in {self.path} is required."
+            )
+        hypo = self.get(str(hypothesis_id))
+        if hypo is None:
+            raise UnregisteredHypothesisError(
+                f"Unregistered hypothesis_id={hypothesis_id!r}; pre-register in {self.path} before evaluation."
+            )
+        return hypo
+
+    def register_phase2_hypothesis(
+        self,
+        *,
+        hypothesis_id: str,
+        title: str,
+        target_symbol: str,
+        universe: Sequence[str],
+        signal_spec: Mapping[str, Any],
+        cost_preset: str = "navia_intraday_equity",
+        slippage_tier: str = "high",
+        pass_thresholds: Mapping[str, Any] | None = None,
+        experiment_family: str = "ohlcv_v1",
+        rationale: str = "Pre-registered Phase 2 quantitative intraday hypothesis.",
+        expected_edge: str = "Net expectancy > 0 (95% CI > 0) and PF > 1.3 under March 1 2026 Navia + slippage.",
+        research_question: str | None = None,
+        hypothesis_statement: str | None = None,
+        status: HypothesisStatus = HypothesisStatus.VALIDATED,
+        decision_timestamp: str | None = None,
+    ) -> StrategyHypothesis:
+        """Create and atomically register a pre-registered Phase 2 hypothesis."""
+        thresholds = dict(
+            pass_thresholds
+            or {
+                "min_oos_trades": 300,
+                "min_days": 60,
+                "min_profit_factor": 1.3,
+                "require_ci_lower_gt_zero": True,
+                "require_beats_null": True,
+                "require_beats_shifted_placebo": True,
+                "min_wfe_pct": 50.0,
+                "max_cpcv_pbo": 0.35,
+                "min_dsr": 0.95,
+            }
+        )
+        criteria = (
+            FalsificationCriterion(
+                metric="min_profit_factor",
+                operator="<=",
+                threshold=float(thresholds.get("min_profit_factor", 1.3)),
+                rationale="Reject if Profit Factor <= 1.3 under Navia + conservative slippage.",
+            ),
+            FalsificationCriterion(
+                metric="net_pnl",
+                operator="<=",
+                threshold=0.0,
+                rationale="Reject if net expectancy or 95% CI lower bound <= 0.",
+            ),
+        )
+        spec_json = json.dumps(dict(signal_spec), sort_keys=True)
+        prov_hash = __import__("hashlib").sha256(
+            f"{hypothesis_id}:{target_symbol}:{spec_json}:{cost_preset}".encode("utf-8")
+        ).hexdigest()
+        hypo = StrategyHypothesis(
+            hypothesis_id=hypothesis_id.strip(),
+            title=title,
+            research_question=research_question or f"Does {hypothesis_id} deliver positive net OOS edge after costs?",
+            target_symbol=target_symbol.strip().upper(),
+            hypothesis_statement=hypothesis_statement or f"Signal {signal_spec.get('strategy_id', hypothesis_id)} generates net positive intraday returns after Mar 2026 Navia costs.",
+            rationale=rationale,
+            expected_edge=expected_edge,
+            invalidation_criteria=criteria,
+            evidence_references=(
+                EvidenceReference(
+                    evidence_id=f"PRE-REG-{hypothesis_id}",
+                    source_id="phase2_pre_registration",
+                    title=title,
+                    available_at=decision_timestamp or "2026-01-01T09:15:00+05:30",
+                    provenance_hash=prov_hash,
+                    claim_type="VERIFIED_FACT",
+                ),
+            ),
+            status=status,
+            decision_timestamp=decision_timestamp,
+            universe=tuple(str(u).strip().upper() for u in universe),
+            cost_preset=cost_preset,
+            slippage_tier=slippage_tier,
+            signal_spec=dict(signal_spec),
+            pass_thresholds=thresholds,
+            experiment_family=experiment_family,
+        )
+        self.save(hypo)
+        return hypo
 
     def list_all(
         self,

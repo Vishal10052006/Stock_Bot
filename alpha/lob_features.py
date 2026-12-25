@@ -202,13 +202,13 @@ def normalize_lob_schema(pl_df: pl.DataFrame) -> pl.DataFrame:
             .alias("event_ts")
         )
     if "symbol" in pl_df.columns:
+        from trading.observation.universe import resolve_canonical_lob_symbol
+
+        sym_upper = pl_df["symbol"].cast(pl.String).str.strip_chars().str.to_uppercase()
+        unique_syms = sym_upper.unique().drop_nulls().to_list()
+        remap = {str(s): resolve_canonical_lob_symbol(str(s)) for s in unique_syms}
         pl_df = pl_df.with_columns(
-            pl.col("symbol")
-            .cast(pl.String)
-            .str.strip_chars()
-            .str.to_uppercase()
-            .replace({"NSE_FO|58875": "NIFTY_FUT", "NSE_FO_58875": "NIFTY_FUT"})
-            .alias("symbol")
+            sym_upper.replace(remap).alias("symbol")
         )
     return pl_df
 

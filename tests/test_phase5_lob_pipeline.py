@@ -67,3 +67,52 @@ def test_lob_features_and_passive_limit_eval() -> None:
     assert rep.paper_trading is True
     assert rep.total_signals >= 5
     assert 0.0 <= rep.fill_rate_pct <= 100.0
+
+
+def test_passive_eval_drops_crossed_zero_nan_and_separates_symbols() -> None:
+    import warnings
+    import polars as pl
+    from alpha.lob_features import normalize_lob_schema
+
+    ist = ZoneInfo("Asia/Kolkata")
+    t0 = datetime(2026, 12, 24, 10, 0, tzinfo=ist)
+    rows = []
+    # Mix RELIANCE + INFY with crossed book (2365.0 > 2034.0), zero bids, and NaNs
+    for sym, base in (("RELIANCE", 1500.0), ("INFY", 1800.0)):
+        for i in range(40):
+            ts = t0 + timedelta(seconds=i)
+            bid1 = base - 0.1
+            ask1 = base + 0.1
+            if i == 11 and sym == "RELIANCE":
+                bid1, ask1 = 2365.0, 2034.0  # crossed book repro
+            elif i == 12:
+                bid1, ask1 = 0.0, 0.0
+            elif i == 13:
+                bid1, ask1 = float("nan"), float("nan")
+            rows.append(
+                {
+                    "symbol": sym,
+                    "event_ts": ts,
+                    "bid_p1": bid1,
+                    "ask_p1": ask1,
+                    "signal_dir": 1 if i % 8 == 2 else 0,
+                }
+            )
+    df = pd.DataFrame(rows)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("error", RuntimeWarning)
+        rep = evaluate_passive_vs_taker_lob(df, config=PassiveEvalConfig(paper_trading=True, quote_ttl_ticks=5, horizon_ticks=5))
+    assert caught == []
+    assert rep.paper_trading is True
+    assert rep.total_signals >= 4
+
+    legacy = pl.DataFrame(
+        {
+            "symbol": ["NSE_FO_58875", "NSE_EQ_INE002A01018", "NSE_INDEX_NIFTY_50", "NSE_INDEX_INDIA_VIX"],
+            "timestamp_ms": [1700000000000, 1700000001000, 1700000002000, 1700000003000],
+            "bid_p_1": [100.0, 2500.0, 0.0, 0.0],
+            "ask_p_1": [100.5, 2500.5, 0.0, 0.0],
+        }
+    )
+    norm = normalize_lob_schema(legacy)
+    assert norm["symbol"].to_list() == ["NIFTY_FUT", "RELIANCE", "NIFTY_50", "INDIA_VIX"]

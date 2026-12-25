@@ -1,44 +1,75 @@
-"""Realistic Indian equity intraday transaction cost and friction calculator.
+"""Realistic Indian equity intraday transaction cost wrapper delegating to ``core.costs``.
 
-Models statutory charges and slippage with institutional precision for NSE cash equity:
-1. Brokerage: 0.03% capped at ₹20 per executed order (discount broker standard)
-2. STT (Securities Transaction Tax): 0.025% applied on sell turnover only
-3. Exchange Transaction Charges: NSE 0.00297% (0.297 bps)
-4. GST (Goods & Services Tax): 18% on (Brokerage + Exchange Charges + SEBI Charges)
-5. SEBI Turnover Charges: ₹10 per crore (0.0001% = 0.01 bps)
-6. Stamp Duty: 0.003% (0.3 bps) on buy turnover only
-7. Slippage: Directional execution impact (configurable, default 5.0 bps per side = 10.0 bps round-trip)
-
-Total round-trip friction in the verified base case averages ~14.0 bps.
+Deprecated as a standalone rate table: statutory charges derive strictly from
+``config/costs/nse_intraday_equity_upstox.json`` via ``core.costs`` so there are
+never stale duplicate rate literals. Preserves legacy ``IndianCostConfig`` and
+``IndianIntradayCostModel`` signatures for existing validation callers.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
+from typing import Any, Sequence
 
+from core.costs import (
+    BROKER_PRESETS,
+    BrokerPreset,
+    BrokerSchedule,
+    CostModel2026,
+    LiquidityTier,
+    StatutorySchedule2026,
+    _default_statutory_rates,
+)
 from validation.contracts import FrictionSensitivityScenario, IndianTransactionCostBreakdown
 
 
 @dataclass(frozen=True, slots=True)
 class IndianCostConfig:
-    """Configurable statutory and execution cost parameters."""
+    """Backward-compatible cost configuration seeded from ``core.costs`` master JSON."""
 
-    brokerage_rate: float = 0.0003       # 0.03%
-    brokerage_cap_per_order: float = 20.0  # ₹20 max per order
-    stt_rate_sell: float = 0.00025       # 0.025% on sell turnover
-    exchange_txn_rate: float = 0.0000297  # 0.00297% on both sides
-    gst_rate: float = 0.18               # 18% on (Brokerage + Exchange + SEBI)
-    sebi_rate: float = 0.000001          # ₹10 per crore (0.0001%)
-    stamp_duty_rate_buy: float = 0.00003 # 0.003% on buy turnover
-    slippage_bps_per_side: float = 5.0   # 5.0 bps per side = 10.0 bps round-trip
+    brokerage_rate: float = field(default_factory=lambda: BROKER_PRESETS[BrokerPreset.ZERODHA_DISCOUNT].brokerage_rate)
+    brokerage_cap_per_order: float = field(default_factory=lambda: BROKER_PRESETS[BrokerPreset.ZERODHA_DISCOUNT].brokerage_cap_inr)
+    stt_rate_sell: float = field(default_factory=lambda: _default_statutory_rates()["stt"])
+    exchange_txn_rate: float = field(default_factory=lambda: _default_statutory_rates()["exchange_txn"])
+    ipft_rate: float = field(default_factory=lambda: _default_statutory_rates()["ipft"])
+    gst_rate: float = field(default_factory=lambda: _default_statutory_rates()["gst"])
+    gst_on_ipft: bool = field(default_factory=lambda: _default_statutory_rates()["gst_on_ipft"])
+    sebi_rate: float = field(default_factory=lambda: _default_statutory_rates()["sebi"])
+    stamp_duty_rate_buy: float = field(default_factory=lambda: _default_statutory_rates()["stamp_duty"])
+    slippage_bps_per_side: float = 5.0
+    preset: str = BrokerPreset.ZERODHA_DISCOUNT.value
+    round_stt_to_rupee: bool = False
 
 
 class IndianIntradayCostModel:
-    """Calculates granular Indian equity intraday transaction charges."""
+    """Calculates Indian equity intraday transaction charges by delegating to ``CostModel2026``."""
 
     def __init__(self, config: IndianCostConfig | None = None) -> None:
         self.config = config or IndianCostConfig()
+        schedule = StatutorySchedule2026(
+            stt_sell_rate=float(self.config.stt_rate_sell),
+            exchange_txn_rate=float(self.config.exchange_txn_rate),
+            ipft_rate=float(self.config.ipft_rate),
+            sebi_fee_rate=float(self.config.sebi_rate),
+            stamp_duty_buy_rate=float(self.config.stamp_duty_rate_buy),
+            gst_rate=float(self.config.gst_rate),
+            gst_on_ipft=bool(self.config.gst_on_ipft),
+        )
+        self._core = CostModel2026(
+            preset=self.config.preset,
+            liquidity_tier=LiquidityTier.NIFTY50,
+            schedule=schedule,
+        )
+        self._core.broker = BrokerSchedule(
+            preset=self._core.preset,
+            brokerage_rate=float(self.config.brokerage_rate),
+            brokerage_cap_inr=float(self.config.brokerage_cap_per_order),
+            auto_square_off_fee_inr=self._core.broker.auto_square_off_fee_inr,
+            fixed_monthly_costs_inr=self._core.broker.fixed_monthly_costs_inr,
+            verified=True,
+            comparison_only=False,
+        )
 
     def calculate_round_trip(
         self,
@@ -48,41 +79,41 @@ class IndianIntradayCostModel:
         quantity: float,
         custom_slippage_bps: float | None = None,
     ) -> IndianTransactionCostBreakdown:
-        """Calculate complete statutory charges and slippage for one round-trip trade."""
+        """Delegate statutory + brokerage calculation to ``core.costs.CostModel2026``."""
         if buy_price <= 0 or sell_price <= 0 or quantity <= 0:
             raise ValueError("Prices and quantity must be positive")
 
-        buy_turnover = buy_price * quantity
-        sell_turnover = sell_price * quantity
+        bd = self._core.round_trip_cost(
+            entry_price=float(buy_price),
+            exit_price=float(sell_price),
+            quantity=float(quantity),
+            direction="LONG",
+            round_to_paise=True,
+            round_stt_to_rupee=bool(self.config.round_stt_to_rupee),
+        )
+
+        buy_leg = bd.entry_leg
+        sell_leg = bd.exit_leg
+        buy_turnover = buy_leg.notional_inr
+        sell_turnover = sell_leg.notional_inr
         total_turnover = buy_turnover + sell_turnover
 
-        # 1. Brokerage (capped at ₹20 per leg)
-        buy_brokerage = min(self.config.brokerage_cap_per_order, buy_turnover * self.config.brokerage_rate)
-        sell_brokerage = min(self.config.brokerage_cap_per_order, sell_turnover * self.config.brokerage_rate)
-        total_brokerage = buy_brokerage + sell_brokerage
+        total_brokerage = buy_leg.brokerage_inr + sell_leg.brokerage_inr
+        stt = sell_leg.stt_inr
+        exchange_txn = round(
+            buy_leg.exchange_txn_inr + sell_leg.exchange_txn_inr + buy_leg.ipft_inr + sell_leg.ipft_inr,
+            2,
+        )
+        sebi_charges = round(buy_leg.sebi_fee_inr + sell_leg.sebi_fee_inr, 2)
+        gst = round(buy_leg.gst_inr + sell_leg.gst_inr, 2)
+        stamp_duty = buy_leg.stamp_duty_inr
 
-        # 2. STT (0.025% on sell side for intraday equity)
-        stt = round(sell_turnover * self.config.stt_rate_sell, 2)
-
-        # 3. Exchange transaction charges (0.00297% on both sides)
-        exchange_txn = total_turnover * self.config.exchange_txn_rate
-
-        # 4. SEBI charges (₹10 per crore)
-        sebi_charges = total_turnover * self.config.sebi_rate
-
-        # 5. GST (18% on Brokerage + Exchange Txn + SEBI)
-        gst = (total_brokerage + exchange_txn + sebi_charges) * self.config.gst_rate
-
-        # 6. Stamp Duty (0.003% on buy side)
-        stamp_duty = round(buy_turnover * self.config.stamp_duty_rate_buy, 2)
-
-        # 7. Slippage
         slip_bps = custom_slippage_bps if custom_slippage_bps is not None else self.config.slippage_bps_per_side
         buy_slippage = buy_turnover * (slip_bps / 10_000.0)
         sell_slippage = sell_turnover * (slip_bps / 10_000.0)
         total_slippage = buy_slippage + sell_slippage
 
-        total_statutory = total_brokerage + stt + exchange_txn + gst + sebi_charges + stamp_duty
+        total_statutory = round(total_brokerage + stt + exchange_txn + gst + sebi_charges + stamp_duty, 2)
         total_friction = total_statutory + total_slippage
         effective_bps = (total_friction / (buy_turnover + 1e-9)) * 10_000.0
 
@@ -104,13 +135,15 @@ class IndianIntradayCostModel:
         self,
         trades: Sequence[Any],
     ) -> list[FrictionSensitivityScenario]:
-        """Evaluate trade set across 5 standardized research friction scenarios."""
+        """Evaluate trade set across 5 friction scenarios anchored at unified explicit bps."""
+        base_explicit_bps = CostModel2026(self.config.preset).explicit_round_trip_bps(notional_inr=100_000.0)
+        half_exp = round(base_explicit_bps / 2.0, 4)
         scenarios_def = [
             ("ZERO_FRICTION", "Zero Friction (Pure Alpha)", 0.0, 0.0),
-            ("LOW_FRICTION", "Low Friction (Maker / Institutional)", 1.0, 2.0),
-            ("VERIFIED_BASE_CASE", "Verified Base Case (Current Standard)", 2.0, 5.0),
-            ("MODERATE_FRICTION", "Moderate Friction (Adverse Execution)", 3.0, 7.5),
-            ("HIGH_FRICTION", "High Friction (Stress / Illiquidity)", 5.0, 10.0),
+            ("LOW_FRICTION", "Low Friction (Navia Explicit + 2 bps/leg)", round(CostModel2026(BrokerPreset.NAVIA_ZERO).explicit_round_trip_bps(notional_inr=100_000.0) / 2.0, 4), 2.0),
+            ("VERIFIED_BASE_CASE", "Verified Base Case (Unified Schedule + 5 bps/leg)", half_exp, 5.0),
+            ("MODERATE_FRICTION", "Moderate Friction (Unified + 7.5 bps/leg)", half_exp, 7.5),
+            ("HIGH_FRICTION", "High Friction (Stress / Illiquidity)", half_exp + 2.0, 10.0),
         ]
 
         results: list[FrictionSensitivityScenario] = []
@@ -150,9 +183,9 @@ class IndianIntradayCostModel:
                 FrictionSensitivityScenario(
                     scenario_id=sid,
                     label=label,
-                    fee_bps=fee_bps_leg,
+                    fee_bps=round(fee_bps_leg, 4),
                     slippage_bps=slip_bps_leg,
-                    total_round_trip_bps=total_rt_bps,
+                    total_round_trip_bps=round(total_rt_bps, 4),
                     net_pnl=round(total_net_pnl, 2),
                     profit_factor=round(pf, 2) if math.isfinite(pf) else None,
                     expectancy=round(exp, 2),

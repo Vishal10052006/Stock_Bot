@@ -16,12 +16,12 @@ from trading.risk.graded_downside_gate import ProbabilityCalibrator, calibrate_p
 
 
 def test_cost_model_2026_presets_and_gst_base() -> None:
-    # 1. navia_zero: 0 brokerage, 3.548 bps statutory RT at 100,000 notional
+    # 1. navia_zero: 0 brokerage, 3.54812 bps statutory RT at 100,000 notional (Mar 1, 2026: gst_on_ipft=True)
     navia = CostModel2026(BrokerPreset.NAVIA_ZERO, LiquidityTier.NIFTY50)
     rt_navia = navia.round_trip_cost(entry_price=1000.0, exit_price=1000.0, quantity=100.0, round_to_paise=False)
     assert rt_navia.entry_leg.brokerage_inr == 0.0
     assert rt_navia.exit_leg.brokerage_inr == 0.0
-    assert math.isclose(rt_navia.explicit_bps, 3.54844, rel_tol=1e-4)
+    assert math.isclose(rt_navia.explicit_bps, 3.54812, rel_tol=1e-4)
     assert rt_navia.slippage_bps == 4.0
 
     # 2. zerodha_discount: min(0.03%, 20) per leg -> 20 INR cap at 100,000 notional
@@ -29,8 +29,8 @@ def test_cost_model_2026_presets_and_gst_base() -> None:
     rt_z = zerodha.round_trip_cost(entry_price=1000.0, exit_price=1000.0, quantity=100.0)
     assert rt_z.entry_leg.brokerage_inr == 20.0
     assert rt_z.exit_leg.brokerage_inr == 20.0
-    # GST is 18% strictly on (brokerage + exchange_txn + sebi_fee), never STT or stamp duty
-    expected_gst_entry = round(0.18 * (20.0 + rt_z.entry_leg.exchange_txn_inr + rt_z.entry_leg.sebi_fee_inr), 2)
+    # GST is 18% on (brokerage + exchange_txn + sebi_fee + ipft when gst_on_ipft=True), never STT or stamp duty
+    expected_gst_entry = round(0.18 * (20.0 + rt_z.entry_leg.exchange_txn_inr + rt_z.entry_leg.sebi_fee_inr + rt_z.entry_leg.ipft_inr), 2)
     assert math.isclose(rt_z.entry_leg.gst_inr, expected_gst_entry, abs_tol=0.01)
 
     # 3. upstox_standard: 0.1% capped at 20 -> 20 INR at 50,000 notional vs 15 INR for zerodha

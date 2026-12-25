@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
+import logging
 import math
+import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping, Sequence
 from uuid import uuid4
 
 import numpy as np
@@ -19,6 +22,16 @@ from backtesting.engine import (
 )
 from backtesting.fills import FillConfig, FillModel
 from backtesting.walk_forward import generate_windows
+from core.fills import IntrabarOrder
+from research.hypothesis.models import StrategyHypothesis
+from research.hypothesis.store import HypothesisStore
+from validation.suite import (
+    TRIAL_LEDGER_PATH,
+    compute_dsr_and_min_trl,
+    load_trial_ledger_stats,
+    run_cpcv_validation,
+    run_wfa_validation,
+)
 
 from .calendar_check import check_market_data_integrity
 from .fingerprint import (
@@ -26,9 +39,24 @@ from .fingerprint import (
     current_git_commit,
     dataset_content_hash,
 )
-from .models import GateRules, ValidationRun, canonical_strategy_id
+from .gate import EdgeGate
+from .models import EdgeStatus, GateRules, ValidationRun, canonical_strategy_id
 from .store import EdgeValidationStore
 from monitoring.receipts import ReceiptStore, ReceiptWriter
+
+logger = logging.getLogger(__name__)
+
+_SHIFTED_SIGNAL_COLUMNS: tuple[str, ...] = (
+    "regime",
+    "regime_probability",
+    "vwap_distance_pct",
+    "rvol_20",
+    "higher_high",
+    "higher_low",
+    "lower_low",
+    "lower_high",
+    "prediction",
+)
 
 
 def _day_clustered_bootstrap_ci(
@@ -268,6 +296,235 @@ def _random_entry_null_expectancy(
     return float(res["null_mean"])
 
 
+def _compute_entry_profit_factor(entry_df: pd.DataFrame) -> float:
+    if entry_df.empty:
+        return 0.0
+    pnls = entry_df["net_pnl"].to_numpy(dtype=np.float64)
+    wins = float(np.sum(pnls[pnls > 0.0]))
+    losses = abs(float(np.sum(pnls[pnls < 0.0])))
+    if losses > 0.0:
+        return wins / losses
+    return float("inf") if wins > 0.0 else 0.0
+
+
+def _compute_bps_stats(
+    entry_df: pd.DataFrame,
+    *,
+    n_boot: int,
+    seed: int,
+) -> tuple[float, float, float]:
+    """Return (mean_net_bps, ci_lower_bps, ci_upper_bps) clustered by IST trading day."""
+    if entry_df.empty:
+        return 0.0, 0.0, 0.0
+    notionals = np.maximum(1e-9, entry_df["notional"].to_numpy(dtype=np.float64))
+    bps = (entry_df["net_pnl"].to_numpy(dtype=np.float64) / notionals) * 10_000.0
+    mean_bps = float(np.mean(bps))
+
+    work = pd.DataFrame({"ist_date": entry_df["ist_date"].to_numpy(), "bps": bps})
+    grouped = work.groupby("ist_date", sort=True)["bps"].agg(["sum", "count"]).reset_index()
+    sums = grouped["sum"].to_numpy(dtype=np.float64)
+    counts = grouped["count"].to_numpy(dtype=np.float64)
+    n_days = len(sums)
+    if n_days == 0 or counts.sum() == 0:
+        return mean_bps, mean_bps, mean_bps
+    if n_days == 1:
+        exp = float(sums[0] / counts[0])
+        return mean_bps, exp, exp
+
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n_boot, dtype=np.float64)
+    for b in range(n_boot):
+        idx = rng.integers(0, n_days, size=n_days)
+        tot_cnt = float(counts[idx].sum())
+        boot[b] = float(sums[idx].sum() / tot_cnt) if tot_cnt > 0 else 0.0
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    return mean_bps, float(lo), float(hi)
+
+
+def build_shifted_signal_placebo_dataset(
+    df: pd.DataFrame,
+    *,
+    seed: int = 42,
+    shift_days: int | None = None,
+) -> pd.DataFrame:
+    """Create a circular/date-shifted signal placebo preserving IST clock slots & counts.
+
+    Market bars (open/high/low/close/volume/atr/support/resistance) remain pinned to
+    their true timestamps, while directional/regime/signal columns are rotated across
+    trading sessions matching (symbol, IST HH:MM) to sever causal drift alignment.
+    """
+    if df.empty:
+        return df.copy(deep=True)
+
+    signal_cols = [c for c in _SHIFTED_SIGNAL_COLUMNS if c in df.columns]
+    if not signal_cols:
+        return df.copy(deep=True)
+
+    out = df.copy(deep=True)
+    ts_utc = pd.to_datetime(out["timestamp"], utc=True)
+    ist_ts = ts_utc.dt.tz_convert("Asia/Kolkata")
+    ist_dates = ist_ts.dt.date.tolist()
+    ist_hhmms = ist_ts.dt.strftime("%H:%M").tolist()
+    syms = out["symbol"].astype(str).str.strip().str.upper().tolist()
+
+    # Map original position index -> source row index for signal column values
+    src_index = np.arange(len(out), dtype=np.int64)
+    by_sym_day_slot: dict[str, dict[Any, dict[str, int]]] = {}
+    by_sym_day_rows: dict[str, dict[Any, list[int]]] = {}
+    for pos, (sym, d_val, hhmm) in enumerate(zip(syms, ist_dates, ist_hhmms)):
+        by_sym_day_slot.setdefault(sym, {}).setdefault(d_val, {})[hhmm] = pos
+        by_sym_day_rows.setdefault(sym, {}).setdefault(d_val, []).append(pos)
+
+    rng = np.random.default_rng(seed)
+    for sym, day_slots in by_sym_day_slot.items():
+        ordered_days = sorted(day_slots.keys())
+        n_days = len(ordered_days)
+        if n_days >= 2:
+            k_shift = int(shift_days) if shift_days is not None else max(1, min(n_days - 1, max(3, n_days // 3)))
+            k_shift = k_shift % n_days
+            if k_shift == 0:
+                k_shift = 1
+            for d_idx, tgt_day in enumerate(ordered_days):
+                src_day = ordered_days[(d_idx - k_shift) % n_days]
+                src_slot_map = day_slots[src_day]
+                src_rows = by_sym_day_rows[sym][src_day]
+                for b_idx, tgt_pos in enumerate(by_sym_day_rows[sym][tgt_day]):
+                    hhmm = ist_hhmms[tgt_pos]
+                    src_pos = src_slot_map.get(hhmm)
+                    if src_pos is None:
+                        src_pos = src_rows[b_idx % len(src_rows)]
+                    src_index[tgt_pos] = src_pos
+        else:
+            only_day = ordered_days[0]
+            rows_pos = by_sym_day_rows[sym][only_day]
+            n_rows = len(rows_pos)
+            if n_rows >= 3:
+                rot = max(1, n_rows // 3 + int(rng.integers(0, max(1, n_rows // 5))))
+                for i, tgt_pos in enumerate(rows_pos):
+                    src_index[tgt_pos] = rows_pos[(i - rot) % n_rows]
+
+    for col in signal_cols:
+        arr = out[col].to_numpy()
+        out[col] = arr[src_index]
+    return out
+
+
+def append_trial_ledger_record(
+    record: Mapping[str, Any],
+    *,
+    ledger_path: str | Path = TRIAL_LEDGER_PATH,
+) -> Path:
+    """Append a single completed run record atomically to trial_ledger.jsonl."""
+    target = Path(ledger_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(dict(record), sort_keys=True, default=str) + "\n"
+    with target.open("a", encoding="utf-8") as fh:
+        fh.write(line)
+        fh.flush()
+        os.fsync(fh.fileno())
+    return target
+
+
+def _run_backtest_over_windows(
+    data: pd.DataFrame,
+    *,
+    ts_series: pd.Series,
+    windows: tuple[Any, ...],
+    starting_equity: float,
+    fill_timing_mode: FillTimingMode,
+    fill_delay_bars: int,
+    intrabar_order: IntrabarOrder,
+    sizing_policy: str | None,
+    advisory_position_cap_fraction: float,
+    advisory_max_concurrent_positions: int,
+    target_reward_risk: float,
+    partial_exit_fraction: float,
+    max_holding_minutes: float,
+    strategy_config: Any | None,
+    cost_model: TransactionCostModel,
+    fill_model: FillModel,
+    progress_cb: Any | None = None,
+) -> tuple[pd.DataFrame, list[float], pd.DataFrame, pd.DataFrame, int, int]:
+    all_entries: dict[tuple[str, pd.Timestamp], dict[str, Any]] = {}
+    fold_net_pnls: list[float] = []
+    oos_frames: list[pd.DataFrame] = []
+    event_rows: list[dict[str, Any]] = []
+    ambig_bars = 0
+    managed_bars = 0
+
+    for fold_idx, w in enumerate(windows, start=1):
+        if progress_cb is not None:
+            progress_cb(fold_idx, len(windows))
+        test_df = data.loc[(ts_series >= w.test_start) & (ts_series <= w.test_end)].copy(deep=True)
+        oos_frames.append(test_df)
+        cfg = BacktestConfig.realistic(
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            intrabar_order=intrabar_order,
+            target_reward_risk=target_reward_risk,
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=max_holding_minutes,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+        )
+        res = HistoricalBacktestEngine(
+            config=cfg,
+            strategy_config=strategy_config,
+            cost_model=cost_model,
+            fill_model=fill_model,
+        ).run(test_df)
+
+        ambig_bars += int(res.ambiguous_bar_count)
+        managed_bars += int(res.managed_bar_count)
+        fold_net = 0.0
+        for o in res.outcomes:
+            ist_d = str(o.entry_time.tz_convert("Asia/Kolkata").date())
+            notional = max(1e-9, float(o.entry_price) * float(o.quantity))
+            net_bps = (float(o.net_pnl) / notional) * 10_000.0
+            event_rows.append(
+                {
+                    "date": ist_d,
+                    "entry_ts": o.entry_time,
+                    "exit_ts": o.exit_time,
+                    "net_bps": float(net_bps),
+                    "net_pnl": float(o.net_pnl),
+                }
+            )
+            key = (o.symbol, o.entry_time)
+            rec = all_entries.setdefault(
+                key,
+                {
+                    "symbol": o.symbol,
+                    "entry_time": o.entry_time,
+                    "ist_date": ist_d,
+                    "direction": o.direction.value,
+                    "gross_pnl": 0.0,
+                    "fees": 0.0,
+                    "slippage": 0.0,
+                    "net_pnl": 0.0,
+                    "notional": 0.0,
+                },
+            )
+            rec["gross_pnl"] += float(o.gross_pnl)
+            rec["fees"] += float(o.fees)
+            rec["slippage"] += float(o.slippage_cost)
+            rec["net_pnl"] += float(o.net_pnl)
+            rec["notional"] += float(o.entry_price) * float(o.quantity)
+            fold_net += float(o.net_pnl)
+        fold_net_pnls.append(fold_net)
+
+    entry_df = pd.DataFrame(list(all_entries.values()))
+    oos_all = pd.concat(oos_frames, ignore_index=True) if oos_frames else data.iloc[0:0]
+    events_df = (
+        pd.DataFrame(event_rows)
+        if event_rows
+        else pd.DataFrame(columns=["date", "entry_ts", "exit_ts", "net_bps", "net_pnl"])
+    )
+    return entry_df, fold_net_pnls, oos_all, events_df, ambig_bars, managed_bars
+
+
 def run_validation(
     data: pd.DataFrame,
     *,
@@ -279,6 +536,7 @@ def run_validation(
     fill_delay_bars: int = 0,
     starting_equity: float = 100_000.0,
     folds: int = 3,
+    train_ratio: float = 0.60,
     spec_version: str = "1.1",
     force: bool = False,
     allow_internal_gaps: bool = False,
@@ -286,10 +544,34 @@ def run_validation(
     sizing_policy: str | None = None,
     advisory_position_cap_fraction: float = 0.75,
     advisory_max_concurrent_positions: int = 1,
+    cost_config: CostConfig | None = None,
+    fill_config: FillConfig | None = None,
+    intrabar_order: IntrabarOrder = IntrabarOrder.STOP_FIRST,
+    target_reward_risk: float = 1.50,
+    partial_exit_fraction: float = 0.50,
+    max_holding_minutes: float = 60.0,
+    strategy_config: Any | None = None,
+    hypothesis_id: str | None = None,
+    require_registered_hypothesis: bool = False,
+    hypothesis_store_path: str | Path | None = None,
+    experiment_family: str = "ohlcv_v1",
+    trial_ledger_path: str | Path | None = None,
+    run_dual_mode_fills: bool = False,
+    run_shifted_placebo: bool = False,
+    run_suite_metrics: bool = False,
 ) -> ValidationRun:
     """Run deterministic frozen-policy walk-forward validation and persist to store."""
     if fill_timing_mode is FillTimingMode.SAME_BAR_CLOSE:
         raise ValueError("EdgeValidation runner requires causal NEXT_BAR_OPEN or DELAY_N_BARS")
+    if intrabar_order is not IntrabarOrder.STOP_FIRST:
+        raise ValueError("Official gating run must use pessimistic IntrabarOrder.STOP_FIRST")
+
+    registered_hypo: StrategyHypothesis | None = None
+    if require_registered_hypothesis or hypothesis_id is not None:
+        hstore = HypothesisStore(hypothesis_store_path)
+        registered_hypo = hstore.require_registered(hypothesis_id)
+        if registered_hypo.experiment_family:
+            experiment_family = registered_hypo.experiment_family
 
     strategy_id = canonical_strategy_id(strategy_id)
     rules_obj = rules or GateRules.from_json()
@@ -297,8 +579,8 @@ def run_validation(
     receipt_writer = ReceiptWriter(ReceiptStore(runtime_dir=store_obj.runtime_dir))
     run_receipt_id = f"EVRUN-{uuid4().hex[:10]}"
 
-    cost_cfg = CostConfig.nse_intraday_upstox()
-    slip_cfg = FillConfig.nse_intraday()
+    cost_cfg = cost_config or CostConfig.nse_intraday_upstox()
+    slip_cfg = fill_config or FillConfig.nse_intraday()
     cost_model = TransactionCostModel(cost_cfg)
     fill_model = FillModel(slip_cfg)
 
@@ -397,66 +679,49 @@ def run_validation(
         )
         return failed_run
 
-    windows = generate_windows(data, folds=folds, train_ratio=0.60, purge_minutes=60)
-    all_entries: dict[tuple[str, pd.Timestamp], dict[str, Any]] = {}
-    fold_net_pnls: list[float] = []
-    oos_frames: list[pd.DataFrame] = []
+    windows = generate_windows(data, folds=folds, train_ratio=train_ratio, purge_minutes=60)
 
-    for fold_idx, w in enumerate(windows, start=1):
+    def _on_progress(fold_idx: int, total_folds: int) -> None:
         receipt_writer.progress(
             "backtest_validation",
             run_receipt_id,
-            stage=f"walk_forward_fold_{fold_idx}_of_{len(windows)}",
-            progress=round(fold_idx / max(1, len(windows)) * 0.85, 3),
-            reason=f"Running OOS fold {fold_idx}/{len(windows)}",
+            stage=f"walk_forward_fold_{fold_idx}_of_{total_folds}",
+            progress=round(fold_idx / max(1, total_folds) * 0.75, 3),
+            reason=f"Running OOS fold {fold_idx}/{total_folds}",
         )
-        test_df = data.loc[(ts_series >= w.test_start) & (ts_series <= w.test_end)].copy(deep=True)
-        oos_frames.append(test_df)
-        cfg = BacktestConfig.realistic(
-            starting_equity=starting_equity,
-            fill_timing_mode=fill_timing_mode,
-            fill_delay_bars=fill_delay_bars,
-            sizing_policy=sizing_policy,
-            advisory_position_cap_fraction=advisory_position_cap_fraction,
-            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
-        )
-        res = HistoricalBacktestEngine(
-            config=cfg,
-            cost_model=cost_model,
-            fill_model=fill_model,
-        ).run(test_df)
 
-        fold_net = 0.0
-        for o in res.outcomes:
-            key = (o.symbol, o.entry_time)
-            rec = all_entries.setdefault(
-                key,
-                {
-                    "symbol": o.symbol,
-                    "entry_time": o.entry_time,
-                    "ist_date": str(o.entry_time.tz_convert("Asia/Kolkata").date()),
-                    "direction": o.direction.value,
-                    "gross_pnl": 0.0,
-                    "fees": 0.0,
-                    "slippage": 0.0,
-                    "net_pnl": 0.0,
-                },
-            )
-            rec["gross_pnl"] += float(o.gross_pnl)
-            rec["fees"] += float(o.fees)
-            rec["slippage"] += float(o.slippage_cost)
-            rec["net_pnl"] += float(o.net_pnl)
-            fold_net += float(o.net_pnl)
-        fold_net_pnls.append(fold_net)
+    entry_df, fold_net_pnls, oos_all, events_df, ambig_bars, managed_bars = _run_backtest_over_windows(
+        data,
+        ts_series=ts_series,
+        windows=windows,
+        starting_equity=starting_equity,
+        fill_timing_mode=fill_timing_mode,
+        fill_delay_bars=fill_delay_bars,
+        intrabar_order=IntrabarOrder.STOP_FIRST,
+        sizing_policy=sizing_policy,
+        advisory_position_cap_fraction=advisory_position_cap_fraction,
+        advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+        target_reward_risk=target_reward_risk,
+        partial_exit_fraction=partial_exit_fraction,
+        max_holding_minutes=max_holding_minutes,
+        strategy_config=strategy_config,
+        cost_model=cost_model,
+        fill_model=fill_model,
+        progress_cb=_on_progress,
+    )
 
-    entry_df = pd.DataFrame(list(all_entries.values()))
     n_entries = len(entry_df)
-    oos_all = pd.concat(oos_frames, ignore_index=True) if oos_frames else data.iloc[0:0]
-    oos_days = int(
-        pd.to_datetime(oos_all["timestamp"], utc=True)
-        .dt.tz_convert("Asia/Kolkata")
-        .dt.date.nunique()
-    ) if not oos_all.empty else 0
+    oos_dates = (
+        sorted(
+            pd.to_datetime(oos_all["timestamp"], utc=True)
+            .dt.tz_convert("Asia/Kolkata")
+            .dt.strftime("%Y-%m-%d")
+            .unique()
+        )
+        if not oos_all.empty
+        else []
+    )
+    oos_days = len(oos_dates)
 
     tot_gross = float(entry_df["gross_pnl"].sum()) if n_entries else 0.0
     tot_fees = float(entry_df["fees"].sum()) if n_entries else 0.0
@@ -469,6 +734,14 @@ def run_validation(
         n_boot=rules_obj.bootstrap_samples,
         seed=rules_obj.bootstrap_seed,
     )
+    mean_bps, ci_lo_bps, ci_hi_bps = _compute_bps_stats(
+        entry_df,
+        n_boot=rules_obj.bootstrap_samples,
+        seed=rules_obj.bootstrap_seed,
+    )
+    profit_factor = _compute_entry_profit_factor(entry_df)
+    ambig_rate = (float(ambig_bars) / float(managed_bars)) if managed_bars > 0 else 0.0
+
     pos_fold_frac = (
         sum(1 for x in fold_net_pnls if x > 0) / len(fold_net_pnls)
         if fold_net_pnls
@@ -489,11 +762,113 @@ def run_validation(
         n_replications=rules_obj.null_replications,
         cost_model=cost_model,
         fill_model=fill_model,
+        target_rr=target_reward_risk,
+        horizon_bars=max(1, int(round(max_holding_minutes / 5.0))),
         starting_equity=starting_equity,
     )
     null_exp = float(null_res["null_mean"])
     null_status = str(null_res["null_status"])
     beats_null = null_status == "beats_null"
+
+    # Companion TARGET_FIRST diagnostic run + fill ambiguity distortion warning
+    tf_net_bps: float | None = None
+    fill_gap_bps: float | None = None
+    ambig_warn = False
+    if run_dual_mode_fills:
+        if ambig_bars == 0:
+            tf_net_bps = float(mean_bps)
+            fill_gap_bps = 0.0
+        else:
+            tf_entries, _, _, _, _, _ = _run_backtest_over_windows(
+                data,
+                ts_series=ts_series,
+                windows=windows,
+                starting_equity=starting_equity,
+                fill_timing_mode=fill_timing_mode,
+                fill_delay_bars=fill_delay_bars,
+                intrabar_order=IntrabarOrder.TARGET_FIRST,
+                sizing_policy=sizing_policy,
+                advisory_position_cap_fraction=advisory_position_cap_fraction,
+                advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+                target_reward_risk=target_reward_risk,
+                partial_exit_fraction=partial_exit_fraction,
+                max_holding_minutes=max_holding_minutes,
+                strategy_config=strategy_config,
+                cost_model=cost_model,
+                fill_model=fill_model,
+            )
+            tf_net_bps, _, _ = _compute_bps_stats(tf_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
+            fill_gap_bps = float(tf_net_bps - mean_bps)
+            if abs(fill_gap_bps) > rules_obj.max_fill_mode_ambiguity_gap_bps:
+                ambig_warn = True
+                logger.warning(
+                    "Intrabar ambiguity gap |TARGET_FIRST - STOP_FIRST|=%.3f bps exceeds %.2f bps (ambiguous_bars=%d, rate=%.4f)",
+                    fill_gap_bps,
+                    rules_obj.max_fill_mode_ambiguity_gap_bps,
+                    ambig_bars,
+                    ambig_rate,
+                )
+
+    # Shifted-Signal Placebo (circular date-shifted signals preserving IST clock slots & counts)
+    shifted_bps: float | None = None
+    beats_shifted: bool | None = None
+    if run_shifted_placebo:
+        shifted_df = build_shifted_signal_placebo_dataset(data, seed=rules_obj.null_seed)
+        sh_ts = pd.to_datetime(shifted_df["timestamp"], utc=True)
+        sh_entries, _, _, _, _, _ = _run_backtest_over_windows(
+            shifted_df,
+            ts_series=sh_ts,
+            windows=windows,
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            intrabar_order=IntrabarOrder.STOP_FIRST,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+            target_reward_risk=target_reward_risk,
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=max_holding_minutes,
+            strategy_config=strategy_config,
+            cost_model=cost_model,
+            fill_model=fill_model,
+        )
+        shifted_bps, _, _ = _compute_bps_stats(sh_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
+        sh_inr = (float(sh_entries["net_pnl"].sum()) / len(sh_entries)) if not sh_entries.empty else 0.0
+        beats_shifted = bool((n_entries > 0) and (mean_bps > shifted_bps) and (net_exp > sh_inr))
+
+    # WFA(>=5 cycles) + CPCV(N=6,k=2) + DSR(daily unannualized)
+    wfe_pct: float | None = None
+    wfa_passed: bool | None = None
+    cpcv_pbo: float | None = None
+    cpcv_mean_sr: float | None = None
+    dsr_val: float | None = None
+    sr_daily_unann: float | None = None
+    if run_suite_metrics:
+        wfa_res = run_wfa_validation(events_df, oos_dates, n_cycles=max(5, folds))
+        wfe_pct = float(wfa_res.wfe_pct)
+        wfa_passed = bool(wfa_res.passed)
+
+        if len(oos_dates) >= 6:
+            cpcv_res = run_cpcv_validation(events_df, oos_dates, n_blocks=6, k_test=2, embargo_days=1)
+            cpcv_pbo = float(cpcv_res.pbo)
+            cpcv_mean_sr = float(cpcv_res.mean_oos_sharpe)
+        else:
+            cpcv_pbo = 1.0
+            cpcv_mean_sr = 0.0
+
+        daily_map = {d: 0.0 for d in oos_dates}
+        if not events_df.empty:
+            for d_str, r_bps in zip(events_df["date"].to_numpy(), events_df["net_bps"].to_numpy(dtype=np.float64)):
+                if d_str in daily_map:
+                    daily_map[d_str] += float(r_bps) / 10_000.0
+        daily_rets = np.array([daily_map[d_s] for d_s in sorted(daily_map)], dtype=np.float64)
+
+        eff_ledger = Path(trial_ledger_path) if trial_ledger_path is not None else TRIAL_LEDGER_PATH
+        n_trials, var_daily = load_trial_ledger_stats(eff_ledger, experiment_family=experiment_family)
+        dsr_res = compute_dsr_and_min_trl(daily_rets, n_trials=n_trials, cross_trial_var_daily=var_daily)
+        dsr_val = float(dsr_res.dsr)
+        sr_daily_unann = float(dsr_res.sr_daily_hat)
 
     run = ValidationRun(
         run_id=f"EV-{uuid4().hex[:12]}",
@@ -527,8 +902,70 @@ def run_validation(
         strategy_null_percentile=float(null_res["strategy_percentile"]),
         null_p_value=float(null_res["p_value"]),
         sizing_policy=sizing_policy,
+        hypothesis_id=registered_hypo.hypothesis_id if registered_hypo is not None else hypothesis_id,
+        experiment_family=experiment_family,
+        profit_factor=float(profit_factor) if math.isfinite(profit_factor) else 9999.0,
+        net_expectancy_bps=float(mean_bps),
+        ci_lower_bps=float(ci_lo_bps),
+        ci_upper_bps=float(ci_hi_bps),
+        intrabar_order=IntrabarOrder.STOP_FIRST.value,
+        ambiguous_bar_count=int(ambig_bars),
+        ambiguous_bar_rate=float(ambig_rate),
+        target_first_net_expectancy_bps=tf_net_bps,
+        fill_mode_expectancy_gap_bps=fill_gap_bps,
+        ambiguity_warning=ambig_warn,
+        shifted_placebo_expectancy_bps=shifted_bps,
+        beats_shifted_placebo=beats_shifted,
+        wfe_pct=wfe_pct,
+        wfa_passed=wfa_passed,
+        cpcv_pbo=cpcv_pbo,
+        cpcv_mean_oos_sharpe=cpcv_mean_sr,
+        dsr=dsr_val,
+        sr_daily_unannualized=sr_daily_unann,
+        cost_profile=cost_cfg.profile,
+        slippage_source=slip_cfg.config_id,
     )
     store_obj.append(run, outcomes_df=entry_df if not entry_df.empty else None)
+
+    if trial_ledger_path is not None:
+        gate_verdict = EdgeGate(store=store_obj, rules=rules_obj).status(
+            strategy_id, policy_version
+        )
+        append_trial_ledger_record(
+            {
+                "trial_id": run.run_id,
+                "hypothesis_id": run.hypothesis_id,
+                "experiment_family": run.experiment_family,
+                "trial_category": "strategy_search",
+                "timestamp": run.created_at,
+                "strategy_id": run.strategy_id,
+                "policy_version": run.policy_version,
+                "cost_profile": run.cost_profile,
+                "slippage_source": run.slippage_source,
+                "intrabar_order": run.intrabar_order,
+                "oos_trades": run.entries,
+                "oos_days": run.days,
+                "net_expectancy_per_entry": round(run.net_expectancy_per_entry, 4),
+                "net_expectancy_bps": round(float(run.net_expectancy_bps or 0.0), 4),
+                "ci_lower_bps": round(float(run.ci_lower_bps or 0.0), 4),
+                "profit_factor": round(float(run.profit_factor or 0.0), 4),
+                "wfe_pct": run.wfe_pct,
+                "pbo": run.cpcv_pbo,
+                "dsr": run.dsr,
+                "sr_daily_unannualized": run.sr_daily_unannualized if run.sr_daily_unannualized is not None else 0.0,
+                "beats_null": run.beats_null,
+                "null_p_value": run.null_p_value,
+                "beats_shifted_placebo": run.beats_shifted_placebo,
+                "shifted_placebo_expectancy_bps": run.shifted_placebo_expectancy_bps,
+                "ambiguous_bar_count": run.ambiguous_bar_count,
+                "ambiguous_bar_rate": run.ambiguous_bar_rate,
+                "fill_mode_expectancy_gap_bps": run.fill_mode_expectancy_gap_bps,
+                "status": gate_verdict.state.value,
+                "decision": gate_verdict.decision,
+            },
+            ledger_path=trial_ledger_path,
+        )
+
     receipt_writer.finish(
         "backtest_validation",
         run_receipt_id,
@@ -549,3 +986,94 @@ def run_validation(
         },
     )
     return run
+
+
+def run_phase2_validation(
+    data: pd.DataFrame,
+    *,
+    hypothesis_id: str,
+    hypothesis_store_path: str | Path | None = None,
+    store: EdgeValidationStore | None = None,
+    rules: GateRules | None = None,
+    trial_ledger_path: str | Path | None = TRIAL_LEDGER_PATH,
+    strategy_id: str | None = None,
+    policy_version: str | None = None,
+    strategy_config: Any | None = None,
+    fill_timing_mode: FillTimingMode | None = None,
+    fill_delay_bars: int | None = None,
+    starting_equity: float = 100_000.0,
+    folds: int = 5,
+    train_ratio: float = 0.60,
+    target_reward_risk: float = 1.50,
+    partial_exit_fraction: float = 0.50,
+    max_holding_minutes: float = 60.0,
+    sizing_policy: str | None = "advisory_clamped_v1",
+    advisory_position_cap_fraction: float = 0.75,
+    advisory_max_concurrent_positions: int = 1,
+    cost_config: CostConfig | None = None,
+    fill_config: FillConfig | None = None,
+    null_replications: int | None = None,
+    force: bool = True,
+    allow_internal_gaps: bool = False,
+) -> tuple[ValidationRun, EdgeStatus]:
+    """Run strict Phase 2 pre-registered validation under March 2026 Navia + slippage gates."""
+    hstore = HypothesisStore(hypothesis_store_path)
+    hypo = hstore.require_registered(hypothesis_id)
+    spec = dict(hypo.signal_spec)
+
+    rules_obj = rules or GateRules.from_json()
+    if null_replications is not None:
+        from dataclasses import replace as _dc_replace
+
+        rules_obj = _dc_replace(rules_obj, null_replications=int(null_replications))
+
+    eff_strategy_id = str(strategy_id or spec.get("strategy_id") or "BaselineStrategy_v1.0")
+    eff_policy_version = str(policy_version or spec.get("policy_version") or "structure_atr_v1.1")
+    eff_timing = fill_timing_mode or FillTimingMode(str(spec.get("fill_timing_mode", "NEXT_BAR_OPEN")))
+    eff_delay = int(fill_delay_bars if fill_delay_bars is not None else spec.get("fill_delay_bars", 0))
+    eff_rr = float(spec.get("target_reward_risk", target_reward_risk))
+    eff_partial = float(spec.get("partial_exit_fraction", partial_exit_fraction))
+    eff_hold = float(spec.get("max_holding_minutes", max_holding_minutes))
+
+    eff_cost = cost_config or CostConfig.for_profile(hypo.cost_preset or rules_obj.cost_profile)
+    eff_fill = fill_config or FillConfig.from_conservative_tier(
+        tier=hypo.slippage_tier or rules_obj.slippage_tier,
+        notional_inr=starting_equity,
+    )
+    store_obj = store or EdgeValidationStore()
+    eff_ledger = Path(trial_ledger_path) if trial_ledger_path is not None else TRIAL_LEDGER_PATH
+
+    run = run_validation(
+        data,
+        strategy_id=eff_strategy_id,
+        policy_version=eff_policy_version,
+        store=store_obj,
+        rules=rules_obj,
+        fill_timing_mode=eff_timing,
+        fill_delay_bars=eff_delay,
+        starting_equity=starting_equity,
+        folds=folds,
+        train_ratio=train_ratio,
+        force=force,
+        allow_internal_gaps=allow_internal_gaps,
+        sizing_policy=sizing_policy,
+        advisory_position_cap_fraction=advisory_position_cap_fraction,
+        advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+        cost_config=eff_cost,
+        fill_config=eff_fill,
+        intrabar_order=IntrabarOrder.STOP_FIRST,
+        target_reward_risk=eff_rr,
+        partial_exit_fraction=eff_partial,
+        max_holding_minutes=eff_hold,
+        strategy_config=strategy_config,
+        hypothesis_id=hypo.hypothesis_id,
+        require_registered_hypothesis=True,
+        hypothesis_store_path=hstore.path,
+        experiment_family=hypo.experiment_family,
+        trial_ledger_path=eff_ledger,
+        run_dual_mode_fills=True,
+        run_shifted_placebo=True,
+        run_suite_metrics=True,
+    )
+    status = EdgeGate(store=store_obj, rules=rules_obj).status(eff_strategy_id, eff_policy_version)
+    return run, status
