@@ -13,11 +13,12 @@ Read-mostly operator plane over Stock_Bot's Phase 1-7 state:
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, time as dt_time
 import json
 import math
 import os
 from pathlib import Path
+import time as time_mod
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -33,8 +34,20 @@ from backtesting.costs import round_trip_cost_bps
 from engine.compliance import ComplianceConfig, DEFAULT_COMPLIANCE_LOG_PATH
 from engine.paper_certification import DEFAULT_PAPER_CERT_PATH, get_paper_certification_status
 from learning.adwin_monitor import AdwinDriftMonitor
+from learning.arena_promotion import ManualApprovalRequiredError
 from learning.shadow_challenger import DEFAULT_COMPARISON_LOG_PATH, ShadowChallengerEvaluator
+from market.data.historical.nse_calendar import NSETradingCalendar
 from market.indicators.trend import vwap_bands
+from paper.arena import DEFAULT_ARENA_DB_PATH, PaperArena
+from research.hypothesis.store import DEFAULT_HYPOTHESIS_STORE_PATH, HypothesisStore
+from research.hypothesis.variant_queue import (
+    BoundedVariantQueue,
+    DEFAULT_VARIANT_QUEUE_PATH,
+    RULE_TEMPLATE_IDS,
+    STRATEGY_DISPLAY_NAMES,
+    VariantQueuePolicyError,
+    WeeklyQuotaExceededError,
+)
 from trading.scalping_manager import ScalpingLifecycleManager, get_global_scalping_manager
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -45,6 +58,8 @@ DEFAULT_PHASE4_SUMMARY_PATH = Path(".stock_bot_runtime/backtest_health/phase4_de
 DEFAULT_PHASE2_HEALTH_PATH = Path(".stock_bot_runtime/backtest_health/latest_phase2_health.json")
 DEFAULT_PHASE3_REPORT_PATH = Path(".stock_bot_runtime/features/phase3_feature_gate_report.json")
 DEFAULT_HOLDOUT_CONSUMED_PATH = Path("experiments/holdout_consumed.json")
+DEFAULT_DAILY_OBS_STATUS_PATH = Path(".stock_bot_runtime/daily_observation_status.json")
+_LOCALHOST_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
 
 
 class TradeOverrideRequest(BaseModel):
@@ -53,6 +68,33 @@ class TradeOverrideRequest(BaseModel):
 
 class KillSwitchRequest(BaseModel):
     reason: str = Field(default="UI_MANUAL_KILL_SWITCH", min_length=1, max_length=256)
+
+
+class QueueEnqueueRequest(BaseModel):
+    template_id: str = Field(..., min_length=1, max_length=64)
+    params: dict[str, Any] | None = None
+    use_ml: bool = False
+    is_benchmark_only: bool = False
+    holdout_allowed: bool = False
+    universe: list[str] = Field(default_factory=lambda: ["PILOT_10"])
+
+
+class ArenaApproveRequest(BaseModel):
+    challenger_id: str = Field(..., min_length=1, max_length=128)
+    confirmed: bool = False
+    approved_by: str = Field(default="owner", min_length=1, max_length=64)
+
+
+class ArenaRollbackRequest(BaseModel):
+    confirmed: bool = False
+    reason: str = Field(default="UI_OWNER_ROLLBACK", min_length=1, max_length=256)
+    approved_by: str = Field(default="owner", min_length=1, max_length=64)
+
+
+def _require_localhost(request: Request) -> None:
+    client_host = (request.client.host if request.client else "").strip().lower()
+    if client_host and client_host not in _LOCALHOST_HOSTS:
+        raise HTTPException(status_code=403, detail=f"Control endpoint restricted to localhost (got {client_host!r})")
 
 
 def _read_json_safe(path: Path) -> dict[str, Any] | None:
@@ -91,6 +133,12 @@ def create_app(
     manager: ScalpingLifecycleManager | None = None,
     adwin_monitor: AdwinDriftMonitor | None = None,
     shadow_evaluator: ShadowChallengerEvaluator | None = None,
+    arena: PaperArena | None = None,
+    arena_db_path: str | Path = DEFAULT_ARENA_DB_PATH,
+    variant_queue: BoundedVariantQueue | None = None,
+    variant_queue_path: str | Path = DEFAULT_VARIANT_QUEUE_PATH,
+    hypothesis_store_path: str | Path = DEFAULT_HYPOTHESIS_STORE_PATH,
+    daily_obs_status_path: str | Path = DEFAULT_DAILY_OBS_STATUS_PATH,
     candles_path: str | Path = DEFAULT_CANDLES_PATH,
     phase4_summary_path: str | Path = DEFAULT_PHASE4_SUMMARY_PATH,
     phase2_health_path: str | Path = DEFAULT_PHASE2_HEALTH_PATH,
@@ -137,13 +185,116 @@ def create_app(
     resolved_cert = Path(paper_cert_path)
     resolved_shadow_log = Path(shadow_log_path)
     resolved_holdout_consumed = Path(holdout_consumed_path)
+    resolved_arena_db = Path(arena_db_path)
+    resolved_vq_path = Path(variant_queue_path)
+    resolved_hypo_path = Path(hypothesis_store_path)
+    resolved_obs_status = Path(daily_obs_status_path)
 
     active_adwin = adwin_monitor or AdwinDriftMonitor(enabled_by_default=False, min_trades_for_activation=200)
     active_shadow = shadow_evaluator or ShadowChallengerEvaluator(log_path=resolved_shadow_log)
+    active_calendar = NSETradingCalendar()
+    arena_holder: dict[str, PaperArena | None] = {"instance": arena}
+    queue_holder: dict[str, BoundedVariantQueue | None] = {"instance": variant_queue}
+    arena_cache: dict[str, Any] = {"ts": 0.0, "payload": None}
     ws_clients: set[WebSocket] = set()
 
     def _get_manager() -> ScalpingLifecycleManager:
         return manager if manager is not None else get_global_scalping_manager()
+
+    def _get_arena() -> PaperArena:
+        inst = arena_holder["instance"]
+        if inst is None:
+            inst = PaperArena(resolved_arena_db)
+            arena_holder["instance"] = inst
+        return inst
+
+    def _get_queue() -> BoundedVariantQueue:
+        inst = queue_holder["instance"]
+        if inst is None:
+            hstore = HypothesisStore(resolved_hypo_path)
+            inst = BoundedVariantQueue(resolved_vq_path, hypothesis_store=hstore)
+            queue_holder["instance"] = inst
+        return inst
+
+    def _invalidate_arena_cache() -> None:
+        arena_cache["ts"] = 0.0
+        arena_cache["payload"] = None
+
+    def _compute_arena_payload(*, force: bool = False) -> dict[str, Any]:
+        now_mono = time_mod.monotonic()
+        if not force and arena_cache["payload"] is not None and (now_mono - float(arena_cache["ts"])) < 10.0:
+            return arena_cache["payload"]
+
+        now_ist = datetime.now(IST)
+        raw = _get_arena().get_arena_snapshot(now_ist=now_ist)
+        q_snap = _get_queue().status_snapshot(now_ist=now_ist)
+        obs = _read_json_safe(resolved_obs_status) or {}
+
+        # Normalize top-banner market_status strictly to OPEN | CLOSED
+        local_t = now_ist.timetz().replace(tzinfo=None)
+        is_open_now = (
+            active_calendar.is_trading_day(now_ist.date())
+            and dt_time(9, 15) <= local_t < dt_time(15, 30)
+        )
+        market_status = "OPEN" if is_open_now else "CLOSED"
+
+        # Determine data_status: LIVE | STALE | OFFLINE + last_ts
+        last_ts = raw.get("last_candle_ts_ist") or obs.get("last_tick_at") or obs.get("updated_at")
+        raw_ds = str(raw.get("data_status") or "").upper()
+        if raw_ds == "STALE":
+            data_status = "STALE"
+        elif raw_ds == "OK" and last_ts:
+            data_status = "LIVE"
+        elif str(obs.get("status") or "").upper() in {"LIVE", "CONNECTED", "STREAMING"}:
+            data_status = "LIVE"
+        elif last_ts:
+            data_status = "STALE" if is_open_now else "OFFLINE"
+        else:
+            data_status = "OFFLINE"
+
+        # Derive login status without reading or logging any token secret
+        token_present = bool(os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip())
+        obs_msg = json.dumps(obs).lower() if obs else ""
+        if "expired" in obs_msg or "invalid token" in obs_msg or "401" in obs_msg:
+            login_status = "EXPIRED"
+        elif token_present or str(obs.get("auth_status") or "").upper() == "OK":
+            login_status = "OK"
+        else:
+            login_status = "UNKNOWN"
+
+        paused = bool(raw.get("arena_paused", False) or q_snap.get("queue_paused", False))
+        ready_ch = [c for c in raw.get("challengers", []) if c.get("status_badge") == "READY_TO_REPLACE"]
+        suspended_ch = [c for c in raw.get("challengers", []) if c.get("status_badge") == "SUSPENDED"]
+
+        if login_status == "EXPIRED":
+            action_needed = "Broker token expired"
+        elif ready_ch:
+            action_needed = f"Replacement ready for approval ({ready_ch[0]['display_name']})"
+        elif suspended_ch:
+            action_needed = f"Challenger suspended: {suspended_ch[0]['display_name']} ({suspended_ch[0]['reason']})"
+        elif data_status == "STALE" and is_open_now:
+            action_needed = "Market data feed stale (>10m)"
+        else:
+            action_needed = "none"
+
+        system_status = "PAUSED" if paused else "RUNNING"
+        payload = {
+            **raw,
+            "system_status": system_status,
+            "market_status": market_status,
+            "market_status_detail": raw.get("market_status", "UNKNOWN"),
+            "data_status": data_status,
+            "last_data_timestamp": last_ts,
+            "login_status": login_status,
+            "action_needed": action_needed,
+            "refresh_cadence_sec": 10,
+            "queue_paused": bool(q_snap.get("queue_paused", False)),
+            "arena_paused": bool(raw.get("arena_paused", False)),
+            "variant_queue": q_snap,
+        }
+        arena_cache["ts"] = now_mono
+        arena_cache["payload"] = payload
+        return payload
 
     def build_state_payload() -> dict[str, Any]:
         mgr = _get_manager()
@@ -248,6 +399,8 @@ def create_app(
                 "shadow_comparisons": active_shadow.list_recent_comparisons(limit=10),
                 "shadow_predictions_recorded": active_shadow.shadow_predictions_recorded,
             },
+            "arena": _compute_arena_payload(),
+            "variant_queue": _get_queue().status_snapshot(),
         }
 
     async def _broadcast_state(event_type: str = "state_snapshot") -> None:
@@ -272,6 +425,151 @@ def create_app(
     @app.get("/api/v2/state")
     async def get_state() -> JSONResponse:
         return JSONResponse(build_state_payload())
+
+    @app.get("/api/v2/arena")
+    async def get_arena() -> JSONResponse:
+        return JSONResponse(_compute_arena_payload(force=True))
+
+    @app.get("/api/v2/arena/strategies/{slot_id}")
+    async def get_arena_strategy_drilldown(
+        slot_id: str,
+        limit: int = Query(default=200, ge=1, le=1000),
+    ) -> JSONResponse:
+        try:
+            data = _get_arena().get_slot_drilldown(slot_id, limit=limit)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return JSONResponse(data)
+
+    @app.get("/api/v2/arena/trades")
+    async def get_arena_trades(
+        slot_id: str | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=1000),
+    ) -> JSONResponse:
+        trades = _get_arena().get_slot_trades(slot_id=slot_id, limit=limit)
+        return JSONResponse({"slot_id": slot_id, "count": len(trades), "trades": trades})
+
+    @app.get("/api/v2/queue")
+    async def get_queue() -> JSONResponse:
+        q = _get_queue().status_snapshot()
+        return JSONResponse(
+            {
+                **q,
+                "allowed_templates": [
+                    {"template_id": tid, "display_name": STRATEGY_DISPLAY_NAMES.get(tid, tid)}
+                    for tid in (*RULE_TEMPLATE_IDS, "BaselineStrategy_v1.0")
+                ],
+                "use_ml": False,
+                "holdout_allowed": False,
+            }
+        )
+
+    @app.post("/api/v2/queue/enqueue")
+    async def enqueue_owner_idea(request: Request, body: QueueEnqueueRequest) -> JSONResponse:
+        _require_localhost(request)
+        try:
+            job = _get_queue().enqueue_variant(
+                body.template_id,
+                params=body.params,
+                source="owner_idea",
+                use_ml=body.use_ml,
+                is_benchmark_only=body.is_benchmark_only,
+                holdout_allowed=body.holdout_allowed,
+                universe=tuple(body.universe),
+            )
+        except (VariantQueuePolicyError, WeeklyQuotaExceededError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_arena_cache()
+        await _broadcast_state("queue_updated")
+        return JSONResponse({"ok": True, "job": job, "queue": _get_queue().status_snapshot()})
+
+    @app.get("/api/v2/history")
+    async def get_history() -> JSONResponse:
+        arena_snap = _get_arena().get_arena_snapshot()
+        p2_data = _read_json_safe(resolved_p2) or {}
+        p4_data = _read_json_safe(resolved_p4) or {}
+        return JSONResponse(
+            {
+                "champion_history": arena_snap.get("champion_history", []),
+                "phase2_latest_run": {
+                    "generated_at_ist": p2_data.get("generated_at_ist"),
+                    "dev_end_date_cap": p2_data.get("dev_end_date_cap"),
+                    "max_bar_date": p2_data.get("max_bar_date"),
+                    "reason": p2_data.get("reason"),
+                    "results": p2_data.get("results", []),
+                },
+                "phase4_dev_playbooks": p4_data.get("phase4_playbooks", []),
+            }
+        )
+
+    @app.get("/api/v2/alerts")
+    async def get_alerts(limit: int = Query(default=100, ge=1, le=500)) -> JSONResponse:
+        events = _get_arena().get_system_events(limit=limit)
+        return JSONResponse({"count": len(events), "alerts": events})
+
+    @app.post("/api/v2/control/pause")
+    async def control_pause(request: Request) -> JSONResponse:
+        _require_localhost(request)
+        q_snap = _get_queue().pause()
+        a_snap = _get_arena().set_paused(True, actor="owner_ui")
+        _invalidate_arena_cache()
+        await _broadcast_state("system_paused")
+        return JSONResponse({"ok": True, "system_status": "PAUSED", "queue": q_snap, "arena": a_snap})
+
+    @app.post("/api/v2/control/resume")
+    async def control_resume(request: Request) -> JSONResponse:
+        _require_localhost(request)
+        q_snap = _get_queue().resume()
+        a_snap = _get_arena().set_paused(False, actor="owner_ui")
+        _invalidate_arena_cache()
+        await _broadcast_state("system_resumed")
+        return JSONResponse({"ok": True, "system_status": "RUNNING", "queue": q_snap, "arena": a_snap})
+
+    @app.post("/api/v2/arena/approve")
+    async def arena_approve(request: Request, body: ArenaApproveRequest) -> JSONResponse:
+        _require_localhost(request)
+        if body.confirmed is not True:
+            raise HTTPException(
+                status_code=400,
+                detail="Manual confirmation required (confirmed=true) to replace Champion.",
+            )
+        try:
+            res = _get_arena().approve_replacement(
+                body.challenger_id,
+                approved_by=body.approved_by,
+                auto_promote=False,
+            )
+        except ManualApprovalRequiredError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_arena_cache()
+        await _broadcast_state("champion_replaced")
+        return JSONResponse({"ok": True, **res})
+
+    @app.post("/api/v2/arena/rollback")
+    async def arena_rollback(request: Request, body: ArenaRollbackRequest) -> JSONResponse:
+        _require_localhost(request)
+        if body.confirmed is not True:
+            raise HTTPException(
+                status_code=400,
+                detail="Manual confirmation required (confirmed=true) to rollback Champion.",
+            )
+        try:
+            res = _get_arena().rollback_champion(
+                approved_by=body.approved_by,
+                auto_promote=False,
+                reason=body.reason,
+            )
+        except ManualApprovalRequiredError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_arena_cache()
+        await _broadcast_state("champion_rolled_back")
+        return JSONResponse({"ok": True, **res})
 
     @app.get("/api/v2/candles/{symbol}")
     async def get_candles(

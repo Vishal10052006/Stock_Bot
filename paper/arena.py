@@ -623,6 +623,12 @@ class PaperArena:
         self._last_market_status = "OPEN"
 
         with self._connect() as conn:
+            paused_row = conn.execute(
+                "SELECT value FROM arena_meta WHERE key = 'arena_paused'"
+            ).fetchone()
+            if paused_row is not None and str(paused_row["value"]) == "1":
+                return {"opened": False, "reason": "ARENA_PAUSED"}
+
             # Stale feed check (> 10 min = > 2 5m candles on same day)
             last_raw = conn.execute(
                 "SELECT value FROM arena_meta WHERE key = ?",
@@ -1151,10 +1157,159 @@ class PaperArena:
             "reason": str(reason),
         }
 
+    def is_paused(self) -> bool:
+        """Return whether new Paper Arena entry admission is manually paused."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM arena_meta WHERE key = 'arena_paused'").fetchone()
+            return bool(row is not None and str(row["value"]) == "1")
+
+    def set_paused(self, paused: bool, *, now_ist: datetime | None = None, actor: str = "owner") -> dict[str, Any]:
+        """Persist manual pause/resume flag for Paper Arena entry admission."""
+        ts_ist = self._normalize_ist(now_ist)
+        val = "1" if paused else "0"
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO arena_meta(key, value) VALUES ('arena_paused', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (val,),
+            )
+            self._log_event(
+                conn,
+                ts_ist=ts_ist,
+                severity="WARNING" if paused else "INFO",
+                event_type="ARENA_PAUSED" if paused else "ARENA_RESUMED",
+                detail=f"Paper Arena entry admission {'paused' if paused else 'resumed'} by {actor}",
+            )
+        return {"arena_paused": bool(paused), "updated_at_ist": ts_ist.isoformat()}
+
+    def get_slot_trades(self, slot_id: str | None = None, *, limit: int = 100) -> list[dict[str, Any]]:
+        """Return recent trades directly from arena_trades (1:1 SQLite match)."""
+        lim = max(1, min(int(limit), 1000))
+        with self._connect() as conn:
+            if slot_id:
+                rows = conn.execute(
+                    "SELECT * FROM arena_trades WHERE slot_id = ? ORDER BY exit_time DESC, trade_id DESC LIMIT ?",
+                    (str(slot_id), lim),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM arena_trades ORDER BY exit_time DESC, trade_id DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_system_events(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """Return recent Paper Arena system_events ordered newest first."""
+        lim = max(1, min(int(limit), 500))
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT event_id, timestamp_ist, severity, event_type, slot_id, symbol, detail FROM system_events ORDER BY event_id DESC LIMIT ?",
+                (lim,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_slot_drilldown(self, slot_id: str, *, limit: int = 200) -> dict[str, Any]:
+        """Return full click-to-inspect drilldown payload for one Arena slot."""
+        with self._connect() as conn:
+            slot_r = conn.execute("SELECT * FROM arena_slots WHERE slot_id = ?", (str(slot_id),)).fetchone()
+            if slot_r is None:
+                raise KeyError(f"Unknown arena slot_id: {slot_id!r}")
+            trades_asc = self._slot_trades(conn, str(slot_id))
+            ev_dict = (
+                self._evaluate_slot_vs_champion(conn, slot_r)
+                if str(slot_r["role"]) == "CHALLENGER"
+                else None
+            )
+
+        starting_eq = float(slot_r["initial_equity"])
+        m = compute_slot_r_metrics(trades_asc, starting_equity=starting_eq, default_planned_rr=float(slot_r["planned_rr"]))
+
+        eq_inr = starting_eq
+        cum_r = 0.0
+        gross_sum = 0.0
+        fees_sum = 0.0
+        slip_sum = 0.0
+        net_sum = 0.0
+        equity_curve: list[dict[str, Any]] = []
+        for t in trades_asc:
+            gross_sum += float(t.get("gross_pnl") or 0.0)
+            fees_sum += float(t.get("fees") or 0.0)
+            slip_sum += float(t.get("slippage_cost") or 0.0)
+            net_v = float(t.get("net_pnl") or 0.0)
+            net_sum += net_v
+            if bool(t.get("gap_invalidated", 0)):
+                continue
+            r_v = float(t.get("realized_r") or 0.0)
+            cum_r += r_v
+            eq_inr += net_v
+            equity_curve.append(
+                {
+                    "trade_id": str(t["trade_id"]),
+                    "trading_date": str(t["trading_date"]),
+                    "exit_time": str(t["exit_time"]),
+                    "symbol": str(t["symbol"]),
+                    "trade_r": round(r_v, 4),
+                    "cum_r": round(cum_r, 4),
+                    "net_pnl_inr": round(net_v, 2),
+                    "equity_inr": round(eq_inr, 2),
+                }
+            )
+
+        trades_desc = list(reversed(trades_asc))[: max(1, min(int(limit), 1000))]
+        return {
+            "slot": {
+                "slot_id": str(slot_r["slot_id"]),
+                "role": str(slot_r["role"]),
+                "strategy_id": str(slot_r["strategy_id"]),
+                "display_name": str(slot_r["display_name"]),
+                "strategy_version": str(slot_r["strategy_version"]),
+                "status": str(slot_r["status"]),
+                "suspend_reason": slot_r["suspend_reason"],
+                "initial_equity_inr": starting_eq,
+                "cash_equity_inr": round(float(slot_r["cash_equity"]), 2),
+                "is_benchmark_only": bool(slot_r["is_benchmark_only"]),
+                "use_ml": bool(slot_r["use_ml"]),
+                "shadow_retention_until": slot_r["shadow_retention_until"],
+            },
+            "metrics": {
+                "trades_completed": m.valid_trades,
+                "gap_invalidated_count": m.gap_invalidated_count,
+                "active_days": m.active_days,
+                "weeks_completed": m.weeks_completed,
+                "win_rate_pct": round(m.win_rate * 100.0, 2),
+                "planned_rr": m.planned_rr,
+                "realized_avg_win_r": m.realized_avg_win_r,
+                "realized_avg_loss_r": m.realized_avg_loss_r,
+                "expectancy_r": m.expectancy_r,
+                "profit_factor": m.profit_factor,
+                "net_pnl_inr": m.net_pnl_inr,
+                "drawdown_pct": m.max_drawdown_pct,
+                "cumulative_r": round(sum(m.daily_r_map.values()), 4),
+            },
+            "cost_breakdown": {
+                "gross_pnl_inr": round(gross_sum, 2),
+                "fees_inr": round(fees_sum, 2),
+                "slippage_inr": round(slip_sum, 2),
+                "net_pnl_inr": round(net_sum, 2),
+                "cost_profile": self.config.cost_profile,
+                "cost_version": self.cost_config.config_id,
+            },
+            "equity_curve": equity_curve,
+            "trades": trades_desc,
+            "evaluation": ev_dict,
+        }
+
     def get_arena_snapshot(self, *, now_ist: datetime | None = None) -> dict[str, Any]:
         """Return complete 10-second UI read model covering all Arena slots and health."""
         ts_ist = self._normalize_ist(now_ist)
+        today_iso = ts_ist.date().isoformat()
         with self._connect() as conn:
+            paused_row = conn.execute("SELECT value FROM arena_meta WHERE key = 'arena_paused'").fetchone()
+            arena_paused = bool(paused_row is not None and str(paused_row["value"]) == "1")
+            last_candle_row = conn.execute(
+                "SELECT MAX(value) AS ts FROM arena_meta WHERE key LIKE 'last_candle_ts:%'"
+            ).fetchone()
+            last_candle_ts = str(last_candle_row["ts"]) if (last_candle_row and last_candle_row["ts"]) else None
+
             slots = conn.execute(
                 "SELECT * FROM arena_slots WHERE status != 'ARCHIVED' ORDER BY created_at_ist ASC"
             ).fetchall()
@@ -1201,6 +1356,9 @@ class PaperArena:
                     "realized_avg_win_r": m.realized_avg_win_r,
                     "realized_avg_loss_r": m.realized_avg_loss_r,
                     "expectancy_r": m.expectancy_r,
+                    "win_rate_pct": round(m.win_rate * 100.0, 2),
+                    "today_realized_r": round(float(m.daily_r_map.get(today_iso, 0.0)), 4),
+                    "cumulative_r": round(float(sum(m.daily_r_map.values())), 4),
                     "profit_factor": m.profit_factor,
                     "net_pnl_inr": m.net_pnl_inr,
                     "drawdown_pct": m.max_drawdown_pct,
@@ -1208,6 +1366,11 @@ class PaperArena:
                     "trades_completed": (ev_dict["valid_trades"] if ev_dict is not None else m.valid_trades),
                     "gap_invalidated_count": m.gap_invalidated_count,
                     "bootstrap_win_prob": (ev_dict["bootstrap_win_prob"] if ev_dict is not None else None),
+                    "four_week_preview": (
+                        bool(ev_dict["read_only_4w_preview"])
+                        if ev_dict is not None
+                        else (m.active_days >= self.promotion_policy.early_progress_min_days)
+                    ),
                     "status_badge": badge,
                     "reason": (slot_r["suspend_reason"] or (ev_dict["reason"] if ev_dict is not None else "Active")),
                     "evaluation": ev_dict,
@@ -1216,13 +1379,13 @@ class PaperArena:
             events = [
                 dict(e)
                 for e in conn.execute(
-                    "SELECT timestamp_ist, severity, event_type, slot_id, symbol, detail FROM system_events ORDER BY event_id DESC LIMIT 20"
+                    "SELECT event_id, timestamp_ist, severity, event_type, slot_id, symbol, detail FROM system_events ORDER BY event_id DESC LIMIT 20"
                 ).fetchall()
             ]
             history = [
                 dict(h)
                 for h in conn.execute(
-                    "SELECT event_id, timestamp_ist, action, from_strategy_id, to_strategy_id, approved_by, reason, shadow_retention_until FROM champion_history ORDER BY rowid DESC LIMIT 10"
+                    "SELECT event_id, timestamp_ist, action, from_strategy_id, to_strategy_id, approved_by, reason, shadow_retention_until FROM champion_history ORDER BY rowid DESC LIMIT 20"
                 ).fetchall()
             ]
 
@@ -1240,6 +1403,8 @@ class PaperArena:
 
             return {
                 "server_time_ist": ts_ist.isoformat(),
+                "arena_paused": arena_paused,
+                "last_candle_ts_ist": last_candle_ts,
                 "market_status": self._last_market_status,
                 "data_status": self._last_data_status,
                 "paper_only": True,

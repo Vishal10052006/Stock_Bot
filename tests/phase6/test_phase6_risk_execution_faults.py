@@ -333,9 +333,13 @@ def test_decoupled_watchdog_ws_freeze_eod_1515_reconcile_and_http_faults(tmp_pat
     scfg = ScalpingConfig(paper_trading=True, capital_inr=20_000.0, min_ev_bps=-100.0, state_dir=tmp_path / "a")
     ex_a = NaviaExecutor(config=scfg, rms_db_path=tmp_path / "a_rms.db")
     mgr_a = ScalpingLifecycleManager(executor=ex_a, config=scfg, notifier=lambda _: None, oms_store=SqliteOmsStore(tmp_path / "a_oms.db"))
-    t0_ms = _open_trade(mgr_a, "RELIANCE", _ist_dt(10, 0))
+    t0_dt = _ist_dt(10, 0)
+    t0_ms = _open_trade(mgr_a, "RELIANCE", t0_dt)
     mgr_a.watchdog.record_ws_heartbeat(t0_ms)
-    res_freeze = mgr_a.watchdog.evaluate_once(now_ms=t0_ms + 35_000)
+    res_freeze = mgr_a.watchdog.evaluate_once(
+        now_dt=t0_dt + timedelta(seconds=35),
+        now_ms=t0_ms + 35_000,
+    )
     assert res_freeze["closed_count"] == 1
     assert "WATCHDOG_WS_STALE_FLATTEN" in res_freeze["closed_reasons"]
     assert len(mgr_a.active_trades) == 0

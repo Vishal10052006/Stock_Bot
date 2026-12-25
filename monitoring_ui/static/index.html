@@ -18,6 +18,9 @@
       --pos: light-dark(#067647, #34d399);
       --neg: light-dark(#b42318, #f87171);
       --warn: light-dark(#b54708, #fbbf24);
+      --blue: light-dark(#175cd3, #60a5fa);
+      --gold: light-dark(#9a6700, #f59e0b);
+      --grey: light-dark(#475467, #94a3b8);
       --radius: 10px;
       --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -35,6 +38,9 @@
         --pos: #067647;
         --neg: #b42318;
         --warn: #b54708;
+        --blue: #175cd3;
+        --gold: #9a6700;
+        --grey: #475467;
       }
     }
 
@@ -50,6 +56,7 @@
       font-size: 14px;
       line-height: 1.45;
       font-variant-numeric: tabular-nums;
+      overflow-x: hidden;
     }
 
     header.topbar {
@@ -57,38 +64,83 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 20px;
+      gap: 10px;
+      padding: 10px 18px;
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 25;
     }
 
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
-    .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .status-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 18px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+    .status-banner-items { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .status-sep { color: var(--border); }
+
+    nav.desk-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px 0;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+    button.tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: 2px solid transparent;
+      border-radius: 6px 6px 0 0;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    button.tab-btn.active {
+      color: var(--text-primary);
+      background: var(--bg-surface);
+      border-color: var(--border);
+      border-bottom-color: var(--accent);
+    }
+
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
+      gap: 5px;
+      padding: 3px 9px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
       border: 1px solid var(--border);
       background: var(--bg-elevated);
+      white-space: nowrap;
     }
-    .pill.ok { color: var(--pos); border-color: var(--pos); }
+    .pill.ok, .badge-green { color: var(--pos); border-color: var(--pos); }
+    .pill.blue, .badge-blue { color: var(--blue); border-color: var(--blue); }
+    .pill.gold, .badge-gold { color: var(--gold); border-color: var(--gold); }
+    .pill.grey, .badge-grey { color: var(--grey); border-color: var(--grey); }
     .pill.warn { color: var(--warn); border-color: var(--warn); }
-    .pill.danger { color: var(--neg); border-color: var(--neg); }
+    .pill.danger, .badge-red { color: var(--neg); border-color: var(--neg); }
 
-    .controls { display: flex; align-items: center; gap: 10px; }
     button {
       font-family: inherit;
       font-size: 12px;
       font-weight: 600;
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--bg-elevated);
@@ -96,12 +148,14 @@
       cursor: pointer;
     }
     button:hover { border-color: var(--accent); }
-    button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.btn-danger { background: var(--neg); color: #fff; border-color: var(--neg); }
     button.btn-warn { color: var(--warn); border-color: var(--warn); }
+    button.btn-gold { background: var(--gold); color: #0b0f17; border-color: var(--gold); }
+    button.btn-ok { color: var(--pos); border-color: var(--pos); }
 
-    select {
-      padding: 6px 10px;
+    select, input[type="number"], input[type="text"] {
+      padding: 6px 9px;
       border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--bg-elevated);
@@ -114,10 +168,45 @@
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
       gap: 14px;
-      padding: 16px 20px 32px;
+      padding: 12px 18px 28px;
       max-width: 1600px;
       margin: 0 auto;
     }
+    .tab-pane { display: none; grid-column: 1 / -1; }
+    .tab-pane.active { display: contents; }
+
+    .arena-strip {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .arena-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .arena-card:hover { border-color: var(--accent); }
+    .arena-card.tone-green { border-left-color: var(--pos); }
+    .arena-card.tone-blue { border-left-color: var(--blue); }
+    .arena-card.tone-gold { border-left-color: var(--gold); }
+    .arena-card.tone-grey { border-left-color: var(--grey); }
+    .arena-card.tone-red { border-left-color: var(--neg); }
+
+    .arena-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .arena-card-title { font-weight: 700; font-size: 14px; }
+    .arena-card-role { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .arena-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; font-size: 12px; }
+    .arena-metric-label { color: var(--text-muted); font-size: 11px; }
+    .arena-metric-val { font-family: var(--font-mono); font-weight: 600; }
+    .arena-reason { font-size: 11px; color: var(--text-muted); line-height: 1.35; }
+    .arena-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 
     .kpi-strip {
       grid-column: 1 / -1;
@@ -137,6 +226,7 @@
       content-visibility: auto;
       contain-intrinsic-size: auto 320px;
     }
+    .full-span { grid-column: 1 / -1; }
 
     .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; }
     .kpi-value { font-size: 20px; font-weight: 700; font-family: var(--font-mono); }
@@ -144,7 +234,7 @@
     .pos { color: var(--pos); }
     .neg { color: var(--neg); }
 
-    .chart-panel { grid-column: span 8; min-height: 420px; display: flex; flex-direction: column; gap: 10px; }
+    .chart-panel { grid-column: span 8; min-height: 410px; display: flex; flex-direction: column; gap: 10px; }
     .risk-panel { grid-column: span 4; display: flex; flex-direction: column; gap: 12px; }
     .positions-panel { grid-column: span 12; }
     .phase4-panel { grid-column: span 7; }
@@ -156,15 +246,16 @@
 
     .panel-head {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 8px;
     }
     .panel-title { font-size: 14px; font-weight: 700; margin: 0; }
     .chart-box {
       width: 100%;
-      height: 360px;
+      height: 350px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg-canvas);
@@ -173,24 +264,34 @@
     }
     canvas#fallback-chart { width: 100%; height: 100%; display: none; }
 
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--text-muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
     td.mono { font-family: var(--font-mono); }
 
     .meter-list { display: grid; gap: 8px; font-size: 12px; }
     .meter-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--bg-elevated); }
+    .quota-bar { width: 100%; height: 10px; border-radius: 999px; background: var(--bg-elevated); overflow: hidden; border: 1px solid var(--border); }
+    .quota-fill { height: 100%; background: var(--accent); transition: width 0.2s ease; }
 
-    dialog#kill-dialog {
+    .owner-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .equity-svg { width: 100%; height: 130px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-canvas); }
+
+    dialog {
       background: var(--bg-surface);
       color: var(--text-primary);
-      border: 1px solid var(--neg);
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 20px;
-      max-width: 420px;
+      padding: 18px 20px;
+      max-width: 780px;
+      width: min(94vw, 780px);
     }
+    dialog#kill-dialog { border-color: var(--neg); max-width: 440px; }
+    dialog#approve-dialog { border-color: var(--gold); max-width: 480px; }
+    dialog#rollback-dialog { border-color: var(--warn); max-width: 480px; }
     dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
-    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
   </style>
   <script defer src="https://unpkg.com/lightweight-charts@5/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -217,111 +318,275 @@
     </div>
   </header>
 
+  <section class="status-banner" id="arena-status-banner" aria-label="10-Second Desk Status Header">
+    <div class="status-banner-items">
+      <span class="pill ok" id="banner-system">[RUNNING]</span>
+      <span>Market: <strong id="banner-market">CLOSED</strong></span>
+      <span class="status-sep">|</span>
+      <span>Data: <strong id="banner-data">OFFLINE</strong></span>
+      <span class="status-sep">|</span>
+      <span>Login: <strong id="banner-login">UNKNOWN</strong></span>
+      <span class="status-sep">|</span>
+      <span>Action needed: <strong id="banner-action">none</strong></span>
+    </div>
+    <div class="controls">
+      <button type="button" class="btn-warn" id="pause-btn">Pause</button>
+      <button type="button" class="btn-ok" id="resume-btn">Resume</button>
+    </div>
+  </section>
+
+  <nav class="desk-tabs" aria-label="Quant Monitor Views">
+    <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+    <button type="button" class="tab-btn" data-tab="queue">Queue</button>
+    <button type="button" class="tab-btn" data-tab="history">History</button>
+    <button type="button" class="tab-btn" data-tab="alerts">Alerts</button>
+  </nav>
+
   <main class="desk-grid">
-    <section class="kpi-strip" aria-label="Session Performance KPIs">
-      <article class="card">
-        <div class="kpi-label">Net Realized P&amp;L (Navia 2026)</div>
-        <div class="kpi-value" id="kpi-net-pnl">₹0.00</div>
-        <div class="kpi-sub" id="kpi-gross-sub">Gross ₹0.00 | Stat: 3.55 bps</div>
-      </article>
-      <article class="card">
-        <div class="kpi-label">Active Regime &amp; Playbook</div>
-        <div class="kpi-value" id="kpi-playbook">OBSERVATION</div>
-        <div class="kpi-sub" id="kpi-playbook-sub">Dev window: 2022-01-01 to 2026-07-17</div>
-      </article>
-      <article class="card">
-        <div class="kpi-label">20-Session Paper Gate</div>
-        <div class="kpi-value" id="kpi-paper-cert">0 / 20</div>
-        <div class="kpi-sub" id="kpi-paper-sub">Tiny live locked until 20/20 clean</div>
-      </article>
-      <article class="card">
-        <div class="kpi-label">Watchdog &amp; SEBI Compliance</div>
-        <div class="kpi-value" id="kpi-watchdog">1s ARMED</div>
-        <div class="kpi-sub" id="kpi-compliance-sub">NSE/INSP/77559 | 8 OPS | No MARKET</div>
-      </article>
-    </section>
+    <!-- OVERVIEW TAB -->
+    <div class="tab-pane active" id="tab-overview">
+      <section class="arena-strip" id="arena-cards" aria-label="Champion and Challenger Paper Arena Cards">
+        <article class="arena-card tone-grey">
+          <div class="arena-card-title">Loading Paper Arena…</div>
+          <div class="arena-reason">10-second live snapshot initializing</div>
+        </article>
+      </section>
 
-    <section class="card chart-panel" aria-label="Candlestick and Causal VWAP Bands">
-      <div class="panel-head">
-        <h2 class="panel-title" id="chart-title">5m OHLCV + Causal Session VWAP &amp; ±1σ / ±2σ Bands</h2>
-        <span class="kpi-sub" id="chart-status">Loading candles…</span>
-      </div>
-      <div class="chart-box" id="chart-container">
-        <canvas id="fallback-chart"></canvas>
-      </div>
-    </section>
+      <section class="kpi-strip" aria-label="Session Performance KPIs">
+        <article class="card">
+          <div class="kpi-label">Net Realized P&amp;L (Navia 2026)</div>
+          <div class="kpi-value" id="kpi-net-pnl">₹0.00</div>
+          <div class="kpi-sub" id="kpi-gross-sub">Gross ₹0.00 | Stat: 3.55 bps</div>
+        </article>
+        <article class="card">
+          <div class="kpi-label">Active Regime &amp; Playbook</div>
+          <div class="kpi-value" id="kpi-playbook">OBSERVATION</div>
+          <div class="kpi-sub" id="kpi-playbook-sub">Dev window: 2022-01-01 to 2026-07-17</div>
+        </article>
+        <article class="card">
+          <div class="kpi-label">20-Session Paper Gate</div>
+          <div class="kpi-value" id="kpi-paper-cert">0 / 20</div>
+          <div class="kpi-sub" id="kpi-paper-sub">Tiny live locked until 20/20 clean</div>
+        </article>
+        <article class="card">
+          <div class="kpi-label">Watchdog &amp; SEBI Compliance</div>
+          <div class="kpi-value" id="kpi-watchdog">1s ARMED</div>
+          <div class="kpi-sub" id="kpi-compliance-sub">NSE/INSP/77559 | 8 OPS | No MARKET</div>
+        </article>
+      </section>
 
-    <aside class="card risk-panel" aria-label="PreTradeRMS Risk Meters">
-      <div class="panel-head">
-        <h2 class="panel-title">PreTradeRMS &amp; Circuit Controls</h2>
-        <span class="pill" id="vix-pill">VIX: UNKNOWN</span>
-      </div>
-      <div class="meter-list" id="rms-meters">
-        <div class="meter-row"><span>Daily Loss</span><strong id="rms-daily-loss">0.00% / 3.00%</strong></div>
-        <div class="meter-row"><span>Consecutive Loss Streak</span><strong id="rms-loss-streak">0 / 3</strong></div>
-        <div class="meter-row"><span>Drawdown Latch (10%)</span><strong id="rms-dd-latch">CLEAR</strong></div>
-        <div class="meter-row"><span>Daily Orders</span><strong id="rms-orders">0 / 3000</strong></div>
-        <div class="meter-row"><span>WS Heartbeat Staleness</span><strong id="rms-ws-stale">0.0s</strong></div>
-      </div>
-    </aside>
+      <section class="card chart-panel" aria-label="Candlestick and Causal VWAP Bands">
+        <div class="panel-head">
+          <h2 class="panel-title" id="chart-title">5m OHLCV + Causal Session VWAP &amp; ±1σ / ±2σ Bands</h2>
+          <span class="kpi-sub" id="chart-status">Loading candles…</span>
+        </div>
+        <div class="chart-box" id="chart-container">
+          <canvas id="fallback-chart"></canvas>
+        </div>
+      </section>
 
-    <section class="card positions-panel below-fold" aria-label="Active Execution and Overrides">
-      <div class="panel-head">
-        <h2 class="panel-title">Active Positions &amp; Manual Overrides</h2>
-        <span class="kpi-sub" id="positions-summary">0 active trades</span>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Symbol</th>
-            <th>Side</th>
-            <th>Qty</th>
-            <th>Entry</th>
-            <th>LTP</th>
-            <th>Hard SL</th>
-            <th>Target</th>
-            <th>Net P&amp;L</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="active-trades-body">
-          <tr><td colspan="9" class="kpi-sub">No active trades</td></tr>
-        </tbody>
-      </table>
-    </section>
+      <aside class="card risk-panel" aria-label="PreTradeRMS Risk Meters">
+        <div class="panel-head">
+          <h2 class="panel-title">PreTradeRMS &amp; Circuit Controls</h2>
+          <span class="pill" id="vix-pill">VIX: UNKNOWN</span>
+        </div>
+        <div class="meter-list" id="rms-meters">
+          <div class="meter-row"><span>Daily Loss</span><strong id="rms-daily-loss">0.00% / 3.00%</strong></div>
+          <div class="meter-row"><span>Consecutive Loss Streak</span><strong id="rms-loss-streak">0 / 3</strong></div>
+          <div class="meter-row"><span>Drawdown Latch (10%)</span><strong id="rms-dd-latch">CLEAR</strong></div>
+          <div class="meter-row"><span>Daily Orders</span><strong id="rms-orders">0 / 3000</strong></div>
+          <div class="meter-row"><span>WS Heartbeat Staleness</span><strong id="rms-ws-stale">0.0s</strong></div>
+        </div>
+      </aside>
 
-    <section class="card phase4-panel below-fold" aria-label="Phase 4 Playbook Edge Gate">
-      <div class="panel-head">
-        <h2 class="panel-title">Phase 4 Strategy Playbooks (Dev Only)</h2>
-        <span class="kpi-sub">pf &gt; 1.3 | 95% CI &gt; 0 | ≥ 300 OOS</span>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Playbook</th>
-            <th>OOS Trades</th>
-            <th>Net Exp (bps)</th>
-            <th>PF</th>
-            <th>Decision</th>
-          </tr>
-        </thead>
-        <tbody id="phase4-body">
-          <tr><td colspan="5" class="kpi-sub">Waiting for Edge Gate summary…</td></tr>
-        </tbody>
-      </table>
-    </section>
+      <section class="card positions-panel below-fold" aria-label="Active Execution and Overrides">
+        <div class="panel-head">
+          <h2 class="panel-title">Active Positions &amp; Manual Overrides</h2>
+          <span class="kpi-sub" id="positions-summary">0 active trades</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Qty</th>
+                <th>Entry</th>
+                <th>LTP</th>
+                <th>Hard SL</th>
+                <th>Target</th>
+                <th>Net P&amp;L</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="active-trades-body">
+              <tr><td colspan="9" class="kpi-sub">No active trades</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-    <section class="card learning-panel below-fold" aria-label="Phase 7 ADWIN and Shadow Challenger">
-      <div class="panel-head">
-        <h2 class="panel-title">Phase 7 Self-Learning (Shadow Only)</h2>
-        <span class="pill" id="adwin-pill">ADWIN: DORMANT (0/200)</span>
-      </div>
-      <div class="meter-list">
-        <div class="meter-row"><span>ADWIN Auto-Retrain Lock</span><strong id="adwin-lock">LOCKED (False)</strong></div>
-        <div class="meter-row"><span>Shadow Execution Routing</span><strong>DISABLED (SHADOW ONLY)</strong></div>
-        <div class="meter-row"><span>Verified Promotion Receipts</span><strong id="shadow-count">0 logged</strong></div>
-      </div>
-    </section>
+      <section class="card phase4-panel below-fold" aria-label="Phase 4 Playbook Edge Gate">
+        <div class="panel-head">
+          <h2 class="panel-title">Phase 4 Strategy Playbooks (Dev Only)</h2>
+          <span class="kpi-sub">pf &gt; 1.3 | 95% CI &gt; 0 | ≥ 300 OOS</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Playbook</th>
+                <th>OOS Trades</th>
+                <th>Net Exp (bps)</th>
+                <th>PF</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody id="phase4-body">
+              <tr><td colspan="5" class="kpi-sub">Waiting for Edge Gate summary…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card learning-panel below-fold" aria-label="Phase 7 ADWIN and Shadow Challenger">
+        <div class="panel-head">
+          <h2 class="panel-title">Phase 7 Self-Learning (Shadow Only)</h2>
+          <span class="pill" id="adwin-pill">ADWIN: DORMANT (0/200)</span>
+        </div>
+        <div class="meter-list">
+          <div class="meter-row"><span>ADWIN Auto-Retrain Lock</span><strong id="adwin-lock">LOCKED (False)</strong></div>
+          <div class="meter-row"><span>Shadow Execution Routing</span><strong>DISABLED (SHADOW ONLY)</strong></div>
+          <div class="meter-row"><span>Verified Promotion Receipts</span><strong id="shadow-count">0 logged</strong></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- QUEUE TAB -->
+    <div class="tab-pane" id="tab-queue">
+      <section class="card full-span" aria-label="Bounded Weekly Strategy Variant Queue">
+        <div class="panel-head">
+          <h2 class="panel-title">Bounded Weekly Variant Queue (Non-ML · Dev Only)</h2>
+          <div class="controls">
+            <span class="pill blue" id="queue-quota-pill">0 / 10 this week</span>
+            <span class="pill" id="queue-state-pill">RUNNING</span>
+          </div>
+        </div>
+        <div class="quota-bar" aria-label="Weekly auto-queue quota meter">
+          <div class="quota-fill" id="queue-quota-fill" style="width: 0%;"></div>
+        </div>
+        <form class="owner-form" id="owner-idea-form">
+          <label for="idea-template" class="kpi-sub">Add Owner Idea:</label>
+          <select id="idea-template" aria-label="Select strategy template">
+            <option value="M1_ORB_WIDE">Morning Falcon (ORB Wide)</option>
+            <option value="M1_VWAP_MR_RANGE">Anchor Pulse (VWAP MR)</option>
+            <option value="M1_GAP_AND_GO">Gap Runner (Gap &amp; Go)</option>
+            <option value="M1_PDH_PDL_SWEEP">Level Sweep (PDH/PDL)</option>
+            <option value="BaselineStrategy_v1.0">Old Guard (Baseline)</option>
+          </select>
+          <label for="idea-rr" class="kpi-sub">Target R:R</label>
+          <input id="idea-rr" type="number" step="0.1" min="0.8" max="4.0" value="1.8" style="width: 72px;">
+          <button type="submit" class="btn-ok">Enqueue Owner Idea</button>
+          <span class="kpi-sub" id="idea-status"></span>
+        </form>
+        <div class="table-wrap" style="margin-top: 12px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Job ID</th>
+                <th>Name</th>
+                <th>Template</th>
+                <th>Source</th>
+                <th>Week</th>
+                <th>Status</th>
+                <th>Decision / Reason</th>
+              </tr>
+            </thead>
+            <tbody id="queue-jobs-body">
+              <tr><td colspan="7" class="kpi-sub">No queued jobs yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- HISTORY TAB -->
+    <div class="tab-pane" id="tab-history">
+      <section class="card full-span" aria-label="Champion Transition History">
+        <div class="panel-head">
+          <h2 class="panel-title">Champion Transitions &amp; Shadow Retention History</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp (IST)</th>
+                <th>Action</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Approved By</th>
+                <th>Shadow Until</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="history-champion-body">
+              <tr><td colspan="7" class="kpi-sub">No transitions logged yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card full-span" aria-label="Recent Phase 2 Backtest Runs">
+        <div class="panel-head">
+          <h2 class="panel-title">Latest Phase 2 / Phase 4 Backtest Run (Dev Cap)</h2>
+          <span class="kpi-sub" id="history-p2-meta">—</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hypothesis ID</th>
+                <th>Entries</th>
+                <th>Net Exp (bps)</th>
+                <th>PF</th>
+                <th>WFE %</th>
+                <th>DSR</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody id="history-p2-body">
+              <tr><td colspan="7" class="kpi-sub">No Phase 2 runs recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ALERTS TAB -->
+    <div class="tab-pane" id="tab-alerts">
+      <section class="card full-span" aria-label="System Events and Alert Log">
+        <div class="panel-head">
+          <h2 class="panel-title">System Events, Feed Gaps, Invalidated Stops &amp; Suspensions</h2>
+          <span class="kpi-sub" id="alerts-count">0 event(s)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp (IST)</th>
+                <th>Severity</th>
+                <th>Event Type</th>
+                <th>Slot / Symbol</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-body">
+              <tr><td colspan="5" class="kpi-sub">No alerts logged.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <dialog id="kill-dialog" aria-labelledby="kill-dialog-title">
@@ -333,15 +598,76 @@
     </div>
   </dialog>
 
+  <dialog id="approve-dialog" aria-labelledby="approve-dialog-title">
+    <h3 id="approve-dialog-title">Confirm Champion Replacement</h3>
+    <p id="approve-dialog-body">Promote selected Challenger to Champion and retain previous Champion in 28-day shadow comparison?</p>
+    <div class="dialog-actions">
+      <button type="button" id="approve-cancel">Cancel</button>
+      <button type="button" class="btn-gold" id="approve-confirm">Confirm Approve</button>
+    </div>
+  </dialog>
+
+  <dialog id="rollback-dialog" aria-labelledby="rollback-dialog-title">
+    <h3 id="rollback-dialog-title">Confirm Champion Rollback</h3>
+    <p>Restore the 4-week retained previous Champion back to active CHAMPION status?</p>
+    <div class="dialog-actions">
+      <button type="button" id="rollback-cancel">Cancel</button>
+      <button type="button" class="btn-warn" id="rollback-confirm">Confirm Rollback</button>
+    </div>
+  </dialog>
+
+  <dialog id="strategy-dialog" aria-labelledby="strategy-dialog-title">
+    <div class="panel-head">
+      <h3 id="strategy-dialog-title" style="margin:0;">Strategy Drilldown</h3>
+      <button type="button" id="strategy-close">Close</button>
+    </div>
+    <div id="strategy-summary" class="kpi-sub" style="margin-bottom:8px;">Loading…</div>
+    <svg id="strategy-equity-svg" class="equity-svg" viewBox="0 0 600 130" aria-label="Equity curve in R"></svg>
+    <div id="strategy-costs" class="kpi-sub" style="margin:8px 0;"></div>
+    <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Symbol</th>
+            <th>Side</th>
+            <th>Net P&amp;L</th>
+            <th>Realised R</th>
+            <th>Exit</th>
+          </tr>
+        </thead>
+        <tbody id="strategy-trades-body"></tbody>
+      </table>
+    </div>
+  </dialog>
+
   <script>
     (() => {
       const root = document.documentElement;
-      const themeBtn = document.getElementById("theme-toggle");
-      themeBtn.addEventListener("click", () => {
-        const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
-        root.setAttribute("data-theme", next);
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        root.setAttribute("data-theme", root.getAttribute("data-theme") === "light" ? "dark" : "light");
       });
 
+      // Tabs
+      const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+      const tabPanes = {
+        overview: document.getElementById("tab-overview"),
+        queue: document.getElementById("tab-queue"),
+        history: document.getElementById("tab-history"),
+        alerts: document.getElementById("tab-alerts"),
+      };
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-tab");
+          tabBtns.forEach((b) => b.classList.toggle("active", b === btn));
+          Object.entries(tabPanes).forEach(([k, el]) => el.classList.toggle("active", k === target));
+          if (target === "queue") refreshQueue();
+          if (target === "history") refreshHistory();
+          if (target === "alerts") refreshAlerts();
+        });
+      });
+
+      // Kill switch dialog
       const killDialog = document.getElementById("kill-dialog");
       document.getElementById("kill-switch-btn").addEventListener("click", () => {
         if (typeof killDialog.showModal === "function") killDialog.showModal();
@@ -351,6 +677,75 @@
       document.getElementById("kill-confirm").addEventListener("click", async () => {
         killDialog.close();
         await sendControl("/api/v2/control/kill_switch", { reason: "UI_MANUAL_KILL_SWITCH" });
+      });
+
+      // Approve & Rollback confirmation dialogs
+      let pendingApproveSlotId = null;
+      const approveDialog = document.getElementById("approve-dialog");
+      document.getElementById("approve-cancel").addEventListener("click", () => {
+        pendingApproveSlotId = null;
+        approveDialog.close();
+      });
+      document.getElementById("approve-confirm").addEventListener("click", async () => {
+        const cid = pendingApproveSlotId;
+        pendingApproveSlotId = null;
+        approveDialog.close();
+        if (cid) {
+          await sendControl("/api/v2/arena/approve", { challenger_id: cid, confirmed: true, approved_by: "owner" });
+          await refreshArena();
+          await refreshHistory();
+        }
+      });
+
+      const rollbackDialog = document.getElementById("rollback-dialog");
+      document.getElementById("rollback-cancel").addEventListener("click", () => rollbackDialog.close());
+      document.getElementById("rollback-confirm").addEventListener("click", async () => {
+        rollbackDialog.close();
+        await sendControl("/api/v2/arena/rollback", { confirmed: true, reason: "UI_OWNER_ROLLBACK", approved_by: "owner" });
+        await refreshArena();
+        await refreshHistory();
+      });
+
+      const stratDialog = document.getElementById("strategy-dialog");
+      document.getElementById("strategy-close").addEventListener("click", () => stratDialog.close());
+
+      // Pause / Resume buttons
+      document.getElementById("pause-btn").addEventListener("click", async () => {
+        await sendControl("/api/v2/control/pause", {});
+        await refreshArena();
+        await refreshQueue();
+      });
+      document.getElementById("resume-btn").addEventListener("click", async () => {
+        await sendControl("/api/v2/control/resume", {});
+        await refreshArena();
+        await refreshQueue();
+      });
+
+      // Owner idea enqueue form
+      document.getElementById("owner-idea-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const tid = document.getElementById("idea-template").value;
+        const rr = Number(document.getElementById("idea-rr").value || 1.8);
+        const statusEl = document.getElementById("idea-status");
+        try {
+          const resp = await fetch("/api/v2/queue/enqueue", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              template_id: tid,
+              params: { target_reward_risk: rr },
+              use_ml: false,
+              is_benchmark_only: false,
+              holdout_allowed: false,
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) statusEl.textContent = `Rejected: ${data.detail || "error"}`;
+          else statusEl.textContent = `Queued ${data.job.display_name} (${data.job.hypothesis_id})`;
+          await refreshQueue();
+        } catch (err) {
+          statusEl.textContent = `Error: ${err.message || "failed"}`;
+        }
       });
 
       async function sendControl(url, body) {
@@ -366,6 +761,344 @@
         }
       }
 
+      // Badge tone mapping (ALWAYS colour + text together)
+      function badgeTone(badge) {
+        const b = String(badge || "").toUpperCase();
+        if (b === "CHAMPION" || b === "RUNNING" || b === "ACTIVE") return { cls: "green", label: b === "CHAMPION" ? "CHAMPION" : "RUNNING" };
+        if (b === "TESTING" || b === "SHADOW_RETAINED") return { cls: "blue", label: b.replaceAll("_", " ") };
+        if (b === "READY_TO_REPLACE") return { cls: "gold", label: "READY TO REPLACE" };
+        if (b === "NOT_ENOUGH_DATA" || b === "COIN_TOSS") return { cls: "grey", label: b === "COIN_TOSS" ? "BENCHMARK ONLY" : "NOT ENOUGH DATA" };
+        return { cls: "red", label: b.replaceAll("_", " ") || "ERROR" };
+      }
+
+      function fmtR(val) {
+        const n = Number(val || 0);
+        return `${n >= 0 ? "+" : ""}${n.toFixed(2)}R`;
+      }
+
+      function buildArenaCard(card, coinTossRef) {
+        const tone = badgeTone(card.status_badge);
+        const article = document.createElement("article");
+        article.className = `arena-card tone-${tone.cls}`;
+        article.setAttribute("tabindex", "0");
+        article.setAttribute("role", "button");
+        article.setAttribute("aria-label", `Inspect ${card.display_name}`);
+
+        const head = document.createElement("div");
+        head.className = "arena-card-head";
+        const titleBox = document.createElement("div");
+        const roleEl = document.createElement("div");
+        roleEl.className = "arena-card-role";
+        roleEl.textContent = String(card.role || "").replaceAll("_", " ");
+        const nameEl = document.createElement("div");
+        nameEl.className = "arena-card-title";
+        nameEl.textContent = `${card.display_name}`;
+        titleBox.append(roleEl, nameEl);
+
+        const pill = document.createElement("span");
+        pill.className = `pill badge-${tone.cls}`;
+        pill.textContent = tone.label;
+        head.append(titleBox, pill);
+
+        const grid = document.createElement("div");
+        grid.className = "arena-metrics";
+        const addMetric = (label, val) => {
+          const wrap = document.createElement("div");
+          const l = document.createElement("div");
+          l.className = "arena-metric-label";
+          l.textContent = label;
+          const v = document.createElement("div");
+          v.className = "arena-metric-val";
+          v.textContent = val;
+          wrap.append(l, v);
+          grid.appendChild(wrap);
+        };
+
+        addMetric("Expectancy", `${fmtR(card.expectancy_r)}`);
+        addMetric("Win Rate", `${Number(card.win_rate_pct || 0).toFixed(1)}%`);
+        addMetric("Planned R:R", `1 : ${Number(card.planned_rr || 1.5).toFixed(2)}`);
+        addMetric("Realised W:L", `${Number(card.realized_avg_win_r || 0).toFixed(2)} : ${Number(card.realized_avg_loss_r || 0).toFixed(2)}`);
+        addMetric("Drawdown", `${Number(card.drawdown_pct || 0).toFixed(2)}%`);
+        addMetric("Progress", `Week ${Math.floor(Number(card.weeks_completed || 0))} / 6 · ${Number(card.trades_completed || 0)} / 100`);
+
+        if (card.role === "CHAMPION") {
+          addMetric("Today / Cum R", `${fmtR(card.today_realized_r)} / ${fmtR(card.cumulative_r)}`);
+        } else if (coinTossRef && card.role !== "COIN_TOSS") {
+          addMetric("vs Coin Toss", fmtR(Number(card.expectancy_r || 0) - Number(coinTossRef.expectancy_r || 0)));
+        }
+
+        const reason = document.createElement("div");
+        reason.className = "arena-reason";
+        reason.textContent = card.shadow_retention_until
+          ? `Retained until ${String(card.shadow_retention_until).slice(0, 10)} · ${card.reason || "Shadow comparison"}`
+          : String(card.reason || "");
+
+        article.append(head, grid, reason);
+
+        const actions = document.createElement("div");
+        actions.className = "arena-actions";
+        if (card.role === "CHALLENGER" && card.status_badge === "READY_TO_REPLACE" && !card.is_benchmark_only) {
+          const approveBtn = document.createElement("button");
+          approveBtn.type = "button";
+          approveBtn.className = "btn-gold";
+          approveBtn.textContent = "Approve";
+          approveBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            pendingApproveSlotId = card.slot_id;
+            document.getElementById("approve-dialog-body").textContent =
+              `Promote ${card.display_name} to CHAMPION (Exp ${fmtR(card.expectancy_r)}, DD ${Number(card.drawdown_pct || 0).toFixed(2)}%) and retain current Champion for 28 days?`;
+            if (typeof approveDialog.showModal === "function") approveDialog.showModal();
+          });
+          actions.appendChild(approveBtn);
+        }
+        if (card.role === "SHADOW_RETAINED") {
+          const rbBtn = document.createElement("button");
+          rbBtn.type = "button";
+          rbBtn.className = "btn-warn";
+          rbBtn.textContent = "Rollback";
+          rbBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (typeof rollbackDialog.showModal === "function") rollbackDialog.showModal();
+          });
+          actions.appendChild(rbBtn);
+        }
+        if (actions.children.length > 0) article.appendChild(actions);
+
+        article.addEventListener("click", () => openDrilldown(card.slot_id));
+        article.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            openDrilldown(card.slot_id);
+          }
+        });
+        return article;
+      }
+
+      function renderArena(a) {
+        if (!a) return;
+        const sysEl = document.getElementById("banner-system");
+        const isPaused = String(a.system_status || "RUNNING").toUpperCase() === "PAUSED";
+        sysEl.textContent = `[${isPaused ? "PAUSED" : "RUNNING"}]`;
+        sysEl.className = "pill " + (isPaused ? "warn" : "ok");
+        document.getElementById("banner-market").textContent = String(a.market_status || "CLOSED");
+        const ds = String(a.data_status || "OFFLINE");
+        document.getElementById("banner-data").textContent = a.last_data_timestamp
+          ? `${ds} (${String(a.last_data_timestamp).slice(11, 16)})`
+          : ds;
+        document.getElementById("banner-login").textContent = String(a.login_status || "UNKNOWN");
+        document.getElementById("banner-action").textContent = String(a.action_needed || "none");
+
+        const container = document.getElementById("arena-cards");
+        container.replaceChildren();
+        const coin = a.coin_toss || null;
+        if (a.champion) container.appendChild(buildArenaCard(a.champion, coin));
+        (a.challengers || []).forEach((ch) => container.appendChild(buildArenaCard(ch, coin)));
+        if (a.shadow_retained) container.appendChild(buildArenaCard(a.shadow_retained, coin));
+        if (coin) container.appendChild(buildArenaCard(coin, null));
+      }
+
+      async function openDrilldown(slotId) {
+        const title = document.getElementById("strategy-dialog-title");
+        const sumEl = document.getElementById("strategy-summary");
+        const costEl = document.getElementById("strategy-costs");
+        const svg = document.getElementById("strategy-equity-svg");
+        const tbody = document.getElementById("strategy-trades-body");
+        title.textContent = `Drilldown: ${slotId}`;
+        sumEl.textContent = "Loading…";
+        tbody.replaceChildren();
+        svg.replaceChildren();
+        if (typeof stratDialog.showModal === "function") stratDialog.showModal();
+        try {
+          const resp = await fetch(`/api/v2/arena/strategies/${encodeURIComponent(slotId)}`);
+          if (!resp.ok) {
+            sumEl.textContent = "Failed to load strategy details.";
+            return;
+          }
+          const d = await resp.json();
+          const m = d.metrics || {};
+          const cb = d.cost_breakdown || {};
+          title.textContent = `${d.slot.display_name} (${d.slot.role})`;
+          sumEl.textContent = `Trades: ${m.trades_completed} (gap-invalidated: ${m.gap_invalidated_count}) | Win rate: ${m.win_rate_pct}% | Exp: ${fmtR(m.expectancy_r)} | PF: ${m.profit_factor} | DD: ${m.drawdown_pct}% | Cum R: ${fmtR(m.cumulative_r)}`;
+          costEl.textContent = `Costs (${cb.cost_profile}): Gross ₹${cb.gross_pnl_inr} | Fees ₹${cb.fees_inr} | Slippage ₹${cb.slippage_inr} | Net ₹${cb.net_pnl_inr}`;
+
+          const pts = d.equity_curve || [];
+          if (pts.length > 0) {
+            const vals = pts.map((p) => Number(p.cum_r || 0));
+            const minV = Math.min(0, ...vals);
+            const maxV = Math.max(0.5, ...vals);
+            const span = Math.max(1e-6, maxV - minV);
+            const coords = pts.map((p, i) => {
+              const x = pts.length === 1 ? 300 : (i / (pts.length - 1)) * 580 + 10;
+              const y = 115 - ((Number(p.cum_r || 0) - minV) / span) * 100;
+              return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(" ");
+            const ns = "http://www.w3.org/2000/svg";
+            const poly = document.createElementNS(ns, "polyline");
+            poly.setAttribute("fill", "none");
+            poly.setAttribute("stroke", "#38bdf8");
+            poly.setAttribute("stroke-width", "2");
+            poly.setAttribute("points", coords);
+            svg.appendChild(poly);
+          }
+
+          (d.trades || []).slice(0, 50).forEach((t) => {
+            const tr = document.createElement("tr");
+            [
+              String(t.trading_date || ""),
+              String(t.symbol || ""),
+              String(t.direction || ""),
+              `₹${Number(t.net_pnl || 0).toFixed(2)}`,
+              fmtR(t.realized_r),
+              t.gap_invalidated ? `${t.exit_reason} (INVALIDATED)` : String(t.exit_reason || ""),
+            ].forEach((val, idx) => {
+              const td = document.createElement("td");
+              if (idx >= 3 && idx <= 4) td.className = "mono";
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+        } catch (err) {
+          sumEl.textContent = `Error: ${err.message || "unavailable"}`;
+        }
+      }
+
+      async function refreshArena() {
+        try {
+          const resp = await fetch("/api/v2/arena");
+          if (resp.ok) renderArena(await resp.json());
+        } catch (_) {}
+      }
+
+      async function refreshQueue() {
+        try {
+          const resp = await fetch("/api/v2/queue");
+          if (!resp.ok) return;
+          const q = await resp.json();
+          const used = Number(q.weekly_used || 0);
+          const cap = Number(q.weekly_cap || 10);
+          document.getElementById("queue-quota-pill").textContent = `${used} / ${cap} this week (${q.iso_week || ""})`;
+          document.getElementById("queue-quota-fill").style.width = `${Math.min(100, (used / Math.max(1, cap)) * 100)}%`;
+          const qp = document.getElementById("queue-state-pill");
+          qp.textContent = q.queue_paused ? "PAUSED" : "RUNNING";
+          qp.className = "pill " + (q.queue_paused ? "warn" : "ok");
+
+          const body = document.getElementById("queue-jobs-body");
+          body.replaceChildren();
+          const jobs = q.recent_jobs || [];
+          if (!jobs.length) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 7;
+            td.className = "kpi-sub";
+            td.textContent = "No queued jobs yet.";
+            tr.appendChild(td);
+            body.appendChild(tr);
+            return;
+          }
+          jobs.slice().reverse().forEach((j) => {
+            const tr = document.createElement("tr");
+            [j.job_id, j.display_name, j.template_id, j.source, j.iso_week, j.status, j.decision || j.reason || "—"].forEach((v, idx) => {
+              const td = document.createElement("td");
+              if (idx === 0 || idx === 4) td.className = "mono";
+              td.textContent = String(v ?? "");
+              tr.appendChild(td);
+            });
+            body.appendChild(tr);
+          });
+        } catch (_) {}
+      }
+
+      async function refreshHistory() {
+        try {
+          const resp = await fetch("/api/v2/history");
+          if (!resp.ok) return;
+          const h = await resp.json();
+          const cb = document.getElementById("history-champion-body");
+          cb.replaceChildren();
+          (h.champion_history || []).forEach((r) => {
+            const tr = document.createElement("tr");
+            [
+              String(r.timestamp_ist || "").slice(0, 19).replace("T", " "),
+              r.action,
+              r.from_strategy_id || "—",
+              r.to_strategy_id || "—",
+              r.approved_by || "—",
+              r.shadow_retention_until ? String(r.shadow_retention_until).slice(0, 10) : "—",
+              r.reason || "",
+            ].forEach((v) => {
+              const td = document.createElement("td");
+              td.textContent = String(v);
+              tr.appendChild(td);
+            });
+            cb.appendChild(tr);
+          });
+
+          const p2 = h.phase2_latest_run || {};
+          document.getElementById("history-p2-meta").textContent = p2.generated_at_ist
+            ? `Run: ${String(p2.generated_at_ist).slice(0, 19).replace("T", " ")} IST | Dev cap <= ${p2.dev_end_date_cap || "—"}`
+            : "No Phase 2 run yet";
+          const pb = document.getElementById("history-p2-body");
+          pb.replaceChildren();
+          (p2.results || []).forEach((r) => {
+            const tr = document.createElement("tr");
+            [
+              r.hypothesis_id,
+              String(r.entries ?? 0),
+              Number(r.net_expectancy_bps ?? 0).toFixed(2),
+              Number(r.profit_factor ?? 0).toFixed(2),
+              Number(r.wfe_pct ?? 0).toFixed(1),
+              Number(r.dsr ?? 0).toFixed(3),
+              r.decision || "REJECTED",
+            ].forEach((v, idx) => {
+              const td = document.createElement("td");
+              if (idx >= 1 && idx <= 5) td.className = "mono";
+              td.textContent = String(v);
+              tr.appendChild(td);
+            });
+            pb.appendChild(tr);
+          });
+        } catch (_) {}
+      }
+
+      async function refreshAlerts() {
+        try {
+          const resp = await fetch("/api/v2/alerts");
+          if (!resp.ok) return;
+          const d = await resp.json();
+          const rows = d.alerts || [];
+          document.getElementById("alerts-count").textContent = `${rows.length} event(s)`;
+          const body = document.getElementById("alerts-body");
+          body.replaceChildren();
+          if (!rows.length) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 5;
+            td.className = "kpi-sub";
+            td.textContent = "No alerts logged.";
+            tr.appendChild(td);
+            body.appendChild(tr);
+            return;
+          }
+          rows.forEach((ev) => {
+            const tr = document.createElement("tr");
+            [
+              String(ev.timestamp_ist || "").slice(0, 19).replace("T", " "),
+              ev.severity || "INFO",
+              ev.event_type || "",
+              [ev.slot_id, ev.symbol].filter(Boolean).join(" / ") || "—",
+              ev.detail || "",
+            ].forEach((v) => {
+              const td = document.createElement("td");
+              td.textContent = String(v);
+              tr.appendChild(td);
+            });
+            body.appendChild(tr);
+          });
+        } catch (_) {}
+      }
+
+      // Lightweight Charts v5 + IST offset
       let lwChart = null;
       let candleSeries = null;
       let vwapSeries = null;
@@ -383,9 +1116,7 @@
       });
 
       function toIstChartTime(candle, offsetSec = IST_OFFSET_SEC) {
-        if (candle && Number.isFinite(Number(candle.display_time_ist))) {
-          return Number(candle.display_time_ist);
-        }
+        if (candle && Number.isFinite(Number(candle.display_time_ist))) return Number(candle.display_time_ist);
         return Number(candle.time) + Number(offsetSec || IST_OFFSET_SEC);
       }
 
@@ -414,7 +1145,7 @@
         const canvas = document.getElementById("fallback-chart");
         canvas.style.display = "block";
         canvas.width = canvas.clientWidth || 720;
-        canvas.height = canvas.clientHeight || 360;
+        canvas.height = canvas.clientHeight || 350;
         const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         if (!candles.length) return;
@@ -440,10 +1171,8 @@
         });
         ctx.fillStyle = "#8b9bb4";
         ctx.font = "11px monospace";
-        const firstLabel = istTimeFmt.format(new Date(candles[0].time * 1000)) + " IST";
-        const lastLabel = istTimeFmt.format(new Date(candles[candles.length - 1].time * 1000)) + " IST";
-        ctx.fillText(firstLabel, 8, canvas.height - 6);
-        ctx.fillText(lastLabel, Math.max(8, canvas.width - 78), canvas.height - 6);
+        ctx.fillText(istTimeFmt.format(new Date(candles[0].time * 1000)) + " IST", 8, canvas.height - 6);
+        ctx.fillText(istTimeFmt.format(new Date(candles[candles.length - 1].time * 1000)) + " IST", Math.max(8, canvas.width - 78), canvas.height - 6);
       }
 
       async function loadCandles(symbol) {
@@ -479,6 +1208,8 @@
 
       function renderState(s) {
         if (!s) return;
+        if (s.arena) renderArena(s.arena);
+
         const safety = s.safety || {};
         const pnl = s.pnl || {};
         const rnp = s.regime_and_playbook || {};
@@ -532,17 +1263,14 @@
         } else {
           for (const t of trades) {
             const tr = document.createElement("tr");
-            const vals = [
-              t.symbol,
-              t.side,
-              String(t.qty),
+            [
+              t.symbol, t.side, String(t.qty),
               Number(t.entry_price || 0).toFixed(2),
               Number(t.live_ltp || 0).toFixed(2),
               Number(t.hard_sl || 0).toFixed(2),
               t.target_price ? Number(t.target_price).toFixed(2) : "RUNNER",
               Number(t.unrealized_pnl_net || 0).toFixed(2),
-            ];
-            vals.forEach((v, idx) => {
+            ].forEach((v, idx) => {
               const td = document.createElement("td");
               if (idx >= 2) td.className = "mono";
               td.textContent = v;
@@ -568,40 +1296,29 @@
 
         const p4Body = document.getElementById("phase4-body");
         p4Body.replaceChildren();
-        const p4Rows = rnp.phase4_dev_summary || [];
-        for (const p of p4Rows) {
+        (rnp.phase4_dev_summary || []).forEach((p) => {
           const tr = document.createElement("tr");
-          [
-            p.playbook_id,
-            String(p.oos_trades ?? 0),
-            Number(p.net_exp_bps ?? 0).toFixed(2),
-            Number(p.profit_factor ?? 0).toFixed(2),
-            p.decision || "REJECTED",
-          ].forEach((v, idx) => {
+          [p.playbook_id, String(p.oos_trades ?? 0), Number(p.net_exp_bps ?? 0).toFixed(2), Number(p.profit_factor ?? 0).toFixed(2), p.decision || "REJECTED"].forEach((v, idx) => {
             const td = document.createElement("td");
             if (idx > 0 && idx < 4) td.className = "mono";
             td.textContent = v;
             tr.appendChild(td);
           });
           p4Body.appendChild(tr);
-        }
+        });
 
         const adwin = sl.adwin || {};
         document.getElementById("adwin-pill").textContent =
           `ADWIN: ${adwin.status || "DORMANT"} (${adwin.trades_observed ?? 0}/${adwin.min_trades_for_activation ?? 200})`;
-        document.getElementById("adwin-lock").textContent =
-          adwin.auto_retrain_enabled ? "ARMED" : "LOCKED (False)";
-        document.getElementById("shadow-count").textContent =
-          `${(sl.shadow_comparisons || []).length} comparison(s)`;
+        document.getElementById("adwin-lock").textContent = adwin.auto_retrain_enabled ? "ARMED" : "LOCKED (False)";
+        document.getElementById("shadow-count").textContent = `${(sl.shadow_comparisons || []).length} comparison(s)`;
       }
 
       async function refreshState() {
         try {
           const resp = await fetch("/api/v2/state");
           if (resp.ok) renderState(await resp.json());
-        } catch (err) {
-          console.error("State fetch error", err);
-        }
+        } catch (_) {}
       }
 
       function connectWebSocket() {
@@ -629,8 +1346,10 @@
       symSel.addEventListener("change", () => loadCandles(symSel.value));
 
       refreshState();
+      refreshArena();
       loadCandles(symSel.value);
       connectWebSocket();
+      setInterval(refreshArena, 10000);
     })();
   </script>
 </body>
