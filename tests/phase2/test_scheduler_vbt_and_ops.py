@@ -278,3 +278,153 @@ def test_check_lob_capture_ready_uses_ipv4_transport_and_2027_official_holidays(
     }
     assert NSE_HOLIDAYS_2027 == expected_2027
     assert len(NSE_HOLIDAYS_2027) == 10
+
+
+def _build_phase4_dev_and_holdout_5m() -> pd.DataFrame:
+    """Build 5m OHLCV spanning Dev (<= 2026-07-17) + Holdout (2026-07-20..24) with ORB signals."""
+    from datetime import timedelta
+
+    rows: list[dict] = []
+    # 15 Dev weekdays: 2026-06-29 .. 2026-07-17, plus 5 Holdout weekdays: 2026-07-20 .. 2026-07-24
+    dev_days = [d for d in pd.bdate_range("2026-06-29", "2026-07-17")]
+    holdout_days = [d for d in pd.bdate_range("2026-07-20", "2026-07-24")]
+
+    for idx, day_ts in enumerate(dev_days + holdout_days):
+        day_dt = datetime(day_ts.year, day_ts.month, day_ts.day, 9, 15, tzinfo=_IST)
+        is_holdout = day_ts in holdout_days
+        for b in range(75):
+            ts = day_dt + timedelta(minutes=5 * b)
+            if idx < 8:
+                # Warmup sessions with ~300 bps daily range and 1.5M ADV
+                if b < 25:
+                    px = 1000.0 - 15.0 * (b / 24.0)
+                elif b < 55:
+                    px = 985.0 + 30.0 * ((b - 25) / 29.0)
+                else:
+                    px = 1015.0 - 15.0 * ((b - 55) / 19.0)
+                o, h, l, c, v = px, px + 1.5, px - 1.5, px, 20_000.0
+            else:
+                # Dev OOS + Holdout trigger days: fire M1_ORB_WIDE cleanly at 09:35 IST
+                o, h, l, c, v = 1018.0, 1020.0, 1016.0, 1018.0, 20_000.0
+                if b < 3:
+                    v = 90_000.0
+                    h = 1022.0
+                    l = 1016.0
+                elif b == 4:
+                    o, h, l, c, v = 1022.0, 1030.0, 1021.0, 1028.0, 40_000.0
+                elif b >= 5:
+                    drift = (1030.0 + (b - 5) * 0.4) if not is_holdout else 900.0
+                    o, h, l, c = drift, drift + 1.5, drift - 1.5, drift + 0.2
+            rows.append(
+                {
+                    "timestamp": ts,
+                    "symbol": "RELIANCE",
+                    "open": float(o),
+                    "high": float(h),
+                    "low": float(l),
+                    "close": float(c),
+                    "volume": float(v),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_scheduler_enforces_dev_end_date_cap_phase4_dispatch_dedupe_and_unwired_error(
+    tmp_path: Path,
+) -> None:
+    df_with_holdout = _build_phase4_dev_and_holdout_5m()
+    dev_end = sched.load_dev_end_date()
+    assert dev_end == "2026-07-17"
+
+    capped_only, max_d = sched.enforce_dev_date_cap(df_with_holdout, dev_end_date=dev_end)
+    assert max_d == "2026-07-17"
+    assert len(capped_only) < len(df_with_holdout)
+
+    # Disallow requesting a cutoff past experiments/holdout_split.json dev_end
+    with pytest.raises(PermissionError, match="exceeds dev_end_date"):
+        sched.enforce_dev_date_cap(df_with_holdout, dev_end_date=dev_end, max_dev_timestamp="2026-08-01")
+
+    hstore = HypothesisStore(tmp_path / "hypo.jsonl")
+    hstore.register_phase2_hypothesis(
+        hypothesis_id="HYPO-PHASE4-M1_ORB_WIDE-V1",
+        title="Phase 4 ORB Wide Dispatch Test",
+        target_symbol="RELIANCE",
+        universe=("RELIANCE",),
+        signal_spec={
+            "strategy_id": "M1_ORB_WIDE",
+            "playbook_id": "M1_ORB_WIDE",
+            "policy_version": "phase4_v1",
+            "fill_timing_mode": "NEXT_BAR_OPEN",
+            "starting_equity": 20_000.0,
+            "train_ratio": 0.45,
+            "folds": 2,
+            "allow_internal_gaps": True,
+        },
+    )
+
+    health_dir = tmp_path / "health"
+    ledger = tmp_path / "trial_ledger.jsonl"
+    edge_dir = tmp_path / "edge_store"
+    after_close = datetime(2026, 12, 25, 16, 10, tzinfo=_IST)
+    ok_hr = sched.ComputeHeadroomStatus(True, 5.0, 1.5, 0.2, 8, 0.025, 0.85, "HEADROOM_OK")
+
+    # 1. Run with full dataset containing Holdout dates: scheduler MUST cap <= 2026-07-17 and dispatch ORB
+    res1 = sched.run_scheduler_once(
+        now_ist=after_close,
+        hypothesis_id="HYPO-PHASE4-M1_ORB_WIDE-V1",
+        hypothesis_store_path=hstore.path,
+        edge_store_dir=edge_dir,
+        trial_ledger_path=ledger,
+        health_dir=health_dir,
+        headroom_checker=lambda **kw: ok_hr,
+        null_replications=30,
+        dataframe_override=df_with_holdout,
+        force=False,
+    )
+    assert res1["status"] == "COMPLETED"
+    assert res1["dev_end_date_cap"] == "2026-07-17"
+    assert res1["max_bar_date"] == "2026-07-17"
+    r0 = res1["results"][0]
+    assert r0["entries"] > 0, "Phase 4 playbook dispatch must produce non-zero entries on Dev slice"
+    assert r0["max_bar_date"] == "2026-07-17"
+    assert r0["skipped_already_evaluated"] is False
+    assert len(ledger.read_text(encoding="utf-8").splitlines()) == 1
+
+    # 2. Re-run without --force on identical snapshot -> skipped, zero duplicate ledger lines
+    res2 = sched.run_scheduler_once(
+        now_ist=after_close,
+        hypothesis_id="HYPO-PHASE4-M1_ORB_WIDE-V1",
+        hypothesis_store_path=hstore.path,
+        edge_store_dir=edge_dir,
+        trial_ledger_path=ledger,
+        health_dir=health_dir,
+        headroom_checker=lambda **kw: ok_hr,
+        null_replications=30,
+        dataframe_override=df_with_holdout,
+        force=False,
+    )
+    assert res2["status"] == "COMPLETED"
+    assert res2["results"][0]["skipped_already_evaluated"] is True
+    assert len(ledger.read_text(encoding="utf-8").splitlines()) == 1
+
+    # 3. Unknown signal builder must fail loudly with UNWIRED_HYPOTHESIS_ERROR and log ZERO fake trials
+    hstore.register_phase2_hypothesis(
+        hypothesis_id="HYPO-UNWIRED-UNKNOWN-V1",
+        title="Unwired Signal Builder Test",
+        target_symbol="RELIANCE",
+        universe=("RELIANCE",),
+        signal_spec={"strategy_id": "UNKNOWN_MAGIC_ALPHA_99"},
+    )
+    res_bad = sched.run_scheduler_once(
+        now_ist=after_close,
+        hypothesis_id="HYPO-UNWIRED-UNKNOWN-V1",
+        hypothesis_store_path=hstore.path,
+        edge_store_dir=edge_dir,
+        trial_ledger_path=ledger,
+        health_dir=health_dir,
+        headroom_checker=lambda **kw: ok_hr,
+        dataframe_override=df_with_holdout,
+    )
+    assert res_bad["status"] == "UNWIRED_HYPOTHESIS_ERROR"
+    assert len(ledger.read_text(encoding="utf-8").splitlines()) == 1
+

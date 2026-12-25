@@ -289,7 +289,7 @@ def load_trial_ledger_stats(
             continue
         rec = json.loads(line)
         category = str(rec.get("trial_category", "")).strip().lower()
-        if category == "diagnostic_baseline":
+        if category in {"diagnostic_baseline", "diagnostic_bug_zero_entries"}:
             continue
         row_family = str(rec.get("experiment_family") or "ohlcv_v1").strip().lower()
         if experiment_family is not None and row_family != experiment_family.strip().lower():
