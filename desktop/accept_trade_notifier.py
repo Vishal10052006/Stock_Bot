@@ -612,6 +612,21 @@ def fetch_internet_trading_meme(
     return None
 
 
+def _is_nse_trading_day(d: Any) -> bool:
+    """Return True when ``d`` (date/datetime) is a weekday and not an NSE holiday."""
+    target_date = d.date() if isinstance(d, datetime) else d
+    if target_date.weekday() >= 5:
+        return False
+    try:
+        from trading.observation.session_scheduler import is_nse_holiday
+
+        if is_nse_holiday(target_date):
+            return False
+    except Exception:
+        pass
+    return True
+
+
 class AcceptTradeNotifier:
     """Tracks per-symbol ACCEPT TRADE state, auto-pins qualified scanner stocks, and emits alerts."""
 
@@ -675,6 +690,9 @@ class AcceptTradeNotifier:
         """Push a once-per-day Morning Market Update when live market opens."""
         if not isinstance(market_state, Mapping):
             return None
+        now_ist = now_ist or datetime.now(_IST)
+        if not _is_nse_trading_day(now_ist):
+            return None
         session_lbl = str(
             market_state.get("market_session")
             or market_state.get("session_status")
@@ -682,7 +700,9 @@ class AcceptTradeNotifier:
         ).upper()
         freshness = str(market_state.get("freshness_state") or market_state.get("data_freshness") or "").upper()
         feed_st = str(market_state.get("feed_status") or "").upper()
-        if "CLOSED" in session_lbl:
+        if any(tok in session_lbl for tok in ("CLOSED", "HOLIDAY", "WEEKEND", "POST_MARKET", "PRE_OPEN", "PRE_MARKET", "OFF_HOURS")):
+            return None
+        if any(tok in freshness for tok in ("STALE", "CLOSED", "OFFLINE", "DISCONNECTED")):
             return None
         is_open_session = any(tok in session_lbl for tok in ("OPEN", "ENTRY_WINDOW", "LIVE_MARKET"))
         is_live_connected = (freshness == "LIVE" and feed_st == "CONNECTED")
@@ -691,7 +711,6 @@ class AcceptTradeNotifier:
         if not session_lbl:
             session_lbl = "LIVE_MARKET_OPEN"
 
-        now_ist = now_ist or datetime.now(_IST)
         if not (9 <= now_ist.hour <= 10 and (now_ist.hour > 9 or now_ist.minute >= 0)):
             return None
         today_key = now_ist.strftime("%Y-%m-%d")
@@ -858,6 +877,18 @@ class AcceptTradeNotifier:
             return None
 
         cur_ist = now_ist or datetime.now(_IST)
+        if not _is_nse_trading_day(cur_ist):
+            return None
+
+        session_lbl = str(
+            market_state.get("market_session") or market_state.get("session_status") or ""
+        ).upper()
+        freshness = str(
+            market_state.get("freshness_state") or market_state.get("data_freshness") or ""
+        ).upper()
+        if any(tok in session_lbl for tok in ("HOLIDAY", "WEEKEND")):
+            return None
+
         today_key = cur_ist.strftime("%Y-%m-%d")
         hm = cur_ist.hour * 60 + cur_ist.minute
         today_trades_line = self._format_today_trades_line(today_trades, market_state, today_key)
@@ -890,10 +921,9 @@ class AcceptTradeNotifier:
         if not (9 * 60 + 30 <= hm <= 15 * 60):
             return None
 
-        session_lbl = str(
-            market_state.get("market_session") or market_state.get("session_status") or ""
-        ).upper()
-        if "CLOSED" in session_lbl:
+        if any(tok in session_lbl for tok in ("CLOSED", "HOLIDAY", "WEEKEND", "POST_MARKET", "PRE_OPEN", "PRE_MARKET", "OFF_HOURS")):
+            return None
+        if any(tok in freshness for tok in ("STALE", "CLOSED", "OFFLINE", "DISCONNECTED")):
             return None
 
         now_mono = self._clock()

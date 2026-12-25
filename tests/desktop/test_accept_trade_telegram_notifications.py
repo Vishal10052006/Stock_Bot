@@ -2414,3 +2414,40 @@ def test_liquidity_sweep_context_blocks_traps_and_protects_sl() -> None:
     ok_tight_sweep, reason_tight_sweep = evaluate_entry_quality_guard(tight_sweep_sl, sym_candles=bull_sweep_bars)
     assert ok_tight_sweep is False
     assert "swept liquidity" in (reason_tight_sweep or "").lower()
+
+
+def test_channel_engagement_and_morning_silent_on_holiday_weekend_and_stale(tmp_path) -> None:
+    calls: list[tuple[str, dict]] = []
+
+    def fake_transport(url: str, payload: bytes, _t: float) -> int:
+        calls.append((url.rsplit("/", 1)[-1], json.loads(payload.decode("utf-8"))))
+        return 200
+
+    tg_sink = TelegramBotSink(bot_token="123456:ABC", chat_id="@trade_withai", transport=fake_transport)
+    mgr = NotificationManager(sinks=[tg_sink])
+    mono_now = [1000.0]
+    notifier = AcceptTradeNotifier(
+        mgr,
+        engagement_interval_seconds=2100.0,
+        engagement_history_path=tmp_path / "engage.json",
+        clock=lambda: mono_now[0],
+    )
+    # Even if market_state falsely says LIVE_MARKET_OPEN, Christmas (2026-12-25) & Saturday (2026-12-26) stay silent
+    stale_open = {"market_session": "LIVE_MARKET_OPEN", "multi_trade_setups": {"ADANIPORTS": {"setup_status": "ENTRY_BLOCKED_BY_SUPPORT", "rvol": 1.77}}}
+    ist_xmas = datetime(2026, 12, 25, 10, 8, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    ist_sat = datetime(2026, 12, 26, 10, 8, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    ist_xmas_close = datetime(2026, 12, 25, 15, 25, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+
+    assert notifier.emit_morning_update_if_due(stale_open, now_ist=ist_xmas) is None
+    assert notifier.emit_channel_engagement_if_due(stale_open, now_ist=ist_xmas) is None
+    mono_now[0] += 3000.0
+    assert notifier.emit_channel_engagement_if_due(stale_open, now_ist=ist_xmas) is None
+    assert notifier.emit_channel_engagement_if_due(stale_open, now_ist=ist_xmas_close) is None
+    assert notifier.emit_morning_update_if_due(stale_open, now_ist=ist_sat) is None
+    assert notifier.emit_channel_engagement_if_due(stale_open, now_ist=ist_sat) is None
+
+    # Normal trading day (2026-12-15 Tue) with STALE freshness must also stay silent
+    ist_tue = datetime(2026, 12, 15, 10, 8, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert notifier.emit_morning_update_if_due({"market_session": "LIVE_MARKET_OPEN", "freshness_state": "STALE"}, now_ist=ist_tue) is None
+    assert notifier.emit_channel_engagement_if_due({"market_session": "LIVE_MARKET_OPEN", "freshness_state": "STALE"}, now_ist=ist_tue) is None
+    assert calls == []
