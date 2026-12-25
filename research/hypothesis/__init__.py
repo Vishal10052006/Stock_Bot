@@ -138,6 +138,21 @@ from .trial_history import (
     TrialHistoryCollector,
 )
 from .validator import HypothesisValidator, validate_hypothesis
+from .variant_queue import (
+    BENCHMARK_STRATEGY_IDS,
+    DEFAULT_VARIANT_QUEUE_PATH,
+    DISPLAY_TO_STRATEGY_ID,
+    MAX_WEEKLY_VARIANTS,
+    RULE_TEMPLATE_IDS,
+    STRATEGY_DISPLAY_NAMES,
+    BoundedVariantQueue,
+    VariantQueuePolicyError,
+    WeeklyQuotaExceededError,
+    generate_template_variant_params,
+    get_display_name,
+    iso_week_key,
+    resolve_template_id,
+)
 from .walk_forward_designer import PurgedWalkForwardDesigner
 
 __all__ = [
@@ -243,8 +258,21 @@ __all__ = [
     "TrialExecutionStatus",
     "TrialHistoryCollector",
     "VALID_MARKET_REGIMES",
+    "BENCHMARK_STRATEGY_IDS",
+    "BoundedVariantQueue",
+    "DEFAULT_VARIANT_QUEUE_PATH",
+    "DISPLAY_TO_STRATEGY_ID",
+    "MAX_WEEKLY_VARIANTS",
+    "RULE_TEMPLATE_IDS",
+    "STRATEGY_DISPLAY_NAMES",
+    "VariantQueuePolicyError",
     "WalkForwardFoldSpec",
+    "WeeklyQuotaExceededError",
     "compute_evidence_fingerprint",
     "compute_result_fingerprint",
+    "generate_template_variant_params",
+    "get_display_name",
+    "iso_week_key",
+    "resolve_template_id",
     "validate_hypothesis",
 ]

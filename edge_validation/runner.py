@@ -1545,6 +1545,16 @@ def run_validation(
                 "beats_coin_toss": run.beats_coin_toss,
                 "is_benchmark_only": run.is_benchmark_only,
                 "dataset_sha256": ds_hash,
+                "use_ml": (
+                    bool(registered_hypo.signal_spec.get("use_ml", False))
+                    if registered_hypo is not None
+                    else False
+                ),
+                "source": (
+                    str(registered_hypo.signal_spec.get("source", "manual"))
+                    if registered_hypo is not None
+                    else "manual"
+                ),
                 "status": gate_verdict.state.value,
                 "decision": gate_verdict.decision,
             },

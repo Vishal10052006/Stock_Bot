@@ -72,6 +72,12 @@ from research.hypothesis.store import (
     HypothesisStore,
     UnregisteredHypothesisError,
 )
+from research.hypothesis.variant_queue import (
+    DEFAULT_VARIANT_QUEUE_PATH,
+    BoundedVariantQueue,
+    VariantQueuePolicyError,
+    WeeklyQuotaExceededError,
+)
 from scripts.run_autonomous_learning_daemon import SingleInstanceLock
 from validation.suite import TRIAL_LEDGER_PATH
 
@@ -319,6 +325,18 @@ def _render_health_markdown(payload: dict[str, Any]) -> str:
         )
     if not payload.get("results"):
         lines.append("| — | — | 0 | 0 | — | 0.00 | 0.000 | — | — | — |")
+    vq = payload.get("variant_queue")
+    if isinstance(vq, dict):
+        lines.extend(
+            [
+                "",
+                "## Bounded Weekly Variant Queue",
+                "",
+                f"- **ISO Week:** `{vq.get('iso_week')}` (`{vq.get('weekly_used')}/{vq.get('weekly_cap')}` auto-generated)",
+                f"- **Queue Paused:** `{vq.get('queue_paused')}`",
+                f"- **Counts:** `pending={vq.get('pending_count')}`, `interrupted={vq.get('interrupted_count')}`, `completed={vq.get('completed_count')}`",
+            ]
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -636,6 +654,8 @@ def run_scheduler_once(
     calendar: NSETradingCalendar | None = None,
     dataframe_override: pd.DataFrame | None = None,
     rules: GateRules | None = None,
+    rules_profile: str | None = None,
+    variant_queue_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Execute one guarded Phase 2 backtest validation cycle."""
     now_val = now_ist or datetime.now(_IST)
@@ -650,7 +670,15 @@ def run_scheduler_once(
     eff_cache_dir = Path(phase4_cache_dir or DEFAULT_PHASE4_CACHE_DIR)
     hstore = HypothesisStore(hypothesis_store_path or DEFAULT_HYPOTHESIS_STORE_PATH)
     estore = EdgeValidationStore(edge_store_dir)
-    rules_obj = rules or GateRules.from_json()
+    rules_obj = rules or (
+        GateRules.from_profile(rules_profile)
+        if rules_profile is not None
+        else GateRules.from_json()
+    )
+    vq = BoundedVariantQueue(
+        variant_queue_path or DEFAULT_VARIANT_QUEUE_PATH,
+        hypothesis_store=hstore,
+    )
 
     headroom = (headroom_checker or check_compute_headroom)(
         min_available_ram_gb=min_available_ram_gb,
@@ -680,6 +708,7 @@ def run_scheduler_once(
             "STOCK_BOT_LIVE_BROKER_ENABLED": os.environ.get("STOCK_BOT_LIVE_BROKER_ENABLED", "false"),
             "holdout_untouched": not holdout_consumed_exists,
         },
+        "variant_queue": vq.status_snapshot(now_ist=now_val),
         "results": [],
     }
 
@@ -950,16 +979,315 @@ def run_scheduler_once(
     return payload
 
 
+def _find_existing_trial_record(
+    trial_ledger_path: Path,
+    *,
+    hypothesis_id: str,
+    dataset_sha256: str | None = None,
+) -> dict[str, Any] | None:
+    """Return latest trial ledger entry for hypothesis_id (matching dataset_sha256 when provided)."""
+    if not trial_ledger_path.is_file():
+        return None
+    match: dict[str, Any] | None = None
+    for raw_line in trial_ledger_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if rec.get("hypothesis_id") != hypothesis_id:
+            continue
+        if dataset_sha256 and rec.get("dataset_sha256") and rec.get("dataset_sha256") != dataset_sha256:
+            continue
+        match = rec
+    return match
+
+
+def _compute_file_sha256_fast(path: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def run_variant_queue_cycle(
+    *,
+    now_ist: datetime | None = None,
+    ignore_market_guard: bool = False,
+    offline_test: bool = False,
+    variant_queue_path: Path | str | None = None,
+    hypothesis_store_path: Path | str | None = None,
+    edge_store_dir: Path | str | None = None,
+    trial_ledger_path: Path | str | None = None,
+    health_dir: Path | str | None = None,
+    dataset_path: Path | str | None = None,
+    ohlcv_path: Path | str | None = None,
+    holdout_split_path: Path | str | None = None,
+    phase4_cache_dir: Path | str | None = None,
+    min_available_ram_gb: float = 1.5,
+    max_load_per_cpu: float = 0.85,
+    headroom_checker: Callable[..., ComputeHeadroomStatus] | None = None,
+    null_replications: int | None = None,
+    rules: GateRules | None = None,
+    rules_profile: str = "v1",
+    max_jobs: int = 10,
+    calendar: NSETradingCalendar | None = None,
+    dataframe_override: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    """Process PENDING / INTERRUPTED bounded variant-queue jobs with crash-safe resume & Dev lock."""
+    now_val = now_ist or datetime.now(_IST)
+    if now_val.tzinfo is None:
+        now_val = now_val.replace(tzinfo=_IST)
+    else:
+        now_val = now_val.astimezone(_IST)
+
+    dev_end_date = load_dev_end_date(holdout_split_path)
+    eff_health_dir = Path(health_dir or DEFAULT_HEALTH_DIR)
+    eff_ledger = Path(trial_ledger_path or TRIAL_LEDGER_PATH)
+    eff_cache_dir = Path(phase4_cache_dir or DEFAULT_PHASE4_CACHE_DIR)
+    hstore = HypothesisStore(hypothesis_store_path or DEFAULT_HYPOTHESIS_STORE_PATH)
+    estore = EdgeValidationStore(edge_store_dir)
+    rules_obj = rules or GateRules.from_profile(rules_profile)
+    if rules_obj.use_ml:
+        raise ValueError("Phase 5 ML must remain parked (use_ml=False) in variant queue scheduler")
+
+    vq = BoundedVariantQueue(variant_queue_path or DEFAULT_VARIANT_QUEUE_PATH, hypothesis_store=hstore)
+    recovered_ids = vq.recover_interrupted_jobs(now_ist=now_val)
+    if recovered_ids:
+        logger.warning("Recovered %d interrupted variant queue job(s): %s", len(recovered_ids), recovered_ids)
+
+    headroom = (headroom_checker or check_compute_headroom)(
+        min_available_ram_gb=min_available_ram_gb,
+        max_load_per_cpu=max_load_per_cpu,
+    )
+    bypass_market = bool(ignore_market_guard or offline_test)
+    guard_active, guard_reason = (
+        (False, "BYPASSED")
+        if bypass_market
+        else is_nse_market_guard_active(now_val, calendar=calendar)
+    )
+    holdout_consumed_exists = (REPO_ROOT / "experiments" / "holdout_consumed.json").exists()
+
+    def _base_payload() -> dict[str, Any]:
+        return {
+            "generated_at_ist": now_val.isoformat(),
+            "generated_at_utc": now_val.astimezone(timezone.utc).isoformat(),
+            "dev_end_date_cap": dev_end_date,
+            "rules_version": rules_obj.rules_version,
+            "use_ml": False,
+            "thread_pins": {
+                "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS"),
+                "OPENBLAS_NUM_THREADS": os.environ.get("OPENBLAS_NUM_THREADS"),
+                "POLARS_MAX_THREADS": os.environ.get("POLARS_MAX_THREADS"),
+            },
+            "headroom": headroom.to_dict(),
+            "safety": {
+                "PAPER_TRADING": os.environ.get("PAPER_TRADING", "True"),
+                "STOCK_BOT_LIVE_BROKER_ENABLED": os.environ.get("STOCK_BOT_LIVE_BROKER_ENABLED", "false"),
+                "holdout_untouched": not holdout_consumed_exists,
+            },
+            "variant_queue": vq.status_snapshot(now_ist=now_val),
+        }
+
+    if guard_active:
+        payload = {**_base_payload(), "status": "DEFERRED_MARKET_HOURS", "reason": guard_reason, "max_bar_date": None, "results": []}
+        _write_health_summary(eff_health_dir, payload)
+        return payload
+
+    if not headroom.ok:
+        payload = {**_base_payload(), "status": "DEFERRED_LOW_HEADROOM", "reason": headroom.reason, "max_bar_date": None, "results": []}
+        _write_health_summary(eff_health_dir, payload)
+        return payload
+
+    if vq.is_paused():
+        payload = {
+            **_base_payload(),
+            "status": "QUEUE_PAUSED",
+            "reason": "Variant queue is paused; resume before processing jobs.",
+            "max_bar_date": None,
+            "results": [],
+        }
+        _write_health_summary(eff_health_dir, payload)
+        return payload
+
+    # Load and strictly Dev-cap dataset ONCE for the cycle
+    src_file = Path(dataset_path or ohlcv_path or DEFAULT_OHLCV_PATH) if dataframe_override is None else None
+    if dataframe_override is not None:
+        raw_capped, raw_max_date = enforce_dev_date_cap(dataframe_override, dev_end_date=dev_end_date)
+        ds_sha = dataset_content_hash(raw_capped) if not raw_capped.empty else ""
+    else:
+        assert src_file is not None
+        raw_capped, raw_max_date = _load_dev_dataset(src_file, ohlcv_path=ohlcv_path, dev_end_date=dev_end_date)
+        ds_sha = _compute_file_sha256_fast(src_file)
+    if raw_max_date:
+        assert raw_max_date <= dev_end_date, f"Holdout leakage blocked: {raw_max_date} > {dev_end_date}"
+
+    pb_matrix_cache: tuple[pd.DataFrame, str] | None = None
+    results: list[dict[str, Any]] = []
+    observed_max_dates: list[str] = []
+
+    for _ in range(max(0, int(max_jobs))):
+        if vq.is_paused():
+            break
+        job = vq.next_runnable_job()
+        if job is None:
+            break
+
+        job_id = str(job["job_id"])
+        hypo_id = str(job["hypothesis_id"])
+        was_interrupted = job.get("status") == "INTERRUPTED"
+
+        # Enforce hard non-ML / non-benchmark / Dev-only invariants
+        if bool(job.get("use_ml", False)):
+            raise VariantQueuePolicyError(f"Blocked job {job_id}: use_ml=True is forbidden")
+        if bool(job.get("is_benchmark_only", False)):
+            raise VariantQueuePolicyError(f"Blocked job {job_id}: is_benchmark_only=True is forbidden")
+        if bool(job.get("holdout_allowed", False)):
+            raise VariantQueuePolicyError(f"Blocked job {job_id}: holdout_allowed=True is forbidden")
+
+        # Crash-safe resume: if job died after appending trial_ledger row, finish without duplicating row
+        if was_interrupted:
+            prior = _find_existing_trial_record(
+                eff_ledger,
+                hypothesis_id=hypo_id,
+                dataset_sha256=ds_sha or None,
+            )
+            if prior is not None:
+                vq.mark_completed(
+                    job_id,
+                    trial_id=str(prior.get("trial_id") or ""),
+                    decision=str(prior.get("decision") or "REJECTED"),
+                    reason="RESUMED_FROM_EXISTING_TRIAL_LEDGER",
+                    dataset_sha256=str(prior.get("dataset_sha256") or ds_sha),
+                    max_bar_date=raw_max_date,
+                    now_ist=now_val,
+                )
+                results.append(
+                    {
+                        "hypothesis_id": hypo_id,
+                        "job_id": job_id,
+                        "display_name": job.get("display_name"),
+                        "run_id": prior.get("trial_id"),
+                        "state": str(prior.get("status") or prior.get("decision") or "REJECTED"),
+                        "decision": str(prior.get("decision") or "REJECTED"),
+                        "reason": "RESUMED_FROM_EXISTING_TRIAL_LEDGER",
+                        "entries": int(prior.get("oos_trades", 0)),
+                        "days": int(prior.get("oos_days", 0)),
+                        "max_bar_date": raw_max_date,
+                        "net_expectancy_bps": float(prior.get("net_expectancy_bps", 0.0)),
+                        "profit_factor": float(prior.get("profit_factor", 0.0)),
+                        "wfe_pct": prior.get("wfe_pct"),
+                        "cpcv_pbo": prior.get("pbo"),
+                        "dsr": prior.get("dsr"),
+                        "skipped_already_evaluated": True,
+                        "resumed_without_duplicate": True,
+                    }
+                )
+                if raw_max_date:
+                    observed_max_dates.append(raw_max_date)
+                continue
+
+        vq.mark_running(job_id, now_ist=now_val)
+        try:
+            hypo = hstore.require_registered(hypo_id)
+            kind, playbook_id = _resolve_hypothesis_dispatch(hypo)
+            if kind == "phase4_playbook":
+                assert playbook_id is not None
+                if pb_matrix_cache is None:
+                    pb_matrix_cache = _prepare_phase4_matrix(
+                        raw_capped,
+                        dev_end_date=dev_end_date,
+                        include_routed=(playbook_id == "PHASE4_ROUTED"),
+                    )
+                pb_base_df, max_bar_date = pb_matrix_cache
+                df_eval = _slice_phase4_playbook_df(pb_base_df, playbook_id=playbook_id)
+            else:
+                df_eval, max_bar_date = raw_capped, raw_max_date
+
+            if max_bar_date:
+                assert max_bar_date <= dev_end_date, f"Holdout leakage blocked: {max_bar_date} > {dev_end_date}"
+                observed_max_dates.append(max_bar_date)
+
+            spec = dict(hypo.signal_spec)
+            eff_equity = float(spec.get("starting_equity", 20_000.0))
+            eff_max_conc = int(spec.get("advisory_max_concurrent_positions", 1))
+            eff_pos_cap = float(spec.get("advisory_position_cap_fraction", 0.75))
+            run, status = run_phase2_validation(
+                df_eval,
+                hypothesis_id=hypo.hypothesis_id,
+                hypothesis_store_path=hstore.path,
+                store=estore,
+                rules=rules_obj,
+                trial_ledger_path=eff_ledger,
+                starting_equity=eff_equity,
+                folds=int(spec.get("folds", 5)),
+                train_ratio=float(spec.get("train_ratio", 0.50)),
+                advisory_position_cap_fraction=eff_pos_cap,
+                advisory_max_concurrent_positions=eff_max_conc,
+                null_replications=null_replications,
+                dataset_hash_override=ds_sha,
+                allow_internal_gaps=bool(spec.get("allow_internal_gaps", True)),
+                force=True,
+            )
+            vq.mark_completed(
+                job_id,
+                trial_id=run.run_id,
+                decision=status.decision,
+                reason=status.reason,
+                dataset_sha256=ds_sha,
+                max_bar_date=max_bar_date,
+                now_ist=now_val,
+            )
+            row = _result_from_run(
+                hypothesis_id=hypo_id,
+                run=run,
+                status=status,
+                max_bar_date=max_bar_date,
+                skipped_already_evaluated=False,
+            )
+            row["job_id"] = job_id
+            row["display_name"] = job.get("display_name")
+            row["resumed_without_duplicate"] = False
+            results.append(row)
+        except Exception as exc:
+            vq.mark_failed(job_id, reason=str(exc), now_ist=now_val)
+            logger.exception("Variant queue job %s (%s) failed: %s", job_id, hypo_id, exc)
+            raise
+
+    final_status = "QUEUE_PAUSED" if vq.is_paused() else "COMPLETED"
+    payload = {
+        **_base_payload(),
+        "max_bar_date": max(observed_max_dates) if observed_max_dates else (raw_max_date or None),
+        "status": final_status,
+        "reason": f"Processed {len(results)} variant queue job(s) (dev <= {dev_end_date}, use_ml=False).",
+        "results": results,
+    }
+    _write_health_summary(eff_health_dir, payload)
+    return payload
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Phase 2 Automated Walk-Forward & CPCV Scheduler")
     parser.add_argument("--hypothesis-id", default=None, help="Specific pre-registered hypothesis_id to evaluate")
     parser.add_argument("--hypothesis-store", default=None, help="Override hypothesis_registry.jsonl path")
+    parser.add_argument("--variant-queue-path", default=None, help="Override variant_queue.json path")
     parser.add_argument("--edge-store-dir", default=None, help="Override EdgeValidationStore directory")
     parser.add_argument("--trial-ledger", default=None, help="Override experiments/trial_ledger.jsonl path")
     parser.add_argument("--health-dir", default=None, help="Override backtest health summary directory")
     parser.add_argument("--dataset", default=None, help="Override Development parquet dataset path")
     parser.add_argument("--ohlcv", default=None, help="Override OHLCV companion parquet path")
     parser.add_argument("--holdout-split", default=None, help="Override experiments/holdout_split.json path")
+    parser.add_argument("--rules-profile", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--process-variant-queue", action="store_true", help="Process pending/interrupted bounded weekly variant queue jobs")
+    parser.add_argument("--enqueue-auto-variant", default=None, help="Enqueue one bounded auto-generated variant for template ID or display alias")
+    parser.add_argument("--pause-queue", action="store_true", help="Persist queue_paused=True and exit")
+    parser.add_argument("--resume-queue", action="store_true", help="Persist queue_paused=False and exit")
+    parser.add_argument("--max-queue-jobs", type=int, default=10, help="Max queued jobs to execute per cycle")
     parser.add_argument("--max-dev-timestamp", default=None, help="Development slice upper timestamp cutoff")
     parser.add_argument("--min-ram-gb", type=float, default=1.5, help="Minimum available host RAM (GiB)")
     parser.add_argument("--max-load-per-cpu", type=float, default=0.85, help="Max 1m load avg per CPU core")
@@ -970,29 +1298,68 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--lock-file", default=None, help="Path to single-instance fcntl lock file")
     args = parser.parse_args(argv)
 
+    hstore = HypothesisStore(args.hypothesis_store or DEFAULT_HYPOTHESIS_STORE_PATH)
+    vq = BoundedVariantQueue(args.variant_queue_path or DEFAULT_VARIANT_QUEUE_PATH, hypothesis_store=hstore)
+    eff_health_dir = Path(args.health_dir or DEFAULT_HEALTH_DIR)
+
+    if args.pause_queue or args.resume_queue:
+        snap = vq.set_paused(bool(args.pause_queue and not args.resume_queue))
+        print(json.dumps({"status": "QUEUE_PAUSED" if snap["queue_paused"] else "QUEUE_RESUMED", "variant_queue": snap}, indent=2))
+        return 0
+
+    if args.enqueue_auto_variant:
+        try:
+            job = vq.enqueue_variant(args.enqueue_auto_variant, source="auto_queue")
+            print(json.dumps({"status": "ENQUEUED", "job": job, "variant_queue": vq.status_snapshot()}, indent=2))
+            return 0
+        except (WeeklyQuotaExceededError, VariantQueuePolicyError) as exc:
+            print(json.dumps({"status": "REJECTED", "error": str(exc), "variant_queue": vq.status_snapshot()}, indent=2), file=sys.stderr)
+            return 4
+
     lock = SingleInstanceLock(Path(args.lock_file or DEFAULT_PHASE2_LOCK_PATH))
     if not lock.acquire():
         logger.warning("Another Phase 2 scheduler instance holds the lock; exiting cleanly (0).")
         return 0
 
     try:
-        summary = run_scheduler_once(
-            ignore_market_guard=args.ignore_market_guard,
-            offline_test=args.offline_test,
-            hypothesis_id=args.hypothesis_id,
-            hypothesis_store_path=args.hypothesis_store,
-            edge_store_dir=args.edge_store_dir,
-            trial_ledger_path=args.trial_ledger,
-            health_dir=args.health_dir,
-            dataset_path=args.dataset,
-            ohlcv_path=args.ohlcv,
-            holdout_split_path=args.holdout_split,
-            max_dev_timestamp=args.max_dev_timestamp,
-            min_available_ram_gb=args.min_ram_gb,
-            max_load_per_cpu=args.max_load_per_cpu,
-            null_replications=args.null_reps,
-            force=args.force,
-        )
+        if args.process_variant_queue:
+            summary = run_variant_queue_cycle(
+                ignore_market_guard=args.ignore_market_guard,
+                offline_test=args.offline_test,
+                variant_queue_path=args.variant_queue_path,
+                hypothesis_store_path=args.hypothesis_store,
+                edge_store_dir=args.edge_store_dir,
+                trial_ledger_path=args.trial_ledger,
+                health_dir=eff_health_dir,
+                dataset_path=args.dataset,
+                ohlcv_path=args.ohlcv,
+                holdout_split_path=args.holdout_split,
+                min_available_ram_gb=args.min_ram_gb,
+                max_load_per_cpu=args.max_load_per_cpu,
+                null_replications=args.null_reps,
+                rules_profile=args.rules_profile,
+                max_jobs=args.max_queue_jobs,
+            )
+        else:
+            summary = run_scheduler_once(
+                ignore_market_guard=args.ignore_market_guard,
+                offline_test=args.offline_test,
+                hypothesis_id=args.hypothesis_id,
+                hypothesis_store_path=args.hypothesis_store,
+                edge_store_dir=args.edge_store_dir,
+                trial_ledger_path=args.trial_ledger,
+                health_dir=eff_health_dir,
+                dataset_path=args.dataset,
+                ohlcv_path=args.ohlcv,
+                holdout_split_path=args.holdout_split,
+                max_dev_timestamp=args.max_dev_timestamp,
+                min_available_ram_gb=args.min_ram_gb,
+                max_load_per_cpu=args.max_load_per_cpu,
+                null_replications=args.null_reps,
+                force=args.force,
+                rules_profile=args.rules_profile,
+                variant_queue_path=args.variant_queue_path,
+            )
         print(json.dumps(summary, indent=2, sort_keys=True))
         if summary.get("status") == "UNWIRED_HYPOTHESIS_ERROR":
             return 3
