@@ -113,6 +113,34 @@ class FillConfig:
             config_id="legacy_fixed",
         )
 
+    def scaled(self, multiplier: float) -> "FillConfig":
+        """Return a deterministic slippage stress copy with rates scaled by multiplier."""
+        m = float(multiplier)
+        if not math.isfinite(m) or m <= 0.0:
+            raise ValueError(f"slippage multiplier must be finite and positive, got {multiplier!r}")
+        if self.mode == "legacy_fixed":
+            return FillConfig(
+                slippage_bps=float(self.slippage_bps) * m,
+                fill_type=self.fill_type,
+                mode=self.mode,
+                config_id=f"{self.config_id}:x{m:g}",
+            )
+        return FillConfig(
+            slippage_bps=float(self.slippage_bps) * m,
+            fill_type=self.fill_type,
+            mode=self.mode,
+            config_id=f"{self.config_id}:x{m:g}",
+            base_bps=float(self.base_bps) * m,
+            k_vol=float(self.k_vol) * m,
+            k_size=float(self.k_size) * m,
+            min_bps=float(self.min_bps) * m,
+            max_bps=float(self.max_bps) * m,
+            open_close_window_minutes=self.open_close_window_minutes,
+            open_close_multiplier=self.open_close_multiplier,
+            max_participation_rate=self.max_participation_rate,
+            unfilled_behavior=self.unfilled_behavior,
+        )
+
     @classmethod
     def from_json(cls, path: str | Path) -> "FillConfig":
         """Load and validate a versioned NSE intraday slippage config JSON."""

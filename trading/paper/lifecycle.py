@@ -41,6 +41,9 @@ class TradeOutcome:
     mfe: float
     status: TradeLifecycleStatus = TradeLifecycleStatus.CLOSED
     cost_breakdown: dict[str, float] | None = None
+    stop_price: float | None = None
+    risk_inr: float | None = None
+    realized_r: float | None = None
 
     def __post_init__(self) -> None:
         if self.entry_time.tzinfo is None or self.exit_time.tzinfo is None:
@@ -70,6 +73,14 @@ class TradeOutcome:
             raise ValueError("fees and slippage_cost must be non-negative")
         if self.mae > 0 or self.mfe < 0:
             raise ValueError("MAE must be <= 0 and MFE must be >= 0")
+        if self.stop_price is not None:
+            if not math.isfinite(float(self.stop_price)) or float(self.stop_price) <= 0:
+                raise ValueError("stop_price must be positive and finite")
+        if self.risk_inr is not None:
+            if not math.isfinite(float(self.risk_inr)) or float(self.risk_inr) < 0:
+                raise ValueError("risk_inr must be finite and non-negative")
+        if self.realized_r is not None and not math.isfinite(float(self.realized_r)):
+            raise ValueError("realized_r must be finite")
 
 
 class PaperTradeLifecycle:
@@ -84,7 +95,7 @@ class PaperTradeLifecycle:
         """Return completed outcomes in chronological close order."""
         return tuple(self._outcomes)
 
-    def open(self, order: PaperOrder) -> None:
+    def open(self, order: PaperOrder, *, stop_price: float | None = None) -> None:
         """Open a lifecycle record from a filled paper order."""
         if not isinstance(order, PaperOrder):
             raise TypeError("order must be a PaperOrder")
@@ -94,6 +105,27 @@ class PaperTradeLifecycle:
         symbol = order.symbol.upper()
         if symbol in self._open:
             raise ValueError(f"trade already open for {symbol}")
+
+        clean_stop: float | None = None
+        risk_per_unit: float | None = None
+        if stop_price is not None:
+            sp = float(stop_price)
+            if not math.isfinite(sp) or sp <= 0:
+                raise ValueError("stop_price must be positive and finite")
+            clean_stop = sp
+            raw_risk = (
+                float(order.fill_price) - sp
+                if order.direction is StrategyDirection.LONG
+                else sp - float(order.fill_price)
+            )
+            if raw_risk <= 0:
+                raw_risk = (
+                    float(order.requested_price) - sp
+                    if order.direction is StrategyDirection.LONG
+                    else sp - float(order.requested_price)
+                )
+            if math.isfinite(raw_risk) and raw_risk > 0:
+                risk_per_unit = float(raw_risk)
 
         self._open[symbol] = {
             "order": order,
@@ -107,6 +139,8 @@ class PaperTradeLifecycle:
             ),
             "mae": 0.0,
             "mfe": 0.0,
+            "stop_price": clean_stop,
+            "risk_per_unit": risk_per_unit,
         }
 
     def mark(self, symbol: str, *, timestamp: pd.Timestamp, price: float) -> None:
@@ -223,6 +257,15 @@ class PaperTradeLifecycle:
                 combined_breakdown[key] = entry_val + exit_val
             combined_breakdown["total"] = sum(combined_breakdown.values())
 
+        net_pnl_val = gross_pnl - entry_fee_share - exit_fees - entry_slippage_share - exit_slippage_cost
+        risk_per_unit = record.get("risk_per_unit")
+        stop_price_val = record.get("stop_price")
+        partial_risk_inr: float | None = None
+        partial_realized_r: float | None = None
+        if risk_per_unit is not None and float(risk_per_unit) > 0:
+            partial_risk_inr = float(risk_per_unit) * float(quantity)
+            partial_realized_r = float(net_pnl_val) / partial_risk_inr
+
         outcome = TradeOutcome(
             symbol=symbol,
             direction=order.direction,
@@ -234,11 +277,14 @@ class PaperTradeLifecycle:
             gross_pnl=gross_pnl,
             fees=entry_fee_share + exit_fees,
             slippage_cost=entry_slippage_share + exit_slippage_cost,
-            net_pnl=gross_pnl - entry_fee_share - exit_fees - entry_slippage_share - exit_slippage_cost,
+            net_pnl=net_pnl_val,
             holding_minutes=(timestamp - order.timestamp).total_seconds() / 60.0,
             mae=float(record["mae"]),
             mfe=float(record["mfe"]),
             cost_breakdown=combined_breakdown,
+            stop_price=(float(stop_price_val) if stop_price_val is not None else None),
+            risk_inr=partial_risk_inr,
+            realized_r=partial_realized_r,
         )
         self._outcomes.append(outcome)
 

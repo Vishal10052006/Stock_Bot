@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import math
 
 from .models import EdgeState, EdgeStatus, GateRules, ValidationRun, canonical_strategy_id
 from .store import EdgeValidationStore
+
+
+_BENCHMARK_STRATEGY_IDS = frozenset({"COIN_TOSS", "COINTOSS", "COIN_TOSS_BENCHMARK"})
 
 
 class EdgeGate:
@@ -22,6 +26,8 @@ class EdgeGate:
 
     def _candidate_failures(self, run: ValidationRun) -> list[str]:
         failures: list[str] = []
+        if run.is_benchmark_only or run.strategy_id.strip().upper() in _BENCHMARK_STRATEGY_IDS:
+            failures.append("BENCHMARK_ONLY_PROMOTION_BLOCKED (is_benchmark_only=True cannot be promoted)")
         if run.net_expectancy_per_entry <= self.rules.degraded_expectancy_threshold:
             failures.append(
                 f"net_expectancy={run.net_expectancy_per_entry:.2f} <= {self.rules.degraded_expectancy_threshold}"
@@ -32,10 +38,24 @@ class EdgeGate:
             failures.append(f"days={run.days} < {self.rules.min_days}")
         if self.rules.require_ci_lower_gt_zero and run.ci_lower <= 0.0:
             failures.append(f"ci_lower={run.ci_lower:.2f} <= 0")
+        if self.rules.min_expectancy_r is not None:
+            if run.expectancy_r is None or not math.isfinite(float(run.expectancy_r)):
+                failures.append("expectancy_r=MISSING")
+            elif float(run.expectancy_r) < float(self.rules.min_expectancy_r):
+                failures.append(
+                    f"expectancy_r={run.expectancy_r:.4f} < {self.rules.min_expectancy_r:.4f}"
+                )
         if run.profit_factor is not None and not (run.profit_factor > self.rules.min_profit_factor):
             failures.append(
                 f"profit_factor={run.profit_factor:.3f} <= {self.rules.min_profit_factor:.2f}"
             )
+        if self.rules.max_drawdown_pct is not None:
+            if run.max_drawdown_pct is None or not math.isfinite(float(run.max_drawdown_pct)):
+                failures.append("max_drawdown_pct=MISSING")
+            elif float(run.max_drawdown_pct) > float(self.rules.max_drawdown_pct):
+                failures.append(
+                    f"max_drawdown_pct={run.max_drawdown_pct:.2f}% > {self.rules.max_drawdown_pct:.2f}%"
+                )
         if run.positive_fold_fraction < self.rules.min_positive_fold_fraction:
             failures.append(
                 f"positive_fold_fraction={run.positive_fold_fraction:.2f} < {self.rules.min_positive_fold_fraction:.2f}"
@@ -48,6 +68,41 @@ class EdgeGate:
         if self.rules.require_beats_shifted_placebo and run.beats_shifted_placebo is not None:
             if not run.beats_shifted_placebo:
                 failures.append("NOT_BEATS_SHIFTED_PLACEBO (did not beat date/circular-shifted signal control)")
+        if self.rules.require_beats_coin_toss:
+            if run.beats_coin_toss is None:
+                failures.append("beats_coin_toss=MISSING")
+            elif not run.beats_coin_toss:
+                failures.append("NOT_BEATS_COIN_TOSS (did not beat random-direction benchmark)")
+        if self.rules.require_2x_slippage_positive:
+            if run.stress_2x_net_expectancy_bps is None or not math.isfinite(float(run.stress_2x_net_expectancy_bps)):
+                failures.append("stress_2x_net_expectancy_bps=MISSING")
+            elif float(run.stress_2x_net_expectancy_bps) <= 0.0:
+                failures.append(
+                    f"STRESS_2X_SLIPPAGE_FAIL (net_bps={run.stress_2x_net_expectancy_bps:.2f} <= 0)"
+                )
+        if self.rules.min_param_perturbation_pass_fraction is not None:
+            if run.param_perturbation_pass_fraction is None or not math.isfinite(float(run.param_perturbation_pass_fraction)):
+                failures.append("param_perturbation_pass_fraction=MISSING")
+            elif float(run.param_perturbation_pass_fraction) < float(self.rules.min_param_perturbation_pass_fraction):
+                failures.append(
+                    f"param_perturbation_pass_fraction={run.param_perturbation_pass_fraction:.2f} < {self.rules.min_param_perturbation_pass_fraction:.2f}"
+                )
+        if self.rules.max_single_stock_profit_share is not None and (
+            run.universe_symbol_count == 0 or run.universe_symbol_count > 3
+        ):
+            if run.max_stock_profit_share is None or not math.isfinite(float(run.max_stock_profit_share)):
+                failures.append("max_stock_profit_share=MISSING")
+            elif float(run.max_stock_profit_share) > float(self.rules.max_single_stock_profit_share):
+                failures.append(
+                    f"max_stock_profit_share={run.max_stock_profit_share:.3f} > {self.rules.max_single_stock_profit_share:.2f}"
+                )
+        if self.rules.max_single_year_profit_share is not None:
+            if run.max_year_profit_share is None or not math.isfinite(float(run.max_year_profit_share)):
+                failures.append("max_year_profit_share=MISSING")
+            elif float(run.max_year_profit_share) > float(self.rules.max_single_year_profit_share):
+                failures.append(
+                    f"max_year_profit_share={run.max_year_profit_share:.3f} > {self.rules.max_single_year_profit_share:.2f}"
+                )
         if run.wfa_passed is False:
             failures.append(f"WFA_FAIL (wfe_pct={run.wfe_pct})")
         elif run.wfe_pct is not None and run.wfe_pct < self.rules.min_wfe_pct:

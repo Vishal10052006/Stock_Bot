@@ -39,6 +39,46 @@ class BacktestMetrics:
     pbo: float | None = None
     cpcv_mean_sharpe: float | None = None
     daily_sharpe_ratio: float | None = None
+    planned_rr: float | None = None
+    realized_avg_win_r: float | None = None
+    realized_avg_loss_r: float | None = None
+    expectancy_r: float | None = None
+
+
+def _compute_entry_realized_r_stats(
+    trades: tuple[TradeOutcome, ...],
+) -> tuple[float | None, float | None, float | None]:
+    """Roll up partial/full outcomes by parent (symbol, entry_time) into entry-level R stats."""
+    if not trades:
+        return None, None, None
+
+    grouped: dict[tuple[str, object], list[float]] = {}
+    for t in trades:
+        key = (t.symbol.upper(), t.entry_time)
+        rec = grouped.setdefault(key, [0.0, 0.0, 1.0])
+        rec[0] += float(t.net_pnl)
+        if t.risk_inr is not None and float(t.risk_inr) > 0:
+            rec[1] += float(t.risk_inr)
+        else:
+            rec[2] = 0.0
+
+    r_vals = [
+        net_sum / risk_sum
+        for net_sum, risk_sum, valid in grouped.values()
+        if valid > 0.5 and risk_sum > 0.0
+    ]
+    if not r_vals:
+        return None, None, None
+
+    wins = [r for r in r_vals if r > 0.0]
+    losses = [abs(r) for r in r_vals if r < 0.0]
+    n_total = float(len(r_vals))
+    win_rate = len(wins) / n_total
+    loss_rate = len(losses) / n_total
+    avg_win_r = float(np.mean(wins)) if wins else 0.0
+    avg_loss_r = float(np.mean(losses)) if losses else 0.0
+    expectancy_r = float(win_rate * avg_win_r - loss_rate * avg_loss_r)
+    return avg_win_r, avg_loss_r, expectancy_r
 
 
 def _build_cost_summary(
@@ -84,6 +124,7 @@ def calculate_metrics(
     cpcv_mean_sharpe: float | None = None,
     pbo: float | None = None,
     daily_returns: np.ndarray | list[float] | None = None,
+    planned_rr: float | None = None,
 ) -> BacktestMetrics:
     """Calculate deterministic trade-level performance metrics."""
 
@@ -115,6 +156,7 @@ def calculate_metrics(
                 gross_pnl=0.0,
                 net_pnl=0.0,
             ),
+            planned_rr=planned_rr,
         )
 
     pnls = np.asarray(
@@ -221,6 +263,8 @@ def calculate_metrics(
     dsr = compute_deflated_sharpe_ratio(dsr_series, n_trials=n_trials)
     daily_sr = compute_daily_sharpe(daily_returns) if daily_returns is not None else None
 
+    avg_win_r, avg_loss_r, expectancy_r = _compute_entry_realized_r_stats(trades)
+
     return BacktestMetrics(
         trade_count=len(trades),
         winning_trades=len(wins),
@@ -251,4 +295,8 @@ def calculate_metrics(
         pbo=pbo,
         cpcv_mean_sharpe=cpcv_mean_sharpe,
         daily_sharpe_ratio=daily_sr,
+        planned_rr=planned_rr,
+        realized_avg_win_r=avg_win_r,
+        realized_avg_loss_r=avg_loss_r,
+        expectancy_r=expectancy_r,
     )

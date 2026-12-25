@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from dataclasses import replace as dc_replace
 import json
 import logging
 import math
@@ -147,6 +148,39 @@ def _random_entry_null_distribution(
     working["ist_hhmm"] = ist_ts.dt.strftime("%H:%M")
     working = working.sort_values(["symbol", "timestamp"], kind="stable").reset_index(drop=True)
 
+    # Pre-extract column arrays once for O(1) indexed access (exact numerical parity, zero DataFrame slicing overhead)
+    close_arr = pd.to_numeric(working["close"], errors="coerce").to_numpy(dtype=np.float64)
+    open_arr = (
+        pd.to_numeric(working["open"], errors="coerce").to_numpy(dtype=np.float64)
+        if "open" in working.columns
+        else close_arr
+    )
+    high_arr = (
+        pd.to_numeric(working["high"], errors="coerce").to_numpy(dtype=np.float64)
+        if "high" in working.columns
+        else close_arr
+    )
+    low_arr = (
+        pd.to_numeric(working["low"], errors="coerce").to_numpy(dtype=np.float64)
+        if "low" in working.columns
+        else close_arr
+    )
+    atr_arr = (
+        pd.to_numeric(working["atr_14"], errors="coerce").to_numpy(dtype=np.float64)
+        if "atr_14" in working.columns
+        else np.full(len(working), np.nan, dtype=np.float64)
+    )
+    vol_arr = (
+        pd.to_numeric(working["volume"], errors="coerce").to_numpy(dtype=np.float64)
+        if "volume" in working.columns
+        else np.full(len(working), 100_000.0, dtype=np.float64)
+    )
+    sym_arr = working["symbol"].to_numpy()
+    day_arr = working["ist_date"].to_numpy()
+    hhmm_arr = working["ist_hhmm"].to_numpy()
+    ts_arr = working["timestamp"].tolist()
+    n_total_rows = len(working)
+
     # Pre-index eligible bars by IST HH:MM slot
     by_slot: dict[str, list[tuple[int, int]]] = {}
     all_eligible: list[tuple[int, int]] = []
@@ -155,7 +189,7 @@ def _random_entry_null_distribution(
         for k in range(len(idxs) - 1):
             pair = (int(idxs[k]), int(idxs[k + 1]))
             all_eligible.append(pair)
-            slot = str(working.iloc[pair[1]]["ist_hhmm"])
+            slot = str(hhmm_arr[pair[1]])
             by_slot.setdefault(slot, []).append(pair)
 
     if not all_eligible:
@@ -183,16 +217,12 @@ def _random_entry_null_distribution(
 
     def _eval_pair(sig_i: int, ent_i: int, is_long: bool) -> float:
         key = (sig_i, ent_i, is_long)
-        if key in pnl_cache:
-            return pnl_cache[key]
-        sig_row = working.iloc[sig_i]
-        ent_row = working.iloc[ent_i]
-        entry_px = (
-            float(ent_row["open"])
-            if "open" in ent_row.index and pd.notna(ent_row["open"])
-            else float(ent_row["close"])
-        )
-        atr = float(sig_row.get("atr_14", entry_px * 0.005))
+        cached = pnl_cache.get(key)
+        if cached is not None:
+            return cached
+        raw_open = float(open_arr[ent_i])
+        entry_px = raw_open if math.isfinite(raw_open) else float(close_arr[ent_i])
+        atr = float(atr_arr[sig_i])
         if not math.isfinite(atr) or atr <= 0:
             atr = entry_px * 0.005
         stop_dist = 1.5 * atr
@@ -204,36 +234,48 @@ def _random_entry_null_distribution(
                 int(min(0.75 * starting_equity, 0.005 * starting_equity / stop_dist * entry_px) / entry_px),
             )
         )
-        sym = ent_row["symbol"]
-        day = ent_row["ist_date"]
-        sub = working.iloc[ent_i + 1 : ent_i + 1 + horizon_bars]
-        sub = sub[(sub["symbol"] == sym) & (sub["ist_date"] == day)]
-        exit_px = float(sub.iloc[-1]["close"]) if not sub.empty else float(ent_row["close"])
-        for _, bar in sub.iterrows():
-            hi = float(bar.get("high", bar["close"]))
-            lo = float(bar.get("low", bar["close"]))
+        sym = sym_arr[ent_i]
+        day = day_arr[ent_i]
+        j_start = ent_i + 1
+        j_end = min(n_total_rows, ent_i + 1 + horizon_bars)
+        last_close = float(close_arr[ent_i])
+        hit_px: float | None = None
+        for j in range(j_start, j_end):
+            if sym_arr[j] != sym or day_arr[j] != day:
+                break
+            c_j = float(close_arr[j])
+            last_close = c_j
+            hi = float(high_arr[j])
+            lo = float(low_arr[j])
+            if not math.isfinite(hi):
+                hi = c_j
+            if not math.isfinite(lo):
+                lo = c_j
             if is_long:
                 if lo <= stop_px:
-                    exit_px = stop_px
+                    hit_px = stop_px
                     break
                 if hi >= target_px:
-                    exit_px = target_px
+                    hit_px = target_px
                     break
             else:
                 if hi >= stop_px:
-                    exit_px = stop_px
+                    hit_px = stop_px
                     break
                 if lo <= target_px:
-                    exit_px = target_px
+                    hit_px = target_px
                     break
 
+        exit_px = hit_px if hit_px is not None else last_close
         sign = 1.0 if is_long else -1.0
         gross = sign * (exit_px - entry_px) * qty
         ent_dir = StrategyDirection.LONG if is_long else StrategyDirection.SHORT
         ext_dir = StrategyDirection.SHORT if is_long else StrategyDirection.LONG
-        ent_vol = float(ent_row["volume"]) if pd.notna(ent_row["volume"]) and ent_row["volume"] > 0 else 100_000.0
-        f_in = fill_model.fill(price=entry_px, quantity=qty, direction=ent_dir, bar_volume=ent_vol, timestamp=ent_row["timestamp"])
-        f_out = fill_model.fill(price=exit_px, quantity=qty, direction=ext_dir, bar_volume=ent_vol, timestamp=ent_row["timestamp"])
+        raw_vol = float(vol_arr[ent_i])
+        ent_vol = raw_vol if math.isfinite(raw_vol) and raw_vol > 0 else 100_000.0
+        ent_ts = ts_arr[ent_i]
+        f_in = fill_model.fill(price=entry_px, quantity=qty, direction=ent_dir, bar_volume=ent_vol, timestamp=ent_ts)
+        f_out = fill_model.fill(price=exit_px, quantity=qty, direction=ext_dir, bar_volume=ent_vol, timestamp=ent_ts)
         c_in = cost_model.calculate(price=f_in.fill_price, quantity=qty, side=ent_dir).total
         c_out = cost_model.calculate(price=f_out.fill_price, quantity=qty, side=ext_dir).total
         net = gross - c_in - c_out - f_in.slippage_cost - f_out.slippage_cost
@@ -427,6 +469,349 @@ def build_shifted_signal_placebo_dataset(
     return out
 
 
+def _compute_concentration_shares(entry_df: pd.DataFrame) -> tuple[float | None, float | None]:
+    """Compute max single-stock and single-year share of positive net profits."""
+    if entry_df.empty:
+        return None, None
+
+    sym_sums = entry_df.groupby("symbol", sort=False)["net_pnl"].sum()
+    yr_series = entry_df["ist_date"].astype(str).str.slice(0, 4)
+    yr_sums = entry_df.assign(_yr=yr_series).groupby("_yr", sort=False)["net_pnl"].sum()
+
+    def _max_positive_share(series: pd.Series) -> float:
+        pos_vals = [max(0.0, float(v)) for v in series.values]
+        pos_total = sum(pos_vals)
+        if pos_total <= 0.0:
+            return 0.0
+        return max(pos_vals) / pos_total
+
+    return _max_positive_share(sym_sums), _max_positive_share(yr_sums)
+
+
+def _compute_realized_r_and_dd(
+    entry_df: pd.DataFrame,
+    *,
+    starting_equity: float,
+    planned_rr: float | None = None,
+) -> tuple[float | None, float | None, float | None, float | None, float]:
+    """Return (planned_rr, avg_win_r, avg_loss_r, expectancy_r, max_drawdown_pct)."""
+    if entry_df.empty:
+        return planned_rr, None, None, None, 0.0
+
+    # Chronological OOS equity drawdown percentage from parent entry rollup
+    sort_cols = [c for c in ("exit_time", "entry_time", "symbol") if c in entry_df.columns]
+    ordered = entry_df.sort_values(sort_cols, kind="stable") if sort_cols else entry_df
+    eq = float(starting_equity) + np.cumsum(ordered["net_pnl"].to_numpy(dtype=np.float64))
+    peaks = np.maximum(float(starting_equity), np.maximum.accumulate(eq))
+    dd_pct_arr = np.where(peaks > 0.0, ((peaks - eq) / peaks) * 100.0, 0.0)
+    max_dd_pct = max(0.0, float(np.max(dd_pct_arr))) if len(dd_pct_arr) else 0.0
+
+    if "realized_r" not in entry_df.columns:
+        return planned_rr, None, None, None, max_dd_pct
+
+    r_series = pd.to_numeric(entry_df["realized_r"], errors="coerce")
+    r_vals = [float(v) for v in r_series.tolist() if math.isfinite(float(v))]
+    if not r_vals:
+        return planned_rr, None, None, None, max_dd_pct
+
+    wins = [r for r in r_vals if r > 0.0]
+    losses = [abs(r) for r in r_vals if r < 0.0]
+    n_tot = float(len(r_vals))
+    win_rate = len(wins) / n_tot
+    loss_rate = len(losses) / n_tot
+    avg_win_r = float(np.mean(wins)) if wins else 0.0
+    avg_loss_r = float(np.mean(losses)) if losses else 0.0
+    expectancy_r = float(win_rate * avg_win_r - loss_rate * avg_loss_r)
+    return planned_rr, avg_win_r, avg_loss_r, expectancy_r, max_dd_pct
+
+
+def build_coin_toss_benchmark_dataset(
+    data: pd.DataFrame,
+    *,
+    entry_df: pd.DataFrame,
+    fill_timing_mode: FillTimingMode = FillTimingMode.NEXT_BAR_OPEN,
+    fill_delay_bars: int = 0,
+    strategy_config: Any | None = None,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Create a deterministic Coin Toss directional control matching entry bars & geometry.
+
+    Preserves exact entry counts, eligible bar timestamps, stops/targets, and costs while
+    replacing directional choice with a seeded 50/50 LONG/SHORT flip.
+    """
+    if data.empty or entry_df.empty:
+        return data.iloc[0:0].copy(deep=True)
+
+    out = data.copy(deep=True)
+    out["timestamp"] = pd.to_datetime(out["timestamp"], utc=True)
+    out["symbol"] = out["symbol"].astype(str).str.strip().str.upper()
+    out = out.sort_values(["symbol", "timestamp"], kind="stable").reset_index(drop=True)
+
+    delay_bars = 1 if fill_timing_mode is FillTimingMode.NEXT_BAR_OPEN else max(0, int(fill_delay_bars))
+    sym_positions: dict[str, list[int]] = {}
+    ts_to_pos: dict[tuple[str, pd.Timestamp], int] = {}
+    for pos, (sym_val, ts_val) in enumerate(zip(out["symbol"].tolist(), out["timestamp"].tolist())):
+        sym_positions.setdefault(str(sym_val), []).append(pos)
+        ts_to_pos[(str(sym_val), pd.Timestamp(ts_val))] = pos
+
+    pos_in_sym: dict[int, int] = {}
+    for sym_val, p_list in sym_positions.items():
+        for local_i, global_pos in enumerate(p_list):
+            pos_in_sym[global_pos] = local_i
+
+    sig_positions: list[int] = []
+    seen_sig: set[int] = set()
+    for row_entry in entry_df[["symbol", "entry_time"]].itertuples(index=False):
+        sym_u = str(row_entry.symbol).strip().upper()
+        ent_ts = pd.Timestamp(row_entry.entry_time)
+        if ent_ts.tzinfo is None:
+            ent_ts = ent_ts.tz_localize("UTC")
+        else:
+            ent_ts = ent_ts.tz_convert("UTC")
+        ent_pos = ts_to_pos.get((sym_u, ent_ts))
+        if ent_pos is None:
+            continue
+        p_list = sym_positions.get(sym_u, [])
+        loc_i = pos_in_sym.get(ent_pos, -1)
+        sig_loc = loc_i - delay_bars
+        if 0 <= sig_loc < len(p_list):
+            sp = p_list[sig_loc]
+            if sp not in seen_sig:
+                seen_sig.add(sp)
+                sig_positions.append(sp)
+
+    sig_positions.sort()
+    rng = np.random.default_rng(seed)
+
+    from trading.strategy.engine import StrategyEngine
+
+    eff_cfg = StrategyEngine.coerce_config(strategy_config)
+    playbook_id = getattr(eff_cfg, "playbook_id", None)
+
+    if playbook_id is not None:
+        pb_dir_cols = [
+            c
+            for c in (
+                "playbook_dir",
+                "m1_orb_wide_dir",
+                "m1_vwap_mr_dir",
+                "m1_gap_and_go_dir",
+                "m1_pdh_pdl_sweep_dir",
+            )
+            if c in out.columns
+        ]
+        for col in pb_dir_cols:
+            out[col] = 0
+        for sp in sig_positions:
+            flip_dir = 1 if bool(rng.random() < 0.5) else -1
+            for col in pb_dir_cols:
+                out.at[sp, col] = flip_dir
+        return out
+
+    # BaselineStrategy path: disable all non-matched rows and flip selected signal bars 50/50
+    out["regime"] = "RANGE"
+    has_sup = "support_20" in out.columns
+    has_res = "resistance_20" in out.columns
+    for sp in sig_positions:
+        is_long = bool(rng.random() < 0.5)
+        close_px = float(out.at[sp, "close"])
+        atr_val = float(out.at[sp, "atr_14"]) if "atr_14" in out.columns and pd.notna(out.at[sp, "atr_14"]) else close_px * 0.005
+        if not math.isfinite(atr_val) or atr_val <= 0.0:
+            atr_val = close_px * 0.005
+
+        stop_dist = 1.5 * atr_val
+        if has_sup and pd.notna(out.at[sp, "support_20"]) and float(out.at[sp, "support_20"]) < close_px:
+            stop_dist = min(stop_dist, close_px - float(out.at[sp, "support_20"]))
+        elif has_res and pd.notna(out.at[sp, "resistance_20"]) and float(out.at[sp, "resistance_20"]) > close_px:
+            stop_dist = min(stop_dist, float(out.at[sp, "resistance_20"]) - close_px)
+        if not math.isfinite(stop_dist) or stop_dist <= 0.0:
+            stop_dist = max(1e-4, 1.5 * atr_val)
+
+        out.at[sp, "regime"] = "TREND_UP" if is_long else "TREND_DOWN"
+        if "vwap_distance_pct" in out.columns:
+            mag = max(0.1, abs(float(out.at[sp, "vwap_distance_pct"])))
+            out.at[sp, "vwap_distance_pct"] = mag if is_long else -mag
+        out.at[sp, "higher_high"] = bool(is_long)
+        out.at[sp, "higher_low"] = bool(is_long)
+        out.at[sp, "lower_low"] = bool(not is_long)
+        out.at[sp, "lower_high"] = bool(not is_long)
+        if has_sup:
+            out.at[sp, "support_20"] = max(1e-6, close_px - stop_dist)
+        if has_res:
+            out.at[sp, "resistance_20"] = close_px + stop_dist
+    return out
+
+
+def _run_param_perturbation_check(
+    data: pd.DataFrame,
+    *,
+    ts_series: pd.Series,
+    windows: tuple[Any, ...],
+    pct: float,
+    starting_equity: float,
+    fill_timing_mode: FillTimingMode,
+    fill_delay_bars: int,
+    sizing_policy: str | None,
+    advisory_position_cap_fraction: float,
+    advisory_max_concurrent_positions: int,
+    target_reward_risk: float,
+    partial_exit_fraction: float,
+    max_holding_minutes: float,
+    strategy_config: Any | None,
+    cost_model: TransactionCostModel,
+    fill_model: FillModel,
+    explicit_variants: Sequence[Mapping[str, Any]] | None = None,
+) -> tuple[float, tuple[dict[str, Any], ...]]:
+    """Run causal STOP_FIRST walk-forward checks over +/-pct parameter neighbors."""
+    from trading.strategy.engine import StrategyEngine
+
+    base_strat = StrategyEngine.coerce_config(strategy_config)
+    variants: list[dict[str, Any]] = []
+
+    if explicit_variants:
+        for idx, item in enumerate(explicit_variants):
+            variants.append(
+                {
+                    "label": str(item.get("label", f"variant_{idx}")),
+                    "strategy_config": item.get("strategy_config", base_strat),
+                    "target_reward_risk": float(item.get("target_reward_risk", target_reward_risk)),
+                    "max_holding_minutes": float(item.get("max_holding_minutes", max_holding_minutes)),
+                    "data": item.get("data", data),
+                }
+            )
+    else:
+        factors = (1.0 - float(pct), 1.0 + float(pct))
+        if base_strat.playbook_id is None:
+            for fac in factors:
+                new_rvol = max(0.05, round(float(base_strat.baseline.minimum_rvol) * fac, 6))
+                variants.append(
+                    {
+                        "label": f"minimum_rvol*{fac:.2f}",
+                        "strategy_config": dc_replace(
+                            base_strat,
+                            baseline=dc_replace(base_strat.baseline, minimum_rvol=new_rvol),
+                        ),
+                        "target_reward_risk": target_reward_risk,
+                        "max_holding_minutes": max_holding_minutes,
+                        "data": data,
+                    }
+                )
+            for fac in factors:
+                new_prob = min(0.999, max(0.01, round(float(base_strat.baseline.minimum_regime_probability) * fac, 6)))
+                variants.append(
+                    {
+                        "label": f"minimum_regime_probability*{fac:.2f}",
+                        "strategy_config": dc_replace(
+                            base_strat,
+                            baseline=dc_replace(base_strat.baseline, minimum_regime_probability=new_prob),
+                        ),
+                        "target_reward_risk": target_reward_risk,
+                        "max_holding_minutes": max_holding_minutes,
+                        "data": data,
+                    }
+                )
+        else:
+            sl_cols = [c for c in data.columns if c.endswith("_sl_bps") or c == "playbook_stop_bps"]
+            tp_cols = [c for c in data.columns if c.endswith("_tp_bps") or c == "playbook_target_bps"]
+            for fac in factors:
+                if sl_cols:
+                    d_sl = data.copy(deep=True)
+                    for c in sl_cols:
+                        d_sl[c] = pd.to_numeric(d_sl[c], errors="coerce") * fac
+                    variants.append(
+                        {
+                            "label": f"playbook_sl_bps*{fac:.2f}",
+                            "strategy_config": base_strat,
+                            "target_reward_risk": target_reward_risk,
+                            "max_holding_minutes": max_holding_minutes,
+                            "data": d_sl,
+                        }
+                    )
+                if tp_cols:
+                    d_tp = data.copy(deep=True)
+                    for c in tp_cols:
+                        d_tp[c] = pd.to_numeric(d_tp[c], errors="coerce") * fac
+                    variants.append(
+                        {
+                            "label": f"playbook_tp_bps*{fac:.2f}",
+                            "strategy_config": base_strat,
+                            "target_reward_risk": target_reward_risk,
+                            "max_holding_minutes": max_holding_minutes,
+                            "data": d_tp,
+                        }
+                    )
+
+        for fac in factors:
+            variants.append(
+                {
+                    "label": f"target_reward_risk*{fac:.2f}",
+                    "strategy_config": base_strat,
+                    "target_reward_risk": max(0.25, float(target_reward_risk) * fac),
+                    "max_holding_minutes": max_holding_minutes,
+                    "data": data,
+                }
+            )
+            variants.append(
+                {
+                    "label": f"max_holding_minutes*{fac:.2f}",
+                    "strategy_config": base_strat,
+                    "target_reward_risk": target_reward_risk,
+                    "max_holding_minutes": max(5.0, float(max_holding_minutes) * fac),
+                    "data": data,
+                }
+            )
+
+    if not variants:
+        return 0.0, ()
+
+    details: list[dict[str, Any]] = []
+    passed_cnt = 0
+    for var in variants:
+        v_df = var["data"]
+        v_ts = ts_series if v_df is data else pd.to_datetime(v_df["timestamp"], utc=True)
+        v_entries, _, _, _, _, _ = _run_backtest_over_windows(
+            v_df,
+            ts_series=v_ts,
+            windows=windows,
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            intrabar_order=IntrabarOrder.STOP_FIRST,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+            target_reward_risk=float(var["target_reward_risk"]),
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=float(var["max_holding_minutes"]),
+            strategy_config=var["strategy_config"],
+            cost_model=cost_model,
+            fill_model=fill_model,
+        )
+        v_n = len(v_entries)
+        v_bps, _, _ = _compute_bps_stats(v_entries, n_boot=10, seed=42)
+        v_pf = _compute_entry_profit_factor(v_entries)
+        _, _, _, v_exp_r, _ = _compute_realized_r_and_dd(
+            v_entries,
+            starting_equity=starting_equity,
+            planned_rr=float(var["target_reward_risk"]),
+        )
+        v_passed = bool(v_n > 0 and v_bps > 0.0 and v_pf > 1.0)
+        if v_passed:
+            passed_cnt += 1
+        details.append(
+            {
+                "label": var["label"],
+                "entries": int(v_n),
+                "net_expectancy_bps": round(float(v_bps), 4),
+                "expectancy_r": (round(float(v_exp_r), 4) if v_exp_r is not None else None),
+                "profit_factor": round(float(v_pf) if math.isfinite(v_pf) else 9999.0, 4),
+                "passed": v_passed,
+            }
+        )
+
+    return float(passed_cnt) / float(len(variants)), tuple(details)
+
+
 def append_trial_ledger_record(
     record: Mapping[str, Any],
     *,
@@ -516,6 +901,7 @@ def _run_backtest_over_windows(
                 {
                     "symbol": o.symbol,
                     "entry_time": o.entry_time,
+                    "exit_time": o.exit_time,
                     "ist_date": ist_d,
                     "direction": o.direction.value,
                     "gross_pnl": 0.0,
@@ -523,17 +909,33 @@ def _run_backtest_over_windows(
                     "slippage": 0.0,
                     "net_pnl": 0.0,
                     "notional": 0.0,
+                    "risk_inr": 0.0,
+                    "has_valid_risk": True,
                 },
             )
+            if o.exit_time > rec["exit_time"]:
+                rec["exit_time"] = o.exit_time
             rec["gross_pnl"] += float(o.gross_pnl)
             rec["fees"] += float(o.fees)
             rec["slippage"] += float(o.slippage_cost)
             rec["net_pnl"] += float(o.net_pnl)
             rec["notional"] += float(o.entry_price) * float(o.quantity)
+            if o.risk_inr is not None and float(o.risk_inr) > 0.0:
+                rec["risk_inr"] += float(o.risk_inr)
+            else:
+                rec["has_valid_risk"] = False
             fold_net += float(o.net_pnl)
         fold_net_pnls.append(fold_net)
 
-    entry_df = pd.DataFrame(list(all_entries.values()))
+    rows_list = list(all_entries.values())
+    for rec in rows_list:
+        if rec["has_valid_risk"] and float(rec["risk_inr"]) > 0.0:
+            rec["realized_r"] = float(rec["net_pnl"]) / float(rec["risk_inr"])
+        else:
+            rec["realized_r"] = float("nan")
+        rec.pop("has_valid_risk", None)
+
+    entry_df = pd.DataFrame(rows_list)
     oos_all = pd.concat(oos_frames, ignore_index=True) if oos_frames else data.iloc[0:0]
     events_df = (
         pd.DataFrame(event_rows)
@@ -550,6 +952,7 @@ def run_validation(
     policy_version: str,
     store: EdgeValidationStore | None = None,
     rules: GateRules | None = None,
+    rules_profile: str | None = None,
     fill_timing_mode: FillTimingMode = FillTimingMode.NEXT_BAR_OPEN,
     fill_delay_bars: int = 0,
     starting_equity: float = 100_000.0,
@@ -577,6 +980,11 @@ def run_validation(
     run_dual_mode_fills: bool = False,
     run_shifted_placebo: bool = False,
     run_suite_metrics: bool = False,
+    run_2x_slippage_stress: bool | None = None,
+    run_param_perturbation: bool | None = None,
+    run_coin_toss_control: bool | None = None,
+    param_perturbation_variants: Sequence[Mapping[str, Any]] | None = None,
+    is_benchmark_only: bool = False,
 ) -> ValidationRun:
     """Run deterministic frozen-policy walk-forward validation and persist to store."""
     if fill_timing_mode is FillTimingMode.SAME_BAR_CLOSE:
@@ -592,7 +1000,18 @@ def run_validation(
             experiment_family = registered_hypo.experiment_family
 
     strategy_id = canonical_strategy_id(strategy_id)
-    rules_obj = rules or GateRules.from_json()
+    rules_obj = rules or (
+        GateRules.from_profile(rules_profile)
+        if rules_profile is not None
+        else GateRules.from_json()
+    )
+    if (
+        registered_hypo is not None
+        and bool(registered_hypo.signal_spec.get("use_ml", False))
+        and not rules_obj.use_ml
+    ):
+        raise ValueError("Phase 5 ML is strictly disabled (use_ml=False) under GateRules")
+
     store_obj = store or EdgeValidationStore()
     receipt_writer = ReceiptWriter(ReceiptStore(runtime_dir=store_obj.runtime_dir))
     run_receipt_id = f"EVRUN-{uuid4().hex[:10]}"
@@ -759,6 +1178,17 @@ def run_validation(
     )
     profit_factor = _compute_entry_profit_factor(entry_df)
     ambig_rate = (float(ambig_bars) / float(managed_bars)) if managed_bars > 0 else 0.0
+    planned_rr_val, avg_win_r, avg_loss_r, exp_r, max_dd_pct = _compute_realized_r_and_dd(
+        entry_df,
+        starting_equity=starting_equity,
+        planned_rr=target_reward_risk,
+    )
+    universe_symbol_count = (
+        int(data["symbol"].astype(str).str.strip().str.upper().nunique())
+        if "symbol" in data.columns and not data.empty
+        else 0
+    )
+    max_stock_share, max_year_share = _compute_concentration_shares(entry_df)
 
     pos_fold_frac = (
         sum(1 for x in fold_net_pnls if x > 0) / len(fold_net_pnls)
@@ -888,6 +1318,115 @@ def run_validation(
         dsr_val = float(dsr_res.dsr)
         sr_daily_unann = float(dsr_res.sr_daily_hat)
 
+    eff_run_2x = bool(rules_obj.require_2x_slippage_positive) if run_2x_slippage_stress is None else bool(run_2x_slippage_stress)
+    stress_2x_bps: float | None = None
+    stress_2x_exp_r: float | None = None
+    if eff_run_2x:
+        stress_entries, _, _, _, _, _ = _run_backtest_over_windows(
+            data,
+            ts_series=ts_series,
+            windows=windows,
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            intrabar_order=IntrabarOrder.STOP_FIRST,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+            target_reward_risk=target_reward_risk,
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=max_holding_minutes,
+            strategy_config=strategy_config,
+            cost_model=cost_model,
+            fill_model=FillModel(slip_cfg.scaled(2.0)),
+        )
+        stress_2x_bps, _, _ = _compute_bps_stats(stress_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
+        _, _, _, stress_2x_exp_r, _ = _compute_realized_r_and_dd(
+            stress_entries,
+            starting_equity=starting_equity,
+            planned_rr=target_reward_risk,
+        )
+
+    eff_run_pert = (
+        bool(rules_obj.min_param_perturbation_pass_fraction is not None and rules_obj.param_perturbation_pct > 0.0)
+        if run_param_perturbation is None
+        else bool(run_param_perturbation)
+    )
+    pert_pass_frac: float | None = None
+    pert_details: tuple[dict[str, Any], ...] = ()
+    if eff_run_pert:
+        pert_pct = float(rules_obj.param_perturbation_pct) if rules_obj.param_perturbation_pct > 0.0 else 0.20
+        pert_pass_frac, pert_details = _run_param_perturbation_check(
+            data,
+            ts_series=ts_series,
+            windows=windows,
+            pct=pert_pct,
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+            target_reward_risk=target_reward_risk,
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=max_holding_minutes,
+            strategy_config=strategy_config,
+            cost_model=cost_model,
+            fill_model=fill_model,
+            explicit_variants=param_perturbation_variants,
+        )
+
+    eff_run_coin = bool(rules_obj.require_beats_coin_toss) if run_coin_toss_control is None else bool(run_coin_toss_control)
+    coin_bps: float | None = None
+    coin_exp_r: float | None = None
+    beats_coin: bool | None = None
+    if eff_run_coin:
+        coin_df = build_coin_toss_benchmark_dataset(
+            data,
+            entry_df=entry_df,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            strategy_config=strategy_config,
+            seed=rules_obj.coin_toss_seed,
+        )
+        coin_ts = pd.to_datetime(coin_df["timestamp"], utc=True) if not coin_df.empty else pd.Series(dtype="datetime64[ns, UTC]")
+        coin_entries, _, _, _, _, _ = _run_backtest_over_windows(
+            coin_df,
+            ts_series=coin_ts,
+            windows=windows,
+            starting_equity=starting_equity,
+            fill_timing_mode=fill_timing_mode,
+            fill_delay_bars=fill_delay_bars,
+            intrabar_order=IntrabarOrder.STOP_FIRST,
+            sizing_policy=sizing_policy,
+            advisory_position_cap_fraction=advisory_position_cap_fraction,
+            advisory_max_concurrent_positions=advisory_max_concurrent_positions,
+            target_reward_risk=target_reward_risk,
+            partial_exit_fraction=partial_exit_fraction,
+            max_holding_minutes=max_holding_minutes,
+            strategy_config=strategy_config,
+            cost_model=cost_model,
+            fill_model=fill_model,
+        )
+        coin_bps, _, _ = _compute_bps_stats(coin_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
+        _, _, _, coin_exp_r, _ = _compute_realized_r_and_dd(
+            coin_entries,
+            starting_equity=starting_equity,
+            planned_rr=target_reward_risk,
+        )
+        coin_inr = (float(coin_entries["net_pnl"].sum()) / len(coin_entries)) if not coin_entries.empty else 0.0
+        beats_coin = bool(
+            (n_entries > 0)
+            and (mean_bps > coin_bps)
+            and (net_exp > coin_inr)
+            and (exp_r is None or coin_exp_r is None or exp_r > coin_exp_r)
+        )
+
+    eff_benchmark = bool(
+        is_benchmark_only
+        or strategy_id.strip().upper() in {"COIN_TOSS", "COINTOSS", "COIN_TOSS_BENCHMARK"}
+    )
+
     run = ValidationRun(
         run_id=f"EV-{uuid4().hex[:12]}",
         strategy_id=strategy_id,
@@ -942,6 +1481,22 @@ def run_validation(
         sr_daily_unannualized=sr_daily_unann,
         cost_profile=cost_cfg.profile,
         slippage_source=slip_cfg.config_id,
+        planned_rr=planned_rr_val,
+        realized_avg_win_r=avg_win_r,
+        realized_avg_loss_r=avg_loss_r,
+        expectancy_r=exp_r,
+        max_drawdown_pct=max_dd_pct,
+        stress_2x_net_expectancy_bps=stress_2x_bps,
+        stress_2x_expectancy_r=stress_2x_exp_r,
+        param_perturbation_pass_fraction=pert_pass_frac,
+        param_perturbation_details=pert_details,
+        max_stock_profit_share=max_stock_share,
+        max_year_profit_share=max_year_share,
+        universe_symbol_count=universe_symbol_count,
+        coin_toss_expectancy_bps=coin_bps,
+        coin_toss_expectancy_r=coin_exp_r,
+        beats_coin_toss=beats_coin,
+        is_benchmark_only=eff_benchmark,
     )
     store_obj.append(run, outcomes_df=entry_df if not entry_df.empty else None)
 
@@ -978,6 +1533,17 @@ def run_validation(
                 "ambiguous_bar_count": run.ambiguous_bar_count,
                 "ambiguous_bar_rate": run.ambiguous_bar_rate,
                 "fill_mode_expectancy_gap_bps": run.fill_mode_expectancy_gap_bps,
+                "expectancy_r": run.expectancy_r,
+                "realized_avg_win_r": run.realized_avg_win_r,
+                "realized_avg_loss_r": run.realized_avg_loss_r,
+                "planned_rr": run.planned_rr,
+                "max_drawdown_pct": run.max_drawdown_pct,
+                "stress_2x_net_expectancy_bps": run.stress_2x_net_expectancy_bps,
+                "param_perturbation_pass_fraction": run.param_perturbation_pass_fraction,
+                "max_stock_profit_share": run.max_stock_profit_share,
+                "max_year_profit_share": run.max_year_profit_share,
+                "beats_coin_toss": run.beats_coin_toss,
+                "is_benchmark_only": run.is_benchmark_only,
                 "status": gate_verdict.state.value,
                 "decision": gate_verdict.decision,
             },
@@ -1013,6 +1579,7 @@ def run_phase2_validation(
     hypothesis_store_path: str | Path | None = None,
     store: EdgeValidationStore | None = None,
     rules: GateRules | None = None,
+    rules_profile: str | None = None,
     trial_ledger_path: str | Path | None = TRIAL_LEDGER_PATH,
     strategy_id: str | None = None,
     policy_version: str | None = None,
@@ -1031,6 +1598,8 @@ def run_phase2_validation(
     cost_config: CostConfig | None = None,
     fill_config: FillConfig | None = None,
     null_replications: int | None = None,
+    param_perturbation_variants: Sequence[Mapping[str, Any]] | None = None,
+    is_benchmark_only: bool | None = None,
     force: bool = True,
     allow_internal_gaps: bool = False,
 ) -> tuple[ValidationRun, EdgeStatus]:
@@ -1039,7 +1608,14 @@ def run_phase2_validation(
     hypo = hstore.require_registered(hypothesis_id)
     spec = dict(hypo.signal_spec)
 
-    rules_obj = rules or GateRules.from_json()
+    rules_obj = rules or (
+        GateRules.from_profile(rules_profile)
+        if rules_profile is not None
+        else GateRules.from_json()
+    )
+    if bool(spec.get("use_ml", False)) and not rules_obj.use_ml:
+        raise ValueError("Phase 5 ML is strictly disabled (use_ml=False) under GateRules")
+
     if null_replications is not None:
         from dataclasses import replace as _dc_replace
 
@@ -1101,6 +1677,10 @@ def run_phase2_validation(
         run_dual_mode_fills=True,
         run_shifted_placebo=True,
         run_suite_metrics=True,
+        param_perturbation_variants=param_perturbation_variants,
+        is_benchmark_only=bool(
+            is_benchmark_only if is_benchmark_only is not None else spec.get("is_benchmark_only", False)
+        ),
     )
     status = EdgeGate(store=store_obj, rules=rules_obj).status(eff_strategy_id, eff_policy_version)
     return run, status

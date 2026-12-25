@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_EDGE_GATE_RULES_PATH = (
     Path(__file__).resolve().parents[1] / "config" / "edge_gate_rules_v1.json"
 )
+DEFAULT_EDGE_GATE_V2_RULES_PATH = (
+    Path(__file__).resolve().parents[1] / "config" / "edge_gate_rules_v2.json"
+)
 
 STRATEGY_ALIASES: dict[str, str] = {
     "TrendBreakoutStrategy": "BaselineStrategy_v1.0",
@@ -73,6 +76,16 @@ class GateRules:
     null_replications: int = 1000
     cost_profile: str = "navia_intraday_equity"
     slippage_tier: str = "high"
+    min_expectancy_r: float | None = None
+    max_drawdown_pct: float | None = None
+    require_2x_slippage_positive: bool = False
+    param_perturbation_pct: float = 0.0
+    min_param_perturbation_pass_fraction: float | None = None
+    max_single_stock_profit_share: float | None = None
+    max_single_year_profit_share: float | None = None
+    require_beats_coin_toss: bool = False
+    coin_toss_seed: int = 42
+    use_ml: bool = False
 
     def __post_init__(self) -> None:
         if not self.rules_version.strip():
@@ -93,6 +106,28 @@ class GateRules:
             raise ValueError("max_cpcv_pbo must be in [0, 1]")
         if not 0.0 <= self.min_dsr <= 1.0:
             raise ValueError("min_dsr must be in [0, 1]")
+        if self.min_expectancy_r is not None and not math.isfinite(float(self.min_expectancy_r)):
+            raise ValueError("min_expectancy_r must be finite")
+        if self.max_drawdown_pct is not None and (not math.isfinite(float(self.max_drawdown_pct)) or self.max_drawdown_pct <= 0.0):
+            raise ValueError("max_drawdown_pct must be finite and positive")
+        if not math.isfinite(float(self.param_perturbation_pct)) or not 0.0 <= float(self.param_perturbation_pct) < 1.0:
+            raise ValueError("param_perturbation_pct must be in [0, 1)")
+        if self.min_param_perturbation_pass_fraction is not None and not 0.0 <= float(self.min_param_perturbation_pass_fraction) <= 1.0:
+            raise ValueError("min_param_perturbation_pass_fraction must be in [0, 1]")
+        if self.max_single_stock_profit_share is not None and not 0.0 < float(self.max_single_stock_profit_share) <= 1.0:
+            raise ValueError("max_single_stock_profit_share must be in (0, 1]")
+        if self.max_single_year_profit_share is not None and not 0.0 < float(self.max_single_year_profit_share) <= 1.0:
+            raise ValueError("max_single_year_profit_share must be in (0, 1]")
+
+    @classmethod
+    def from_profile(cls, profile: str = "v1") -> "GateRules":
+        """Load EdgeGate rules by profile identifier ('v1' or 'v2')."""
+        norm = profile.strip().lower()
+        if norm in {"v1", "edge_gate_rules_v1"}:
+            return cls.from_json(DEFAULT_EDGE_GATE_RULES_PATH)
+        if norm in {"v2", "edge_gate_rules_v2"}:
+            return cls.from_json(DEFAULT_EDGE_GATE_V2_RULES_PATH)
+        raise ValueError(f"Unknown EdgeGate rules profile: {profile!r}")
 
     @classmethod
     def from_json(cls, path: str | Path | None = None) -> "GateRules":
@@ -124,6 +159,28 @@ class GateRules:
             cost_profile=str(s.get("cost_profile", "navia_intraday_equity")),
             slippage_tier=str(s.get("slippage_tier", "high")),
             gating_fill_delay_bars=int(t.get("gating_fill_delay_bars", 2)),
+            min_expectancy_r=(float(t["min_expectancy_r"]) if t.get("min_expectancy_r") is not None else None),
+            max_drawdown_pct=(float(t["max_drawdown_pct"]) if t.get("max_drawdown_pct") is not None else None),
+            require_2x_slippage_positive=bool(t.get("require_2x_slippage_positive", False)),
+            param_perturbation_pct=float(t.get("param_perturbation_pct", 0.0)),
+            min_param_perturbation_pass_fraction=(
+                float(t["min_param_perturbation_pass_fraction"])
+                if t.get("min_param_perturbation_pass_fraction") is not None
+                else None
+            ),
+            max_single_stock_profit_share=(
+                float(t["max_single_stock_profit_share"])
+                if t.get("max_single_stock_profit_share") is not None
+                else None
+            ),
+            max_single_year_profit_share=(
+                float(t["max_single_year_profit_share"])
+                if t.get("max_single_year_profit_share") is not None
+                else None
+            ),
+            require_beats_coin_toss=bool(t.get("require_beats_coin_toss", False)),
+            coin_toss_seed=int(s.get("coin_toss_seed", s.get("null_seed", 42))),
+            use_ml=bool(t.get("use_ml", False)),
         )
         logger.info(
             "Loaded EdgeGate rules version=%s status=%s from %s",
@@ -191,6 +248,22 @@ class ValidationRun:
     sr_daily_unannualized: float | None = None
     cost_profile: str | None = None
     slippage_source: str | None = None
+    planned_rr: float | None = None
+    realized_avg_win_r: float | None = None
+    realized_avg_loss_r: float | None = None
+    expectancy_r: float | None = None
+    max_drawdown_pct: float | None = None
+    stress_2x_net_expectancy_bps: float | None = None
+    stress_2x_expectancy_r: float | None = None
+    param_perturbation_pass_fraction: float | None = None
+    param_perturbation_details: tuple[dict[str, Any], ...] = ()
+    max_stock_profit_share: float | None = None
+    max_year_profit_share: float | None = None
+    universe_symbol_count: int = 0
+    coin_toss_expectancy_bps: float | None = None
+    coin_toss_expectancy_r: float | None = None
+    beats_coin_toss: bool | None = None
+    is_benchmark_only: bool = False
 
     def __post_init__(self) -> None:
         if self.null_status is None:
@@ -255,6 +328,22 @@ class ValidationRun:
             "sr_daily_unannualized": self.sr_daily_unannualized,
             "cost_profile": self.cost_profile,
             "slippage_source": self.slippage_source,
+            "planned_rr": self.planned_rr,
+            "realized_avg_win_r": self.realized_avg_win_r,
+            "realized_avg_loss_r": self.realized_avg_loss_r,
+            "expectancy_r": self.expectancy_r,
+            "max_drawdown_pct": self.max_drawdown_pct,
+            "stress_2x_net_expectancy_bps": self.stress_2x_net_expectancy_bps,
+            "stress_2x_expectancy_r": self.stress_2x_expectancy_r,
+            "param_perturbation_pass_fraction": self.param_perturbation_pass_fraction,
+            "param_perturbation_details": list(self.param_perturbation_details),
+            "max_stock_profit_share": self.max_stock_profit_share,
+            "max_year_profit_share": self.max_year_profit_share,
+            "universe_symbol_count": self.universe_symbol_count,
+            "coin_toss_expectancy_bps": self.coin_toss_expectancy_bps,
+            "coin_toss_expectancy_r": self.coin_toss_expectancy_r,
+            "beats_coin_toss": self.beats_coin_toss,
+            "is_benchmark_only": self.is_benchmark_only,
         }
 
     @classmethod
@@ -316,6 +405,22 @@ class ValidationRun:
             sr_daily_unannualized=data.get("sr_daily_unannualized"),
             cost_profile=data.get("cost_profile"),
             slippage_source=data.get("slippage_source"),
+            planned_rr=data.get("planned_rr"),
+            realized_avg_win_r=data.get("realized_avg_win_r"),
+            realized_avg_loss_r=data.get("realized_avg_loss_r"),
+            expectancy_r=data.get("expectancy_r"),
+            max_drawdown_pct=data.get("max_drawdown_pct"),
+            stress_2x_net_expectancy_bps=data.get("stress_2x_net_expectancy_bps"),
+            stress_2x_expectancy_r=data.get("stress_2x_expectancy_r"),
+            param_perturbation_pass_fraction=data.get("param_perturbation_pass_fraction"),
+            param_perturbation_details=tuple(data.get("param_perturbation_details") or ()),
+            max_stock_profit_share=data.get("max_stock_profit_share"),
+            max_year_profit_share=data.get("max_year_profit_share"),
+            universe_symbol_count=int(data.get("universe_symbol_count", 0)),
+            coin_toss_expectancy_bps=data.get("coin_toss_expectancy_bps"),
+            coin_toss_expectancy_r=data.get("coin_toss_expectancy_r"),
+            beats_coin_toss=data.get("beats_coin_toss"),
+            is_benchmark_only=bool(data.get("is_benchmark_only", False)),
         )
 
 

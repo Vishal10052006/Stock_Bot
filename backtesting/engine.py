@@ -719,11 +719,12 @@ class HistoricalBacktestEngine:
         )
 
         if order.status.value == "FILLED":
-            self.lifecycle.open(order)
+            self.lifecycle.open(order, stop_price=stop_price)
             if stop_price is not None and target_price is not None:
                 lvl_rec: dict[str, float] = {
                     "stop": float(stop_price),
                     "target": float(target_price),
+                    "initial_stop": float(stop_price),
                 }
                 if trail_atr_mult is not None and math.isfinite(float(trail_atr_mult)) and float(trail_atr_mult) > 0:
                     lvl_rec["trail_atr_mult"] = float(trail_atr_mult)
@@ -732,6 +733,43 @@ class HistoricalBacktestEngine:
                 self._trade_levels[symbol] = lvl_rec
 
         return order
+
+    def _apply_runner_eod_and_trailing_stop(
+        self,
+        *,
+        symbol: str,
+        order: PaperOrder,
+        levels: dict[str, float],
+        row: pd.Series,
+        timestamp: pd.Timestamp,
+        close_price: float,
+        volatility_bps: float | None,
+        bar_volume: float | None,
+    ) -> None:
+        """Enforce EOD cutoff and ATR trailing-stop ratcheting on an open leg/runner."""
+        eod_cut = levels.get("eod_cutoff_minute")
+        if eod_cut is not None:
+            t_ist = timestamp.tz_convert("Asia/Kolkata") if timestamp.tzinfo is not None else timestamp
+            if (t_ist.hour * 60 + t_ist.minute) >= int(eod_cut):
+                self._close_trade(
+                    symbol=symbol,
+                    timestamp=timestamp,
+                    price=close_price,
+                    volatility_bps=volatility_bps,
+                    bar_volume=bar_volume,
+                )
+                self._trade_levels.pop(symbol, None)
+                return
+
+        trail_mult = levels.get("trail_atr_mult")
+        atr_val = row.get("atr_14_causal") if "atr_14_causal" in row.index else row.get("atr_14")
+        if trail_mult is not None and atr_val is not None and pd.notna(atr_val) and float(atr_val) > 0:
+            trail_dist = float(trail_mult) * float(atr_val)
+            cur_stop = float(levels["stop"])
+            if order.direction is StrategyDirection.LONG:
+                levels["stop"] = max(cur_stop, close_price - trail_dist)
+            else:
+                levels["stop"] = min(cur_stop, close_price + trail_dist)
 
     def _manage_open_trade(
         self,
@@ -767,7 +805,7 @@ class HistoricalBacktestEngine:
         stop = levels["stop"]
         target = levels["target"]
 
-        # Post-partial-target trailing stop state uses non-finite targetsentinel
+        # Post-partial-target runner state uses non-finite target sentinel; still runs EOD + trail ratchets.
         if not math.isfinite(target):
             self._managed_bar_count += 1
             stop_hit = (
@@ -789,6 +827,17 @@ class HistoricalBacktestEngine:
                     bar_volume=bar_volume,
                 )
                 self._trade_levels.pop(symbol, None)
+                return
+            self._apply_runner_eod_and_trailing_stop(
+                symbol=symbol,
+                order=order,
+                levels=levels,
+                row=row,
+                timestamp=timestamp,
+                close_price=close_price,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
+            )
             return
 
         self._managed_bar_count += 1
@@ -804,27 +853,16 @@ class HistoricalBacktestEngine:
         if exit_res.ambiguous_bar:
             self._ambiguous_bar_count += 1
         if not exit_res.triggered:
-            eod_cut = levels.get("eod_cutoff_minute")
-            if eod_cut is not None:
-                t_ist = timestamp.tz_convert("Asia/Kolkata") if timestamp.tzinfo is not None else timestamp
-                if (t_ist.hour * 60 + t_ist.minute) >= int(eod_cut):
-                    self._close_trade(
-                        symbol=symbol,
-                        timestamp=timestamp,
-                        price=close_price,
-                        volatility_bps=volatility_bps,
-                        bar_volume=bar_volume,
-                    )
-                    self._trade_levels.pop(symbol, None)
-                    return
-            trail_mult = levels.get("trail_atr_mult")
-            atr_val = row.get("atr_14_causal") if "atr_14_causal" in row.index else row.get("atr_14")
-            if trail_mult is not None and atr_val is not None and pd.notna(atr_val) and float(atr_val) > 0:
-                trail_dist = float(trail_mult) * float(atr_val)
-                if order.direction is StrategyDirection.LONG:
-                    levels["stop"] = max(stop, close_price - trail_dist)
-                else:
-                    levels["stop"] = min(stop, close_price + trail_dist)
+            self._apply_runner_eod_and_trailing_stop(
+                symbol=symbol,
+                order=order,
+                levels=levels,
+                row=row,
+                timestamp=timestamp,
+                close_price=close_price,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
+            )
             return
 
         if exit_res.reason is ExitReason.STOP_LOSS:
