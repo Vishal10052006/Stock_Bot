@@ -1,5 +1,10 @@
 """Local V1 human-review dashboard server.
 
+DEPRECATED FOR MONITORING UI USE: Use ``monitoring_ui/app.py`` (FastAPI +
+WebSocket + TradingView Lightweight Charts v5) for live/paper monitoring and
+human-override controls. Utility functions in this module remain exported
+for ``desktop/server.py`` (Maahi Desktop UI) backward compatibility.
+
 The server is intentionally local and broker-free. It:
 - serves dashboard/index.html;
 - exposes the latest operator snapshot read-only;

@@ -1,8 +1,12 @@
-"""Trading risk package.
+"""Trading risk package (Phase 6 consolidated: delegates runtime gating to PreTradeRMS).
 
-Phase 11 exposes deterministic contracts and risk controls only. Broker
-execution remains outside this package.
+Phase 11 exposes deterministic contracts and risk controls only. The single
+authoritative runtime Risk Engine is ``engine.rms.PreTradeRMS``; this package
+keeps legacy backtest/research adapters intact and bridges ``PreTradeRMS``
+without breaking existing imports. Broker execution remains outside this package.
 """
+
+from engine.rms import PortfolioRiskState, PreTradeRMS, RMSConfig
 
 from .contracts import (
     RiskAction,
@@ -64,6 +68,9 @@ __all__ = [
     "NewsRiskPolicyEngine",
     "NewsRiskReasonCode",
     "PositionSizingResult",
+    "PortfolioRiskState",
+    "PreTradeRMS",
+    "RMSConfig",
     "RiskAction",
     "RiskAssessment",
     "RiskCheck",

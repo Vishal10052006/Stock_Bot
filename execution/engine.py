@@ -38,6 +38,10 @@ from execution.trading_execution import (
 from trading.strategy.models import StrategyDirection
 
 
+class ComplianceViolationError(RuntimeError):
+    """Raised when an execution request violates SEBI/NSE 2026 compliance rules."""
+
+
 class OrderSide(str, Enum):
     BUY = "BUY"
     SELL = "SELL"
@@ -377,6 +381,7 @@ class ExecutionEngine:
         oms_db_path: str | Path | None = None,
         oms_store: SqliteOmsStore | None = None,
         partial_fill_policy: PartialFillPolicy = PartialFillPolicy.SCALE_EXIT_TO_FILLED,
+        forbid_plain_market_orders: bool = True,
     ) -> None:
         self.adapter = adapter
         # Optional durable audit sink; trading remains functional without it.
@@ -385,6 +390,7 @@ class ExecutionEngine:
             oms_store if oms_store is not None else (SqliteOmsStore(oms_db_path) if oms_db_path is not None else None)
         )
         self.partial_fill_policy = partial_fill_policy
+        self.forbid_plain_market_orders: bool = bool(forbid_plain_market_orders)
         self._orders: dict[str, OrderSnapshot] = {}
         self._requests: dict[str, OrderRequest] = {}
         self._fills: dict[str, tuple[Fill, ...]] = {}
@@ -408,13 +414,28 @@ class ExecutionEngine:
             return OrderSide.SELL
         raise ValueError("NO_TRADE cannot be executed")
 
+    @staticmethod
+    def _default_protected_limit_price(authorization: ExecutionAuthorization) -> float:
+        from engine.adapters.base import to_marketable_limit_price
+
+        qty = float(authorization.approved_quantity)
+        notional = float(authorization.approved_notional)
+        ref_price = (notional / qty) if (qty > 0 and math.isfinite(notional) and notional > 0) else 100.0
+        side = ExecutionEngine.side_for_direction(authorization.direction).value
+        return to_marketable_limit_price(
+            side=side,
+            best_bid=ref_price,
+            best_ask=ref_price,
+            ref_price=ref_price,
+        )
+
     @classmethod
     def from_authorization(
         cls,
         authorization: ExecutionAuthorization,
         *,
         decision_id: str,
-        order_type: OrderType = OrderType.MARKET,
+        order_type: OrderType = OrderType.LIMIT,
         limit_price: float | None = None,
         purpose: str = "ENTRY",
         created_at: pd.Timestamp | None = None,
@@ -428,6 +449,9 @@ class ExecutionEngine:
             raise ValueError("authorized quantity must be positive")
         if not decision_id.strip():
             raise ValueError("decision_id must not be empty")
+
+        if order_type is OrderType.LIMIT and limit_price is None:
+            limit_price = cls._default_protected_limit_price(authorization)
 
         timestamp = pd.Timestamp(created_at or authorization.timestamp)
         # The client order id is deterministic for one decision + risk version.
@@ -457,7 +481,7 @@ class ExecutionEngine:
         decision_id: str,
         position: PositionSnapshot,
         quantity: float | None = None,
-        order_type: OrderType = OrderType.MARKET,
+        order_type: OrderType = OrderType.LIMIT,
         limit_price: float | None = None,
         created_at: pd.Timestamp | None = None,
     ) -> OrderRequest:
@@ -510,6 +534,10 @@ class ExecutionEngine:
             raise ValueError("execution side does not match authorization")
         if not math.isfinite(float(order.quantity)) or order.quantity <= 0:
             raise ValueError("execution quantity must be positive and finite")
+        if self.forbid_plain_market_orders and order.order_type is OrderType.MARKET:
+            raise ComplianceViolationError(
+                "Plain MARKET orders are forbidden under SEBI/NSE 2026 marketable-limit policy; use OrderType.LIMIT"
+            )
 
     def submit(self, order: OrderRequest) -> ExecutionResult:
         """Validate, submit once, record broker acknowledgement, and return result.

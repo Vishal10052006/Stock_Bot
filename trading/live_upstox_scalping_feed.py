@@ -8,10 +8,15 @@ Strict safety invariants:
 
 from __future__ import annotations
 
+import os
+
+# Single-thread BLAS/OMP pinning on live entrypoint to keep ML inference <50ms
+for _env_var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_env_var, "1")
+
 import gzip
 import json
 import logging
-import os
 from pathlib import Path
 import threading
 import time
@@ -150,6 +155,7 @@ class LiveUpstoxScalpingFeed:
                 return True
             self._stop_event.clear()
             self.lob_logger.start()
+            self.scalping_manager.start_watchdog()
             self._thread = threading.Thread(
                 target=self._run_loop,
                 name="upstox-v3-scalping-feed",
@@ -160,6 +166,7 @@ class LiveUpstoxScalpingFeed:
 
     def stop(self) -> None:
         self._stop_event.set()
+        self.scalping_manager.stop_watchdog()
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=3.0)
 
@@ -185,6 +192,7 @@ class LiveUpstoxScalpingFeed:
                 self.connected = True
                 self.last_error = None
                 backoff = 1.0
+                self.scalping_manager.watchdog.record_ws_heartbeat()
                 logger.info(
                     "LiveUpstoxScalpingFeed connected (%s mode, %d instruments)",
                     self.mode,
@@ -272,6 +280,7 @@ class LiveUpstoxScalpingFeed:
                 vwap_hint=raw_tick.vwap_hint,
             )
             self.ticks_received += 1
+            self.scalping_manager.watchdog.record_ws_heartbeat(raw_tick.timestamp_ms)
 
             # 1. Microstructure Engine (Heatmap, DOM, VWAP, Delta/CVD, Events)
             self.ms_registry.ingest_tick(tick)

@@ -6,11 +6,11 @@ MAX_RISK = 0.8
 
 
 def is_safe(action: dict) -> bool:
-    """Check if action is safe to execute (fail-closed on missing or non-finite risk)."""
+    """Check if action is safe to execute (fail-closed on missing, bool, or non-finite risk)."""
     if not isinstance(action, dict) or "risk" not in action:
         return False
     risk = action["risk"]
-    if risk is None:
+    if risk is None or isinstance(risk, bool):
         return False
     try:
         risk_val = float(risk)

@@ -93,7 +93,7 @@ class ScalpingConfig:
     max_tp_bps: float = 160.0          # Cap TP at 160 bps
     net_edge_cost_mult: float = 2.5    # Require expected_target_bps >= 2.5 * round_trip_cost_bps
     min_ev_bps: float = 3.0            # Minimum calibrated net expected value (bps) per trade
-    entry_order_style: str = "TAKER_MARKET"  # "TAKER_MARKET" or "PASSIVE_LIMIT_MICROPRICE"
+    entry_order_style: str = "MARKETABLE_LIMIT_PROTECTED"  # "MARKETABLE_LIMIT_PROTECTED" or "PASSIVE_LIMIT_MICROPRICE"
     passive_fill_timeout_sec: float = 5.0
     time_stop_seconds: int = 900       # 15 minutes vertical barrier
     square_off_hour_ist: int = 15
@@ -116,11 +116,13 @@ class ScalpingConfig:
     statutory_cost_pct: float = 0.000355  # 0.0355% round-trip (STT + NSE + SEBI + Stamp + GST)
     slippage_pct: float = 0.000300        # 0.0300% simulated round-trip slippage
 
-    # Navia Rate-Limit & Daily Loss Guardrails
-    max_orders_per_sec: int = 10
+    # Navia Rate-Limit & Daily Loss Guardrails (SEBI/NSE <= 8 OPS headroom; 3% SQLite daily loss cap)
+    max_orders_per_sec: int = 8
     max_orders_per_day: int = 3_000
     max_modifications_per_order: int = 25
-    daily_loss_kill_pct: float = 0.015    # -1.5% of capital hard kill-switch
+    daily_loss_kill_pct: float = 0.03     # -3.0% of capital hard kill-switch
+    forbid_plain_market_orders: bool = True
+    spread_bps_cap: float = 25.0
 
     # Prediction Engine Thresholds
     meta_prob_threshold: float = 0.62     # P(Target before SL after costs) >= 0.62
@@ -178,11 +180,14 @@ def get_scalping_config() -> ScalpingConfig:
         atr_target_mult=_env_float("SCALPING_ATR_TARGET_MULT", 2.2),
         use_atr_barriers=_env_bool("SCALPING_USE_ATR_BARRIERS", True),
         min_ev_bps=_env_float("SCALPING_MIN_EV_BPS", 3.0),
-        entry_order_style=os.environ.get("SCALPING_ENTRY_ORDER_STYLE", "TAKER_MARKET").strip().upper(),
+        entry_order_style=os.environ.get("SCALPING_ENTRY_ORDER_STYLE", "MARKETABLE_LIMIT_PROTECTED").strip().upper(),
         passive_fill_timeout_sec=_env_float("SCALPING_PASSIVE_FILL_TIMEOUT_SEC", 5.0),
         time_stop_seconds=_env_int("SCALPING_TIME_STOP_SECONDS", 900),
         meta_prob_threshold=_env_float("SCALPING_META_PROB_THRESHOLD", 0.62),
-        daily_loss_kill_pct=_env_float("SCALPING_DAILY_LOSS_KILL_PCT", 0.015),
+        max_orders_per_sec=_env_int("SCALPING_MAX_ORDERS_PER_SEC", 8),
+        daily_loss_kill_pct=_env_float("SCALPING_DAILY_LOSS_KILL_PCT", 0.03),
+        forbid_plain_market_orders=_env_bool("SCALPING_FORBID_PLAIN_MARKET_ORDERS", True),
+        spread_bps_cap=_env_float("SCALPING_SPREAD_BPS_CAP", 25.0),
         lob_log_dir=Path(os.environ.get("SCALPING_LOB_LOG_DIR", "data/lob_logs")),
         model_dir=Path(os.environ.get("SCALPING_MODEL_DIR", "data/models/scalping")),
         state_dir=Path(os.environ.get("SCALPING_STATE_DIR", ".stock_bot_runtime/scalping")),

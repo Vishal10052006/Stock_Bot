@@ -22,8 +22,13 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from engine.adapters.base import to_marketable_limit_price, to_stop_limit_prices
+from engine.rms import PortfolioRiskState, PreTradeRMS, RMSConfig
+from engine.watchdog import ExecutionRiskWatchdog
+from execution.adapters.paper import PaperAdapterConfig, PaperBrokerAdapter
+from execution.engine import ComplianceViolationError, ExecutionEngine
 from execution.oms_store import SqliteOmsStore
 from execution.navia_executor import (
+    NaviaExecutionError,
     NaviaExecutor,
     NaviaKillSwitchActiveError,
     NaviaRateLimitError,
@@ -154,10 +159,43 @@ class ScalpingLifecycleManager:
         *,
         notifier: Callable[[str], None] | None = None,
         oms_store: SqliteOmsStore | None = None,
+        rms: PreTradeRMS | None = None,
+        execution_engine: ExecutionEngine | None = None,
+        watchdog: ExecutionRiskWatchdog | None = None,
     ) -> None:
         self.config = config or get_scalping_config()
-        self.executor = executor or NaviaExecutor(config=self.config)
-        self.oms_store = oms_store or SqliteOmsStore(".stock_bot_runtime/scalping_oms.db")
+        self.oms_store = oms_store or SqliteOmsStore(self.config.state_dir / "scalping_oms.db")
+        self.executor = executor or NaviaExecutor(config=self.config, rms=rms)
+        if rms is not None:
+            self.rms = rms
+            self.executor.rms = rms
+        elif hasattr(self.executor, "rms") and self.executor.rms is not None:
+            self.rms = self.executor.rms
+        else:
+            self.rms = PreTradeRMS(
+                RMSConfig.live_nse_equity(
+                    max_ops_per_sec=float(self.config.max_orders_per_sec),
+                    max_daily_loss_fraction=float(self.config.daily_loss_kill_pct),
+                    max_mods_per_order=int(self.config.max_modifications_per_order),
+                    no_plain_market_orders=bool(getattr(self.config, "forbid_plain_market_orders", True)),
+                    require_lob_depth=False,
+                ),
+                db_path=self.config.state_dir / "scalping_rms_state.db",
+            )
+            self.executor.rms = self.rms
+        self.execution_engine: ExecutionEngine = execution_engine or ExecutionEngine(
+            PaperBrokerAdapter(
+                config=PaperAdapterConfig(
+                    entry_order_style=(
+                        "PASSIVE_LIMIT_MICROPRICE"
+                        if self.config.entry_order_style == "PASSIVE_LIMIT_MICROPRICE"
+                        else "TAKER_MARKET"
+                    )
+                )
+            ),
+            oms_store=self.oms_store,
+            forbid_plain_market_orders=bool(getattr(self.config, "forbid_plain_market_orders", True)),
+        )
         self._notify = notifier or _send_telegram_async
         self._lock = threading.RLock()
         self._active_trades: dict[str, ActiveScalpTrade] = {}
@@ -168,10 +206,26 @@ class ScalpingLifecycleManager:
         self._symbol_last_trade_ms: dict[str, int] = {}
         self._nifty_ltp: float = 0.0
         self._nifty_vwap: float = 0.0
+        self.watchdog: ExecutionRiskWatchdog = watchdog or ExecutionRiskWatchdog(
+            manager=self,
+            executor=self.executor,
+            rms=self.rms,
+            on_alert=self._notify,
+        )
+
+    @property
+    def active_trades(self) -> dict[str, ActiveScalpTrade]:
+        return self._active_trades
+
+    def start_watchdog(self) -> None:
+        self.watchdog.start()
+
+    def stop_watchdog(self) -> None:
+        self.watchdog.stop()
 
     def _compute_qty(self, price: float, sl_pct: float, *, meta_prob: float | None = None) -> int:
         if price <= 0 or sl_pct <= 0:
-            return 1
+            return 0
         if meta_prob is not None:
             from trading.risk.position_sizing import calculate_confidence_scaled_position_size
 
@@ -184,10 +238,22 @@ class ScalpingLifecycleManager:
                 kelly_fraction=0.50,
             )
             qty = int(res.quantity)
+            if qty <= 0 and self.config.capital_inr >= 50_000:
+                qty = 1
         else:
-            risk_inr = self.config.capital_inr * self.config.risk_per_trade_pct
-            qty = int(risk_inr / (price * sl_pct))
+            qty = self.rms.compute_fixed_fraction_qty(
+                equity_inr=self.config.capital_inr,
+                entry_price=price,
+                stop_price=price * (1.0 - sl_pct),
+                risk_fraction=self.config.risk_per_trade_pct,
+            )
         max_notional_qty = int((self.config.capital_inr * 0.5) / price)
+        if self.config.capital_inr < 50_000:
+            # At Rs 20k micro-capital, allow exact 1-share granularity if margin supports it, 0 if blocked
+            margin_ok = price * self.rms.config.peak_margin_fraction <= self.config.capital_inr
+            if not margin_ok or qty <= 0:
+                return 0
+            return min(qty, max(1, max_notional_qty))
         return max(1, min(qty, max(1, max_notional_qty)))
 
     def update_nifty_state(self, ltp: float, vwap: float) -> None:
@@ -245,6 +311,14 @@ class ScalpingLifecycleManager:
 
             if self.executor.kill_switch_active:
                 return None
+            loss_streak = self.rms.get_loss_streak_status(dt_ist)
+            if loss_streak.get("halted") or loss_streak.get("cooldown_active"):
+                return None
+            should_flat, _ = self.rms.should_flatten_all(dt_ist)
+            if should_flat:
+                return None
+            if signal.bid1 > 0 and signal.ask1 > 0 and signal.ask1 < signal.bid1:
+                return None
             if self._daily_trade_count >= self.config.max_trades_per_day:
                 return None
             last_sym_ms = self._symbol_last_trade_ms.get(signal.symbol)
@@ -262,6 +336,10 @@ class ScalpingLifecycleManager:
                 if (signal.bid1 > 0 and signal.ask1 > signal.bid1 and signal.ltp > 0)
                 else 0.0
             )
+            spread_bps = spread_pct * 10_000.0
+            spread_cap = float(getattr(self.config, "spread_bps_cap", self.rms.config.max_spread_bps))
+            if spread_bps > spread_cap:
+                return None
             rt_cost_bps = self.config.estimate_round_trip_cost_bps(spread_pct)
             ev_net_bps = self.config.compute_net_ev_bps(
                 signal.meta_prob, sl_pct * 10000.0, tp_pct * 10000.0, rt_cost_bps
@@ -273,6 +351,8 @@ class ScalpingLifecycleManager:
             exit_side = "SELL" if signal.side == "BUY" else "BUY"
             ref_price = signal.ask1 if signal.side == "BUY" else signal.bid1
             qty = self._compute_qty(ref_price, sl_pct, meta_prob=signal.meta_prob)
+            if qty <= 0:
+                return None
 
             entry_limit_px = to_marketable_limit_price(
                 side=entry_side,
@@ -296,7 +376,7 @@ class ScalpingLifecycleManager:
                     qty=qty,
                     order_type="LIMIT",
                     price=entry_limit_px,
-                    tag=entry_client_id,
+                    tag=f"MKTLIM_{entry_client_id}",
                     ts_ms=signal.timestamp_ms,
                 )
                 self.oms_store.apply_exchange_ack(
@@ -304,7 +384,15 @@ class ScalpingLifecycleManager:
                     broker_order_id=entry_ord.order_id,
                     event_ts=dt_ist,
                 )
-            except (NaviaKillSwitchActiveError, NaviaRateLimitError, httpx.HTTPError, RuntimeError):
+            except (
+                NaviaKillSwitchActiveError,
+                NaviaRateLimitError,
+                NaviaExecutionError,
+                ComplianceViolationError,
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                RuntimeError,
+            ):
                 self.oms_store.apply_reject(entry_client_id, event_ts=dt_ist)
                 return None
 
@@ -329,7 +417,15 @@ class ScalpingLifecycleManager:
                     ts_ms=signal.timestamp_ms,
                     is_exit=True,
                 )
-            except (NaviaKillSwitchActiveError, NaviaRateLimitError, httpx.HTTPError, RuntimeError) as exc:
+            except (
+                NaviaKillSwitchActiveError,
+                NaviaRateLimitError,
+                NaviaExecutionError,
+                ComplianceViolationError,
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                RuntimeError,
+            ) as exc:
                 # Emergency marketable-limit flatten so zero naked positions survive
                 emerg_px = to_marketable_limit_price(
                     side=exit_side,
@@ -365,7 +461,15 @@ class ScalpingLifecycleManager:
                     is_exit=True,
                 )
                 tgt_ord_id = tgt_ord.order_id
-            except (NaviaKillSwitchActiveError, NaviaRateLimitError, httpx.HTTPError, RuntimeError):
+            except (
+                NaviaKillSwitchActiveError,
+                NaviaRateLimitError,
+                NaviaExecutionError,
+                ComplianceViolationError,
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                RuntimeError,
+            ):
                 tgt_ord_id = None
 
             trade_id = f"TRD-{uuid.uuid4().hex[:8].upper()}"
@@ -418,7 +522,12 @@ class ScalpingLifecycleManager:
                 total_unrealized += t.unrealized_pnl_net(self.config.total_roundtrip_cost_pct)
 
             if self.executor.check_daily_loss_kill_switch(total_unrealized):
-                closed.extend(self.trigger_kill_switch("DAILY_LOSS_LIMIT_1.5PCT", ts_ms=timestamp_ms))
+                closed.extend(
+                    self.trigger_kill_switch(
+                        f"DAILY_LOSS_LIMIT_{self.rms.config.max_daily_loss_fraction * 100:.1f}PCT",
+                        ts_ms=timestamp_ms,
+                    )
+                )
                 return closed
 
             for trade_id, trade in list(self._active_trades.items()):
@@ -525,7 +634,13 @@ class ScalpingLifecycleManager:
             trade.breakeven_armed = True
             trade.last_sl_mod_price = ltp
             trade.sl_mod_count += 1
-        except NaviaRateLimitError:
+        except (
+            NaviaRateLimitError,
+            NaviaExecutionError,
+            httpx.TimeoutException,
+            httpx.HTTPError,
+            RuntimeError,
+        ):
             pass
 
     def _close_trade(
@@ -542,7 +657,13 @@ class ScalpingLifecycleManager:
                 self.executor.cancel_order(trade.sl_order_id, ts_ms=ts_ms)
                 if trade.target_order_id:
                     self.executor.cancel_order(trade.target_order_id, ts_ms=ts_ms)
-            except (NaviaRateLimitError, httpx.HTTPError, RuntimeError):
+            except (
+                NaviaRateLimitError,
+                NaviaExecutionError,
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                RuntimeError,
+            ):
                 pass
             exit_side = "SELL" if trade.side == "BUY" else "BUY"
             exit_lim_px = to_marketable_limit_price(
@@ -558,13 +679,20 @@ class ScalpingLifecycleManager:
                     qty=trade.qty,
                     order_type="LIMIT",
                     price=exit_lim_px,
-                    tag=f"SCALP_EXIT_{exit_reason}",
+                    tag=f"MKTLIM_SCALP_EXIT_{exit_reason}",
                     ts_ms=ts_ms,
                     is_exit=True,
                 )
                 if ord_exit.fill_price > 0:
                     exit_price = ord_exit.fill_price
-            except (NaviaRateLimitError, httpx.HTTPError, RuntimeError):
+            except (
+                NaviaRateLimitError,
+                NaviaExecutionError,
+                ComplianceViolationError,
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                RuntimeError,
+            ):
                 pass
 
         gross = (
@@ -577,7 +705,10 @@ class ScalpingLifecycleManager:
         notional = trade.entry_price * trade.qty
         net_ret = (net_pnl / notional) if notional > 0 else 0.0
 
-        self.executor.realized_pnl_inr += net_pnl
+        if hasattr(self.executor, "record_closed_pnl"):
+            self.executor.record_closed_pnl(net_pnl, ts_ms=ts_ms)
+        else:
+            self.executor.realized_pnl_inr += net_pnl
         self._active_trades.pop(trade.trade_id, None)
 
         closed = ClosedScalpTrade(
@@ -661,10 +792,27 @@ class ScalpingLifecycleManager:
             gross_loss = abs(sum(c.net_pnl_inr for c in self._closed_trades if c.net_pnl_inr < 0))
             profit_factor = (gross_win / gross_loss) if gross_loss > 0 else (99.9 if gross_win > 0 else 0.0)
 
+            gross_exposure = sum(t.entry_price * t.qty for t in self._active_trades.values())
+            dt_now = datetime.fromtimestamp(ts_now / 1000.0, tz=IST)
+            risk_state = PortfolioRiskState(
+                equity_inr=self.config.capital_inr,
+                day_start_equity_inr=self.config.capital_inr,
+                week_start_equity_inr=self.config.capital_inr,
+                peak_equity_inr=self.config.capital_inr,
+                available_margin_inr=self.config.capital_inr,
+                daily_pnl_inr=self.executor.realized_pnl_inr,
+                weekly_pnl_inr=self.executor.realized_pnl_inr,
+                open_positions=len(self._active_trades),
+            )
+            rms_util = self.rms.get_risk_utilization(risk_state, now_ts=dt_now)
+            rms_util["gross_exposure_inr"] = round(gross_exposure, 2)
             return {
                 "guardrails": self.executor.get_guardrail_status(),
                 "active_trades": active_list,
                 "closed_trades": closed_list,
+                "watchdog": self.watchdog.status.to_dict(),
+                "loss_streak": self.rms.get_loss_streak_status(dt_now),
+                "rms_utilization": rms_util,
                 "audit": {
                     "wins": wins,
                     "total_trades": total_closed,

@@ -135,28 +135,64 @@ def evaluate_graded_downside_allocation(
     Returns:
         GradedDownsideDecision with continuous/tiered allocation multiplier.
     """
-    # Fail closed on non-finite or missing downside_prob / realized_atr_pct
-    if downside_prob is None or not math.isfinite(float(downside_prob)):
+    # Fail closed on non-finite or missing downside_prob / realized_atr_pct / threshold scalars
+    def _is_valid_scalar(v: object) -> bool:
+        if v is None or isinstance(v, bool):
+            return False
+        try:
+            return math.isfinite(float(v))
+        except (TypeError, ValueError):
+            return False
+
+    if (
+        not _is_valid_scalar(downside_prob)
+        or not _is_valid_scalar(base_threshold)
+        or not _is_valid_scalar(baseline_atr_pct)
+        or not _is_valid_scalar(temperature)
+        or float(temperature) <= 0.0
+    ):
         return GradedDownsideDecision(
             symbol=symbol,
-            raw_downside_prob=float("nan") if downside_prob is None else float(downside_prob),
+            raw_downside_prob=float("nan") if not _is_valid_scalar(downside_prob) else float(downside_prob),
             calibrated_prob=1.0,
-            effective_threshold=round(min(0.75, max(0.35, base_threshold)), 4),
+            effective_threshold=0.50,
             allocation_multiplier=0.0,
             sl_tightening_factor=0.50,
             action="VETO_INVALID_INPUT",
-            reason="Fail-closed: downside_prob is None or non-finite",
+            reason="Fail-closed: non-finite or missing risk scalar input",
         )
-    if realized_atr_pct is not None and not math.isfinite(float(realized_atr_pct)):
+    if realized_atr_pct is not None and not _is_valid_scalar(realized_atr_pct):
         return GradedDownsideDecision(
             symbol=symbol,
             raw_downside_prob=float(downside_prob),
             calibrated_prob=1.0,
-            effective_threshold=round(min(0.75, max(0.35, base_threshold)), 4),
+            effective_threshold=round(min(0.75, max(0.35, float(base_threshold))), 4),
             allocation_multiplier=0.0,
             sl_tightening_factor=0.50,
             action="VETO_INVALID_INPUT",
             reason="Fail-closed: realized_atr_pct is non-finite",
+        )
+    if vpin_toxicity is not None and not _is_valid_scalar(vpin_toxicity):
+        return GradedDownsideDecision(
+            symbol=symbol,
+            raw_downside_prob=float(downside_prob),
+            calibrated_prob=1.0,
+            effective_threshold=round(min(0.75, max(0.35, float(base_threshold))), 4),
+            allocation_multiplier=0.0,
+            sl_tightening_factor=0.50,
+            action="VETO_INVALID_INPUT",
+            reason="Fail-closed: vpin_toxicity is non-finite",
+        )
+    if kyle_lambda_bps is not None and not _is_valid_scalar(kyle_lambda_bps):
+        return GradedDownsideDecision(
+            symbol=symbol,
+            raw_downside_prob=float(downside_prob),
+            calibrated_prob=1.0,
+            effective_threshold=round(min(0.75, max(0.35, float(base_threshold))), 4),
+            allocation_multiplier=0.0,
+            sl_tightening_factor=0.50,
+            action="VETO_INVALID_INPUT",
+            reason="Fail-closed: kyle_lambda_bps is non-finite",
         )
 
     calibrated = (
@@ -199,10 +235,18 @@ def evaluate_graded_downside_allocation(
             action = "VETO_NEWS_CATALYST"
             reason = f"{reason}; vetoed by severe adverse internet catalyst"
         else:
-            net_mult = float(internet_risk_adjustment.get("position_size_multiplier", 1.0))
-            net_sl = float(internet_risk_adjustment.get("sl_tightening_factor", 1.0))
-            alloc = round(min(1.0, max(0.0, alloc * net_mult)), 3)
-            sl_factor = round(min(sl_factor, net_sl), 3)
+            raw_mult = internet_risk_adjustment.get("position_size_multiplier", 1.0)
+            raw_sl = internet_risk_adjustment.get("sl_tightening_factor", 1.0)
+            if not _is_valid_scalar(raw_mult) or not _is_valid_scalar(raw_sl):
+                alloc = 0.0
+                sl_factor = min(sl_factor, 0.50)
+                action = "VETO_INVALID_INPUT"
+                reason = f"{reason}; fail-closed on non-finite internet_risk_adjustment scalar"
+            else:
+                net_mult = float(raw_mult)
+                net_sl = float(raw_sl)
+                alloc = round(min(1.0, max(0.0, alloc * net_mult)), 3)
+                sl_factor = round(min(sl_factor, net_sl), 3)
 
     # Volume-clock flow toxicity scaling (Easley, Lopez de Prado & O'Hara 2012)
     if vpin_toxicity is not None and float(vpin_toxicity) >= 0.75:

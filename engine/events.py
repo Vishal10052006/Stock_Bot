@@ -80,6 +80,10 @@ class OrderIntent:
     upper_band: float | None = None
     lower_band: float | None = None
     metadata: Mapping[str, object] = field(default_factory=dict)
+    top5_depth_qty: float | None = None
+    adv_14d: float | None = None
+    lob_missing: bool = False
+    size_multiplier: float = 1.0
 
     def __post_init__(self) -> None:
         if not self.intent_id.strip():
@@ -99,6 +103,7 @@ class RiskApproved:
     margin_reserved_inr: float
     event_ts: datetime
     reason: str = "APPROVED"
+    size_multiplier: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)

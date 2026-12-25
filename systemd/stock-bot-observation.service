@@ -12,10 +12,13 @@ RestartSec=15s
 TimeoutStopSec=30s
 KillMode=process
 
-# Safety environment locks
+# Safety environment locks & single-thread inference/runtime pinning
 Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
 Environment=PYTHONUNBUFFERED=1
 Environment=TZ=Asia/Kolkata
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
 
 # Hardening & loopback isolation
 StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/daily_observation_scheduler.log
