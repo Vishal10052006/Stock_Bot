@@ -56,6 +56,24 @@ _SHIFTED_SIGNAL_COLUMNS: tuple[str, ...] = (
     "lower_low",
     "lower_high",
     "prediction",
+    "playbook_dir",
+    "playbook_name",
+    "playbook_stop_bps",
+    "playbook_target_bps",
+    "playbook_eod_minute",
+    "playbook_trail_atr_mult",
+    "m1_orb_wide_dir",
+    "m1_orb_wide_sl_bps",
+    "m1_orb_wide_tp_bps",
+    "m1_vwap_mr_dir",
+    "m1_vwap_mr_sl_bps",
+    "m1_vwap_mr_tp_bps",
+    "m1_gap_and_go_dir",
+    "m1_gap_and_go_sl_bps",
+    "m1_gap_and_go_tp_bps",
+    "m1_pdh_pdl_sweep_dir",
+    "m1_pdh_pdl_sweep_sl_bps",
+    "m1_pdh_pdl_sweep_tp_bps",
 )
 
 
@@ -1034,11 +1052,20 @@ def run_phase2_validation(
     eff_rr = float(spec.get("target_reward_risk", target_reward_risk))
     eff_partial = float(spec.get("partial_exit_fraction", partial_exit_fraction))
     eff_hold = float(spec.get("max_holding_minutes", max_holding_minutes))
+    eff_equity = float(spec.get("starting_equity", starting_equity))
+    eff_strategy_cfg = strategy_config
+    if eff_strategy_cfg is None and spec.get("playbook_id"):
+        from trading.strategy.models import StrategyConfig as _StratConfig
+
+        eff_strategy_cfg = _StratConfig(
+            strategy_id=eff_strategy_id,
+            playbook_id=str(spec["playbook_id"]),
+        )
 
     eff_cost = cost_config or CostConfig.for_profile(hypo.cost_preset or rules_obj.cost_profile)
     eff_fill = fill_config or FillConfig.from_conservative_tier(
         tier=hypo.slippage_tier or rules_obj.slippage_tier,
-        notional_inr=starting_equity,
+        notional_inr=eff_equity,
     )
     store_obj = store or EdgeValidationStore()
     eff_ledger = Path(trial_ledger_path) if trial_ledger_path is not None else TRIAL_LEDGER_PATH
@@ -1051,7 +1078,7 @@ def run_phase2_validation(
         rules=rules_obj,
         fill_timing_mode=eff_timing,
         fill_delay_bars=eff_delay,
-        starting_equity=starting_equity,
+        starting_equity=eff_equity,
         folds=folds,
         train_ratio=train_ratio,
         force=force,
@@ -1065,7 +1092,7 @@ def run_phase2_validation(
         target_reward_risk=eff_rr,
         partial_exit_fraction=eff_partial,
         max_holding_minutes=eff_hold,
-        strategy_config=strategy_config,
+        strategy_config=eff_strategy_cfg,
         hypothesis_id=hypo.hypothesis_id,
         require_registered_hypothesis=True,
         hypothesis_store_path=hstore.path,

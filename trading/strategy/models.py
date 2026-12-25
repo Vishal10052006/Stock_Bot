@@ -66,6 +66,7 @@ class StrategyConfig:
     require_liquidity_when_present: bool = True
     cost_model_version: str = "cost-v1.0"
     candidate_policy_version: str = "structure_atr_v1.0"
+    playbook_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.strategy_id.strip():
@@ -118,6 +119,10 @@ class StrategyDecision:
     prediction_model_version: str | None = None
     feature_version: str | None = None
     cost_model_version: str | None = None
+    stop_bps: float | None = None
+    target_bps: float | None = None
+    trail_atr_mult: float | None = None
+    eod_cutoff_minute: int | None = None
     provenance: Mapping[str, Any] = field(default_factory=dict)
     features: Mapping[str, Any] = field(default_factory=dict)
 

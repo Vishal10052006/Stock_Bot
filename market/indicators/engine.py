@@ -94,6 +94,8 @@ class IndicatorEngine:
     def calculate(
         self,
         data: pd.DataFrame,
+        *,
+        emit_receipt: bool = True,
     ) -> pd.DataFrame:
         """Calculate all configured indicators.
 
@@ -104,16 +106,17 @@ class IndicatorEngine:
         The input DataFrame is never mutated.
         """
         self._validate_input(data)
-        writer = ReceiptWriter()
         run_id = f"FEAT-{uuid4().hex[:10]}"
-        writer.start(
-            "feature_building",
-            run_id,
-            trigger="indicator_engine",
-            expected_every=900.0,
-            stage="calculate_indicators",
-            reason=f"Computing indicators for {len(data)} bars",
-        )
+        writer = ReceiptWriter() if emit_receipt else None
+        if writer is not None:
+            writer.start(
+                "feature_building",
+                run_id,
+                trigger="indicator_engine",
+                expected_every=900.0,
+                stage="calculate_indicators",
+                reason=f"Computing indicators for {len(data)} bars",
+            )
 
         if "symbol" in data.columns and data["symbol"].astype(str).str.upper().nunique() > 1:
             parts = []
@@ -123,21 +126,22 @@ class IndicatorEngine:
         else:
             result = self._calculate_single(data.copy())
 
-        last_ts = None
-        if "timestamp" in result.columns and not result.empty:
-            last_ts = str(result["timestamp"].iloc[-1])
-        writer.finish(
-            "feature_building",
-            run_id,
-            state="SUCCEEDED",
-            stage="completed",
-            progress=1.0,
-            reason=f"Computed {len(result.columns)} columns on {len(result)} bars",
-            outputs={
-                "counters": {"rows": len(result), "columns": len(result.columns)},
-                "last_bar_timestamp": last_ts,
-            },
-        )
+        if writer is not None:
+            last_ts = None
+            if "timestamp" in result.columns and not result.empty:
+                last_ts = str(result["timestamp"].iloc[-1])
+            writer.finish(
+                "feature_building",
+                run_id,
+                state="SUCCEEDED",
+                stage="completed",
+                progress=1.0,
+                reason=f"Computed {len(result.columns)} columns on {len(result)} bars",
+                outputs={
+                    "counters": {"rows": len(result), "columns": len(result.columns)},
+                    "last_bar_timestamp": last_ts,
+                },
+            )
         return result
 
     def _calculate_single(self, result: pd.DataFrame) -> pd.DataFrame:

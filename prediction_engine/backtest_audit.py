@@ -6,8 +6,10 @@ import argparse
 from dataclasses import dataclass, replace
 from datetime import datetime
 import json
+import logging
 from pathlib import Path
 from typing import Sequence
+import warnings
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -230,6 +232,13 @@ def run_purged_walk_forward_audit(
     min_train_size: int = 120,
     thresholds: Sequence[float] = DEFAULT_THRESHOLDS,
 ) -> BacktestAuditReport:
+    """Deprecated legacy 2-stage audit wrapper; prefer ``ml.meta_pipeline.run_consolidated_meta_pipeline``."""
+    warnings.warn(
+        "prediction_engine.backtest_audit.run_purged_walk_forward_audit is deprecated for Phase 5 research; "
+        "use ml.meta_pipeline.run_consolidated_meta_pipeline instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     """Run zero-leakage Purged Walk-Forward CV with automated feature pruning & threshold sweep."""
     cfg = config or ScalpingConfig()
     df = df.sort_values("timestamp_ms").reset_index(drop=True)
@@ -397,11 +406,12 @@ def train_scalping_predictor(
     config: ScalpingConfig | None = None,
     backend: str = "lightgbm",
 ) -> ScalpingPredictor:
-    """Fit a complete 2-stage ScalpingPredictor with automated feature pruning."""
+    """Fit a complete 2-stage ScalpingPredictor strictly using OOF Stage-1 probabilities (zero in-sample leakage)."""
     cfg = config or ScalpingConfig()
     df = df.sort_values("timestamp_ms").reset_index(drop=True)
     tb = _compute_triple_barrier_by_symbol(df, config=cfg)
     X_raw = df[list(FEATURE_NAMES)].to_numpy(dtype=np.float64)
+    ts_ms = df["timestamp_ms"].to_numpy(dtype=np.int64)
 
     probe_norm = RobustZScoreNorm(clip=cfg.zscore_clip).fit(X_raw)
     X_probe = probe_norm.transform(X_raw)
@@ -411,13 +421,16 @@ def train_scalping_predictor(
     norm = RobustZScoreNorm(clip=cfg.zscore_clip).fit(X_raw[:, sel_idx])
     X_norm = norm.transform(X_raw[:, sel_idx])
 
-    s1 = Stage1AlphaModel(backend=backend).fit(X_norm, tb.labels)
-    s1_probs = s1.predict_proba_aligned(X_norm)
+    # Fit Stage 2 strictly on date-grouped out-of-fold Stage 1 probabilities (fixes in-sample probability leakage)
+    s1_oof_probs = _date_grouped_oof_stage1(X_norm, tb.labels, ts_ms, n_splits=4)
     y_win, _, _, _ = _compute_meta_targets(
-        s1_probs, tb.buy_win, tb.short_win, tb.net_ret_buy, tb.net_ret_short
+        s1_oof_probs, tb.buy_win, tb.short_win, tb.net_ret_buy, tb.net_ret_short
     )
-    X_meta = ScalpingPredictor.build_meta_features(X_norm, s1_probs)
+    X_meta = ScalpingPredictor.build_meta_features(X_norm, s1_oof_probs)
     s2 = Stage2MetaLabeler(method="isotonic").fit(X_meta, y_win)
+
+    # Fit final Stage 1 inference estimator after OOF Stage 2 calibration
+    s1 = Stage1AlphaModel(backend=backend).fit(X_norm, tb.labels)
 
     return ScalpingPredictor(
         normalizer=norm,

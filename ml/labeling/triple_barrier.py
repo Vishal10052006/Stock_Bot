@@ -13,8 +13,8 @@ import logging
 import numpy as np
 import pandas as pd
 
-from core.costs import BrokerPreset, CostModel2026, LiquidityTier
-from core.fills import IntrabarOrder, resolve_intrabar_exit
+from core.costs import BrokerPreset, CostModel2026, LiquidityTier, estimate_all_in_round_trip_with_slippage
+from core.fills import ExitReason, IntrabarOrder, resolve_intrabar_exit
 
 
 logger = logging.getLogger(__name__)
@@ -26,11 +26,13 @@ class TripleBarrierConfig:
     k_sl: float = 1.5
     reward_risk_ratio: float = 1.5
     horizon_bars: int = 12
-    eod_cutoff_ist: time = time(15, 5)
+    eod_cutoff_ist: time = time(15, 10)
     min_net_edge_bps: float = 0.0
     notional_inr: float = 100_000.0
-    preset: BrokerPreset = BrokerPreset.ZERODHA_DISCOUNT
+    preset: BrokerPreset = BrokerPreset.NAVIA_ZERO
     liquidity_tier: LiquidityTier = LiquidityTier.NIFTY50
+    slippage_tier: str = "high"
+    use_cost_bridge: bool = True
     intrabar_mode: IntrabarOrder = IntrabarOrder.STOP_FIRST
 
 
@@ -39,6 +41,8 @@ def build_triple_barrier_events(
     *,
     signal_col: str = "m1_sleeve_dir",
     vol_bps_col: str = "atr_14_causal",
+    stop_bps_col: str | None = None,
+    target_bps_col: str | None = None,
     config: TripleBarrierConfig | None = None,
 ) -> pd.DataFrame:
     """Label every raw M1 signal row with Triple-Barrier outcomes & exact (entry_ts, exit_ts).
@@ -73,7 +77,26 @@ def build_triple_barrier_events(
     else:
         vol_bps_arr = np.full(len(work), 50.0, dtype=np.float64)
 
+    custom_sl_arr = (
+        pd.to_numeric(work[stop_bps_col], errors="coerce").to_numpy(dtype=np.float64)
+        if stop_bps_col and stop_bps_col in work.columns
+        else None
+    )
+    custom_tp_arr = (
+        pd.to_numeric(work[target_bps_col], errors="coerce").to_numpy(dtype=np.float64)
+        if target_bps_col and target_bps_col in work.columns
+        else None
+    )
+
     cost_model = CostModel2026(cfg.preset, cfg.liquidity_tier)
+    bridge_rt_bps: float | None = None
+    if cfg.use_cost_bridge and cfg.preset == BrokerPreset.NAVIA_ZERO:
+        bridge = estimate_all_in_round_trip_with_slippage(
+            notional_inr=cfg.notional_inr,
+            preset=cfg.preset,
+            slippage_tier=cfg.slippage_tier,
+        )
+        bridge_rt_bps = float(bridge["all_in_bps"])
     events: list[dict[str, object]] = []
     n = len(work)
 
@@ -90,8 +113,15 @@ def build_triple_barrier_events(
             continue
 
         direction = "LONG" if sig > 0 else "SHORT"
-        sl_bps = max(cfg.min_stop_bps, cfg.k_sl * float(vol_bps_arr[i]))
-        tp_bps = max(cfg.reward_risk_ratio, 1.5) * sl_bps
+        sl_bps = max(
+            cfg.min_stop_bps,
+            float(custom_sl_arr[i]) if (custom_sl_arr is not None and np.isfinite(custom_sl_arr[i]) and custom_sl_arr[i] > 0) else (cfg.k_sl * float(vol_bps_arr[i])),
+        )
+        tp_bps = (
+            float(custom_tp_arr[i])
+            if (custom_tp_arr is not None and np.isfinite(custom_tp_arr[i]) and custom_tp_arr[i] > 0)
+            else max(cfg.reward_risk_ratio, 1.5) * sl_bps
+        )
         sl_px = entry_px * (1.0 - sl_bps / 10_000.0) if direction == "LONG" else entry_px * (1.0 + sl_bps / 10_000.0)
         tp_px = entry_px * (1.0 + tp_bps / 10_000.0) if direction == "LONG" else entry_px * (1.0 - tp_bps / 10_000.0)
 
@@ -118,7 +148,7 @@ def build_triple_barrier_events(
                 break
             exit_px = float(closes[j])
             if times[j] >= cfg.eod_cutoff_ist:
-                exit_reason = "EOD_1505_CUTOFF"
+                exit_reason = "EOD_CUTOFF"
                 break
 
         gross_bps = (
@@ -126,17 +156,21 @@ def build_triple_barrier_events(
             if direction == "LONG"
             else ((entry_px - exit_px) / entry_px) * 10_000.0
         )
-        bar_vol_bps = max(0.0, ((highs[i] - lows[i]) / closes[i]) * 10_000.0) if closes[i] > 0 else 0.0
-        qty = cfg.notional_inr / entry_px
-        bd = cost_model.round_trip_cost(
-            entry_price=entry_px,
-            exit_price=exit_px,
-            quantity=qty,
-            direction=direction,
-            volatility_bps=bar_vol_bps,
-        )
-        net_bps = gross_bps - bd.all_in_bps
-        y_meta = 1 if net_bps > cfg.min_net_edge_bps else 0
+        if bridge_rt_bps is not None:
+            total_cost_bps = bridge_rt_bps
+        else:
+            bar_vol_bps = max(0.0, ((highs[i] - lows[i]) / closes[i]) * 10_000.0) if closes[i] > 0 else 0.0
+            qty = cfg.notional_inr / entry_px
+            bd = cost_model.round_trip_cost(
+                entry_price=entry_px,
+                exit_price=exit_px,
+                quantity=qty,
+                direction=direction,
+                volatility_bps=bar_vol_bps,
+            )
+            total_cost_bps = bd.all_in_bps
+        net_bps = gross_bps - total_cost_bps
+        y_meta = 1 if (exit_reason == ExitReason.TARGET_PROFIT.value and net_bps > cfg.min_net_edge_bps) else 0
 
         events.append(
             {
@@ -152,7 +186,7 @@ def build_triple_barrier_events(
                 "sl_bps": sl_bps,
                 "tp_bps": tp_bps,
                 "gross_bps": gross_bps,
-                "cost_bps": bd.all_in_bps,
+                "cost_bps": total_cost_bps,
                 "net_bps": net_bps,
                 "y_meta": y_meta,
                 "exit_reason": exit_reason,

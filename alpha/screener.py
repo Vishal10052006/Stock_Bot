@@ -105,8 +105,11 @@ class StocksInPlayScreener:
         seg_ok = pd.Series(True, index=work.index)
         if "surveillance_segment" in work.columns:
             seg_ok = ~work["surveillance_segment"].astype(str).str.upper().isin(EXCLUDED_SEGMENTS)
+        ca_ex_ok = pd.Series(True, index=work.index)
+        if "is_corp_action_ex_date" in work.columns:
+            ca_ex_ok = ~work["is_corp_action_ex_date"].fillna(False).astype(bool)
         sym_seg_ok = (
-            work.assign(_seg_ok=seg_ok)
+            work.assign(_seg_ok=(seg_ok & ca_ex_ok))
             .groupby(["symbol", "_date"], as_index=False)["_seg_ok"]
             .all()
         )
@@ -133,7 +136,7 @@ class StocksInPlayScreener:
         daily["in_play_15m"] = daily["eligible_base"] & (daily["rvol_open_15m"] >= self.config.min_rvol) & (daily["rvol_rank_15m"] <= eff_k)
 
         merge_cols = [
-            "symbol", "_date", "adv_14d", "atr_14d_bps",
+            "symbol", "_date", "prev_day_close", "adv_14d", "atr_14d_bps",
             "rvol_open_5m", "rvol_open_15m", "rvol_rank_5m", "rvol_rank_15m",
             "eligible_base", "in_play_5m", "in_play_15m",
         ]

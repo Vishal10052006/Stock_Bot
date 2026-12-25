@@ -182,6 +182,16 @@ class BacktestResult:
         return sum(outcome.net_pnl for outcome in self.outcomes)
 
 
+class _DictSeriesRow(dict):
+    """Lightweight dict-backed row providing `.index` lookup without pd.Series overhead."""
+
+    __slots__ = ()
+
+    @property
+    def index(self) -> "_DictSeriesRow":
+        return self
+
+
 class HistoricalBacktestEngine:
     """Replay historical rows through the existing trading authorities."""
 
@@ -265,8 +275,14 @@ class HistoricalBacktestEngine:
         final_timestamp = working["timestamp"].max()
         pending_entries: dict[str, dict[str, object]] = {}
 
-        for _, row in working.iterrows():
-            timestamp = pd.Timestamp(row["timestamp"])
+        cols = tuple(working.columns)
+        col_lists = [working[c].tolist() for c in cols]
+        empty_series = pd.Series(dtype="float64")
+
+        for vals in zip(*col_lists):
+            row = _DictSeriesRow(zip(cols, vals))
+            raw_ts = row["timestamp"]
+            timestamp = raw_ts if isinstance(raw_ts, pd.Timestamp) else pd.Timestamp(raw_ts)
             symbol = str(row["symbol"]).upper()
             price = float(row[self.config.price_column])
             open_price = (
@@ -292,11 +308,26 @@ class HistoricalBacktestEngine:
                         auth = pending["authorization"]
                         assert isinstance(auth, ExecutionAuthorization)
                         delayed_auth = replace(auth, timestamp=timestamp)
+                        pb_sl_bps = pending.get("stop_bps")
+                        pb_tp_bps = pending.get("target_bps")
+                        stop_use = pending["stop_price"]
+                        target_use = pending["target_price"]
+                        if pb_sl_bps is not None and pb_tp_bps is not None and open_price > 0.0:
+                            sl_b = float(pb_sl_bps) / 10_000.0  # type: ignore[arg-type]
+                            tp_b = float(pb_tp_bps) / 10_000.0  # type: ignore[arg-type]
+                            if delayed_auth.direction is StrategyDirection.LONG:
+                                stop_use = open_price * (1.0 - sl_b)
+                                target_use = open_price * (1.0 + tp_b)
+                            else:
+                                stop_use = open_price * (1.0 + sl_b)
+                                target_use = open_price * (1.0 - tp_b)
                         delayed_order = self._handle_authorized_decision(
                             authorization=delayed_auth,
                             price=open_price,
-                            stop_price=pending["stop_price"],  # type: ignore[arg-type]
-                            target_price=pending["target_price"],  # type: ignore[arg-type]
+                            stop_price=stop_use,  # type: ignore[arg-type]
+                            target_price=target_use,  # type: ignore[arg-type]
+                            trail_atr_mult=pending.get("trail_atr_mult"),  # type: ignore[arg-type]
+                            eod_cutoff_minute=pending.get("eod_cutoff_minute"),  # type: ignore[arg-type]
                             volatility_bps=prev_vol_bps,
                             bar_volume=bar_volume,
                         )
@@ -343,7 +374,7 @@ class HistoricalBacktestEngine:
             )
             assessment = evaluate_strategy_candidate_risk(
                 strategy,
-                row,
+                empty_series if strategy.direction is StrategyDirection.NO_TRADE else pd.Series(row),
                 self.risk_engine,
                 available_equity=float(state["equity"]),
                 day_start_equity=float(state["day_start_equity"]),
@@ -383,6 +414,8 @@ class HistoricalBacktestEngine:
                 reason_str = str(getattr(risk.reason, "value", risk.reason) or "")
                 reason_code_str = str(getattr(getattr(risk, "reason_code", None), "value", getattr(risk, "reason_code", "")) or "")
                 cap_tokens = (
+                    "MAX_GROSS_EXPOSURE",
+                    "SYMBOL_EXPOSURE_LIMIT",
                     "POSITION_SIZE_EXCEEDS_MAX_NOTIONAL",
                     "GROSS_EXPOSURE_LIMIT",
                     "INVALID_QUANTITY",
@@ -454,6 +487,8 @@ class HistoricalBacktestEngine:
                         price=price,
                         stop_price=assessment.stop_price,
                         target_price=assessment.target_price,
+                        trail_atr_mult=strategy.trail_atr_mult,
+                        eod_cutoff_minute=strategy.eod_cutoff_minute,
                         volatility_bps=prev_vol_bps,
                         bar_volume=bar_volume,
                     )
@@ -468,6 +503,10 @@ class HistoricalBacktestEngine:
                             "authorization": authorization,
                             "stop_price": assessment.stop_price,
                             "target_price": assessment.target_price,
+                            "stop_bps": strategy.stop_bps,
+                            "target_bps": strategy.target_bps,
+                            "trail_atr_mult": strategy.trail_atr_mult,
+                            "eod_cutoff_minute": strategy.eod_cutoff_minute,
                             "remaining_bars": delay,
                         }
 
@@ -514,13 +553,37 @@ class HistoricalBacktestEngine:
             "lower_low",
             "lower_high",
         )
+        optional_playbook = (
+            "playbook_dir",
+            "playbook_name",
+            "playbook_stop_bps",
+            "playbook_target_bps",
+            "playbook_eod_minute",
+            "playbook_trail_atr_mult",
+            "m1_orb_wide_dir",
+            "m1_orb_wide_sl_bps",
+            "m1_orb_wide_tp_bps",
+            "m1_vwap_mr_dir",
+            "m1_vwap_mr_sl_bps",
+            "m1_vwap_mr_tp_bps",
+            "m1_gap_and_go_dir",
+            "m1_gap_and_go_sl_bps",
+            "m1_gap_and_go_tp_bps",
+            "m1_pdh_pdl_sweep_dir",
+            "m1_pdh_pdl_sweep_sl_bps",
+            "m1_pdh_pdl_sweep_tp_bps",
+        )
+        feats = {column: row[column] for column in required}
+        for opt_col in optional_playbook:
+            if opt_col in row.index:
+                feats[opt_col] = row[opt_col]
         pred = row.get("prediction", None) if hasattr(row, "get") else None
         if pred is not None and pd.isna(pred):
             pred = None
         return StrategyInput(
             timestamp=timestamp,
             symbol=symbol,
-            decision_features={column: row[column] for column in required},
+            decision_features=feats,
             prediction=pred,
             regime=str(row["regime"]),
             regime_probability=float(row["regime_probability"]),
@@ -556,25 +619,43 @@ class HistoricalBacktestEngine:
             unrealized += move * quantity
             unrealized -= float(record.get("entry_fees", 0.0))
 
-        realized_total = sum(
-            outcome.net_pnl for outcome in self.lifecycle.outcomes
-        )
+        outcomes = self.lifecycle.outcomes
+        n_out = len(outcomes)
+        cached_out_idx = getattr(self, "_ps_out_idx", -1)
+        if cached_out_idx < 0 or n_out < cached_out_idx:
+            self._ps_out_idx = 0
+            self._ps_realized_total = 0.0
+            self._ps_realized_by_day: dict[object, float] = {}
+        while self._ps_out_idx < n_out:
+            outcome = outcomes[self._ps_out_idx]
+            pnl = float(outcome.net_pnl)
+            self._ps_realized_total += pnl
+            o_day = outcome.exit_time.tz_convert("Asia/Kolkata").date()
+            self._ps_realized_by_day[o_day] = self._ps_realized_by_day.get(o_day, 0.0) + pnl
+            self._ps_out_idx += 1
+
+        realized_total = self._ps_realized_total
         equity = max(
             1e-9,
             self.config.starting_equity + realized_total + unrealized,
         )
 
-        realized_today = sum(
-            outcome.net_pnl
-            for outcome in self.lifecycle.outcomes
-            if outcome.exit_time.tz_convert("Asia/Kolkata").date() == day
-        )
-        trades_today = sum(
-            1
-            for order in self.broker.journal
-            if order.status.value == "FILLED"
-            and order.timestamp.tz_convert("Asia/Kolkata").date() == day
-        )
+        realized_today = self._ps_realized_by_day.get(day, 0.0)
+
+        journal = self.broker.journal
+        n_jnl = len(journal)
+        cached_jnl_idx = getattr(self, "_ps_jnl_idx", -1)
+        if cached_jnl_idx < 0 or n_jnl < cached_jnl_idx:
+            self._ps_jnl_idx = 0
+            self._ps_trades_by_day: dict[object, int] = {}
+        while self._ps_jnl_idx < n_jnl:
+            order = journal[self._ps_jnl_idx]
+            if order.status.value == "FILLED":
+                j_day = order.timestamp.tz_convert("Asia/Kolkata").date()
+                self._ps_trades_by_day[j_day] = self._ps_trades_by_day.get(j_day, 0) + 1
+            self._ps_jnl_idx += 1
+
+        trades_today = self._ps_trades_by_day.get(day, 0)
 
         return {
             "equity": equity,
@@ -605,6 +686,8 @@ class HistoricalBacktestEngine:
         price: float,
         stop_price: float | None,
         target_price: float | None,
+        trail_atr_mult: float | None = None,
+        eod_cutoff_minute: int | None = None,
         volatility_bps: float | None = None,
         bar_volume: float | None = None,
     ) -> PaperOrder | None:
@@ -638,10 +721,15 @@ class HistoricalBacktestEngine:
         if order.status.value == "FILLED":
             self.lifecycle.open(order)
             if stop_price is not None and target_price is not None:
-                self._trade_levels[symbol] = {
+                lvl_rec: dict[str, float] = {
                     "stop": float(stop_price),
                     "target": float(target_price),
                 }
+                if trail_atr_mult is not None and math.isfinite(float(trail_atr_mult)) and float(trail_atr_mult) > 0:
+                    lvl_rec["trail_atr_mult"] = float(trail_atr_mult)
+                if eod_cutoff_minute is not None:
+                    lvl_rec["eod_cutoff_minute"] = float(eod_cutoff_minute)
+                self._trade_levels[symbol] = lvl_rec
 
         return order
 
@@ -716,6 +804,27 @@ class HistoricalBacktestEngine:
         if exit_res.ambiguous_bar:
             self._ambiguous_bar_count += 1
         if not exit_res.triggered:
+            eod_cut = levels.get("eod_cutoff_minute")
+            if eod_cut is not None:
+                t_ist = timestamp.tz_convert("Asia/Kolkata") if timestamp.tzinfo is not None else timestamp
+                if (t_ist.hour * 60 + t_ist.minute) >= int(eod_cut):
+                    self._close_trade(
+                        symbol=symbol,
+                        timestamp=timestamp,
+                        price=close_price,
+                        volatility_bps=volatility_bps,
+                        bar_volume=bar_volume,
+                    )
+                    self._trade_levels.pop(symbol, None)
+                    return
+            trail_mult = levels.get("trail_atr_mult")
+            atr_val = row.get("atr_14_causal") if "atr_14_causal" in row.index else row.get("atr_14")
+            if trail_mult is not None and atr_val is not None and pd.notna(atr_val) and float(atr_val) > 0:
+                trail_dist = float(trail_mult) * float(atr_val)
+                if order.direction is StrategyDirection.LONG:
+                    levels["stop"] = max(stop, close_price - trail_dist)
+                else:
+                    levels["stop"] = min(stop, close_price + trail_dist)
             return
 
         if exit_res.reason is ExitReason.STOP_LOSS:
