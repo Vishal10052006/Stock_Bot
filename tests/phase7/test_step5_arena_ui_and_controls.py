@@ -271,3 +271,23 @@ def test_pause_resume_approve_rollback_and_html_csp(tmp_path: Path) -> None:
     csp = r_html.headers.get("content-security-policy", "")
     assert "frame-ancestors 'self' http://127.0.0.1:8766 http://localhost:8766" in csp
     assert "x-frame-options" not in {k.lower() for k in r_html.headers.keys()}
+
+
+def test_no_sqlite_fd_leak_under_repeated_arena_and_state_polls(tmp_path: Path) -> None:
+    import os
+
+    app, _arena, _arena_db, _vq = _make_step5_app(tmp_path)
+    client = TestClient(app)
+    assert client.get("/api/v2/arena").status_code == 200
+    assert client.get("/api/v2/state").status_code == 200
+    fd_dir = Path("/proc/self/fd")
+    start_fds = len(os.listdir(fd_dir)) if fd_dir.exists() else 0
+
+    for _ in range(50):
+        assert client.get("/api/v2/arena").status_code == 200
+        assert client.get("/api/v2/state").status_code == 200
+
+    if fd_dir.exists():
+        end_fds = len(os.listdir(fd_dir))
+        assert end_fds - start_fds < 100, f"SQLite FD leak detected: start={start_fds}, end={end_fds}"
+

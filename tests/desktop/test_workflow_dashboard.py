@@ -470,3 +470,44 @@ def test_workflow_live_lob_tick_counter_and_publisher_receipt(tmp_path: Path) ->
     n1_subs = {sp["id"]: sp for sp in state["nodes"][0]["subparts"]}
     assert n1_subs["market_feed_warmup"]["status"] == "WORKING"
     assert "Conn: CONNECTED · 150 ticks" in n1_subs["market_feed_warmup"]["metric"]
+
+
+def test_desktop_and_monitor_inline_js_syntax_valid(tmp_path: Path) -> None:
+    import re
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        pytest.skip("node not installed")
+
+    server = create_desktop_server(
+        host="127.0.0.1",
+        port=0,
+        desktop_app=UnifiedDesktopApplication(),
+        snapshot_path=tmp_path / "missing_snap.json",
+    )
+    port = server.server_address[1]
+    import threading
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/", timeout=5) as resp:
+            assert resp.status == 200
+            desktop_html = resp.read().decode("utf-8")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert "branches:" in desktop_html and "function fitWorkflowScale()" in desktop_html
+    monitor_html = Path("monitoring_ui/static/index.html").read_text(encoding="utf-8")
+
+    script_re = re.compile(r"<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+    for label, html_text in (("desktop/index.html", desktop_html), ("monitoring_ui/static/index.html", monitor_html)):
+        blocks = script_re.findall(html_text)
+        assert blocks, f"Expected inline <script> block in {label}"
+        for idx, code in enumerate(blocks):
+            js_file = tmp_path / f"{label.replace('/', '_')}_{idx}.js"
+            js_file.write_text(code, encoding="utf-8")
+            proc = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True, check=False)
+            assert proc.returncode == 0, f"JS syntax error in {label} block {idx}:\n{proc.stderr}"

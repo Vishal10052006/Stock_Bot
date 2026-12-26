@@ -15,13 +15,14 @@ Design invariants:
 
 from __future__ import annotations
 
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 import json
 import math
 from pathlib import Path
 import sqlite3
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -136,12 +137,21 @@ class PaperArena:
             return parsed.replace(tzinfo=IST)
         return parsed.astimezone(IST)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a WAL SQLite connection and guarantee commit/rollback + close (zero FD leaks)."""
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -953,8 +963,9 @@ class PaperArena:
         bdir.mkdir(parents=True, exist_ok=True)
         tag = backup_date or datetime.now(IST).date().isoformat()
         target = bdir / f"paper_arena_{tag}.db"
-        with self._connect() as src, sqlite3.connect(target) as dst:
+        with self._connect() as src, closing(sqlite3.connect(target)) as dst:
             src.backup(dst)
+            dst.commit()
         return target
 
     def _slot_trades(self, conn: sqlite3.Connection, slot_id: str) -> list[dict[str, Any]]:

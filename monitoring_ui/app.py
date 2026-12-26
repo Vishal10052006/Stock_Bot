@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, time as dt_time
+import gc
 import json
 import math
 import os
@@ -296,9 +297,20 @@ def create_app(
         arena_cache["payload"] = payload
         return payload
 
+    def _reclaim_leaked_sqlite_fds(threshold: int = 128) -> None:
+        # engine/rms.py uses `with sqlite3.connect(...)` which does not call .close();
+        # triggering GC when FD count rises reclaims those connections cleanly without
+        # modifying engine/rms.py.
+        try:
+            if len(os.listdir("/proc/self/fd")) > threshold:
+                gc.collect()
+        except OSError:
+            pass
+
     def build_state_payload() -> dict[str, Any]:
         mgr = _get_manager()
         dash = mgr.get_dashboard_state()
+        _reclaim_leaked_sqlite_fds()
         guardrails = dash.get("guardrails", {})
         audit = dash.get("audit", {})
         active_trades = dash.get("active_trades", [])
