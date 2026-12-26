@@ -1,0 +1,21 @@
+{
+  "audit_timestamp": "2026-10-24T13:25:31.843150+05:30",
+  "milestone": "H21",
+  "broker_enabled": false,
+  "operational_mode": "OBSERVATION_ONLY",
+  "production_baseline_frozen": true,
+  "holdout_stewardship": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "status": "SEALED_PRISTINE",
+    "p4_accessed": false
+  },
+  "formal_decision": {
+    "primary_hypothesis": "H-R1_MULTI_TIMEFRAME_TREND",
+    "primary_variant_verdict": "FALSIFIED",
+    "all_variant_verdicts": {
+      "H21_V1_PRICE_EMA20": "FALSIFIED",
+      "H21_V2_DUAL_EMA_9_21": "FALSIFIED",
+      "H21_V3_EMA_20_50_STRUCTURE": "FALSIFIED"
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "experiment_id": "H21_EXP_HR1_MULTI_TIMEFRAME_TREND",
+  "hypothesis_id": "H-R1_MULTI_TIMEFRAME_TREND",
+  "version": "1.0.0",
+  "preregistration_timestamp": "2026-10-24T13:16:30.000000+05:30",
+  "role": "Senior Quant Researcher & Quant Engineer",
+  "repository": "~/STOCK_MODEL/Stock_Bot",
+  "governance_mode": "RESEARCH_DISCOVERY_P1_ONLY",
+  "holdout_protection": {
+    "sealed_partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "status": "SEALED_PRISTINE",
+    "access_permitted": false
+  },
+  "baseline_specification": {
+    "strategy_identifier": "BASELINE_V1",
+    "strategy_config": {
+      "minimum_regime_probability": 0.6,
+      "minimum_rvol": 1.0,
+      "target_reward_risk": 1.5,
+      "stop_multiplier": 1.0
+    },
+    "code_fingerprints": {
+      "trading/strategy/engine.py": "1c3e3b36564af982bd6cd3cc8845cb3d4a22ceaef08829f27c7919998b2eefc3",
+      "trading/strategy/baseline.py": "9d45c41790b2a12ae17f9b9ac2360f14f31ecd32db3307c9254abdc75bbaf522",
+      "backtesting/engine.py": "eac164b6489a790859f8d16fc142e02692c1a42eee590a5bd1c77ab4debad718"
+    }
+  },
+  "dataset_specification": {
+    "partition_id": "P1_IN_SAMPLE_DISCOVERY",
+    "start_date": "2025-10-24",
+    "end_date": "2026-05-29",
+    "expected_sessions": 146,
+    "expected_raw_bars": 109500,
+    "strategy_ready_rows": 109100,
+    "source_dataset_path": "paper/sessions/H18_RESEARCH/h18_strategy_ready_p1_p2_p3.parquet",
+    "source_dataset_sha256": "34b1a238663f20f58893ffbdd60c2efc63727bd98749c21cb5fe3596fbfba34d"
+  },
+  "aggregation_specification": {
+    "source_timeframe": "5m",
+    "higher_timeframes": [
+      {
+        "timeframe": "15m",
+        "candles_per_bucket": 3,
+        "buckets_per_session": 25,
+        "aggregation_logic": "group = bar_idx_in_session // 3. Open=first open, High=max high, Low=min low, Close=last close, Volume=sum volume.",
+        "completion_timestamp": "end_5m_timestamp + 5 minutes"
+      },
+      {
+        "timeframe": "60m",
+        "candles_per_bucket": 12,
+        "buckets_per_session": 7,
+        "aggregation_logic": "group = min(bar_idx_in_session // 12, 6). Bars 0-5 have 12 candles each (60m). Bar 6 has 3 candles (15:15 to 15:30 residual).",
+        "completion_timestamp": "end_5m_timestamp + 5 minutes"
+      }
+    ],
+    "asof_merge_rule": "At 5m bar close timestamp t_close = t + 5m, available HTF bars are those with completion_timestamp <= t_close. Merged with direction='backward'."
+  },
+  "candidate_variants": [
+    {
+      "variant_id": "H21_V1_PRICE_EMA20",
+      "name": "Primary: Price vs EMA 20 (15m & 60m)",
+      "trend_15m": "UP if Close_15m > EMA_20_15m else (DOWN if Close_15m < EMA_20_15m else NEUTRAL)",
+      "trend_60m": "UP if Close_60m > EMA_20_60m else (DOWN if Close_60m < EMA_20_60m else NEUTRAL)",
+      "confirmation_rule": "LONG setup requires (Trend_15m == UP and Trend_60m == UP). SHORT setup requires (Trend_15m == DOWN and Trend_60m == DOWN)."
+    },
+    {
+      "variant_id": "H21_V2_DUAL_EMA_9_21",
+      "name": "Dual EMA 9/21 Crossover (15m & 60m)",
+      "trend_15m": "UP if EMA_9_15m > EMA_21_15m else (DOWN if EMA_9_15m < EMA_21_15m else NEUTRAL)",
+      "trend_60m": "UP if EMA_9_60m > EMA_21_60m else (DOWN if EMA_9_60m < EMA_21_60m else NEUTRAL)",
+      "confirmation_rule": "LONG setup requires (Trend_15m == UP and Trend_60m == UP). SHORT setup requires (Trend_15m == DOWN and Trend_60m == DOWN)."
+    },
+    {
+      "variant_id": "H21_V3_EMA_20_50_STRUCTURE",
+      "name": "Structure: 15m EMA 20/50 + 60m Price vs EMA 20",
+      "trend_15m": "UP if EMA_20_15m > EMA_50_15m else (DOWN if EMA_20_15m < EMA_50_15m else NEUTRAL)",
+      "trend_60m": "UP if Close_60m > EMA_20_60m else (DOWN if Close_60m < EMA_20_60m else NEUTRAL)",
+      "confirmation_rule": "LONG setup requires (Trend_15m == UP and Trend_60m == UP). SHORT setup requires (Trend_15m == DOWN and Trend_60m == DOWN)."
+    }
+  ],
+  "execution_and_risk_parameters": {
+    "starting_equity": 500000.0,
+    "allow_resize_candidate": true,
+    "allow_resize_frozen_baseline": false,
+    "max_gross_exposure": 0.75,
+    "slippage_bps_per_side": 5.0,
+    "fee_bps_per_side": 2.0,
+    "total_friction_bps_rt": 14.0,
+    "signal_execution_delay": "1 bar (signal at bar t close executes at bar t+1 open)"
+  },
+  "decision_criteria": {
+    "turnover_formula": "sum((entry_price + exit_price) * quantity)",
+    "net_expectancy_formula": "(sum(net_pnl) / sum(turnover)) * 10000.0",
+    "target_threshold_bps": 15.0,
+    "falsification_threshold_bps": 5.0,
+    "turnover_cap_failure_inr": 100000000.0,
+    "minimum_trade_sample": 40,
+    "verdict_rules": {
+      "FALSIFIED": "net_expectancy <= 5.0 bps OR (turnover > 100M AND net_pnl < 0)",
+      "PROMISING_IN_SAMPLE": "net_expectancy >= 15.0 bps AND net_pnl > 0 AND trades >= 40",
+      "INCONCLUSIVE": "5.0 < net_expectancy < 15.0 OR trades < 40",
+      "BLOCKED_INTEGRITY_FAILURE": "Data, causality, or governance check failure"
+    }
+  }
+}
+

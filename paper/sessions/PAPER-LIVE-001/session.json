@@ -1,0 +1,18 @@
+{
+  "config": {
+    "experiment_id": "PAPER-LIVE-001",
+    "target_trades": 10,
+    "symbol": "RELIANCE",
+    "timeframe_minutes": 5,
+    "initial_equity": 100000.0,
+    "strategy_version": "STRAT-v1.0",
+    "model_version": "v1.0",
+    "risk_version": "RISK-v1.0"
+  },
+  "start_time": "N/A",
+  "end_time": "N/A",
+  "completed_trades": 0,
+  "target_reached": false,
+  "fingerprint": "e75a8c835c8d3cb823d786ad4be28d0e3c2beeea31fabba77693599102444873",
+  "live_broker_orders": 0
+}

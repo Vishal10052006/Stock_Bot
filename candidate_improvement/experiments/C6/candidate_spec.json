@@ -1,0 +1,14 @@
+{
+  "experiment_id": "EXP-C6-REGIME-ELIGIBILITY-V1",
+  "parent_benchmark": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+  "parent_spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df",
+  "strategy_name": "Candidate C6: Point-in-Time Regime-Gated Dual Leaders",
+  "filter_type": "REGIME_ELIGIBILITY",
+  "filter_rule": "Reject entries if Point-in-Time NIFTY 50 is BEAR_TREND (session_return <= -0.25%)",
+  "c5_baseline_parameters_preserved": true,
+  "config_fingerprint": "b27bd5132256f863a5294dcec3b794cba6c699e4b57d4fce3a21e86aa344b23b",
+  "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+  "nifty_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+  "generated_at": "2026-11-12T17:24:23.831866+00:00",
+  "live_broker_locked": true
+}

@@ -1,0 +1,32 @@
+{
+  "audit_timestamp": "2026-10-24T11:50:54.445364+05:30",
+  "methodology_specifications": {
+    "observation_frequency": "Daily Close of NIFTY 50 (last 5m bar of session at 15:25 IST)",
+    "rolling_window_length": "20 trading days (~4 calendar weeks)",
+    "return_formula": "((Close[t] - Close[t-20]) / Close[t-20]) * 100.0",
+    "thresholds": {
+      "bull_market": "Return > +5.0%",
+      "bear_market": "Return < -5.0%",
+      "sideways_consolidation": "abs(Return) <= 2.5%",
+      "transitional": "2.5% < abs(Return) <= 5.0%"
+    },
+    "volatility_dimension": {
+      "formula": "Average of ((Daily_High[d] - Daily_Low[d]) / Daily_Close[d]) * 100.0 over 20-day window",
+      "high_volatility_threshold": "Average daily range > 1.8%"
+    }
+  },
+  "overlap_dynamics_audit": {
+    "is_mutually_exclusive_per_day": true,
+    "consecutive_window_overlap": "Consecutive rolling windows share 19 trading days. Therefore, a multi-week macro trend generates contiguous sequences of identical regime labels. For instance, the 10 Bull windows reflect a sustained multi-week rally in March-May 2026, while the 26 Bear windows reflect the extended August-September 2026 macro decline. This is structurally valid for trend characterization but must not be misinterpreted as 10 or 26 independent, uncorrelated macroeconomic cycles."
+  },
+  "lookahead_prevention": {
+    "point_in_time_verified": true,
+    "evidence": "20-day return at session t uses strictly session closes <= t. Zero future bars or revisions are consumed."
+  },
+  "reported_regime_distribution": {
+    "bull_windows": 10,
+    "bear_windows": 26,
+    "sideways_windows": 129,
+    "high_volatility_windows": 0
+  }
+}

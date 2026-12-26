@@ -1,0 +1,15 @@
+component_name,parent_100pct_portfolio_inr,scaling_factor,method_b_20pct_tranche_inr,fee_scaling_type,notes
+Buy Turnover Notional,9998808.00,0.20,1999761.60,PRO_RATA_VARIABLE_TURNOVER,"Exact 20% fractional turnover (1,025.4 SBIN + 811.8 AXIS)"
+Sell Turnover Notional,10865220.00,0.20,2173044.00,PRO_RATA_VARIABLE_TURNOVER,Exact 20% fractional turnover on exit
+Gross Modeled P&L,866412.00,0.20,173282.40,PRO_RATA_PORTFOLIO_RETURN,Exact 20% of Parent Fund gross P&L
+Securities Transaction Tax (STT),20864.03,0.20,4172.81,VARIABLE_STATUTORY_TAX,Exact 20% pro-rata scaling of parent STT liability
+Stamp Duty (Buy Delivery),1499.82,0.20,299.96,VARIABLE_STATUTORY_TAX,Exact 20% pro-rata scaling of parent stamp duty
+NSE Transaction Charges,640.51,0.20,128.10,VARIABLE_EXCHANGE_FEE,Exact 20% pro-rata scaling of parent NSE charges
+Investor Protection Fund Trust (IPFT),0.02,0.20,0.00,VARIABLE_EXCHANGE_FEE,Exact 0.004 INR rounds to Rs 0.00
+SEBI Turnover Regulatory Fee,20.86,0.20,4.17,VARIABLE_REGULATORY_FEE,Exact 20% pro-rata scaling of parent SEBI fees
+Brokerage (Upstox Standard),80.00,0.20,16.00,HYPOTHETICAL_SCALED_FIXED_CHARGE,Hypothetical scaling of 4 discrete Rs 20 ticket charges (not an authentic retail execution)
+Depository Participant (DP) Charges,40.00,0.20,8.00,HYPOTHETICAL_SCALED_FIXED_CHARGE,Hypothetical scaling of 2 discrete Rs 20 scrip charges (not an authentic retail execution)
+Goods & Services Tax (GST 18%),140.66,0.20,28.13,SCALED_INDIRECT_TAX,18% on scaled taxable base (16 + 8 + 128.10 + 4.17 = 156.27)
+Modeled Execution Slippage (5 bps),10432.02,0.20,2086.41,VARIABLE_SIMULATION_ASSUMPTION,Exact 20% pro-rata scaling of parent 5.0 bps slippage drag
+Total Modeled Friction,33717.92,0.20,6743.58,TOTAL_PORTFOLIO_FRICTION,"Exact 20% of Rs 33,717.92 parent friction"
+Net Modeled P&L,832694.08,0.20,166538.82,NET_REALIZED_GAIN,"Gross P&L (Rs 173,282.40) minus Friction (Rs 6,743.58)"

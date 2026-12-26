@@ -1,0 +1,187 @@
+{
+  "manifest_version": "1.0",
+  "dataset_name": "STOCK_BOT Phase 4.4.1 Certified Research Dataset & Quarantine Manifest",
+  "timestamp_utc": "2026-11-15T04:08:01.105866Z",
+  "primary_certification_verdict": "PARTIALLY CERTIFIED DATASET",
+  "subsystem_certification_breakdown": {
+    "five_stock_pilot_2016_2019": {
+      "symbols": [
+        "HDFCBANK",
+        "ICICIBANK",
+        "INFY",
+        "ITC",
+        "TCS"
+      ],
+      "bars_count": 4920,
+      "status": "FULLY_CERTIFIED"
+    },
+    "ten_stock_expanded_lake_2016_2026": {
+      "symbols": [
+        "AXISBANK",
+        "BHARTIARTL",
+        "HDFCBANK",
+        "ICICIBANK",
+        "INFY",
+        "ITC",
+        "LT",
+        "RELIANCE",
+        "SBIN",
+        "TCS"
+      ],
+      "total_bars": 26670,
+      "fully_certified_bars": 10254,
+      "quarantined_bars": 6549,
+      "partially_certified_bars": 9867,
+      "status": "PARTIALLY_CERTIFIED_WITH_QUARANTINE"
+    },
+    "nifty_50_point_in_time_membership": {
+      "historical_constituents": 79,
+      "status": "FULLY_CERTIFIED"
+    },
+    "nifty_next_50_membership": {
+      "status": "PENDING_HISTORICAL_RECONSTITUTION_ACQUISITION"
+    },
+    "nifty_100_membership": {
+      "status": "PARTIALLY_CERTIFIED"
+    },
+    "price_return_series": {
+      "status": "CERTIFIED_WITH_QUARANTINE"
+    },
+    "total_return_series": {
+      "status": "UNCERTIFIED_PENDING_DIVIDEND_CIRCULARS",
+      "pending_circulars_count": 173
+    }
+  },
+  "session_authenticity_audit": {
+    "AXISBANK": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 4,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "BHARTIARTL": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 6,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "HDFCBANK": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 5,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "ICICIBANK": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 3,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "INFY": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 4,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "ITC": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 13,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "LT": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 0,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "RELIANCE": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 2,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "SBIN": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 11,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    },
+    "TCS": {
+      "total_sessions": 2667,
+      "completeness_pct": 100.0,
+      "zero_volume_sessions": 0,
+      "flat_candles_high_equal_low": 0,
+      "repeated_close_sessions": 3,
+      "repeated_volume_sessions": 0,
+      "forward_fill_candidates": 0,
+      "low_volume_sessions_sub_1k": 0,
+      "authenticity_status": "AUTHENTIC_EXCHANGE_OBSERVATIONS"
+    }
+  },
+  "artifact_hashes": {
+    "eligible_bars_parquet": {
+      "path": "data/certified/phase4_4_1_eligible_bars.parquet",
+      "sha256": "72a74e25030c1f4ed5e26ae871e3ef172ff2d0832bdb106efcf300bb2ea461e9",
+      "size_bytes": 1105422,
+      "bars": 10254
+    },
+    "exclusion_ledger_parquet": {
+      "path": "data/certified/phase4_4_1_exclusion_ledger.parquet",
+      "sha256": "7046e2ca8fcee3a8b3fb33aa5df3b676ac31ab0a0f40e33f5992a274e6c59911",
+      "size_bytes": 1771180,
+      "bars": 16416
+    },
+    "reference_pilot_v2": {
+      "path": "data/research/derived/adjusted/derived_adjusted_daily_pilot_v2.parquet",
+      "sha256": "dbadfe99769557e7d600dbcc532fdf5b0ad5bd217d7d0acab128d317b899df1a",
+      "size_bytes": 433735,
+      "bars": 4920
+    }
+  }
+}

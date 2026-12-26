@@ -40,6 +40,39 @@ class CanonicalLiveDecision:
     fundamental_context: Any | None = None
     risk_context: LiveManualRiskContext | None = None
     risk_version: str | None = None
+    risk_assessment: Any | None = None
+    v1_gate_report: Any | None = None
+    news_risk_assessment: Any | None = None
+    decision_record: Any | None = None
+
+    def to_v1_signal_contract(
+        self,
+        *,
+        valid_until: pd.Timestamp | None = None,
+        gates: Mapping[str, Any] | None = None,
+        rejected_candidates: tuple[Mapping[str, Any], ...] | Any = (),
+    ) -> Any:
+        """Convert this canonical live decision into the authoritative V1SignalContract."""
+        from v1_signal.contracts import build_v1_signal_from_decision
+
+        vu = (
+            pd.Timestamp(valid_until)
+            if valid_until is not None
+            else pd.Timestamp(self.strategy.timestamp) + pd.Timedelta(minutes=5)
+        )
+        resolved_gates = gates
+        if resolved_gates is None and self.v1_gate_report is not None:
+            resolved_gates = (
+                self.v1_gate_report.as_dict()
+                if hasattr(self.v1_gate_report, "as_dict")
+                else dict(self.v1_gate_report)
+            )
+        return build_v1_signal_from_decision(
+            self,
+            valid_until=vu,
+            gates=resolved_gates,
+            rejected_candidates=rejected_candidates,
+        )
 
 
 def _risk_context_block(
@@ -58,7 +91,13 @@ def _risk_context_block(
         trade_id=None,
         research_context=getattr(analysis, "research_context", None),
         market_context=getattr(analysis, "market_context", None),
+        sector_context=getattr(analysis, "sector_context", None),
+        fundamental_context=getattr(analysis, "fundamental_context", None),
+        risk_version=None,
         risk_context=None,
+        risk_assessment=None,
+        v1_gate_report=None,
+        news_risk_assessment=None,
     )
 
 
@@ -91,6 +130,8 @@ def build_live_money_decision(
     risk_engine: RiskEngine,
     *,
     risk_context: LiveManualRiskContext | None,
+    news_risk_gate: Any | None = None,
+    decision_pipeline: Any | None = None,
 ) -> CanonicalLiveDecision:
     """Evaluate Strategy and Risk for a real-money manual review.
 
@@ -149,7 +190,7 @@ def build_live_money_decision(
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
-            risk_context=None,
+            risk_context=risk_context,
         )
 
     strategy_input = StrategyInput(
@@ -189,7 +230,7 @@ def build_live_money_decision(
             sector_context=getattr(analysis, "sector_context", None),
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
-            risk_context=None,
+            risk_context=risk_context,
         )
 
     if risk_context is None:
@@ -253,6 +294,82 @@ def build_live_money_decision(
             risk_context=risk_context,
         )
 
+    # Evaluate NewsRiskGate
+    news_risk = None
+    if news_risk_gate is not None:
+        news_risk = news_risk_gate.evaluate(
+            symbol=symbol,
+            decision_time=timestamp,
+            research_context=getattr(analysis, "research_context", None),
+        )
+    elif getattr(analysis, "research_context", None) is not None:
+        r_ctx = getattr(analysis, "research_context", None)
+        if getattr(r_ctx, "events", ()) or getattr(r_ctx, "documents", ()):
+            from trading.risk.news_risk_gate import NewsRiskGate
+            news_risk = NewsRiskGate().evaluate(
+                symbol=symbol,
+                decision_time=timestamp,
+                research_context=r_ctx,
+                persist=False,
+            )
+
+    # Evaluate DecisionPipeline if provided
+    decision_record = None
+    if decision_pipeline is not None:
+        try:
+            decision_record = decision_pipeline.evaluate(
+                candle=candle,
+                prediction=prediction,
+                analysis_result=analysis_result,
+                risk_engine=risk_engine,
+                risk_context=risk_context,
+                news_risk_gate=news_risk_gate,
+                research_context=getattr(analysis, "research_context", None),
+                persist=True,
+            )
+        except Exception:
+            decision_record = None
+
+    if news_risk is not None:
+        if news_risk.is_blocked:
+            return CanonicalLiveDecision(
+                prediction=prediction,
+                strategy=strategy_decision,
+                risk_status="NEWS_RISK_BLOCKED",
+                risk_reason=news_risk.explanation,
+                manual_execution_status=None,
+                trade_id=None,
+                research_context=getattr(analysis, "research_context", None),
+                market_context=getattr(analysis, "market_context", None),
+                sector_context=getattr(analysis, "sector_context", None),
+                fundamental_context=getattr(analysis, "fundamental_context", None),
+                risk_version=risk_engine.config.risk_version,
+                risk_context=risk_context,
+                risk_assessment=None,
+                v1_gate_report=None,
+                news_risk_assessment=news_risk,
+                decision_record=decision_record,
+            )
+        if news_risk.is_unknown and news_risk_gate is not None and getattr(news_risk_gate.policy_engine.config, "fail_safe_on_unknown", True):
+            return CanonicalLiveDecision(
+                prediction=prediction,
+                strategy=strategy_decision,
+                risk_status="NEWS_RISK_UNKNOWN",
+                risk_reason=news_risk.explanation,
+                manual_execution_status=None,
+                trade_id=None,
+                research_context=getattr(analysis, "research_context", None),
+                market_context=getattr(analysis, "market_context", None),
+                sector_context=getattr(analysis, "sector_context", None),
+                fundamental_context=getattr(analysis, "fundamental_context", None),
+                risk_version=risk_engine.config.risk_version,
+                risk_context=risk_context,
+                risk_assessment=None,
+                v1_gate_report=None,
+                news_risk_assessment=news_risk,
+                decision_record=decision_record,
+            )
+
     assessment = evaluate_strategy_candidate_risk(
         strategy_decision,
         row,
@@ -295,6 +412,10 @@ def build_live_money_decision(
             fundamental_context=getattr(analysis, "fundamental_context", None),
             risk_version=risk_engine.config.risk_version,
             risk_context=risk_context,
+            risk_assessment=assessment,
+            v1_gate_report=None,
+            news_risk_assessment=news_risk,
+            decision_record=decision_record,
         )
 
     return CanonicalLiveDecision(
@@ -306,7 +427,14 @@ def build_live_money_decision(
         trade_id=None,
         research_context=getattr(analysis, "research_context", None),
         market_context=getattr(analysis, "market_context", None),
+        sector_context=getattr(analysis, "sector_context", None),
+        fundamental_context=getattr(analysis, "fundamental_context", None),
         risk_context=risk_context,
+        risk_version=risk_engine.config.risk_version,
+        risk_assessment=assessment,
+        v1_gate_report=None,
+        news_risk_assessment=news_risk,
+        decision_record=decision_record,
     )
 
 

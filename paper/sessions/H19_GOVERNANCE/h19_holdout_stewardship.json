@@ -1,0 +1,21 @@
+{
+  "audit_timestamp": "2026-10-24T12:38:41.010764+05:30",
+  "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+  "date_range": {
+    "start": "2026-09-16",
+    "end": "2026-10-24"
+  },
+  "sessions_count": 26,
+  "bars_count": 1950,
+  "holdout_status": "SEALED_PRISTINE",
+  "verification_evidence": {
+    "cached_research_parquet_max_ts": "2026-09-15 09:55:00+00:00",
+    "cached_research_parquet_strictly_before_p4": true,
+    "holdout_guard_enforced_discovery": true,
+    "holdout_guard_enforced_tuning": true,
+    "holdout_guard_enforced_intermediate_validation": true,
+    "zero_p4_trades_executed": true,
+    "zero_p4_metrics_computed": true
+  },
+  "stewardship_verdict": "SEALED_PRISTINE_CERTIFIED"
+}

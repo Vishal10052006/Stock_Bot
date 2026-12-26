@@ -53,3 +53,30 @@ def calculate_position_size(
         raw_quantity=raw_quantity,
         quantity=quantity,
     )
+
+
+def calculate_confidence_scaled_position_size(
+    *,
+    available_equity: float,
+    risk_per_trade: float,
+    stop_distance: float,
+    meta_prob: float,
+    breakeven_prob: float = 0.50,
+    kelly_fraction: float = 0.50,
+    quantity_step: float = 1.0,
+) -> PositionSizingResult:
+    """Scale position size proportionally to calibrated edge above breakeven.
+
+    Uses fractional Kelly capped at ``risk_per_trade`` (e.g. 0.005).
+    """
+    edge = max(0.0, float(meta_prob) - float(breakeven_prob))
+    denom = max(1.0 - float(breakeven_prob), 1e-6)
+    # Normalized edge in [0, 1], scaled by fractional Kelly
+    confidence_scale = min(1.0, (edge / denom) * float(kelly_fraction) * 2.0)
+    effective_risk = max(1e-6, min(float(risk_per_trade), float(risk_per_trade) * confidence_scale))
+    return calculate_position_size(
+        available_equity=available_equity,
+        risk_per_trade=effective_risk,
+        stop_distance=stop_distance,
+        quantity_step=quantity_step,
+    )

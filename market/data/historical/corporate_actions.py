@@ -15,6 +15,8 @@ class CorporateActionType(str, Enum):
     BONUS = "bonus"
     SPLIT = "split"
     RIGHTS = "rights"
+    DEMERGER = "demerger"
+    MERGER = "merger"
     OTHER = "other"
 
 

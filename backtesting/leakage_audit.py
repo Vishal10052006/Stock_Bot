@@ -2,9 +2,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Any, Callable, Iterable, Sequence
 
+import numpy as np
 import pandas as pd
+
+from market.indicators.engine import (
+    DECISION_WARMUP_TOLERANCE,
+    FEATURE_WARMUP_REQUIREMENTS,
+    FULL_CONVERGENCE_WARMUP_TOLERANCE,
+    MIN_BOOTSTRAP_SESSIONS_5M,
+    RECOMMENDED_BOOTSTRAP_SESSIONS_5M,
+    warmup_bars_required,
+)
 
 _FORBIDDEN_NON_LABEL_PATTERNS = (
     "future", "forward", "outcome", "next_return", "target_timestamp", "exit_timestamp",
@@ -157,3 +167,126 @@ def audit_future_perturbation_invariance(
     equal = left[compare].equals(right[compare])
     detail = "Pre-cutoff outputs are unchanged after future-only input perturbation." if equal else "Future-only input perturbation changed pre-cutoff outputs."
     return LeakageAuditCheck("future_perturbation_invariance", equal, detail)
+
+
+def audit_feature_prefix_invariance(
+    feature_fn: Callable[[pd.DataFrame], pd.DataFrame],
+    data: pd.DataFrame,
+    *,
+    feature_columns: Iterable[str] | None = None,
+    cut_indices: Iterable[int] | None = None,
+    n_cuts: int = 20,
+    seed: int = 42,
+    rtol: float = 1e-9,
+    atol: float = 1e-12,
+) -> LeakageAuditCheck:
+    """Check prefix invariance across >= n_cuts truncation indices:
+        feature_fn(data[:t+1]).iloc[-1] == feature_fn(data).iloc[t]
+    """
+    if len(data) < 2:
+        return LeakageAuditCheck("prefix_invariance", True, "Series length < 2; skipped.")
+
+    full_out = feature_fn(data.copy())
+    if feature_columns is None:
+        base_cols = set(data.columns)
+        cols = [c for c in full_out.columns if c not in base_cols]
+        if not cols:
+            cols = list(full_out.columns)
+    else:
+        cols = list(feature_columns)
+
+    if cut_indices is not None:
+        cuts = sorted({int(i) for i in cut_indices if 0 <= int(i) < len(data)})
+    else:
+        rng = np.random.default_rng(seed)
+        k = min(len(data), max(1, int(n_cuts)))
+        cuts = sorted(int(i) for i in rng.choice(len(data), size=k, replace=False))
+
+    violations: list[str] = []
+    for t in cuts:
+        pref_out = feature_fn(data.iloc[: t + 1].copy().reset_index(drop=True))
+        for col in cols:
+            v_full = full_out[col].iloc[t]
+            v_pref = pref_out[col].iloc[-1]
+            full_na = pd.isna(v_full)
+            pref_na = pd.isna(v_pref)
+            if full_na and pref_na:
+                continue
+            if full_na != pref_na:
+                violations.append(f"{col}@t={t}: full={v_full!r} vs prefix={v_pref!r}")
+                continue
+            if isinstance(v_full, (bool, np.bool_)) or isinstance(v_pref, (bool, np.bool_)):
+                if bool(v_full) != bool(v_pref):
+                    violations.append(f"{col}@t={t}: {v_full!r} != {v_pref!r}")
+            elif isinstance(v_full, (int, float, np.number)):
+                if not np.isclose(float(v_full), float(v_pref), rtol=rtol, atol=atol):
+                    violations.append(f"{col}@t={t}: {v_full!r} != {v_pref!r}")
+            elif v_full != v_pref:
+                violations.append(f"{col}@t={t}: {v_full!r} != {v_pref!r}")
+
+    passed = len(violations) == 0
+    detail = (
+        f"All {len(cols)} feature column(s) prefix-invariant across {len(cuts)} cuts (rtol={rtol})."
+        if passed
+        else f"Found {len(violations)} lookahead violation(s): {violations[:5]}"
+    )
+    return LeakageAuditCheck("prefix_invariance", passed, detail)
+
+
+def audit_feature_warmup_convergence(
+    feature_fn: Callable[[pd.DataFrame], pd.DataFrame],
+    data: pd.DataFrame,
+    *,
+    history_lengths: Sequence[int] | Iterable[int],
+    feature_columns: Iterable[str] | None = None,
+) -> dict[int, dict[str, float]]:
+    """Measure final-bar relative error per feature as lookback history grows (N, 2N, 5N)."""
+    ref_out = feature_fn(data.copy())
+    if feature_columns is None:
+        base_cols = set(data.columns)
+        cols = [c for c in ref_out.columns if c not in base_cols]
+    else:
+        cols = list(feature_columns)
+
+    errors_by_len: dict[int, dict[str, float]] = {}
+    n_total = len(data)
+    for hist_len in sorted({int(h) for h in history_lengths if 1 <= int(h) <= n_total}):
+        sub_out = feature_fn(data.iloc[-hist_len:].copy().reset_index(drop=True))
+        col_errs: dict[str, float] = {}
+        for col in cols:
+            v_ref = ref_out[col].iloc[-1]
+            v_sub = sub_out[col].iloc[-1]
+            if pd.isna(v_ref) and pd.isna(v_sub):
+                col_errs[col] = 0.0
+            elif pd.isna(v_ref) != pd.isna(v_sub):
+                col_errs[col] = float("inf")
+            elif isinstance(v_ref, (bool, np.bool_)):
+                col_errs[col] = 0.0 if bool(v_ref) == bool(v_sub) else 1.0
+            else:
+                denom = max(1e-12, abs(float(v_ref)))
+                col_errs[col] = abs(float(v_ref) - float(v_sub)) / denom
+        errors_by_len[hist_len] = col_errs
+    return errors_by_len
+
+
+def leaky_negative_control_shift(df: pd.DataFrame) -> pd.DataFrame:
+    """Deliberately leaky feature using future close shift(-1) (negative control)."""
+    out = df.copy()
+    out["leaky_future_close"] = out["close"].shift(-1)
+    return out
+
+
+def leaky_negative_control_centered_rolling(df: pd.DataFrame) -> pd.DataFrame:
+    """Deliberately leaky feature using rolling(center=True) (negative control)."""
+    out = df.copy()
+    out["leaky_centered_ma"] = out["close"].rolling(window=5, center=True, min_periods=1).mean()
+    return out
+
+
+def leaky_negative_control_full_sample_zscore(df: pd.DataFrame) -> pd.DataFrame:
+    """Deliberately leaky feature normalizing by full-sample mean/std (negative control)."""
+    out = df.copy()
+    mu = float(out["close"].mean())
+    sigma = float(out["close"].std(ddof=0)) or 1.0
+    out["leaky_full_zscore"] = (out["close"] - mu) / sigma
+    return out

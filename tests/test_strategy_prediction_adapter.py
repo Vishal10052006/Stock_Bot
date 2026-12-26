@@ -64,3 +64,51 @@ def test_ab26_model_prediction_does_not_force_trade() -> None:
     )
 
     assert decision.direction is StrategyDirection.NO_TRADE
+
+
+def test_economic_edge_evaluator_rejects_sub_friction_opportunity() -> None:
+    """When predicted return is less than 14 bps friction, trade is rejected."""
+    from trading.strategy.economic_edge import EconomicEdgeConfig, EconomicEdgeEvaluator
+    from trading.strategy.models import NoTradeReason, StrategyConfig
+
+    evaluator = EconomicEdgeEvaluator(
+        EconomicEdgeConfig(slippage_bps_per_side=5.0, min_edge_margin_bps=2.0)
+    )
+
+    # Expected return is +5 bps, but total friction is 14 bps -> net expectancy is -9 bps
+    decision = strategy_from_prediction(
+        _prediction(),
+        decision_features=_decision_features(),
+        regime="TREND_UP",
+        regime_probability=0.82,
+        config=StrategyConfig(),
+        expected_return=0.0005,  # 5 bps
+        economic_evaluator=evaluator,
+    )
+
+    assert decision.direction is StrategyDirection.NO_TRADE
+    assert decision.primary_reason is NoTradeReason.EXPECTED_VALUE_BELOW_THRESHOLD
+    assert "Economic edge hurdle rejected" in decision.rationale
+
+
+def test_economic_edge_evaluator_approves_sufficient_edge() -> None:
+    """When predicted return comfortably exceeds 14 bps friction, trade is approved."""
+    from trading.strategy.economic_edge import EconomicEdgeConfig, EconomicEdgeEvaluator
+    from trading.strategy.models import StrategyConfig
+
+    evaluator = EconomicEdgeEvaluator(
+        EconomicEdgeConfig(slippage_bps_per_side=5.0, min_edge_margin_bps=2.0)
+    )
+
+    # Expected return is +35 bps, friction is 14 bps -> net expectancy is +21 bps
+    decision = strategy_from_prediction(
+        _prediction(),
+        decision_features=_decision_features(),
+        regime="TREND_UP",
+        regime_probability=0.82,
+        config=StrategyConfig(),
+        expected_return=0.0035,  # 35 bps
+        economic_evaluator=evaluator,
+    )
+
+    assert decision.direction is StrategyDirection.LONG

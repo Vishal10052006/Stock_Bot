@@ -3,24 +3,35 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
+
+import pandas as pd
 
 from experiments.definition import ExperimentDefinition
 from experiments.record import ExperimentRecord
 from experiments.runner import ExperimentExecution, ExperimentRunner
-from learning.models import LearningExperience
+from learning.models import LearningExperience, LearningPattern, ErrorClass
 from trading.strategy.models import BaselineStrategyConfig, StrategyConfig
 
+from .evaluator import CandidateEvaluator
 from .models import (
     ALLOWED_CHANGE_FIELDS,
+    CandidateChangeField,
+    CandidateComparisonReport,
+    CandidateEvaluationSpec,
     CandidateExperimentBinding,
     CandidateExperimentExecution,
     CandidateImprovementProposal,
     CandidateStatus,
     CandidateValidation,
+    validate_parameter_bounds,
 )
+from .ranking import CandidateRanker, CandidateRankingReport
+from .store import CandidateImprovementStore
+from .telemetry import CandidateTelemetryEmitter
 
 
 class CandidateImprovementEngine:
@@ -39,9 +50,25 @@ class CandidateImprovementEngine:
         parameter_changes: Mapping[str, object],
         experiment_definition: ExperimentDefinition,
         candidate_id: str,
+        parent_version: str = "STRAT-v1.0",
+        dataset_version: str = "",
+        feature_version: str = "",
+        model_version: str = "",
+        strategy_version: str = "",
+        causal_cutoff: str = "",
+        source_evidence_ids: tuple[str, ...] = (),
+        created_at: str | None = None,
+        expected_benefit: str = "",
+        failure_conditions: tuple[str, ...] | None = None,
+        acceptance_criteria: tuple[str, ...] = (),
+        hypothesis: str | None = None,
     ) -> CandidateImprovementProposal:
         if not isinstance(experience, LearningExperience):
             raise TypeError("experience must be a LearningExperience")
+        if experience.evidence_count < 1:
+            raise ValueError("experience must contain at least 1 evidence count")
+        if not experience.source_trade_ids:
+            raise ValueError("experience must contain non-empty source_trade_ids")
         if not isinstance(experiment_definition, ExperimentDefinition):
             raise TypeError("experiment_definition must be an ExperimentDefinition")
         if not isinstance(baseline_strategy_fingerprint, str) or not baseline_strategy_fingerprint.strip():
@@ -55,8 +82,7 @@ class CandidateImprovementEngine:
 
         normalized = []
         for key, value in sorted(parameter_changes.items()):
-            if key not in ALLOWED_CHANGE_FIELDS:
-                raise ValueError(f"forbidden candidate change field: {key}")
+            validate_parameter_bounds(key, value)
             normalized.append((key, self._serialize_value(value)))
 
         allowed_by_experiment = set(experiment_definition.allowed_change)
@@ -78,16 +104,52 @@ class CandidateImprovementEngine:
         expected_experiment = experiment_definition.fingerprint()
         learning_fingerprint = self._learning_fingerprint(experience)
 
-        hypothesis = (
-            f"Test whether changing {', '.join(key for key, _ in normalized)} "
-            f"reduces the observed {experience.pattern.value} condition without "
-            "degrading the frozen baseline under the defined experiment."
+        resolved_hypothesis = (
+            hypothesis.strip()
+            if (hypothesis is not None and hypothesis.strip())
+            else (
+                f"Test whether changing {', '.join(key for key, _ in normalized)} "
+                f"reduces the observed {experience.pattern.value} condition without "
+                "degrading the frozen baseline under the defined experiment."
+            )
         )
+
+        resolved_expected_benefit = (
+            expected_benefit.strip()
+            if expected_benefit.strip()
+            else f"Reduces {experience.pattern.value} losses while maintaining baseline risk-adjusted returns."
+        )
+
+        if failure_conditions is not None and len(failure_conditions) == 0:
+            raise ValueError("hypothesis must be falsifiable with at least one testable failure condition")
+
+        resolved_failure_conditions = (
+            tuple(failure_conditions)
+            if failure_conditions is not None
+            else (
+                "Candidate OOS net PnL is inferior to frozen baseline",
+                "Maximum drawdown exceeds degradation tolerance",
+                "Chronological walk-forward consistency falls below threshold",
+            )
+        )
+
+        resolved_acceptance_criteria = (
+            tuple(acceptance_criteria)
+            if acceptance_criteria
+            else (
+                "OOS net PnL > baseline net PnL after realistic transaction costs",
+                "OOS max drawdown <= baseline max drawdown + tolerance",
+                "Sample size >= minimum trades",
+            )
+        )
+
+        dataset_ver = dataset_version or getattr(experiment_definition, "dataset_version", "")
+        code_ver = getattr(experiment_definition, "code_version", "")
 
         return CandidateImprovementProposal(
             candidate_id=candidate_id.strip(),
             status=CandidateStatus.PROPOSED,
-            hypothesis=hypothesis,
+            hypothesis=resolved_hypothesis,
             rationale=experience.rationale,
             source_learning_fingerprint=learning_fingerprint,
             source_trade_ids=experience.source_trade_ids,
@@ -96,7 +158,306 @@ class CandidateImprovementEngine:
             experiment_definition_fingerprint=expected_experiment,
             evidence_confidence=experience.confidence,
             evidence_count=experience.evidence_count,
+            parent_version=parent_version,
+            dataset_version=dataset_ver,
+            feature_version=feature_version,
+            model_version=model_version,
+            strategy_version=strategy_version,
+            experiment_id=experiment_definition.experiment_id,
+            created_at=created_at or "",
+            causal_cutoff=causal_cutoff,
+            source_evidence_ids=source_evidence_ids,
+            expected_benefit=resolved_expected_benefit,
+            failure_conditions=resolved_failure_conditions,
+            acceptance_criteria=resolved_acceptance_criteria,
         )
+
+    def propose_candidate_from_strategy_hypothesis(
+        self,
+        strategy_hypothesis: Any,
+        experience: LearningExperience,
+        parameter_changes: Mapping[str, object],
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        baseline_strategy_fingerprint: str = "",
+        parent_version: str = "STRAT-v1.0",
+        dataset_version: str = "",
+        feature_version: str = "",
+        model_version: str = "",
+        strategy_version: str = "",
+        causal_cutoff: str = "",
+        created_at: str | None = None,
+        allow_rejected_evidence: bool = False,
+    ) -> CandidateImprovementProposal:
+        """Create a CandidateImprovementProposal directly bounded to a verified StrategyHypothesis (C02)."""
+        # 1. Enforce hypothesis lifecycle status governance
+        if hasattr(strategy_hypothesis, "status"):
+            raw_status = strategy_hypothesis.status
+            status_val = raw_status.value if hasattr(raw_status, "value") else str(raw_status)
+            if status_val not in ("VALIDATED", "BACKTESTED"):
+                raise ValueError(
+                    f"strategy_hypothesis must be in VALIDATED or BACKTESTED state, got '{status_val}'"
+                )
+
+        # 2. Reject hypotheses containing unresolved or rejected/leaked evidence
+        rejected = getattr(strategy_hypothesis, "rejected_evidence", ())
+        if rejected and not allow_rejected_evidence:
+            reasons = [r.get("reason", str(r)) for r in rejected] if isinstance(rejected[0], dict) else list(rejected)
+            raise ValueError(f"cannot propose candidate from strategy_hypothesis with rejected/leaked evidence: {reasons}")
+
+        # 3. Require measurable invalidation criteria
+        inval_criteria = getattr(strategy_hypothesis, "invalidation_criteria", ())
+        if not inval_criteria:
+            raise ValueError("strategy_hypothesis must contain at least one measurable invalidation criterion")
+
+        hypo_statement = getattr(strategy_hypothesis, "hypothesis_statement", str(strategy_hypothesis))
+        hypo_edge = getattr(strategy_hypothesis, "expected_edge", "")
+        hypo_invalidation = tuple(
+            f"{c.metric} {c.operator} {c.threshold}"
+            for c in inval_criteria
+        )
+
+        raw_evidence_refs = getattr(strategy_hypothesis, "evidence_references", ())
+        eff_cutoff = causal_cutoff or getattr(strategy_hypothesis, "decision_timestamp", "") or ""
+
+        # 4. Point-in-time causal cutoff validation against evidence timestamps
+        if eff_cutoff and raw_evidence_refs:
+            cutoff_dt = pd.to_datetime(eff_cutoff, utc=True)
+            for e in raw_evidence_refs:
+                avail_str = getattr(e, "available_at", None)
+                if avail_str:
+                    avail_dt = pd.to_datetime(avail_str, utc=True)
+                    if avail_dt > cutoff_dt:
+                        raise ValueError(
+                            f"evidence '{getattr(e, 'evidence_id', '')}' available_at ({avail_str}) "
+                            f"postdates causal_cutoff ({eff_cutoff}) (look-ahead leakage)"
+                        )
+
+        # 5. Cryptographic hypothesis & evidence identity binding
+        ev_ids: list[str] = [getattr(e, "evidence_id", str(e)) for e in raw_evidence_refs]
+        hypo_id = getattr(strategy_hypothesis, "hypothesis_id", "")
+        hypo_fp = strategy_hypothesis.fingerprint() if hasattr(strategy_hypothesis, "fingerprint") else ""
+        if hypo_id:
+            ev_ids.append(f"hypothesis:{hypo_id}")
+        if hypo_fp:
+            ev_ids.append(f"hypo_fp:{hypo_fp}")
+        ev_refs = tuple(ev_ids)
+
+        eff_baseline_fp = baseline_strategy_fingerprint or "BASELINE_MOMENTUM_FROZEN_V1"
+
+        return self.propose(
+            experience=experience,
+            baseline_strategy_fingerprint=eff_baseline_fp,
+            parameter_changes=parameter_changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_version,
+            dataset_version=dataset_version or getattr(strategy_hypothesis, "dataset_version", ""),
+            feature_version=feature_version,
+            model_version=model_version,
+            strategy_version=strategy_version,
+            causal_cutoff=eff_cutoff,
+            source_evidence_ids=ev_refs,
+            created_at=created_at,
+            expected_benefit=hypo_edge,
+            failure_conditions=hypo_invalidation,
+            hypothesis=hypo_statement,
+        )
+
+    def propose_from_error_analysis(
+        self,
+        finding: Any,
+        *,
+        baseline_strategy: StrategyConfig,
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        parameter_changes: Mapping[str, object] | None = None,
+        causal_cutoff: str = "",
+        parent_version: str | None = None,
+    ) -> CandidateImprovementProposal:
+        """Create a candidate proposal from Phase 17 error analysis evidence."""
+        pattern_type = getattr(finding, "pattern_type", None)
+        pattern_val = getattr(pattern_type, "value", str(pattern_type or "UNKNOWN"))
+        source_trades = tuple(getattr(finding, "source_trade_ids", ()))
+        if not source_trades:
+            raise ValueError("finding must contain non-empty source_trade_ids")
+
+        finding_ts = getattr(finding, "created_at", None) or getattr(finding, "timestamp", None)
+        if causal_cutoff and finding_ts and str(finding_ts) > str(causal_cutoff):
+            raise ValueError("finding timestamp postdates causal_cutoff (look-ahead violation)")
+
+        detail = getattr(finding, "detail", "Phase 17 error analysis finding")
+        conditions = tuple(getattr(finding, "conditions", ()))
+        ev_count = int(getattr(finding, "evidence_count", len(source_trades)))
+        pop_count = int(getattr(finding, "population_count", ev_count))
+        occ_rate = float(getattr(finding, "occurrence_rate", 1.0))
+        avg_pnl = float(getattr(finding, "average_net_pnl", 0.0))
+        tot_pnl = float(getattr(finding, "total_net_pnl", 0.0))
+
+        # Map finding pattern type to LearningPattern enum if possible
+        try:
+            lp = LearningPattern(pattern_val)
+        except Exception:
+            lp = LearningPattern.LOSS
+
+        experience = LearningExperience(
+            pattern=lp,
+            error_class=ErrorClass.CONTEXT_LOSS_CLUSTER,
+            evidence_count=ev_count,
+            population_count=pop_count,
+            occurrence_rate=occ_rate,
+            confidence=round(min(1.0, max(0.1, occ_rate)), 4),
+            average_reward=avg_pnl,
+            total_reward=tot_pnl,
+            source_trade_ids=source_trades,
+            rationale=f"Phase 17 error finding {pattern_val}: {detail}",
+            conditions=conditions,
+            average_net_pnl=avg_pnl,
+            total_net_pnl=tot_pnl,
+            detail=detail,
+        )
+
+        changes = parameter_changes
+        if changes is None:
+            # Deterministic parameter adaptation based on observed failure pattern
+            allowed = set(experiment_definition.allowed_change)
+            if "baseline.minimum_rvol" in allowed:
+                changes = {"baseline.minimum_rvol": round(baseline_strategy.baseline.minimum_rvol + 0.15, 2)}
+            elif "baseline.minimum_regime_probability" in allowed:
+                changes = {"baseline.minimum_regime_probability": round(min(0.95, baseline_strategy.baseline.minimum_regime_probability + 0.10), 2)}
+            elif "prediction_min_probability" in allowed:
+                changes = {"prediction_min_probability": round(min(0.95, baseline_strategy.prediction_min_probability + 0.05), 2)}
+            elif "max_cost_fraction" in allowed:
+                changes = {"max_cost_fraction": round(max(0.0001, baseline_strategy.max_cost_fraction * 0.8), 5)}
+            else:
+                raise ValueError("cannot deduce candidate parameter changes from experiment definition")
+
+        baseline_fp = self.strategy_config_fingerprint(baseline_strategy)
+        parent_ver = parent_version or baseline_strategy.strategy_version
+
+        return self.propose(
+            experience,
+            baseline_strategy_fingerprint=baseline_fp,
+            parameter_changes=changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_ver,
+            causal_cutoff=causal_cutoff,
+            strategy_version=baseline_strategy.strategy_version,
+            source_evidence_ids=(f"finding_{pattern_val}",),
+        )
+
+    def propose_from_learning_evidence(
+        self,
+        evidence: Any,
+        *,
+        baseline_strategy: StrategyConfig,
+        experiment_definition: ExperimentDefinition,
+        candidate_id: str,
+        parameter_changes: Mapping[str, object],
+        causal_cutoff: str = "",
+        parent_version: str | None = None,
+    ) -> CandidateImprovementProposal:
+        """Create a candidate proposal from Phase 18 learning evidence."""
+        pattern = str(getattr(evidence, "pattern", "UNKNOWN"))
+        source_trades = tuple(getattr(evidence, "source_trade_ids", ()))
+        if not source_trades:
+            raise ValueError("evidence must contain non-empty source_trade_ids")
+        ev_count = int(getattr(evidence, "evidence_count", len(source_trades) or 0))
+        if ev_count < 1:
+            raise ValueError("evidence must contain at least 1 evidence count")
+
+        ev_ts = getattr(evidence, "created_at", None) or getattr(evidence, "timestamp", None)
+        if causal_cutoff and ev_ts and str(ev_ts) > str(causal_cutoff):
+            raise ValueError("evidence timestamp postdates causal_cutoff (look-ahead violation)")
+
+        ev_id = str(getattr(evidence, "evidence_id", "EV-UNKNOWN"))
+        confidence = float(getattr(evidence, "confidence", 0.5))
+        rationale = str(getattr(evidence, "rationale", "Phase 18 learning evidence"))
+
+        try:
+            lp = LearningPattern(pattern)
+        except Exception:
+            lp = LearningPattern.LOSS
+
+        pop_count = max(ev_count, int(getattr(evidence, "population_count", ev_count)))
+        experience = LearningExperience(
+            pattern=lp,
+            error_class=ErrorClass.CONTEXT_LOSS_CLUSTER,
+            evidence_count=ev_count,
+            population_count=pop_count,
+            confidence=confidence,
+            source_trade_ids=source_trades,
+            rationale=rationale,
+        )
+
+        baseline_fp = self.strategy_config_fingerprint(baseline_strategy)
+        parent_ver = parent_version or baseline_strategy.strategy_version
+
+        return self.propose(
+            experience,
+            baseline_strategy_fingerprint=baseline_fp,
+            parameter_changes=parameter_changes,
+            experiment_definition=experiment_definition,
+            candidate_id=candidate_id,
+            parent_version=parent_ver,
+            causal_cutoff=causal_cutoff,
+            strategy_version=baseline_strategy.strategy_version,
+            source_evidence_ids=(ev_id,),
+        )
+
+    def evaluate_proposal(
+        self,
+        candidate: CandidateImprovementProposal,
+        baseline_config: StrategyConfig,
+        dataset: pd.DataFrame,
+        *,
+        feature_columns: tuple[str, ...] = (),
+        evaluator: CandidateEvaluator | None = None,
+        store: CandidateImprovementStore | None = None,
+        custom_backtest_fn: Callable[[StrategyConfig, pd.DataFrame], Sequence[Mapping[str, Any]]] | None = None,
+    ) -> tuple[CandidateImprovementProposal, CandidateComparisonReport]:
+        """Perform comparative evaluation between candidate and baseline.
+
+        Updates candidate status to ELIGIBLE_FOR_REVIEW, REJECTED, or BLOCKED.
+        Never promotes or mutates the production strategy.
+        """
+        if candidate.status is not CandidateStatus.PROPOSED:
+            raise ValueError(f"candidate must be in PROPOSED state to evaluate (got {candidate.status.value})")
+
+        actual_baseline_fp = self.strategy_config_fingerprint(baseline_config)
+        if candidate.baseline_strategy_fingerprint != actual_baseline_fp:
+            raise ValueError("candidate baseline fingerprint does not match provided baseline_config")
+
+        research_config = self.materialize_strategy_config(candidate, baseline_config)
+        ev = evaluator or CandidateEvaluator()
+
+        report = ev.evaluate(
+            candidate,
+            baseline_config,
+            research_config,
+            dataset,
+            feature_columns=feature_columns,
+            custom_backtest_fn=custom_backtest_fn,
+        )
+
+        updated_candidate = candidate.with_status(
+            report.decision,
+            rejection_reasons=report.rejection_reasons,
+            validation_fingerprints=(report.fingerprint,),
+        )
+
+        if store is not None:
+            store.save_proposal(candidate)
+            store.save_evaluation(report)
+            store.update_proposal_status(
+                candidate.candidate_id,
+                report.decision,
+                rejection_reasons=report.rejection_reasons,
+                validation_fingerprints=(report.fingerprint,),
+            )
+
+        return updated_candidate, report
 
     @staticmethod
     def bind_to_experiment(
@@ -312,6 +673,39 @@ class CandidateImprovementEngine:
         return hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
+
+
+    @staticmethod
+    def rank_candidates(
+        reports: Sequence[CandidateComparisonReport],
+        *,
+        baseline_report: CandidateComparisonReport | None = None,
+        created_at: str = "",
+    ) -> CandidateRankingReport:
+        """Rank multiple evaluated candidates against the authoritative frozen baseline."""
+        ranker = CandidateRanker()
+        return ranker.rank(reports, baseline_report=baseline_report, created_at=created_at)
+
+    @staticmethod
+    def emit_monitoring_telemetry(
+        report: CandidateComparisonReport,
+        *,
+        pipeline: Any | None = None,
+    ) -> Any:
+        """Emit candidate validation metrics to operational monitoring telemetry."""
+        return CandidateTelemetryEmitter.emit_monitoring_telemetry(report, pipeline=pipeline)
+
+    @staticmethod
+    def emit_learning_feedback(
+        candidate: CandidateImprovementProposal,
+        report: CandidateComparisonReport,
+        *,
+        learning_store: Any | None = None,
+    ) -> Any:
+        """Emit failed candidate evidence back into the self-learning engine."""
+        return CandidateTelemetryEmitter.emit_learning_feedback(
+            candidate, report, learning_store=learning_store
+        )
 
 
 __all__ = ["CandidateImprovementEngine"]

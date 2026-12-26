@@ -1,0 +1,11 @@
+benchmark_id,execution_convention,gross_return_pct,transaction_cost_bps,net_return_pct,alpha_vs_nifty_bps,alpha_vs_universe_bps,methodology_description
+Candidate_1_Ridge_Top2_NextOpen,NEXT_OPEN_PRIMARY,8.6641,33.4134,8.33,195.82,300.04,Candidate 1 (SBIN + AXISBANK) Next-Open Primary Execution
+Candidate_1_Top2_C5_Filtered_NextOpen,NEXT_OPEN_PRIMARY,8.8296,33.4254,8.4953,212.35,316.57,Candidate 1 + C5 Filter (100% SBIN) Next-Open Primary Execution
+Equal_Weight_Universe_NextOpen,NEXT_OPEN_PRIMARY,5.6507,33.0539,5.3296,-104.22,0.0,10-Stock Equal Weight Universe Next-Open Primary Execution
+NIFTY_50_Index_NextOpen,NEXT_OPEN_PRIMARY,6.3718,0.0,6.3718,0.0,104.22,NIFTY 50 Broad Market Index Next-Open Execution
+Random_Top2_NextOpen,NEXT_OPEN_PRIMARY,4.6391,32.7862,4.318,-205.38,-101.16,Random Pair Benchmark (BHARTIARTL + LT) Next-Open
+Passive_Cash_NoTrade,PASSIVE_CASH,0.0,0.0,0.0,-637.18,-532.96,100% Cash Balance (Zero Trading)
+Candidate_1_Ridge_Top2_SameClose,SAME_CLOSE_REFERENCE,8.8927,33.4506,8.5582,249.29,350.13,Candidate 1 (SBIN + AXISBANK) Same-Close Reference Standard
+Candidate_1_Top2_C5_Filtered_SameClose,SAME_CLOSE_REFERENCE,9.3733,33.5077,9.0382,297.29,398.13,Candidate 1 + C5 Filter (100% SBIN) Same-Close Reference Standard
+Equal_Weight_Universe_SameClose,SAME_CLOSE_REFERENCE,5.3779,33.0286,5.0569,-100.84,0.0,10-Stock Equal Weight Universe Same-Close Reference
+NIFTY_50_Index_SameClose,SAME_CLOSE_REFERENCE,6.0653,0.0,6.0653,0.0,100.84,NIFTY 50 Broad Market Index Same-Close Reference

@@ -1,0 +1,2 @@
+# Optional research-only dependencies (not required for production/core tests).
+vectorbt==1.2.2

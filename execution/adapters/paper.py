@@ -31,6 +31,8 @@ class PaperAdapterConfig:
     slippage_bps: float = 5.0
     fee_bps: float = 2.0
     partial_fill_ratio: float = 1.0
+    entry_order_style: str = "TAKER_MARKET"  # "TAKER_MARKET" or "PASSIVE_LIMIT_MICROPRICE"
+    passive_fill_timeout_sec: float = 5.0
 
     def __post_init__(self) -> None:
         if (
@@ -42,6 +44,55 @@ class PaperAdapterConfig:
             raise ValueError("slippage_bps and fee_bps must be finite and non-negative")
         if not 0.0 < self.partial_fill_ratio <= 1.0:
             raise ValueError("partial_fill_ratio must be in (0, 1]")
+        if self.entry_order_style not in {"TAKER_MARKET", "PASSIVE_LIMIT_MICROPRICE"}:
+            raise ValueError("entry_order_style must be TAKER_MARKET or PASSIVE_LIMIT_MICROPRICE")
+
+
+@dataclass
+class ExecutionStyleStats:
+    """Tracks fill rate, post-fill markout (10s/60s), and net slippage bps by order style."""
+
+    style: str
+    submitted: int = 0
+    filled: int = 0
+    slippage_bps_list: list[float] = None  # type: ignore[assignment]
+    markout_10s_bps_list: list[float] = None  # type: ignore[assignment]
+    markout_60s_bps_list: list[float] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.slippage_bps_list is None:
+            self.slippage_bps_list = []
+        if self.markout_10s_bps_list is None:
+            self.markout_10s_bps_list = []
+        if self.markout_60s_bps_list is None:
+            self.markout_60s_bps_list = []
+
+    @property
+    def fill_rate(self) -> float:
+        return (self.filled / self.submitted) if self.submitted > 0 else 0.0
+
+    @property
+    def avg_net_slippage_bps(self) -> float:
+        return (sum(self.slippage_bps_list) / len(self.slippage_bps_list)) if self.slippage_bps_list else 0.0
+
+    @property
+    def avg_markout_10s_bps(self) -> float:
+        return (sum(self.markout_10s_bps_list) / len(self.markout_10s_bps_list)) if self.markout_10s_bps_list else 0.0
+
+    @property
+    def avg_markout_60s_bps(self) -> float:
+        return (sum(self.markout_60s_bps_list) / len(self.markout_60s_bps_list)) if self.markout_60s_bps_list else 0.0
+
+    def to_dict(self) -> dict[str, float | int | str]:
+        return {
+            "style": self.style,
+            "submitted": self.submitted,
+            "filled": self.filled,
+            "fill_rate": round(self.fill_rate, 4),
+            "avg_net_slippage_bps": round(self.avg_net_slippage_bps, 3),
+            "avg_markout_10s_bps": round(self.avg_markout_10s_bps, 3),
+            "avg_markout_60s_bps": round(self.avg_markout_60s_bps, 3),
+        }
 
 
 class PaperBrokerAdapter:
@@ -59,6 +110,107 @@ class PaperBrokerAdapter:
         self._requests: dict[str, OrderRequest] = {}
         self._positions: dict[str, PositionSnapshot] = {}
         self._sequence = 0
+        self.benchmark_stats: dict[str, ExecutionStyleStats] = {
+            "TAKER_MARKET": ExecutionStyleStats("TAKER_MARKET"),
+            "PASSIVE_LIMIT_MICROPRICE": ExecutionStyleStats("PASSIVE_LIMIT_MICROPRICE"),
+        }
+
+    def simulate_passive_limit_entry(
+        self,
+        order: OrderRequest,
+        *,
+        microprice: float,
+        future_prices_and_volumes: list[tuple[float, float]] | None = None,
+        queue_ahead_qty: float = 0.0,
+        tick_size: float = 0.05,
+        adverse_selection_bps: float = 0.0,
+    ) -> OrderSnapshot:
+        """Simulate a PASSIVE_LIMIT_MICROPRICE entry with strict cross-through rule & timeout.
+
+        A passive BUY limit at ``P_lim`` ONLY fills if subsequent price strictly crosses
+        below ``P_lim - tick_size`` (never touch-only fill). Vice versa for SELL.
+        """
+        stats = self.benchmark_stats["PASSIVE_LIMIT_MICROPRICE"]
+        stats.submitted += 1
+        limit_px = float(order.limit_price) if order.limit_price is not None else float(microprice)
+        tick = max(0.0, float(tick_size))
+        filled_px: float | None = None
+        for px, _vol in (future_prices_and_volumes or ()):
+            if order.side is OrderSide.BUY:
+                if px <= limit_px - tick and (tick > 0 or px < limit_px):
+                    filled_px = limit_px * (1.0 + max(0.0, float(adverse_selection_bps)) / 10_000.0)
+                    break
+            else:
+                if px >= limit_px + tick and (tick > 0 or px > limit_px):
+                    filled_px = limit_px * (1.0 - max(0.0, float(adverse_selection_bps)) / 10_000.0)
+                    break
+
+        self._sequence += 1
+        if filled_px is None:
+            snapshot = OrderSnapshot(
+                broker_order_id=f"PAPER-{self._sequence:08d}",
+                client_order_id=order.client_order_id,
+                status=OrderStatus.EXPIRED,
+                requested_quantity=order.quantity,
+                filled_quantity=0.0,
+                average_fill_price=None,
+                reason=f"Passive limit expired after {self.config.passive_fill_timeout_sec}s.",
+                updated_at=self._now(),
+                fills=(),
+            )
+            self._orders[order.client_order_id] = snapshot
+            self._requests[order.client_order_id] = order
+            return snapshot
+
+        fee = filled_px * order.quantity * self.config.fee_bps / 10_000.0
+        fill = Fill(
+            fill_id=f"PF-{self._sequence:08d}",
+            client_order_id=order.client_order_id,
+            quantity=order.quantity,
+            price=filled_px,
+            fee=fee,
+            timestamp=self._now(),
+        )
+        stats.filled += 1
+        slip_bps = (
+            ((filled_px - microprice) / max(microprice, 1e-8)) * 10000.0
+            if order.side is OrderSide.BUY
+            else ((microprice - filled_px) / max(microprice, 1e-8)) * 10000.0
+        )
+        stats.slippage_bps_list.append(slip_bps)
+        snapshot = OrderSnapshot(
+            broker_order_id=f"PAPER-{self._sequence:08d}",
+            client_order_id=order.client_order_id,
+            status=OrderStatus.FILLED,
+            requested_quantity=order.quantity,
+            filled_quantity=order.quantity,
+            average_fill_price=filled_px,
+            reason="Passive limit microprice fill.",
+            updated_at=fill.timestamp,
+            fills=(fill,),
+        )
+        self._orders[order.client_order_id] = snapshot
+        self._requests[order.client_order_id] = order
+        self._apply_fill(order, fill)
+        return snapshot
+
+    def record_post_fill_markout(
+        self,
+        *,
+        style: str,
+        side: OrderSide,
+        fill_price: float,
+        price_10s: float | None = None,
+        price_60s: float | None = None,
+    ) -> None:
+        stats = self.benchmark_stats.get(style)
+        if stats is None or fill_price <= 0:
+            return
+        sign = 1.0 if side is OrderSide.BUY else -1.0
+        if price_10s is not None and price_10s > 0:
+            stats.markout_10s_bps_list.append(sign * ((price_10s - fill_price) / fill_price) * 10000.0)
+        if price_60s is not None and price_60s > 0:
+            stats.markout_60s_bps_list.append(sign * ((price_60s - fill_price) / fill_price) * 10000.0)
 
     def _now(self) -> pd.Timestamp:
         return pd.Timestamp(datetime.now(timezone.utc))
@@ -122,6 +274,10 @@ class PaperBrokerAdapter:
         self._orders[order.client_order_id] = snapshot
         self._requests[order.client_order_id] = order
         self._apply_fill(order, fill)
+        taker_stats = self.benchmark_stats["TAKER_MARKET"]
+        taker_stats.submitted += 1
+        taker_stats.filled += 1
+        taker_stats.slippage_bps_list.append(float(self.config.slippage_bps))
         return snapshot
 
     def fill_remaining(self, client_order_id: str, *, after_cancel: bool = False) -> OrderSnapshot:
@@ -259,4 +415,4 @@ class PaperBrokerAdapter:
 
 
 
-__all__ = ["PaperAdapterConfig", "PaperBrokerAdapter"]
+__all__ = ["ExecutionStyleStats", "PaperAdapterConfig", "PaperBrokerAdapter"]

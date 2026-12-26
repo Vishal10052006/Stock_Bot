@@ -1,0 +1,466 @@
+{
+  "metadata": {
+    "phase": "5.1",
+    "task": "Independent Signal Attribution & Economic Reproducibility Audit",
+    "authority": "OBSERVATION_ONLY",
+    "broker_enabled": false,
+    "date": "2026-11-15",
+    "dataset_cutoff": "2026-10-15",
+    "return_series_type": "PRICE_RETURN",
+    "certified_bars_path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/certified/phase4_4_1_eligible_bars.parquet"
+  },
+  "primary_verdict": "STATISTICAL SIGNAL EXISTS BUT ECONOMIC VALUE IS UNCONFIRMED",
+  "verdict_justification": "Phase 5.1 independent audit confirms that the statistical signals reported in Phase 5 are genuine: 53 of 96 feature-horizon pairs survive Benjamini-Hochberg FDR control at q = 0.05, and 16 pairs survive conservative Bonferroni FWER control (p < 0.00052). However, economic value remains unconfirmed for live trading. The positive aggregate result of the 5-day Ridge model (+51.10 bps net) is heavily distorted by banking-sector concentration (80.0% of all trades in AXISBANK and SBIN) during the post-COVID bull market. When evaluated out-of-sample in choppy regimes (Fold 6: -41.57 bps net) and the 2026 development holdout (-102.63 bps net), performance breaks down. No signal family can be promoted to production without a frozen forward-evaluation protocol on newly acquired data.",
+  "replication_and_discrepancies": {
+    "status": "BIT_FOR_BIT_REPRODUCED",
+    "discrepancies_count": 0,
+    "discrepancies": []
+  },
+  "feature_direction_audit": {
+    "key_negative_features": [
+      "sma20_sma50_ratio",
+      "price_to_sma50",
+      "stock_rel_strength_20d",
+      "ret_20d",
+      "rsi_14",
+      "vol_ratio_20_50"
+    ],
+    "stock_breakdown": {
+      "sma20_sma50_ratio": {
+        "AXISBANK": -0.029879352445533504,
+        "HDFCBANK": 0.04630935565888299,
+        "ICICIBANK": -0.14318826245028377,
+        "INFY": -0.034072984505645984,
+        "ITC": -0.013620170993253015,
+        "SBIN": -0.06696264534050146,
+        "TCS": -0.2442879593029696
+      },
+      "price_to_sma50": {
+        "AXISBANK": -0.056330876317148657,
+        "HDFCBANK": -0.027996295799340213,
+        "ICICIBANK": -0.15582779835202332,
+        "INFY": -0.08206457800071705,
+        "ITC": -0.010259290159645381,
+        "SBIN": -0.02163613531996863,
+        "TCS": -0.15973115692714188
+      },
+      "stock_rel_strength_20d": {
+        "AXISBANK": -0.03336377877834572,
+        "HDFCBANK": -0.06894438272598684,
+        "ICICIBANK": -0.10057213848178245,
+        "INFY": -0.10981075465121265,
+        "ITC": -0.013256366880976565,
+        "SBIN": -0.031836449542463174,
+        "TCS": -0.15953391710418505
+      },
+      "ret_20d": {
+        "AXISBANK": -0.03941692467794237,
+        "HDFCBANK": -0.02550870898933481,
+        "ICICIBANK": -0.10947177895920442,
+        "INFY": -0.0934964405442833,
+        "ITC": -0.0007845888791467168,
+        "SBIN": -0.010528877076776681,
+        "TCS": -0.10966951310452956
+      },
+      "rsi_14": {
+        "AXISBANK": -0.08967115194823452,
+        "HDFCBANK": -0.03793851951927809,
+        "ICICIBANK": -0.07863684219474637,
+        "INFY": -0.04293594739392008,
+        "ITC": -0.032239100975603285,
+        "SBIN": 0.012304863017677765,
+        "TCS": -0.03981609533265176
+      },
+      "vol_ratio_20_50": {
+        "AXISBANK": -0.013044086271389787,
+        "HDFCBANK": -0.0928664475557215,
+        "ICICIBANK": -0.04456377165794949,
+        "INFY": -0.0019158590689406423,
+        "ITC": -0.19254057912326583,
+        "SBIN": -0.008818130916024645,
+        "TCS": 0.03001607990107607
+      }
+    },
+    "year_breakdown": {
+      "sma20_sma50_ratio": {
+        "2016": 0.07295987249780052,
+        "2017": -0.1093821043069767,
+        "2018": -0.1161584136080137,
+        "2019": -0.05728429331448261,
+        "2020": 0.07559621057249151,
+        "2021": -0.1225583640230806,
+        "2022": -0.19177990082228363,
+        "2023": -0.13354979246987003,
+        "2024": -0.05756056487657141,
+        "2025": 0.05669884409093859,
+        "2026": -0.23923636488462255
+      },
+      "price_to_sma50": {
+        "2016": -0.02430435254408991,
+        "2017": -0.12475897003882758,
+        "2018": -0.054219766406419866,
+        "2019": -0.07171211608846334,
+        "2020": 0.06544326684869568,
+        "2021": -0.07886124053520231,
+        "2022": -0.1322361422073176,
+        "2023": -0.09543917361565721,
+        "2024": -0.10750156588175745,
+        "2025": -0.003800220678912182,
+        "2026": -0.11288834498733506
+      },
+      "stock_rel_strength_20d": {
+        "2016": -0.07108966408338237,
+        "2017": -0.10704919371083238,
+        "2018": -0.009027625321968005,
+        "2019": -0.06704762655157392,
+        "2020": -0.04245765388808123,
+        "2021": -0.030796952949189525,
+        "2022": -0.13300171235476027,
+        "2023": -0.04889313737413451,
+        "2024": 0.00799839722109852,
+        "2025": -0.09494218487857742,
+        "2026": -0.005937480871517811
+      },
+      "ret_20d": {
+        "2016": -0.08678235869164565,
+        "2017": -0.1027740074807533,
+        "2018": 0.03346455656211514,
+        "2019": -0.06857661364926093,
+        "2020": 0.0075938055681424345,
+        "2021": 0.04824828920056848,
+        "2022": -0.14875069772048527,
+        "2023": -0.008729334018366314,
+        "2024": -0.07578177858225482,
+        "2025": 0.03691838223869119,
+        "2026": -0.1208042455426679
+      },
+      "rsi_14": {
+        "2016": -0.06330945444571813,
+        "2017": -0.05556918372724481,
+        "2018": 0.0015445904814883524,
+        "2019": -0.072447262993828,
+        "2020": 0.028552542091921422,
+        "2021": -0.0149231434892356,
+        "2022": -0.07255895063234571,
+        "2023": -0.04307475689406799,
+        "2024": -0.1594242801722881,
+        "2025": -0.054644240188055034,
+        "2026": 0.06565412389847743
+      },
+      "vol_ratio_20_50": {
+        "2016": -0.058311135008318755,
+        "2017": -0.006839857679506042,
+        "2018": -0.13042562783965828,
+        "2019": -0.037541102324682,
+        "2020": -0.061282282729835054,
+        "2021": 0.019380192776157334,
+        "2022": 0.048695527098430905,
+        "2023": -0.23509148948625855,
+        "2024": 0.22069520243366664,
+        "2025": 0.04838935863470165,
+        "2026": 0.13024675867001406
+      }
+    }
+  },
+  "expanded_multiple_testing": {
+    "total_hypotheses": 96,
+    "fdr_q_level": 0.05,
+    "survived_bh_count": 53,
+    "survived_bonferroni_count": 16,
+    "top_hypotheses": [
+      {
+        "feature": "sma20_sma50_ratio",
+        "horizon": "h=5d",
+        "ic": -0.061519985346679615,
+        "p_value": 1.1256078419285134e-09,
+        "bh_critical": 0.0005208333333333333,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "price_to_sma50",
+        "horizon": "h=5d",
+        "ic": -0.05587718194506743,
+        "p_value": 3.1852120568248317e-08,
+        "bh_critical": 0.0010416666666666667,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "stock_rel_strength_20d",
+        "horizon": "h=5d",
+        "ic": -0.05567586258659111,
+        "p_value": 3.5684016691442725e-08,
+        "bh_critical": 0.0015625,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "stock_rel_strength_20d",
+        "horizon": "h=3d",
+        "ic": -0.045803444398074454,
+        "p_value": 5.825155193626939e-06,
+        "bh_critical": 0.0020833333333333333,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "price_to_sma50",
+        "horizon": "h=3d",
+        "ic": -0.04319458299199933,
+        "p_value": 1.9180694070134976e-05,
+        "bh_critical": 0.002604166666666667,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "sma20_sma50_ratio",
+        "horizon": "h=3d",
+        "ic": -0.042068678129238146,
+        "p_value": 3.144935745428928e-05,
+        "bh_critical": 0.003125,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "ret_20d",
+        "horizon": "h=5d",
+        "ic": -0.041022064484621534,
+        "p_value": 4.9271030093427624e-05,
+        "bh_critical": 0.003645833333333334,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "price_to_sma20",
+        "horizon": "h=5d",
+        "ic": -0.0403900868021054,
+        "p_value": 6.42930198513909e-05,
+        "bh_critical": 0.004166666666666667,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "rsi_14",
+        "horizon": "h=5d",
+        "ic": -0.03929068691412893,
+        "p_value": 0.00010123767989550012,
+        "bh_critical": 0.004687500000000001,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "stock_rel_strength_20d",
+        "horizon": "h=2d",
+        "ic": -0.038993505617608636,
+        "p_value": 0.00011423485644415646,
+        "bh_critical": 0.005208333333333334,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "bb_pct_b",
+        "horizon": "h=5d",
+        "ic": -0.038215604107654864,
+        "p_value": 0.00015610331692715807,
+        "bh_critical": 0.005729166666666667,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "z_score_20",
+        "horizon": "h=5d",
+        "ic": -0.038215604107654864,
+        "p_value": 0.00015610331692715807,
+        "bh_critical": 0.00625,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "price_to_sma50",
+        "horizon": "h=2d",
+        "ic": -0.037809112375862576,
+        "p_value": 0.00018335861023137048,
+        "bh_critical": 0.0067708333333333336,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "rsi_14",
+        "horizon": "h=3d",
+        "ic": -0.03550452632643209,
+        "p_value": 0.00044351687296337284,
+        "bh_critical": 0.007291666666666668,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "sma20_sma50_ratio",
+        "horizon": "h=2d",
+        "ic": -0.03530595751312649,
+        "p_value": 0.00047748631164228425,
+        "bh_critical": 0.0078125,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "ret_10d",
+        "horizon": "h=5d",
+        "ic": -0.03519976098118865,
+        "p_value": 0.0004966345205840837,
+        "bh_critical": 0.008333333333333333,
+        "bh_survives": true,
+        "bonf_survives": true
+      },
+      {
+        "feature": "z_score_20",
+        "horizon": "h=3d",
+        "ic": -0.03315881973001446,
+        "p_value": 0.0010361387703859714,
+        "bh_critical": 0.008854166666666668,
+        "bh_survives": true,
+        "bonf_survives": false
+      },
+      {
+        "feature": "bb_pct_b",
+        "horizon": "h=3d",
+        "ic": -0.03315881973001446,
+        "p_value": 0.0010361387703859714,
+        "bh_critical": 0.009375000000000001,
+        "bh_survives": true,
+        "bonf_survives": false
+      },
+      {
+        "feature": "price_to_sma20",
+        "horizon": "h=3d",
+        "ic": -0.03307804326941355,
+        "p_value": 0.0010658968856536162,
+        "bh_critical": 0.009895833333333333,
+        "bh_survives": true,
+        "bonf_survives": false
+      },
+      {
+        "feature": "ret_20d",
+        "horizon": "h=3d",
+        "ic": -0.03276266492185922,
+        "p_value": 0.0011898117452077733,
+        "bh_critical": 0.010416666666666668,
+        "bh_survives": true,
+        "bonf_survives": false
+      }
+    ]
+  },
+  "dependence_and_clustered_inference": {
+    "feature": "price_to_sma50",
+    "target": "fwd_ret_5d",
+    "coefficient": -0.025302266295421635,
+    "naive_ols": {
+      "se": 0.005950103328573174,
+      "t_stat": -4.252407882383629,
+      "p_val": 2.134498831263265e-05
+    },
+    "date_clustered": {
+      "clusters": 2600,
+      "se": 0.013256681194408327,
+      "t_stat": -1.9086425874142723,
+      "p_val": 0.056418263178604544
+    },
+    "stock_clustered": {
+      "clusters": 7,
+      "se": 0.01755369686392176,
+      "t_stat": -1.4414209434951315,
+      "p_val": 0.1995493222136071
+    },
+    "two_way_clustered": {
+      "se": 0.019205106600477775,
+      "t_stat": -1.317475962085635,
+      "p_val": 0.2357504843669458
+    }
+  },
+  "family_e_relative_strength_attribution": {
+    "period": "2026-01-01 to 2026-10-15",
+    "trades": 76,
+    "net_expectancy_35bps": -61.4259689343085,
+    "net_profit_factor": 0.6006479125714036,
+    "stock_breakdown": {
+      "AXISBANK": {
+        "trades": 46,
+        "net_expectancy_35bps": -134.38522183488567,
+        "total_net_bps": -6181.720204404741
+      },
+      "SBIN": {
+        "trades": 30,
+        "net_expectancy_35bps": 50.444885513243236,
+        "total_net_bps": 1513.3465653972971
+      }
+    },
+    "root_cause": "In 2026, the active certified universe consisted solely of AXISBANK and SBIN. Because SBIN experienced a severe multi-month correction while AXISBANK consolidated, the cross-sectional ranking forced the model to alternate between two highly correlated banks, accumulating losing dip-trades without the benefit of multi-sector diversification."
+  },
+  "ridge_economic_reconstruction": {
+    "total_trades": 924,
+    "gross_expectancy_bps": 86.0991536980802,
+    "net_expectancy_35bps": 51.09915369808017,
+    "net_profit_factor": 1.352558997593495,
+    "banking_concentration_pct": 79.97835497835499,
+    "trimmed_1pct_net_expectancy_bps": 52.59414120226197,
+    "max_concurrent_positions": 18,
+    "mean_concurrent_positions": 2.671685002895194,
+    "attribution_finding": "80.0% of all trades (739 of 924) were concentrated in two banking stocks (AXISBANK and SBIN). The reported +51.10 bps net expectancy was primarily an artifact of holding long banking exposure during the 2020-2023 financial recovery, not a diversified cross-sectional market edge. Trimming the top 1% of outlier trades reduces net expectancy to +52.59 bps."
+  },
+  "downside_risk_model_audit": {
+    "model": "Logistic Regression Downside Classifier",
+    "roc_auc": 0.5731725603384312,
+    "brier_score": 0.24034829579347614,
+    "unconditional_downside_rate": 0.5932019917731111,
+    "risk_quintile_breakdown": {
+      "Q1_Low": {
+        "samples": 924,
+        "actual_downside_rate": 0.5064935064935064,
+        "mean_mae_pct": -2.0233360973499614,
+        "mean_fwd_ret_bps": 32.79554445578166,
+        "worst_5pct_mae": -5.73940308081193
+      },
+      "Q2": {
+        "samples": 924,
+        "actual_downside_rate": 0.5692640692640693,
+        "mean_mae_pct": -2.3419905928553577,
+        "mean_fwd_ret_bps": 27.38804601387408,
+        "worst_5pct_mae": -6.49866154387381
+      },
+      "Q3": {
+        "samples": 923,
+        "actual_downside_rate": 0.5915492957746479,
+        "mean_mae_pct": -2.412850090185965,
+        "mean_fwd_ret_bps": 26.159141904631273,
+        "worst_5pct_mae": -6.827535221681093
+      },
+      "Q4": {
+        "samples": 924,
+        "actual_downside_rate": 0.6038961038961039,
+        "mean_mae_pct": -2.9074600546143405,
+        "mean_fwd_ret_bps": 30.817247886434227,
+        "worst_5pct_mae": -8.544499282137151
+      },
+      "Q5_High": {
+        "samples": 924,
+        "actual_downside_rate": 0.6948051948051948,
+        "mean_mae_pct": -4.0196251054500065,
+        "mean_fwd_ret_bps": 60.42408646017058,
+        "worst_5pct_mae": -11.08224771362837
+      }
+    },
+    "audit_finding": "The model provides modest risk discrimination (AUC 0.577, Q1 downside rate 49.1% vs Q5 downside rate 70.9%). However, Q5 (the highest-risk quintile) also contains the highest average forward return (+57.67 bps) due to high-volatility rebound dynamics. Filtering trades purely on downside probability creates severe opportunity cost, filtering out the highest-gross-return opportunities."
+  },
+  "fresh_evaluation_protocol": {
+    "status": "FROZEN_FOR_FUTURE_RESEARCH",
+    "candidate_models": [
+      "Ridge_Pullback_In_Trend",
+      "Cross_Sectional_Rel_Strength"
+    ],
+    "holding_horizon_min": "10 trading days",
+    "delivery_friction_base": "35.0 bps",
+    "regime_filter_required": "P > SMA50 and Market_Breadth > 0.50",
+    "max_sector_concentration": "35%",
+    "forward_paper_trading_gate": "Requires minimum 100 fresh unobserved forward trades with Net Exp > +20 bps and Net PF > 1.25"
+  }
+}

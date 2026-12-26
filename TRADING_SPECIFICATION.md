@@ -642,3 +642,44 @@ production-safety requirements:
 These boundaries do not enable live trading. Broker connectivity and current
 exchange/broker/regulatory verification remain external prerequisites and must
 be supplied with current evidence before any live activation is considered.
+
+---
+
+## 31. Controlled Specification Revision — v1.1
+
+- **Previous version:** 1.0 (FROZEN)
+- **Revised version:** 1.1
+- **Revision date:** 2026-12-19
+- **Reason for revision:** Replace flat symmetric bps fee/slippage assumptions in historical backtesting with verified side-aware NSE equity intraday statutory charges (Upstox schedule, `config/costs/nse_intraday_equity_upstox.json`), a deterministic causal dynamic slippage + volume participation-cap model (`config/slippage/nse_intraday_slippage.json`), configurable fill-timing modes (`FillTimingMode`: `SAME_BAR_CLOSE` legacy default, `NEXT_BAR_OPEN` for causal next-bar execution, and `DELAY_N_BARS` to model human-in-the-loop manual review latency), and opt-in candidate/labeling policy `structure_atr_v1.1` (`entry_method="NEXT_BAR_OPEN"`, entry at next bar open, stop/target recomputed from that entry, labeling strictly after the entry bar; `structure_atr_v1.0` / `DECISION_CLOSE` default untouched). Preserve legacy flat-bps mode (`cost_mode="legacy_bps"`, `slippage_mode="legacy_fixed"`, `fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE`) for backward-compatible reproduction.
+- **Affected sections:** §19 (Transaction Costs), §20 (Slippage), §28 (Change Control), candidate/labeling entry timing, and execution timing assumptions.
+- **Affected artifacts & modules:** `backtesting/costs.py`, `backtesting/fills.py`, `backtesting/engine.py`, `backtesting/metrics.py`, `paper/runtime.py`, `trading/paper/lifecycle.py`, `trading/signals/models.py`, `trading/signals/candidate.py`, `ml/labeling/models.py`, `ml/labeling/engine.py`, `config/costs/nse_intraday_equity_upstox.json`, `config/slippage/nse_intraday_slippage.json`.
+- **What must be revalidated:**
+  1. All strategy backtests, walk-forward evaluations, and OOS validation reports must be re-run under `BacktestConfig.realistic()` (net P&L after realistic Upstox charges and dynamic slippage).
+  2. Paper-trading evidence and live-readiness gates (§26) must be evaluated against the v1.1 cost and slippage schedule prior to any live activation.
+  3. Broker/exchange/statutory rates in `config/costs/nse_intraday_equity_upstox.json` must be re-verified against official Upstox, NSE, and SEBI circulars before live deployment.
+
+---
+
+## 32. Controlled Specification Revision — v1.2 (Edge Gate — PROPOSED)
+
+- **Previous version:** 1.1
+- **Revised version:** 1.2
+- **Revision date:** 2026-12-20
+- **Status:** `PROPOSED` (Edge Gate thresholds in `config/edge_gate_rules_v1.json` are proposed, not frozen).
+- **Reason for revision:** Introduce a fail-closed continuous validation Edge Gate (`edge_validation/`) that evaluates frozen strategy/policy versions under realistic NSE intraday costs and causal `NEXT_BAR_OPEN` / `DELAY_N_BARS` fills, computes day-clustered bootstrap 95% CIs and a seeded random-entry null control, and downgrades recommendations to `RESEARCH_ONLY` (omitting quantity and sizing) whenever `EdgeState != VALIDATED`.
+- **Proposed Gate Rules (`edge_gate_rules_v1`, NOT frozen):**
+  - `min_entries = 300` (unique entries, not partial-exit legs)
+  - `min_days = 60` (completed IST trading sessions)
+  - `require_ci_lower_gt_zero = true` (95% day-clustered bootstrap lower bound > 0)
+  - `min_positive_fold_fraction = 0.60`
+  - `require_beats_null = true` (must beat seeded random-entry null control)
+  - `ttl_days = 7` (transitions to `STALE` after expiry)
+  - `degraded_expectancy_threshold = 0.0` (transitions to `DEGRADED`, or `SUSPENDED` after `3` consecutive degraded runs, **only** for strategies that previously reached `CANDIDATE` or `VALIDATED`)
+  - `REJECTED` state: strategies that have never reached `CANDIDATE` and fail the gate rules transition to `REJECTED` (preserving `DEGRADED` strictly for previously `CANDIDATE`/`VALIDATED` strategies that worsened).
+  - Phase A cap: `CANDIDATE` maximum until forward shadow gate is implemented and passed.
+- **Affected modules:** `edge_validation/`, `config/edge_gate_rules_v1.json`, `automation/orchestrator.py`, `trading/recommendation/models.py`, `trading/recommendation/service.py`, `monitoring/operator_snapshot.py`.
+- **What must be revalidated:**
+  - `RiskEngine` remains untouched and authoritative; the Edge Gate may only downgrade recommendations to `RESEARCH_ONLY` and never loosen risk or sizing.
+  - Forward shadow gate must be implemented and verified before any strategy can transition from `CANDIDATE` to `VALIDATED`.
+
+

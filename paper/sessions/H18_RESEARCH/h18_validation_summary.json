@@ -1,0 +1,221 @@
+{
+  "milestone": "H18",
+  "milestone_name": "Cross-Regime Strategy Validation",
+  "timestamp": "2026-10-24T12:30:41.609447+05:30",
+  "live_broker_enabled": false,
+  "operational_mode": "OBSERVATION_ONLY",
+  "production_baseline_status": "FROZEN (RiskConfig(allow_resize=False))",
+  "holdout_seal_status": "SEALED_PRISTINE (P4 unaccessed)",
+  "evaluated_configurations": {
+    "FROZEN_BASELINE": "Production baseline (allow_resize=False, no index filter)",
+    "RULE_2_DAY_RETURN": "Day-Open Return Confirmation (allow_resize=True, NIFTY Day Return filter)",
+    "RULE_4_MACRO_SHORTS_ONLY": "Macro Shorts Only (allow_resize=True, suppresses all LONGs)",
+    "RESIZED_CONTROL": "Resized candidate control (allow_resize=True, no index filter)"
+  },
+  "formal_decisions": {
+    "RULE_2_DAY_RETURN": {
+      "decision": "HOLD_FOR_MORE_EVIDENCE",
+      "rationale": "Day-Open Return Confirmation demonstrates regime-dependent economics (P1: \u20b9-121684.57, P2: \u20b9-42659.09). Net expectancy does not consistently overcome 14.0 bps turnover friction across non-bearish regimes."
+    },
+    "RULE_4_MACRO_SHORTS_ONLY": {
+      "decision": "REJECT_CANDIDATE",
+      "rationale": "Macro Shorts Only completely eliminates long trade participation, resulting in severe opportunity loss during bull and sideways market regimes. While highly profitable during the August-September 2026 bear collapse, a permanently short-biased rule fails the cross-regime generalization test."
+    },
+    "FROZEN_BASELINE": {
+      "decision": "PRESERVE_FROZEN_PRODUCTION",
+      "rationale": "Baseline remains the frozen production standard; live trading disabled."
+    }
+  },
+  "friction_sensitivity_summary": {
+    "ZERO_FRICTION": {
+      "tier_name": "Zero Friction (0.0 bps)",
+      "round_trip_bps": 0.0,
+      "configurations": {
+        "FROZEN_BASELINE": {
+          "trades": 14,
+          "gross_pnl": 1119.8920876081017,
+          "friction": 0.0,
+          "net_pnl": 1119.8920876081017,
+          "win_rate": 0.5,
+          "profit_factor": 1.0997920094384095
+        },
+        "RULE_2_DAY_RETURN": {
+          "trades": 508,
+          "gross_pnl": -24398.96141302718,
+          "friction": 0.0,
+          "net_pnl": -24398.96141302718,
+          "win_rate": 0.49015748031496065,
+          "profit_factor": 0.8280865615412453
+        },
+        "RULE_4_MACRO_SHORTS_ONLY": {
+          "trades": 359,
+          "gross_pnl": 10269.986042831166,
+          "friction": 0.0,
+          "net_pnl": 10269.986042831166,
+          "win_rate": 0.5571030640668524,
+          "profit_factor": 1.1247966533222955
+        },
+        "RESIZED_CONTROL": {
+          "trades": 580,
+          "gross_pnl": 10459.300307613084,
+          "friction": 0.0,
+          "net_pnl": 10459.300307613084,
+          "win_rate": 0.5293103448275862,
+          "profit_factor": 1.0687393403344905
+        }
+      }
+    },
+    "MAKER_LOW": {
+      "tier_name": "Maker Low (4.0 bps RT / 2.0 bps per side)",
+      "round_trip_bps": 6.0,
+      "configurations": {
+        "FROZEN_BASELINE": {
+          "trades": 14,
+          "gross_pnl": 1119.8920876081017,
+          "friction": 2397.4703171166493,
+          "net_pnl": -1277.5782295085476,
+          "win_rate": 0.5,
+          "profit_factor": 0.8988549946582669
+        },
+        "RULE_2_DAY_RETURN": {
+          "trades": 508,
+          "gross_pnl": -24398.96141302718,
+          "friction": 59976.30158057537,
+          "net_pnl": -84375.26299360255,
+          "win_rate": 0.4330708661417323,
+          "profit_factor": 0.5298463356805462
+        },
+        "RULE_4_MACRO_SHORTS_ONLY": {
+          "trades": 359,
+          "gross_pnl": 10269.986042831166,
+          "friction": 41319.78824368924,
+          "net_pnl": -31049.802200858074,
+          "win_rate": 0.48467966573816157,
+          "profit_factor": 0.70337298372106
+        },
+        "RESIZED_CONTROL": {
+          "trades": 580,
+          "gross_pnl": 10459.300307613084,
+          "friction": 68889.02491879475,
+          "net_pnl": -58429.724611181664,
+          "win_rate": 0.47413793103448276,
+          "profit_factor": 0.6962067626633786
+        }
+      }
+    },
+    "RETAIL_DISCOUNT": {
+      "tier_name": "Retail Discount (10.0 bps RT / 5.0 bps per side)",
+      "round_trip_bps": 10.0,
+      "configurations": {
+        "FROZEN_BASELINE": {
+          "trades": 14,
+          "gross_pnl": 1119.8920876081017,
+          "friction": 3995.783861861082,
+          "net_pnl": -2875.89177425298,
+          "win_rate": 0.5,
+          "profit_factor": 0.7880763849810074
+        },
+        "RULE_2_DAY_RETURN": {
+          "trades": 508,
+          "gross_pnl": -24398.96141302718,
+          "friction": 99960.5026342923,
+          "net_pnl": -124359.46404731947,
+          "win_rate": 0.4015748031496063,
+          "profit_factor": 0.39616834133572776
+        },
+        "RULE_4_MACRO_SHORTS_ONLY": {
+          "trades": 359,
+          "gross_pnl": 10269.986042831166,
+          "friction": 68866.31373948208,
+          "net_pnl": -58596.327696650915,
+          "win_rate": 0.43454038997214484,
+          "profit_factor": 0.5158101332448286
+        },
+        "RESIZED_CONTROL": {
+          "trades": 580,
+          "gross_pnl": 10459.300307613084,
+          "friction": 114815.04153132458,
+          "net_pnl": -104355.74122371149,
+          "win_rate": 0.44655172413793104,
+          "profit_factor": 0.5275786931529631
+        }
+      }
+    },
+    "RETAIL_STANDARD": {
+      "tier_name": "Retail Standard (14.0 bps RT / 7.0 bps per side)",
+      "round_trip_bps": 14.0,
+      "configurations": {
+        "FROZEN_BASELINE": {
+          "trades": 14,
+          "gross_pnl": 1119.8920876081017,
+          "friction": 5594.097406605515,
+          "net_pnl": -4474.205318997413,
+          "win_rate": 0.5,
+          "profit_factor": 0.6916399430027298
+        },
+        "RULE_2_DAY_RETURN": {
+          "trades": 508,
+          "gross_pnl": -24398.96141302718,
+          "friction": 139944.7036880092,
+          "net_pnl": -164343.66510103637,
+          "win_rate": 0.36220472440944884,
+          "profit_factor": 0.2973217143057642
+        },
+        "RULE_4_MACRO_SHORTS_ONLY": {
+          "trades": 359,
+          "gross_pnl": 10269.986042831166,
+          "friction": 96412.8392352749,
+          "net_pnl": -86142.85319244374,
+          "win_rate": 0.39275766016713093,
+          "profit_factor": 0.37871319706915746
+        },
+        "RESIZED_CONTROL": {
+          "trades": 580,
+          "gross_pnl": 10459.300307613084,
+          "friction": 160741.0581438544,
+          "net_pnl": -150281.75783624133,
+          "win_rate": 0.4051724137931034,
+          "profit_factor": 0.4010010875841468
+        }
+      }
+    },
+    "HIGH_FRICTION": {
+      "tier_name": "High Friction (20.0 bps RT / 10.0 bps per side)",
+      "round_trip_bps": 20.0,
+      "configurations": {
+        "FROZEN_BASELINE": {
+          "trades": 14,
+          "gross_pnl": 1119.8920876081017,
+          "friction": 7991.567723722164,
+          "net_pnl": -6871.675636114062,
+          "win_rate": 0.5,
+          "profit_factor": 0.5683233453606807
+        },
+        "RULE_2_DAY_RETURN": {
+          "trades": 508,
+          "gross_pnl": -24398.96141302718,
+          "friction": 199921.0052685846,
+          "net_pnl": -224319.96668161178,
+          "win_rate": 0.31496062992125984,
+          "profit_factor": 0.19191536986096763
+        },
+        "RULE_4_MACRO_SHORTS_ONLY": {
+          "trades": 359,
+          "gross_pnl": 10269.986042831166,
+          "friction": 137732.62747896416,
+          "net_pnl": -127462.641436133,
+          "win_rate": 0.3286908077994429,
+          "profit_factor": 0.23819917988218248
+        },
+        "RESIZED_CONTROL": {
+          "trades": 580,
+          "gross_pnl": 10459.300307613084,
+          "friction": 229630.08306264915,
+          "net_pnl": -219170.78275503608,
+          "win_rate": 0.3482758620689655,
+          "profit_factor": 0.2667028593304
+        }
+      }
+    }
+  }
+}

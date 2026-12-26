@@ -1,0 +1,383 @@
+"""Centralized, auditable registry for verified Indian equity symbols and company aliases."""
+from __future__ import annotations
+
+import re
+
+# Common legal and corporate suffixes
+LEGAL_SUFFIXES: tuple[str, ...] = (
+    "LIMITED",
+    "LTD",
+    "PVT LTD",
+    "PRIVATE LIMITED",
+    "INDUSTRIES",
+    "INDUSTRY",
+    "CORPORATION",
+    "CORP",
+    "COMPANY",
+    "CO",
+    "PLC",
+    "ENTERPRISES",
+    "HOLDINGS",
+    "FINANCE",
+)
+
+# Common English words that must NOT be matched as standalone ticker symbols
+# unless explicitly qualified (e.g. prefixed with NSE: or BSE:).
+COMMON_WORD_STOPWORDS: frozenset[str] = frozenset({
+    "A", "ALL", "AN", "AND", "AS", "AT", "BANK", "BE", "BEST", "BUY",
+    "BY", "CAN", "CARE", "CLOSE", "CO", "CORP", "DOWN", "FOR", "FROM",
+    "GAS", "GO", "HIGH", "HOLD", "IDEA", "IN", "INC", "IS", "IT",
+    "KEY", "LIFE", "LIMITED", "LOW", "LTD", "MINES", "MOTORS", "NET",
+    "NEW", "NO", "NOT", "NOW", "OF", "OIL", "ON", "OPEN", "OR", "PETROLEUM",
+    "POWER", "PRICE", "SAIL", "SEE", "SELL", "SO", "STEEL", "TARGET",
+    "THE", "TIME", "TO", "TOP", "UP", "VEHICLE", "WITH",
+})
+
+# Verified Indian equity mappings: Alias -> Canonical Symbol
+# All canonical symbols adhere to standard NSE equity conventions.
+DEFAULT_EQUITY_ALIASES: dict[str, str] = {
+    # ITC
+    "ITC": "ITC",
+    "ITC LTD": "ITC",
+    "ITC LIMITED": "ITC",
+    "IMPERIAL TOBACCO COMPANY": "ITC",
+    "IMPERIAL TOBACCO COMPANY OF INDIA": "ITC",
+
+    # RELIANCE
+    "RELIANCE": "RELIANCE",
+    "RIL": "RELIANCE",
+    "RELIANCE INDUSTRIES": "RELIANCE",
+    "RELIANCE INDUSTRIES LTD": "RELIANCE",
+    "RELIANCE INDUSTRIES LIMITED": "RELIANCE",
+
+    # TCS
+    "TCS": "TCS",
+    "TATA CONSULTANCY SERVICES": "TCS",
+    "TATA CONSULTANCY SERVICES LTD": "TCS",
+    "TATA CONSULTANCY SERVICES LIMITED": "TCS",
+
+    # INFOSYS
+    "INFY": "INFY",
+    "INFOSYS": "INFY",
+    "INFOSYS LTD": "INFY",
+    "INFOSYS LIMITED": "INFY",
+
+    # HDFC BANK
+    "HDFCBANK": "HDFCBANK",
+    "HDFC BANK": "HDFCBANK",
+    "HDFC BANK LTD": "HDFCBANK",
+    "HDFC BANK LIMITED": "HDFCBANK",
+    "HOUSING DEVELOPMENT FINANCE CORPORATION BANK": "HDFCBANK",
+    "HDFC": "HDFCBANK",
+
+    # ICICI BANK
+    "ICICIBANK": "ICICIBANK",
+    "ICICI BANK": "ICICIBANK",
+    "ICICI BANK LTD": "ICICIBANK",
+    "ICICI BANK LIMITED": "ICICIBANK",
+
+    # STATE BANK OF INDIA
+    "SBIN": "SBIN",
+    "SBI": "SBIN",
+    "STATE BANK OF INDIA": "SBIN",
+    "STATE BANK": "SBIN",
+
+    # BHARTI AIRTEL
+    "BHARTIARTL": "BHARTIARTL",
+    "BHARTI AIRTEL": "BHARTIARTL",
+    "BHARTI AIRTEL LTD": "BHARTIARTL",
+    "BHARTI AIRTEL LIMITED": "BHARTIARTL",
+    "AIRTEL": "BHARTIARTL",
+
+    # LARSEN & TOUBRO
+    "LT": "LT",
+    "L&T": "LT",
+    "L & T": "LT",
+    "LARSEN & TOUBRO": "LT",
+    "LARSEN AND TOUBRO": "LT",
+    "LARSEN & TOUBRO LTD": "LT",
+    "LARSEN & TOUBRO LIMITED": "LT",
+
+    # HINDUSTAN UNILEVER
+    "HINDUNILVR": "HINDUNILVR",
+    "HUL": "HINDUNILVR",
+    "HINDUSTAN UNILEVER": "HINDUNILVR",
+    "HINDUSTAN UNILEVER LTD": "HINDUNILVR",
+    "HINDUSTAN UNILEVER LIMITED": "HINDUNILVR",
+
+    # EICHER MOTORS / ROYAL ENFIELD
+    "EICHER": "EICHERMOT",
+    "EICHERMOT": "EICHERMOT",
+    "EICHER MOTORS": "EICHERMOT",
+    "EICHER MOTORS LTD": "EICHERMOT",
+    "EICHER MOTORS LIMITED": "EICHERMOT",
+    "ROYAL ENFIELD": "EICHERMOT",
+
+    # MARUTI SUZUKI
+    "MARUTI": "MARUTI",
+    "MARUTI SUZUKI": "MARUTI",
+    "MARUTI SUZUKI INDIA": "MARUTI",
+    "MARUTI SUZUKI INDIA LTD": "MARUTI",
+    "MARUTI SUZUKI INDIA LIMITED": "MARUTI",
+
+    # TATA MOTORS
+    "TATAMOTORS": "TATAMOTORS",
+    "TATA MOTORS": "TATAMOTORS",
+    "TATA MOTORS LTD": "TATAMOTORS",
+    "TATA MOTORS LIMITED": "TATAMOTORS",
+
+    # TATA STEEL
+    "TATASTEEL": "TATASTEEL",
+    "TATA STEEL": "TATASTEEL",
+    "TATA STEEL LTD": "TATASTEEL",
+    "TATA STEEL LIMITED": "TATASTEEL",
+
+    # KOTAK MAHINDRA BANK
+    "KOTAKBANK": "KOTAKBANK",
+    "KOTAK BANK": "KOTAKBANK",
+    "KOTAK MAHINDRA BANK": "KOTAKBANK",
+    "KOTAK MAHINDRA BANK LTD": "KOTAKBANK",
+    "KOTAK MAHINDRA BANK LIMITED": "KOTAKBANK",
+
+    # AXIS BANK
+    "AXISBANK": "AXISBANK",
+    "AXIS BANK": "AXISBANK",
+    "AXIS BANK LTD": "AXISBANK",
+    "AXIS BANK LIMITED": "AXISBANK",
+
+    # WIPRO
+    "WIPRO": "WIPRO",
+    "WIPRO LTD": "WIPRO",
+    "WIPRO LIMITED": "WIPRO",
+
+    # BAJAJ FINANCE
+    "BAJFINANCE": "BAJFINANCE",
+    "BAJAJ FINANCE": "BAJFINANCE",
+    "BAJAJ FINANCE LTD": "BAJFINANCE",
+    "BAJAJ FINANCE LIMITED": "BAJFINANCE",
+
+    # BAJAJ FINSERV
+    "BAJAJFINSV": "BAJAJFINSV",
+    "BAJAJ FINSERV": "BAJAJFINSV",
+    "BAJAJ FINSERV LTD": "BAJAJFINSV",
+    "BAJAJ FINSERV LIMITED": "BAJAJFINSV",
+
+    # ASIAN PAINTS
+    "ASIANPAINT": "ASIANPAINT",
+    "ASIAN PAINTS": "ASIANPAINT",
+    "ASIAN PAINTS LTD": "ASIANPAINT",
+    "ASIAN PAINTS LIMITED": "ASIANPAINT",
+
+    # SUN PHARMA
+    "SUNPHARMA": "SUNPHARMA",
+    "SUN PHARMA": "SUNPHARMA",
+    "SUN PHARMACEUTICAL": "SUNPHARMA",
+    "SUN PHARMACEUTICAL INDUSTRIES": "SUNPHARMA",
+    "SUN PHARMACEUTICAL INDUSTRIES LTD": "SUNPHARMA",
+
+    # TITAN
+    "TITAN": "TITAN",
+    "TITAN COMPANY": "TITAN",
+    "TITAN COMPANY LTD": "TITAN",
+    "TITAN COMPANY LIMITED": "TITAN",
+
+    # MAHINDRA & MAHINDRA
+    "M&M": "M&M",
+    "M & M": "M&M",
+    "MAHINDRA & MAHINDRA": "M&M",
+    "MAHINDRA AND MAHINDRA": "M&M",
+    "MAHINDRA & MAHINDRA LTD": "M&M",
+
+    # BAJAJ AUTO
+    "BAJAJ-AUTO": "BAJAJ-AUTO",
+    "BAJAJ AUTO": "BAJAJ-AUTO",
+    "BAJAJ AUTO LTD": "BAJAJ-AUTO",
+    "BAJAJ AUTO LIMITED": "BAJAJ-AUTO",
+
+    # CIPLA
+    "CIPLA": "CIPLA",
+    "CIPLA LTD": "CIPLA",
+    "CIPLA LIMITED": "CIPLA",
+
+    # DR REDDY'S
+    "DRREDDY": "DRREDDY",
+    "DR. REDDY'S": "DRREDDY",
+    "DR REDDY'S": "DRREDDY",
+    "DR REDDYS": "DRREDDY",
+    "DR REDDYS LABORATORIES": "DRREDDY",
+    "DR. REDDY'S LABORATORIES": "DRREDDY",
+    "DR REDDY'S LABORATORIES LTD": "DRREDDY",
+
+    # NTPC
+    "NTPC": "NTPC",
+    "NTPC LTD": "NTPC",
+    "NATIONAL THERMAL POWER CORPORATION": "NTPC",
+
+    # ONGC
+    "ONGC": "ONGC",
+    "ONGC LTD": "ONGC",
+    "OIL AND NATURAL GAS CORPORATION": "ONGC",
+    "OIL & NATURAL GAS CORPORATION": "ONGC",
+
+    # COAL INDIA
+    "COALINDIA": "COALINDIA",
+    "COAL INDIA": "COALINDIA",
+    "COAL INDIA LTD": "COALINDIA",
+    "COAL INDIA LIMITED": "COALINDIA",
+
+    # ULTRATECH CEMENT
+    "ULTRACEMCO": "ULTRACEMCO",
+    "ULTRATECH CEMENT": "ULTRACEMCO",
+    "ULTRATECH CEMENT LTD": "ULTRACEMCO",
+    "ULTRATECH": "ULTRACEMCO",
+
+    # JSW STEEL
+    "JSWSTEEL": "JSWSTEEL",
+    "JSW STEEL": "JSWSTEEL",
+    "JSW STEEL LTD": "JSWSTEEL",
+    "JSW STEEL LIMITED": "JSWSTEEL",
+
+    # POWER GRID
+    "POWERGRID": "POWERGRID",
+    "POWER GRID": "POWERGRID",
+    "POWER GRID CORPORATION": "POWERGRID",
+    "POWER GRID CORPORATION OF INDIA": "POWERGRID",
+
+    # ADANI ENTERPRISES
+    "ADANIENT": "ADANIENT",
+    "ADANI ENTERPRISES": "ADANIENT",
+    "ADANI ENTERPRISES LTD": "ADANIENT",
+
+    # ADANI PORTS
+    "ADANIPORTS": "ADANIPORTS",
+    "ADANI PORTS": "ADANIPORTS",
+    "ADANI PORTS AND SPECIAL ECONOMIC ZONE": "ADANIPORTS",
+
+    # NESTLE INDIA
+    "NESTLEIND": "NESTLEIND",
+    "NESTLE INDIA": "NESTLEIND",
+    "NESTLE INDIA LTD": "NESTLEIND",
+
+    # TECH MAHINDRA
+    "TECHM": "TECHM",
+    "TECH MAHINDRA": "TECHM",
+    "TECH MAHINDRA LTD": "TECHM",
+
+    # HINDALCO
+    "HINDALCO": "HINDALCO",
+    "HINDALCO INDUSTRIES": "HINDALCO",
+    "HINDALCO INDUSTRIES LTD": "HINDALCO",
+
+    # INDUSIND BANK
+    "INDUSINDBK": "INDUSINDBK",
+    "INDUSIND BANK": "INDUSINDBK",
+    "INDUSIND BANK LTD": "INDUSINDBK",
+
+    # APOLLO HOSPITALS
+    "APOLLOHOSP": "APOLLOHOSP",
+    "APOLLO HOSPITALS": "APOLLOHOSP",
+    "APOLLO HOSPITALS ENTERPRISE": "APOLLOHOSP",
+
+    # DIVI'S LABORATORIES
+    "DIVISLAB": "DIVISLAB",
+    "DIVI'S LABORATORIES": "DIVISLAB",
+    "DIVIS LABORATORIES": "DIVISLAB",
+
+    # BRITANNIA
+    "BRITANNIA": "BRITANNIA",
+    "BRITANNIA INDUSTRIES": "BRITANNIA",
+    "BRITANNIA INDUSTRIES LTD": "BRITANNIA",
+
+    # BPCL
+    "BPCL": "BPCL",
+    "BHARAT PETROLEUM": "BPCL",
+    "BHARAT PETROLEUM CORPORATION": "BPCL",
+
+    # TATA CONSUMER
+    "TATACONSUM": "TATACONSUM",
+    "TATA CONSUMER": "TATACONSUM",
+    "TATA CONSUMER PRODUCTS": "TATACONSUM",
+
+    # SHRIRAM FINANCE
+    "SHRIRAMFIN": "SHRIRAMFIN",
+    "SHRIRAM FINANCE": "SHRIRAMFIN",
+    "SHRIRAM TRANSPORT FINANCE": "SHRIRAMFIN",
+
+    # LTIMINDTREE
+    "LTIM": "LTIM",
+    "LTIMINDTREE": "LTIM",
+    "LTI MINDTREE": "LTIM",
+
+    # BHARAT ELECTRONICS
+    "BEL": "BEL",
+    "BHARAT ELECTRONICS": "BEL",
+    "BHARAT ELECTRONICS LTD": "BEL",
+
+    # TRENT
+    "TRENT": "TRENT",
+    "TRENT LTD": "TRENT",
+    "TRENT LIMITED": "TRENT",
+
+    # CANARA BANK
+    "CANBK": "CANBK",
+    "CANARA BANK": "CANBK",
+
+    # PUNJAB NATIONAL BANK
+    "PNB": "PNB",
+    "PUNJAB NATIONAL BANK": "PNB",
+
+    # BANK OF BARODA
+    "BANKBARODA": "BANKBARODA",
+    "BANK OF BARODA": "BANKBARODA",
+
+    # VEDANTA
+    "VEDL": "VEDL",
+    "VEDANTA": "VEDL",
+    "VEDANTA LTD": "VEDL",
+    "VEDANTA LIMITED": "VEDL",
+
+    # INDIAN OIL
+    "IOC": "IOC",
+    "INDIAN OIL": "IOC",
+    "INDIAN OIL CORPORATION": "IOC",
+}
+
+# Ambiguous umbrella group names that cannot be resolved to a single ticker
+# without a disambiguating sub-entity mentioned in the same context.
+AMBIGUOUS_GROUP_ALIASES: dict[str, tuple[str, ...]] = {
+    "TATA": ("TATAMOTORS", "TATASTEEL", "TCS", "TATACONSUM"),
+    "TATA GROUP": ("TATAMOTORS", "TATASTEEL", "TCS", "TATACONSUM"),
+    "BAJAJ": ("BAJFINANCE", "BAJAJFINSV", "BAJAJ-AUTO"),
+    "BAJAJ GROUP": ("BAJFINANCE", "BAJAJFINSV", "BAJAJ-AUTO"),
+    "ADANI": ("ADANIENT", "ADANIPORTS"),
+    "ADANI GROUP": ("ADANIENT", "ADANIPORTS"),
+    "MAHINDRA": ("M&M", "TECHM"),
+    "MAHINDRA GROUP": ("M&M", "TECHM"),
+}
+
+
+def normalize_symbol(symbol: str) -> str:
+    """Normalize exchange-prefixed or suffixed symbol to canonical NSE ticker.
+
+    Examples:
+        'ITC.NS' -> 'ITC'
+        'NSE:TCS' -> 'TCS'
+        'BSE:RELIANCE' -> 'RELIANCE'
+        'INFY:BSE' -> 'INFY'
+        'HDFCBANK-EQ' -> 'HDFCBANK'
+        '  sbi.ns  ' -> 'SBIN' (via alias if registered)
+    """
+    if not symbol:
+        return ""
+    clean = symbol.strip().upper()
+
+    # Strip exchange prefixes (e.g. NSE: or BSE:)
+    clean = re.sub(r"^(?:NSE|BSE):", "", clean)
+
+    # Strip exchange suffixes (e.g. .NS, .BO, :NSE, :BSE, -EQ, -BE)
+    clean = re.sub(r"\.(?:NS|BO)$", "", clean)
+    clean = re.sub(r":(?:NSE|BSE)$", "", clean)
+    clean = re.sub(r"-(?:EQ|BE)$", "", clean)
+
+    return clean.strip()
+

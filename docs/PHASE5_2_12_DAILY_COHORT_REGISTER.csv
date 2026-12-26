@@ -1,0 +1,8 @@
+cohort_date,symbols_observed,coverage_pct,input_quality_gate,model_hash_status,predictions_generated,predictions_quarantined,holding_window_start,holding_window_end,completed_sessions,maturity_status,outcomes_settled,notes
+2026-10-16,4,40.0%,FAIL_SYNTHETIC_VOLUME,VERIFIED,20,20,2026-10-19,2026-10-23,5,QUARANTINED,0,Quarantined due to corrupt volume proxy in legacy feed. Permanently isolated.
+2026-10-19,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-21,2026-10-27,5,SETTLED,50,First clean prospective cohort. Fully matured across 5 completed trading sessions.
+2026-10-21,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-22,2026-10-28,4,PENDING_MATURITY,0,"Clean prospective cohort. 4 sessions observed (Oct 22, 23, 26, 27). 1 session pending."
+2026-10-22,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-23,2026-10-29,3,PENDING_MATURITY,0,"Clean prospective cohort. 3 sessions observed (Oct 23, 26, 27). 2 sessions pending."
+2026-10-23,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-26,2026-10-30,2,PENDING_MATURITY,0,"Clean prospective cohort. 2 sessions observed (Oct 26, 27). 3 sessions pending."
+2026-10-26,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-27,2026-11-02,1,PENDING_MATURITY,0,Clean prospective cohort. 1 session observed (Oct 27). 4 sessions pending.
+2026-10-27,10,100.0%,ELIGIBLE,VERIFIED,50,0,2026-10-28,2026-11-03,0,PENDING_MATURITY,0,Clean prospective cohort. 0 holding sessions completed. 5 sessions pending.

@@ -1,0 +1,6 @@
+bin_index,bin_interval,observation_count_N,adverse_event_count_k,mean_forecast_probability,observed_event_frequency,calibration_gap,confidence_interval_95_low,confidence_interval_95_high,uncertainty_disclosure
+1,"[0.0, 0.2]",0,0,EMPTY,EMPTY,0.0,0.0,0.0,EMPTY_BIN_ZERO_OBSERVATIONS
+2,"[0.2, 0.4]",1,0,0.3609,0.0,0.3609,0.0,0.975,"HIGH_UNCERTAINTY_VERY_SMALL_N (N=1, 95% CI width=0.975)"
+3,"[0.4, 0.6]",21,10,0.5389,0.4762,0.0627,0.2571,0.7022,"STANDARD_SAMPLE_CONCENTRATION (N=21, 95% CI width=0.4451)"
+4,"[0.6, 0.8]",11,5,0.6905,0.4545,0.236,0.1675,0.7662,"STANDARD_SAMPLE_CONCENTRATION (N=11, 95% CI width=0.5987)"
+5,"[0.8, 1.0]",7,6,0.9033,0.8571,0.0462,0.4213,0.9964,"MODERATE_UNCERTAINTY_SMALL_N (N=7, 95% CI width=0.5751)"

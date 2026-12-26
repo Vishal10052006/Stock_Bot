@@ -6,7 +6,15 @@ __pycache__/
 Thumbs.db
 PIPELINE
 .env
-data/
+/data/
+data/raw/
+data/health/
+data/ticks/
+data/depth/
+data/ohlc/
+data/rejects/
+data/decoded/
+data/calibration/
 datasets/financial_phrasebank/
 
 # Local runtime / deployment state
@@ -15,3 +23,6 @@ datasets/financial_phrasebank/
 *.pth
 *.onnx
 *.safetensors
+tasks.db
+catboost_info/
+catboost_training.json

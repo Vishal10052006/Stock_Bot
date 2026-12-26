@@ -1,0 +1,3 @@
+accounting_policy_id,policy_definition,tranche_1_net_inr,tranche_2_net_inr,tranche_3_net_inr,tranche_4_net_inr,consolidated_net_pnl_inr,consolidated_closing_cash_inr,cash_conservation_status,audit_verdict
+POLICY_A_NET_DIFFERENCE_CONTINUOUS_ROUNDING,"round(Unrounded Gross - Unrounded Friction, 2)",-4595.24,6263.35,-3441.80,1930.05,156.36,8000156.36,100% CONSERVED (Rs 0.00 residual),OFFICIAL_PORTFOLIO_ACCOUNTING_STANDARD
+POLICY_B_COMPONENT_LEVEL_ROUNDED_DISPLAY,"round(Unrounded Gross, 2) - round(Unrounded Friction, 2)",-4595.23,6263.36,-3441.80,1930.05,156.38,8000156.38,VIOLATED (+Rs 0.02 artificial cash creation),REJECTED_FOR_PORTFOLIO_LEDGERS

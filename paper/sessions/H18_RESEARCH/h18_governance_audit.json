@@ -1,0 +1,24 @@
+{
+  "audit_timestamp": "2026-10-24T12:30:41.626484+05:30",
+  "preflight_checks": {
+    "live_broker_locked": true,
+    "observation_only": true,
+    "holdout_guard_enforced": true,
+    "dataset_sha256_verified": true,
+    "p4_data_unaccessed": true,
+    "production_baseline_preserved": true
+  },
+  "partition_invariants": {
+    "p1_sessions": 146,
+    "p2_sessions": 44,
+    "p3_sessions": 31,
+    "p4_sealed_sessions": 26,
+    "zero_overlap": true,
+    "complete_coverage": true
+  },
+  "friction_model": {
+    "standard_round_trip_bps": 14.0,
+    "slippage_bps_per_side": 5.0,
+    "fee_bps_per_side": 2.0
+  }
+}

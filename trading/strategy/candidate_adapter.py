@@ -60,6 +60,24 @@ def build_candidate_from_strategy(
         else CandidateDirection.SHORT
     )
 
+    if decision.stop_bps is not None and decision.stop_bps > 0.0:
+        entry_px = float(row["close"])
+        sl_dist = entry_px * (float(decision.stop_bps) / 10_000.0)
+        stop_px = entry_px - sl_dist if direction is CandidateDirection.LONG else entry_px + sl_dist
+        if stop_px <= 0.0:
+            raise ValueError("Playbook stop price must be positive")
+        candidate = TradeCandidate(
+            timestamp=row_timestamp,
+            symbol=row_symbol,
+            direction=direction,
+            entry_price=entry_px,
+            stop_price=stop_px,
+            policy_version=(config.policy_version if config is not None else "phase4_playbook_v1"),
+            entry_timestamp=None,
+        )
+        validate_candidate(candidate)
+        return candidate
+
     candidate = build_candidate(
         row,
         direction,

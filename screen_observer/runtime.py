@@ -23,7 +23,12 @@ from typing import Callable, Iterable, Protocol
 import pandas as pd
 
 from .capture import CaptureSchedule
-from .contracts import ScreenObservation, VisualContext, WindowObservation
+from .contracts import (
+    ObserverState,
+    ScreenObservation,
+    VisualContext,
+    WindowObservation,
+)
 from .observer import ScreenObserver
 from .window_provider import LinuxWindowProvider
 
@@ -41,6 +46,7 @@ class ScreenEvent:
     observed_at: pd.Timestamp
     context: VisualContext
     target_window: WindowObservation | None = None
+    observer_state: ObserverState | None = None
 
 
 class ScreenObserverRuntime:
@@ -71,6 +77,7 @@ class ScreenObserverRuntime:
         self._last_signature: tuple[object, ...] | None = None
         self._last_error: Exception | None = None
         self._last_target_signature: tuple[object, ...] | None = None
+        self._in_flight_capture = False
 
     @property
     def running(self) -> bool:
@@ -80,6 +87,26 @@ class ScreenObserverRuntime:
     @property
     def paused(self) -> bool:
         return self._pause_event.is_set()
+
+    @property
+    def state(self) -> ObserverState:
+        with self._lock:
+            if not self.running:
+                return ObserverState.STOPPED
+            if self.paused:
+                return ObserverState.PAUSED
+            if self._last_error is not None:
+                return ObserverState.ERROR
+            if self._in_flight_capture:
+                return ObserverState.CAPTURING
+            if self._latest_observation is not None:
+                if self._latest_observation.status == "NO_TARGET_WINDOW":
+                    return ObserverState.NO_WINDOW
+                if self._latest_observation.status == "CAPTURE_FAILED":
+                    return ObserverState.DEGRADED
+                if self._latest_observation.confidence.overall < 0.40:
+                    return ObserverState.DEGRADED
+            return ObserverState.READY
 
     @property
     def latest_observation(self) -> ScreenObservation | None:
@@ -145,26 +172,41 @@ class ScreenObserverRuntime:
     
     def _observe_once(self) -> ScreenObservation:
         """Run one observation while holding the runtime observation lock."""
-        observed_at = pd.Timestamp.now(tz="UTC")
-        windows = tuple(self.window_provider())
-        observation = self.observer.observe(
-            observed_at=observed_at,
-            windows=windows,
-        )
-        context = self.observer.to_visual_context(observation)
-        signature = self._context_signature(context)
-
-        target = observation.target_window
-        target_signature = self._target_signature(target)
-
         with self._lock:
-            self._latest_observation = observation
-            self._latest_context = context
-            self._last_error = None
-            previous_signature = self._last_signature
-            previous_target_signature = self._last_target_signature
-            self._last_signature = signature
-            self._last_target_signature = target_signature
+            self._in_flight_capture = True
+        try:
+            observed_at = pd.Timestamp.now(tz="UTC")
+            windows = tuple(self.window_provider())
+            observation = self.observer.observe(
+                observed_at=observed_at,
+                windows=windows,
+            )
+            context = self.observer.to_visual_context(observation)
+            signature = self._context_signature(context)
+
+            target = observation.target_window
+            target_signature = self._target_signature(target)
+
+            with self._lock:
+                # Monotonic timestamp ordering: older completions cannot overwrite newer state
+                is_newer_or_equal = (
+                    self._latest_observation is None
+                    or observation.observed_at >= self._latest_observation.observed_at
+                )
+                if is_newer_or_equal:
+                    self._latest_observation = observation
+                    self._latest_context = context
+                    self._last_error = None
+                    previous_signature = self._last_signature
+                    previous_target_signature = self._last_target_signature
+                    self._last_signature = signature
+                    self._last_target_signature = target_signature
+                else:
+                    previous_signature = self._last_signature
+                    previous_target_signature = self._last_target_signature
+        finally:
+            with self._lock:
+                self._in_flight_capture = False
 
         if previous_target_signature is None and target_signature is not None:
             self._emit("TARGET_WINDOW_FOUND", context, target)
@@ -210,6 +252,7 @@ class ScreenObserverRuntime:
                     observed_at=context.observed_at,
                     context=context,
                     target_window=target_window,
+                    observer_state=self.state,
                 )
             )
 
@@ -232,11 +275,13 @@ class ScreenObserverRuntime:
     def _context_signature(context: VisualContext) -> tuple[object, ...]:
         """Return only meaningful state, excluding volatile timestamps."""
         candles = context.candle_observation
+        bullish = candles.bullish if candles is not None else None
+        bearish = candles.bearish if candles is not None else None
         return (
             context.symbol,
             context.timeframe,
             context.indicators,
             context.chart_detected,
-            candles.bullish,
-            candles.bearish,
+            bullish,
+            bearish,
         )

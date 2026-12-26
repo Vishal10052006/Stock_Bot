@@ -1,0 +1,48 @@
+================================================
+STOCK_BOT PAPER EXPERIMENT
+================================================
+
+Experiment ID       V1-PAPER-ESDS-20261008
+
+Start                2026-10-08T15:05:00+05:30
+End                  2026-10-08T15:05:00+05:30
+
+Trades               0
+Wins                 0
+Losses               0
+Win Rate             0.00%
+
+Gross P&L            ₹0.00
+Fees                 ₹0.00
+Slippage             ₹0.00
+Net P&L              ₹0.00
+
+Average Win          ₹0.00
+Average Loss         ₹0.00
+Profit Factor        0.00
+Expectancy           ₹0.00
+
+Max Drawdown         ₹0.00 (0.00%)
+Avg Holding Time     0.0 mins
+
+LONG:
+  trades             0
+  wins               0
+  losses             0
+  win rate           0.00%
+  net pnl            ₹0.00
+
+SHORT:
+  trades             0
+  wins               0
+  losses             0
+  win rate           0.00%
+  net pnl            ₹0.00
+
+Model:               phase9-logistic-v1
+Strategy:            STRAT-v1.0
+Risk:                RISK-v1.0
+Data:                Upstox (5m)
+
+Live Broker Orders:  0
+================================================

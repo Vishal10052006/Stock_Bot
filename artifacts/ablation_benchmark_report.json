@@ -1,0 +1,340 @@
+{
+  "ablation_results": [
+    {
+      "tier": "Row A: Baseline (v1.0 causal + 30/45bps + Taker)",
+      "oos_start": "2024-12-18",
+      "oos_end": "2026-12-08",
+      "oos_days": 489,
+      "active_days": 0,
+      "flat_days": 489,
+      "trade_count": 0,
+      "win_rate_pct": 0.0,
+      "gross_exp_bps": 0.0,
+      "net_exp_bps": 0.0,
+      "net_exp_inr": 0.0,
+      "total_ret_pct": 0.0,
+      "profit_factor": 0.0,
+      "max_dd_pct": 0.0,
+      "daily_mean_ret_pct": 0.0,
+      "daily_std_ret_pct": 0.0,
+      "daily_sharpe": 0.0,
+      "cpcv_mean_sharpe": 0.0,
+      "dsr": 0.0,
+      "pbo": 1.0,
+      "brier_score": 0.2354,
+      "ece": 0.0003,
+      "yearly_oos": {
+        "2024": {
+          "days": 9,
+          "trades": 0,
+          "return_pct": 0.0,
+          "daily_sharpe": 0.0
+        },
+        "2025": {
+          "days": 249,
+          "trades": 0,
+          "return_pct": 0.0,
+          "daily_sharpe": 0.0
+        },
+        "2026": {
+          "days": 231,
+          "trades": 0,
+          "return_pct": 0.0,
+          "daily_sharpe": 0.0
+        }
+      },
+      "first_trades": []
+    },
+    {
+      "tier": "Row B: + Phase 1/2 (OHLCV-valid context)",
+      "oos_start": "2024-12-18",
+      "oos_end": "2026-12-08",
+      "oos_days": 489,
+      "active_days": 482,
+      "flat_days": 7,
+      "trade_count": 3121,
+      "win_rate_pct": 39.92,
+      "gross_exp_bps": -1.46,
+      "net_exp_bps": -10.01,
+      "net_exp_inr": -25.02,
+      "total_ret_pct": -78.08,
+      "profit_factor": 0.553,
+      "max_dd_pct": 78.51,
+      "daily_mean_ret_pct": -0.1597,
+      "daily_std_ret_pct": 0.3056,
+      "daily_sharpe": -8.294,
+      "cpcv_mean_sharpe": -8.326,
+      "dsr": 0.0,
+      "pbo": 1.0,
+      "brier_score": 0.2349,
+      "ece": 0.0017,
+      "yearly_oos": {
+        "2024": {
+          "days": 9,
+          "trades": 56,
+          "return_pct": -2.51,
+          "daily_sharpe": -13.674
+        },
+        "2025": {
+          "days": 249,
+          "trades": 1360,
+          "return_pct": -27.31,
+          "daily_sharpe": -7.221
+        },
+        "2026": {
+          "days": 231,
+          "trades": 1705,
+          "return_pct": -48.26,
+          "daily_sharpe": -9.339
+        }
+      },
+      "first_trades": []
+    },
+    {
+      "tier": "Row C: + ATR Barrier + Net-Edge Gate (Taker)",
+      "oos_start": "2024-12-18",
+      "oos_end": "2026-12-08",
+      "oos_days": 489,
+      "active_days": 435,
+      "flat_days": 54,
+      "trade_count": 2939,
+      "win_rate_pct": 37.87,
+      "gross_exp_bps": -1.14,
+      "net_exp_bps": -9.69,
+      "net_exp_inr": -24.21,
+      "total_ret_pct": -71.17,
+      "profit_factor": 0.624,
+      "max_dd_pct": 71.94,
+      "daily_mean_ret_pct": -0.1455,
+      "daily_std_ret_pct": 0.3258,
+      "daily_sharpe": -7.09,
+      "cpcv_mean_sharpe": -7.076,
+      "dsr": 0.0,
+      "pbo": 1.0,
+      "brier_score": 0.2279,
+      "ece": 0.0014,
+      "yearly_oos": {
+        "2024": {
+          "days": 9,
+          "trades": 62,
+          "return_pct": -2.85,
+          "daily_sharpe": -16.81
+        },
+        "2025": {
+          "days": 249,
+          "trades": 1088,
+          "return_pct": -25.71,
+          "daily_sharpe": -5.961
+        },
+        "2026": {
+          "days": 231,
+          "trades": 1789,
+          "return_pct": -42.6,
+          "daily_sharpe": -7.938
+        }
+      },
+      "first_trades": [
+        {
+          "signal_bar": 419907,
+          "entry_bar": 419908,
+          "first_barrier_bar": 419908,
+          "exit_bar": 419919,
+          "symbol": "INFY",
+          "date": "2024-12-18",
+          "entry_open": 1980.6,
+          "signal_close": 1980.6,
+          "side": "BUY",
+          "gross_bps": -31.65,
+          "net_bps": -40.2
+        },
+        {
+          "signal_bar": 602481,
+          "entry_bar": 602482,
+          "first_barrier_bar": 602482,
+          "exit_bar": 602482,
+          "symbol": "LT",
+          "date": "2024-12-18",
+          "entry_open": 3783.75,
+          "signal_close": 3785.25,
+          "side": "SHORT",
+          "gross_bps": 58.85,
+          "net_bps": 50.3
+        },
+        {
+          "signal_bar": 602485,
+          "entry_bar": 602486,
+          "first_barrier_bar": 602486,
+          "exit_bar": 602497,
+          "symbol": "LT",
+          "date": "2024-12-18",
+          "entry_open": 3765.3,
+          "signal_close": 3766.75,
+          "side": "SHORT",
+          "gross_bps": -39.99,
+          "net_bps": -48.54
+        },
+        {
+          "signal_bar": 602500,
+          "entry_bar": 602501,
+          "first_barrier_bar": 602501,
+          "exit_bar": 602512,
+          "symbol": "LT",
+          "date": "2024-12-18",
+          "entry_open": 3778.55,
+          "signal_close": 3778.55,
+          "side": "BUY",
+          "gross_bps": -21.57,
+          "net_bps": -30.12
+        },
+        {
+          "signal_bar": 785058,
+          "entry_bar": 785059,
+          "first_barrier_bar": 785059,
+          "exit_bar": 785066,
+          "symbol": "SBIN",
+          "date": "2024-12-18",
+          "entry_open": 848.4,
+          "signal_close": 848.5,
+          "side": "SHORT",
+          "gross_bps": 61.67,
+          "net_bps": 53.12
+        }
+      ]
+    },
+    {
+      "tier": "Row D: + OOF Calibration + Conf Sizing (Taker)",
+      "oos_start": "2024-12-18",
+      "oos_end": "2026-12-08",
+      "oos_days": 489,
+      "active_days": 441,
+      "flat_days": 48,
+      "trade_count": 3051,
+      "win_rate_pct": 38.51,
+      "gross_exp_bps": -0.74,
+      "net_exp_bps": -9.29,
+      "net_exp_inr": -5.81,
+      "total_ret_pct": -17.72,
+      "profit_factor": 0.637,
+      "max_dd_pct": 18.0,
+      "daily_mean_ret_pct": -0.0362,
+      "daily_std_ret_pct": 0.0795,
+      "daily_sharpe": -7.236,
+      "cpcv_mean_sharpe": -7.237,
+      "dsr": 0.0,
+      "pbo": 1.0,
+      "brier_score": 0.2279,
+      "ece": 0.0019,
+      "yearly_oos": {
+        "2024": {
+          "days": 9,
+          "trades": 62,
+          "return_pct": -0.66,
+          "daily_sharpe": -14.528
+        },
+        "2025": {
+          "days": 249,
+          "trades": 1131,
+          "return_pct": -6.17,
+          "daily_sharpe": -6.439
+        },
+        "2026": {
+          "days": 231,
+          "trades": 1858,
+          "return_pct": -10.9,
+          "daily_sharpe": -7.959
+        }
+      },
+      "first_trades": []
+    },
+    {
+      "tier": "Row D2: + Calibrated Net-EV Gate (ev >= 3.0 bps)",
+      "oos_start": "2024-12-18",
+      "oos_end": "2026-12-08",
+      "oos_days": 489,
+      "active_days": 90,
+      "flat_days": 399,
+      "trade_count": 187,
+      "win_rate_pct": 42.25,
+      "gross_exp_bps": -0.6,
+      "net_exp_bps": -9.15,
+      "net_exp_inr": -6.15,
+      "total_ret_pct": -1.15,
+      "profit_factor": 0.731,
+      "max_dd_pct": 1.35,
+      "daily_mean_ret_pct": -0.0024,
+      "daily_std_ret_pct": 0.0252,
+      "daily_sharpe": -1.484,
+      "cpcv_mean_sharpe": -1.548,
+      "dsr": 0.0009,
+      "pbo": 1.0,
+      "brier_score": 0.2279,
+      "ece": 0.0019,
+      "yearly_oos": {
+        "2024": {
+          "days": 9,
+          "trades": 3,
+          "return_pct": -0.04,
+          "daily_sharpe": -6.869
+        },
+        "2025": {
+          "days": 249,
+          "trades": 42,
+          "return_pct": -0.32,
+          "daily_sharpe": -1.398
+        },
+        "2026": {
+          "days": 231,
+          "trades": 142,
+          "return_pct": -0.79,
+          "daily_sharpe": -1.635
+        }
+      },
+      "first_trades": []
+    }
+  ],
+  "placebo_test": {
+    "tier": "Placebo: Row C (+100-bar shifted features)",
+    "oos_start": "2024-12-18",
+    "oos_end": "2026-12-08",
+    "oos_days": 489,
+    "active_days": 414,
+    "flat_days": 75,
+    "trade_count": 2389,
+    "win_rate_pct": 37.42,
+    "gross_exp_bps": -1.24,
+    "net_exp_bps": -9.79,
+    "net_exp_inr": -24.47,
+    "total_ret_pct": -58.47,
+    "profit_factor": 0.625,
+    "max_dd_pct": 58.75,
+    "daily_mean_ret_pct": -0.1196,
+    "daily_std_ret_pct": 0.297,
+    "daily_sharpe": -6.39,
+    "cpcv_mean_sharpe": -6.341,
+    "dsr": 0.0,
+    "pbo": 1.0,
+    "brier_score": 0.2249,
+    "ece": 0.0124,
+    "yearly_oos": {
+      "2024": {
+        "days": 9,
+        "trades": 53,
+        "return_pct": -1.77,
+        "daily_sharpe": -12.18
+      },
+      "2025": {
+        "days": 249,
+        "trades": 821,
+        "return_pct": -20.48,
+        "daily_sharpe": -5.633
+      },
+      "2026": {
+        "days": 231,
+        "trades": 1515,
+        "return_pct": -36.21,
+        "daily_sharpe": -7.072
+      }
+    },
+    "first_trades": []
+  }
+}

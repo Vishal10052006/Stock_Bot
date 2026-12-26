@@ -51,25 +51,34 @@ def support_resistance(
             "period must be greater than zero"
         )
 
-    previous_lows = (
-        data["low"]
-        .shift(1)
-        .rolling(
-            window=period,
-            min_periods=period,
+    if "symbol" in data.columns:
+        sym_key = data["symbol"].astype(str).str.upper()
+        previous_lows = data.groupby(sym_key, sort=False)["low"].transform(
+            lambda s: s.shift(1).rolling(window=period, min_periods=period).min()
         )
-        .min()
-    )
+        previous_highs = data.groupby(sym_key, sort=False)["high"].transform(
+            lambda s: s.shift(1).rolling(window=period, min_periods=period).max()
+        )
+    else:
+        previous_lows = (
+            data["low"]
+            .shift(1)
+            .rolling(
+                window=period,
+                min_periods=period,
+            )
+            .min()
+        )
 
-    previous_highs = (
-        data["high"]
-        .shift(1)
-        .rolling(
-            window=period,
-            min_periods=period,
+        previous_highs = (
+            data["high"]
+            .shift(1)
+            .rolling(
+                window=period,
+                min_periods=period,
+            )
+            .max()
         )
-        .max()
-    )
 
     return pd.DataFrame(
         {

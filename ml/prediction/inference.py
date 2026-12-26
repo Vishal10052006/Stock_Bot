@@ -16,6 +16,8 @@ import pandas as pd
 from ml.prediction.contracts import ClassificationPrediction, PredictionLineage, PredictionProvenance, hash_prediction_inputs
 from ml.prediction.storage import PredictionRecord, PredictionStore
 from ml.prediction.monitoring import PredictionTelemetry
+from monitoring.receipts import ReceiptWriter
+from uuid import uuid4
 
 
 class ClassificationPredictor(Protocol):
@@ -52,29 +54,52 @@ class PredictionInferenceService:
         *,
         store: PredictionStore | None = None,
         monitoring: object | None = None,
+        receipt_writer: ReceiptWriter | None = None,
     ) -> None:
         self.predictor = predictor
         self.store = store
         self.monitoring = monitoring
+        self.receipt_writer = receipt_writer
 
     def predict(self, request: PredictionInferenceRequest) -> tuple[ClassificationPrediction, ...]:
-        result = self.predictor.predict(
-            request.features,
-            identifiers=request.identifiers,
+        writer = self.receipt_writer or ReceiptWriter()
+        run_id = f"PRED-{uuid4().hex[:10]}"
+        writer.start(
+            "prediction_inference",
+            run_id,
+            trigger="inference_request",
+            expected_every=900.0,
+            inputs_fingerprint=request.provenance.model_version,
+            stage="predict",
+            reason=f"Running inference for {len(request.features)} rows",
         )
+        try:
+            result = self.predictor.predict(
+                request.features,
+                identifiers=request.identifiers,
+            )
 
-        expected = {
-            "timestamp",
-            "symbol",
-            "long_probability",
-            "short_probability",
-            "no_edge_probability",
-            "model_version",
-        }
-        if not expected.issubset(result.columns):
-            raise ValueError("predictor returned an invalid classification schema")
-        if len(result) != len(request.features):
-            raise ValueError("predictor returned an unexpected row count")
+            expected = {
+                "timestamp",
+                "symbol",
+                "long_probability",
+                "short_probability",
+                "no_edge_probability",
+                "model_version",
+            }
+            if not expected.issubset(result.columns):
+                raise ValueError("predictor returned an invalid classification schema")
+            if len(result) != len(request.features):
+                raise ValueError("predictor returned an unexpected row count")
+        except Exception as exc:
+            writer.fail(
+                "prediction_inference",
+                run_id,
+                error=str(exc),
+                stage="predict",
+                reason=f"Inference failed: {exc}",
+            )
+            raise
 
         predictions: list[ClassificationPrediction] = []
         for position, (_, row) in enumerate(result.iterrows()):
@@ -147,4 +172,17 @@ class PredictionInferenceService:
                     )
                 )
 
+        writer.finish(
+            "prediction_inference",
+            run_id,
+            state="SUCCEEDED",
+            stage="completed",
+            progress=1.0,
+            reason=f"Predicted {len(predictions)} rows with {request.provenance.model_version}",
+            outputs={
+                "counters": {"predictions": len(predictions)},
+                "model_version": request.provenance.model_version,
+                "feature_version": request.provenance.feature_version,
+            },
+        )
         return tuple(predictions)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import Any
 
 from execution.trading_execution import ExecutionAuthorization
 from paper.runtime import (
@@ -66,12 +67,20 @@ class BrokerSimulator:
         *,
         price: float,
         quantity: float,
+        cost_model: Any | None = None,
+        fill_model: Any | None = None,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> PaperOrder:
         """Simulate one authorized order."""
         return self.runtime.submit(
             authorization,
             price=price,
             quantity=quantity,
+            cost_model=cost_model,
+            fill_model=fill_model,
+            volatility_bps=volatility_bps,
+            bar_volume=bar_volume,
         )
 
     def position(self, symbol: str) -> PaperPosition | None:

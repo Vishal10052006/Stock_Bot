@@ -1,0 +1,53 @@
+{
+  "audit_timestamp": "2026-10-24T11:50:54.444116+05:30",
+  "total_sessions_allocated": 247,
+  "partitions_count": 4,
+  "zero_overlap_verified": true,
+  "complete_coverage_verified": true,
+  "partitions": [
+    {
+      "partition_id": "P1_IN_SAMPLE_DISCOVERY",
+      "calendar_start": "2025-10-24",
+      "calendar_end": "2026-05-31",
+      "actual_first_session": "2025-10-24",
+      "actual_last_session": "2026-05-29",
+      "sessions_count": 146,
+      "bars_count": 10950,
+      "governance_label": "IN_SAMPLE",
+      "sealed": false
+    },
+    {
+      "partition_id": "P2_WALK_FORWARD_INTERMEDIATE",
+      "calendar_start": "2026-06-01",
+      "calendar_end": "2026-08-02",
+      "actual_first_session": "2026-06-01",
+      "actual_last_session": "2026-07-31",
+      "sessions_count": 44,
+      "bars_count": 3300,
+      "governance_label": "OUT_OF_SAMPLE_INTERMEDIATE",
+      "sealed": false
+    },
+    {
+      "partition_id": "P3_PREVIOUSLY_OBSERVED_BEAR",
+      "calendar_start": "2026-08-03",
+      "calendar_end": "2026-09-15",
+      "actual_first_session": "2026-08-03",
+      "actual_last_session": "2026-09-15",
+      "sessions_count": 31,
+      "bars_count": 2325,
+      "governance_label": "PREVIOUSLY_OBSERVED",
+      "sealed": false
+    },
+    {
+      "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+      "calendar_start": "2026-09-16",
+      "calendar_end": "2026-10-24",
+      "actual_first_session": "2026-09-16",
+      "actual_last_session": "2026-10-23",
+      "sessions_count": 26,
+      "bars_count": 1950,
+      "governance_label": "SEALED_PRISTINE_HOLDOUT",
+      "sealed": true
+    }
+  ]
+}

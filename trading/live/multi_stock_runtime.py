@@ -1,9 +1,7 @@
-"""Multi-stock V1 real-market manual-review runtime.
+"""Multi-stock V1 real-market manual-review runtime (MANUAL REVIEW ONLY).
 
-One Upstox connection feeds a configured watchlist. Each completed candle is
-then evaluated through an independent canonical V1 orchestrator so causal
-history, prediction, strategy, risk and review state remain symbol-specific.
-Broker execution remains disabled.
+DEPRECATED FOR LIVE DISPATCH: Legacy blocking loop. Broker execution remains
+permanently disabled; all live execution must use the decoupled 5-stage `engine/` pipeline.
 """
 
 from __future__ import annotations

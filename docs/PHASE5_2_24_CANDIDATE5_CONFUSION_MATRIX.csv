@@ -1,0 +1,5 @@
+classification_threshold,threshold_status,total_samples,actual_downside_events,actual_safe_events,true_positives_tp,false_positives_fp,true_negatives_tn,false_negatives_fn,recall_pct,precision_pct,specificity_pct,accuracy_pct,f1_score,roc_auc_score,brier_score,false_positive_symbols,false_negative_symbols
+0.45,SENSITIVITY_BENCHMARK,10,2,8,2,7,1,0,100.0,22.22,12.5,30.0,0.3636,0.9375,0.251161,AXISBANK;BHARTIARTL;HDFCBANK;ICICIBANK;ITC;LT;RELIANCE,NONE
+0.5,FROZEN_OPERATIONAL_THRESHOLD,10,2,8,2,5,3,0,100.0,28.57,37.5,50.0,0.4444,0.9375,0.251161,AXISBANK;BHARTIARTL;HDFCBANK;LT;RELIANCE,NONE
+0.55,SENSITIVITY_BENCHMARK,10,2,8,2,4,4,0,100.0,33.33,50.0,60.0,0.5,0.9375,0.251161,AXISBANK;BHARTIARTL;LT;RELIANCE,NONE
+0.6,SENSITIVITY_BENCHMARK,10,2,8,2,2,6,0,100.0,50.0,75.0,80.0,0.6667,0.9375,0.251161,BHARTIARTL;RELIANCE,NONE

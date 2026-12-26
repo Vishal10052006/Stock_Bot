@@ -12,8 +12,13 @@ Reference:
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import sys
 from time import monotonic
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from market.data.metrics import DataQualityMetrics
 from market.data.validation import MarketEventValidator
@@ -23,10 +28,12 @@ from market.data.ingestion.providers.upstox.instrument_mapper import (
     UpstoxInstrumentMapper,
 )
 from market.data.ingestion.providers.upstox.generated import MarketDataFeedV3_pb2
+from core.environment import load_environment
 
 
 def main() -> int:
     """Connect, subscribe, wait for one LTPC event, then disconnect."""
+    load_environment()
     symbol = os.getenv("UPSTOX_SMOKE_SYMBOL", "ITC").strip().upper()
     if not symbol:
         print("UPSTOX_SMOKE_SYMBOL must not be empty", file=sys.stderr)

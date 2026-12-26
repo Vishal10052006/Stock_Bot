@@ -1,0 +1,24 @@
+[Unit]
+Description=STOCK_BOT Phase 2 Automated Walk-Forward & CPCV Backtest Runner (Post-Market / Idle)
+After=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_phase2_backtest_scheduler.py
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=4G
+CPUQuota=400%
+TimeoutStartSec=1800
+
+Environment=POLARS_MAX_THREADS=4
+Environment=OMP_NUM_THREADS=4
+Environment=OPENBLAS_NUM_THREADS=4
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PAPER_TRADING=True
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/phase2_backtest_scheduler.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/phase2_backtest_scheduler.log
