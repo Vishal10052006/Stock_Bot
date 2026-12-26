@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Local autonomous daemon for Stock_Bot backtesting, internet learning, and log maintenance.
+"""DEPRECATED: Legacy RSS autonomous daemon superseded by scripts/run_alpha_rd_cycle.py.
+
+This module is retained only for historical compatibility. Use Department 2
+(``scripts/run_alpha_rd_cycle.py`` + ``systemd/stock-bot-alpha-rd.timer``) for
+post-market quantitative R&D instead of the legacy RSS loop.
+
+Local autonomous daemon for Stock_Bot backtesting, internet learning, and log maintenance.
 
 Runs in observation-only mode (live broker strictly locked), performs:
 1. Internet news/catalyst learning

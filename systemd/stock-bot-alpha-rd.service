@@ -1,0 +1,23 @@
+[Unit]
+Description=STOCK_BOT Department 2 Post-Market Autonomous Alpha R&D Agent (Firewalled, Non-ML)
+After=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_alpha_rd_cycle.py
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=1G
+CPUQuota=200%
+TimeoutStartSec=300
+
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PAPER_TRADING=True
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/alpha_rd_agent.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/alpha_rd_agent.log

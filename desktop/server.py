@@ -805,6 +805,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(200, companion.audit_system_and_upgrades(live_snap, proxy_mode=False))
                 return
 
+            if route == "/api/maahi/ceo_brief":
+                from maahi.ceo_brief import build_ceo_brief
+                qs = parse_qs(urlparse(self.path).query)
+                force_flag = str((qs.get("refresh") or ["0"])[0]).lower() in {"1", "true", "yes"}
+                offline_flag = str((qs.get("offline") or ["0"])[0]).lower() in {"1", "true", "yes"}
+                self._send_json(200, build_ceo_brief(offline=offline_flag, force_refresh=force_flag))
+                return
+
             if route == "/api/maahi/day_summary":
                 from maahi.hud import DaySummaryAggregator
                 live_snap = self._build_live_snapshot_dict()
@@ -3125,6 +3133,21 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": "message is required"})
                     return
                 import dataclasses
+                from maahi.ceo_brief import build_ceo_brief, is_ceo_brief_query
+                if is_ceo_brief_query(message):
+                    brief = build_ceo_brief()
+                    resp_dict = {
+                        "conversation_id": conv_id or "conv_default",
+                        "intent_type": "CEO_BRIEF",
+                        "status": "SUCCESS",
+                        "response_text": brief["brief_text"],
+                        "ceo_brief": brief,
+                        "companion_source": f"{brief['llm_provider']}:{brief['llm_model']}",
+                        "tool_used": "maahi.ceo_brief",
+                        "secrets_redacted": True,
+                    }
+                    self._send_json(200, resp_dict)
+                    return
                 turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
                 resp_dict = dataclasses.asdict(turn_resp)
                 if payload.get("conversational") and resp_dict.get("intent_type") in ("UNSUPPORTED", "GREETING"):
@@ -3232,6 +3255,18 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 conv_id = str(payload.get("conversation_id") or "conv_default")
                 if not query:
                     self._send_json(400, {"error": "message is required"})
+                    return
+                from maahi.ceo_brief import build_ceo_brief, is_ceo_brief_query
+                if is_ceo_brief_query(query):
+                    brief = build_ceo_brief()
+                    res = {
+                        "conversation_id": conv_id,
+                        "text": brief["brief_text"],
+                        "bullets": brief["bullets"],
+                        "ceo_brief": brief,
+                        "sources": ["PaperArena", "BoundedVariantQueue", "AlphaRD", "SafetyLocks"],
+                    }
+                    self._send_json(200, res)
                     return
                 from maahi.hud import (
                     DaySummaryAggregator,
