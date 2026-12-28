@@ -12,8 +12,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 import logging
 import threading
+import time as time_mod
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
+
+from market.data.historical.nse_calendar import NSETradingCalendar
 
 IST = ZoneInfo("Asia/Kolkata")
 logger = logging.getLogger(__name__)
@@ -27,6 +30,10 @@ class WatchdogConfig:
     ws_stale_warn_sec: float = 30.0
     ws_stale_flatten_sec: float = 30.0
     flatten_on_ws_stale: bool = True
+    ws_alert_window_start_ist: time = time(9, 16)  # 09:15 open + 60s grace
+    ws_alert_window_end_ist: time = time(15, 30)
+    ws_alert_startup_grace_sec: float = 60.0
+    ws_stale_alert_cooldown_sec: float = 300.0
     eod_warn_ist: time = time(15, 10)
     eod_hard_flatten_ist: time = time(15, 15)
     flatten_at_1510_ist: bool = False
@@ -79,6 +86,8 @@ class ExecutionRiskWatchdog:
         config: WatchdogConfig | None = None,
         on_alert: Callable[[str], None] | None = None,
         clock_fn: Callable[[], datetime] | None = None,
+        monotonic_fn: Callable[[], float] | None = None,
+        calendar: NSETradingCalendar | None = None,
     ) -> None:
         self.manager = manager
         self.executor = executor if executor is not None else getattr(manager, "executor", None)
@@ -86,11 +95,29 @@ class ExecutionRiskWatchdog:
         self.config = config or WatchdogConfig()
         self._on_alert = on_alert
         self._clock_fn = clock_fn or (lambda: datetime.now(IST))
+        self._monotonic_fn = monotonic_fn or time_mod.monotonic
+        self._boot_mono_sec: float = self._monotonic_fn()
+        self._calendar = calendar or NSETradingCalendar()
 
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self.status = WatchdogStatus()
+        self._ws_stale_active: bool = False
+        self._last_ws_stale_alert_ms: int = 0
+        self._ws_stale_suppressed_count: int = 0
+
+    def _is_ws_alert_window_open(self, dt_ist: datetime) -> bool:
+        """Allow WS_FEED_STALE alerts only during regular NSE hours (09:16-15:30 IST, non-holiday) and past 60s boot grace."""
+        if not self._calendar.is_trading_day(dt_ist.date()):
+            return False
+        t_ist = dt_ist.timetz().replace(tzinfo=None)
+        if not (self.config.ws_alert_window_start_ist <= t_ist < self.config.ws_alert_window_end_ist):
+            return False
+        boot_elapsed = max(0.0, self._monotonic_fn() - self._boot_mono_sec)
+        if boot_elapsed < self.config.ws_alert_startup_grace_sec:
+            return False
+        return True
 
     def _emit_alert(self, msg: str) -> None:
         logger.warning("WATCHDOG ALERT: %s", msg)
@@ -106,11 +133,31 @@ class ExecutionRiskWatchdog:
                 logger.exception("Watchdog on_alert hook failed")
 
     def record_ws_heartbeat(self, ts_ms: int | None = None) -> None:
-        now_ms = int(ts_ms) if ts_ms is not None else int(self._clock_fn().timestamp() * 1000)
+        incoming_ms = int(ts_ms) if ts_ms is not None else int(self._clock_fn().timestamp() * 1000)
+        emit_recovery = False
+        stale_sec = 0.0
+        suppressed = 0
+        warn_ms = int(max(0.0, self.config.ws_stale_warn_sec) * 1000.0)
         with self._lock:
-            self.status.last_ws_heartbeat_ms = now_ms
-            self.status.ws_stale_sec = 0.0
-            self.status.ws_stale_alerted = False
+            if incoming_ms > self.status.last_ws_heartbeat_ms:
+                self.status.last_ws_heartbeat_ms = incoming_ms
+            is_stale_timestamp = (
+                ts_ms is not None
+                and self.status.last_eval_ts_ms > 0
+                and (self.status.last_eval_ts_ms - self.status.last_ws_heartbeat_ms) >= warn_ms
+            )
+            if not is_stale_timestamp:
+                stale_sec = self.status.ws_stale_sec
+                suppressed = self._ws_stale_suppressed_count
+                if self._ws_stale_active:
+                    emit_recovery = True
+                self._ws_stale_active = False
+                self._ws_stale_suppressed_count = 0
+                self.status.ws_stale_sec = 0.0
+                self.status.ws_stale_alerted = False
+        if emit_recovery:
+            suffix = f" (suppressed={suppressed})" if suppressed > 0 else ""
+            self._emit_alert(f"WS_FEED_RECOVERED after {stale_sec:.1f}s{suffix}")
 
     def _flatten_all_positions(self, reason: str, now_ms: int) -> int:
         closed_count = 0
@@ -239,11 +286,26 @@ class ExecutionRiskWatchdog:
             with self._lock:
                 self.status.ws_stale_sec = stale_sec
             if stale_sec >= self.config.ws_stale_warn_sec:
-                with self._lock:
-                    was_alerted = self.status.ws_stale_alerted
-                    self.status.ws_stale_alerted = True
-                if not was_alerted:
-                    self._emit_alert(f"WS_FEED_STALE_{stale_sec:.1f}s")
+                if self._is_ws_alert_window_open(dt):
+                    should_emit = False
+                    suppressed = 0
+                    cooldown_ms = int(max(0.0, self.config.ws_stale_alert_cooldown_sec) * 1000.0)
+                    with self._lock:
+                        can_send = (self._last_ws_stale_alert_ms <= 0) or (
+                            (eval_ms - self._last_ws_stale_alert_ms) >= cooldown_ms
+                        )
+                        if can_send:
+                            suppressed = self._ws_stale_suppressed_count
+                            self._ws_stale_suppressed_count = 0
+                            self._ws_stale_active = True
+                            self._last_ws_stale_alert_ms = eval_ms
+                            self.status.ws_stale_alerted = True
+                            should_emit = True
+                        else:
+                            self._ws_stale_suppressed_count += 1
+                    if should_emit:
+                        suffix = f" (suppressed={suppressed})" if suppressed > 0 else ""
+                        self._emit_alert(f"WS_FEED_STALE_{stale_sec:.1f}s{suffix}")
                 if self.config.flatten_on_ws_stale and has_open and stale_sec >= self.config.ws_stale_flatten_sec:
                     n = self._flatten_all_positions("WATCHDOG_WS_STALE_FLATTEN", eval_ms)
                     if n > 0:

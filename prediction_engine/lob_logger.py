@@ -9,11 +9,15 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from datetime import datetime, time as dt_time
+import errno
+import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import queue
 import threading
+import time as time_mod
 from typing import Any, Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -28,8 +32,10 @@ from trading.market_structure.microstructure_engine import (
 from trading.observation.universe import resolve_canonical_lob_symbol
 
 IST = ZoneInfo("Asia/Kolkata")
+logger = logging.getLogger(__name__)
 DEFAULT_LOB_LOG_DIR = Path("data/lob_logs")
 DEFAULT_LOB_INCIDENT_LOG = Path(".stock_bot_runtime/lob_depth_incidents.jsonl")
+DEFAULT_LOB_WRITER_LOCK = Path(".stock_bot_runtime/lob_parquet_writer.lock")
 MARKET_OPEN_IST = dt_time(9, 15)
 MARKET_CLOSE_IST = dt_time(15, 30)
 
@@ -240,6 +246,8 @@ class ParquetLOBLogger:
         compression: str = "zstd",
         max_queue_size: int = 50_000,
         health_monitor: LOBDepthHealthMonitor | None = None,
+        lock_path: Path | str | None = None,
+        write_enabled: bool | None = None,
     ) -> None:
         self.base_dir = Path(base_dir)
         self.flush_interval_sec = max(0.1, float(flush_interval_sec))
@@ -253,12 +261,98 @@ class ParquetLOBLogger:
         self._stop_event = threading.Event()
         self._worker_thread: threading.Thread | None = None
         self._lock = threading.RLock()
+        self._write_lock = threading.Lock()
         self.dropped_ticks: int = 0
         self.enqueued_ticks: int = 0
         self.written_ticks: int = 0
+        self.quarantined_files: int = 0
+
+        if lock_path is not None:
+            self._lock_path = Path(lock_path)
+        elif self.base_dir == DEFAULT_LOB_LOG_DIR:
+            self._lock_path = DEFAULT_LOB_WRITER_LOCK
+        else:
+            self._lock_path = self.base_dir / ".lob_parquet_writer.lock"
+
+        self._lock_fh: Any = None
+        self._lock_owner_pid: str | None = None
+        self._write_enabled: bool = self._init_writer_ownership(write_enabled)
+
+    def _init_writer_ownership(self, write_enabled: bool | None) -> bool:
+        env_raw = os.environ.get("STOCK_BOT_LOB_PARQUET_WRITE", "").strip().lower()
+        if write_enabled is False or env_raw in {"0", "false", "no", "off"}:
+            logger.info("LOB Parquet writes disabled via STOCK_BOT_LOB_PARQUET_WRITE=false; running in read-only mode")
+            return False
+
+        try:
+            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+            fh = open(self._lock_path, "a+", encoding="utf-8")
+        except OSError as exc:
+            logger.error("Failed to open LOB Parquet writer lock %s (%s); disabling writes", self._lock_path, exc)
+            return False
+
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+                owner_pid = "unknown"
+                try:
+                    fh.seek(0)
+                    raw_pid = fh.read().strip()
+                    if raw_pid:
+                        owner_pid = raw_pid.splitlines()[0].strip()
+                except OSError:
+                    pass
+                finally:
+                    try:
+                        fh.close()
+                    except OSError:
+                        pass
+                self._lock_owner_pid = owner_pid
+                logger.warning(
+                    "LOB Parquet writer lock held by PID %s; disabling duplicate writes in this process",
+                    owner_pid,
+                )
+                return False
+            try:
+                fh.close()
+            except OSError:
+                pass
+            logger.error("Unexpected error locking %s (%s); disabling writes", self._lock_path, exc)
+            return False
+
+        try:
+            fh.seek(0)
+            fh.truncate()
+            fh.write(f"{os.getpid()}\n")
+            fh.flush()
+        except OSError:
+            pass
+        self._lock_fh = fh
+        self._lock_owner_pid = str(os.getpid())
+        return True
+
+    @property
+    def is_write_enabled(self) -> bool:
+        return self._write_enabled
+
+    def _release_writer_lock(self) -> None:
+        fh = self._lock_fh
+        self._lock_fh = None
+        if fh is not None:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                fh.close()
+            except OSError:
+                pass
 
     def start(self) -> None:
         with self._lock:
+            if not self._write_enabled:
+                return
             if self._worker_thread is not None and self._worker_thread.is_alive():
                 return
             self._stop_event.clear()
@@ -277,6 +371,7 @@ class ParquetLOBLogger:
             pass
         if self._worker_thread is not None and self._worker_thread.is_alive():
             self._worker_thread.join(timeout=timeout)
+        self._release_writer_lock()
 
     @staticmethod
     def _canonicalize_tick(
@@ -307,6 +402,8 @@ class ParquetLOBLogger:
         """Non-blocking enqueue of a single NormalizedTick with canonical symbol resolution."""
         canonical_tick = self._canonicalize_tick(tick, symbol_map=symbol_map)
         self.health_monitor.record_tick(canonical_tick)
+        if not self._write_enabled:
+            return False
         if self._worker_thread is None or not self._worker_thread.is_alive():
             self.start()
         try:
@@ -345,6 +442,8 @@ class ParquetLOBLogger:
 
     def flush(self) -> int:
         """Drain currently queued ticks synchronously and write to Parquet."""
+        if not self._write_enabled:
+            return 0
         batch: list[NormalizedTick] = []
         while True:
             try:
@@ -358,12 +457,10 @@ class ParquetLOBLogger:
         return self._write_batch(batch)
 
     def _worker_loop(self) -> None:
-        import time
-
         buffer: list[NormalizedTick] = []
-        last_flush_ts = time.monotonic()
+        last_flush_ts = time_mod.monotonic()
         while not self._stop_event.is_set() or not self._queue.empty():
-            timeout = max(0.05, self.flush_interval_sec - (time.monotonic() - last_flush_ts))
+            timeout = max(0.05, self.flush_interval_sec - (time_mod.monotonic() - last_flush_ts))
             try:
                 item = self._queue.get(timeout=timeout)
                 if item is None:
@@ -372,14 +469,20 @@ class ParquetLOBLogger:
             except queue.Empty:
                 pass
 
-            now = time.monotonic()
+            now = time_mod.monotonic()
             if buffer and (len(buffer) >= self.flush_batch_size or (now - last_flush_ts) >= self.flush_interval_sec):
-                self._write_batch(buffer)
+                try:
+                    self._write_batch(buffer)
+                except Exception as exc:
+                    logger.error("Unexpected error in parquet-lob-logger batch flush: %s", exc, exc_info=True)
                 buffer.clear()
                 last_flush_ts = now
 
         if buffer:
-            self._write_batch(buffer)
+            try:
+                self._write_batch(buffer)
+            except Exception as exc:
+                logger.error("Unexpected error in parquet-lob-logger final flush: %s", exc, exc_info=True)
             buffer.clear()
 
     def _target_path(self, symbol: str, timestamp_ms: int) -> Path:
@@ -389,24 +492,69 @@ class ParquetLOBLogger:
         canonical_sym = resolve_canonical_lob_symbol(symbol)
         return date_dir / f"{_safe_symbol_filename(canonical_sym)}.parquet"
 
+    def _quarantine_corrupt_file(self, path: Path, exc: BaseException) -> None:
+        corrupt_dir = path.parent / "_corrupt"
+        corrupt_dir.mkdir(parents=True, exist_ok=True)
+        epoch = int(time_mod.time())
+        quarantine_path = corrupt_dir / f"{path.stem}.corrupt.{epoch}.parquet"
+        counter = 1
+        while quarantine_path.exists():
+            quarantine_path = corrupt_dir / f"{path.stem}.corrupt.{epoch}.{counter}.parquet"
+            counter += 1
+        try:
+            os.replace(path, quarantine_path)
+            self.quarantined_files += 1
+            logger.error(
+                "Quarantined corrupt LOB Parquet file %s -> %s after read failure: %s",
+                path,
+                quarantine_path,
+                exc,
+            )
+        except OSError as move_exc:
+            logger.error(
+                "Failed to quarantine corrupt LOB Parquet file %s (%s); removing corrupt file: %s",
+                path,
+                exc,
+                move_exc,
+            )
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
     def _write_batch(self, ticks: Sequence[NormalizedTick]) -> int:
+        if not self._write_enabled:
+            return 0
+
         grouped: dict[Path, list[dict[str, Any]]] = defaultdict(list)
         for tick in ticks:
             path = self._target_path(tick.symbol, tick.timestamp_ms)
             grouped[path].append(_tick_to_row(tick, max_levels=self.max_levels))
 
         written = 0
-        for path, rows in grouped.items():
-            table = pa.Table.from_pylist(rows, schema=self._schema)
-            if path.exists():
-                existing = pq.read_table(path)
-                table = pa.concat_tables([existing, table])
-            tmp_path = path.with_suffix(".parquet.tmp")
-            pq.write_table(table, tmp_path, compression=self.compression)
-            os.replace(tmp_path, path)
-            written += len(rows)
+        with self._write_lock:
+            for path, rows in grouped.items():
+                tmp_path = Path(f"{path}.tmp.{os.getpid()}.{threading.get_ident()}")
+                try:
+                    table = pa.Table.from_pylist(rows, schema=self._schema)
+                    if path.exists():
+                        try:
+                            existing = pq.read_table(path)
+                            table = pa.concat_tables([existing, table])
+                        except (OSError, Exception) as read_exc:
+                            self._quarantine_corrupt_file(path, read_exc)
 
-        self.written_ticks += written
+                    pq.write_table(table, tmp_path, compression=self.compression)
+                    os.replace(tmp_path, path)
+                    written += len(rows)
+                except (OSError, Exception) as write_exc:
+                    logger.error("Failed to write LOB Parquet batch for %s: %s", path, write_exc, exc_info=True)
+                    try:
+                        tmp_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+
+            self.written_ticks += written
         return written
 
 

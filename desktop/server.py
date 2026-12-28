@@ -5551,10 +5551,13 @@ if __name__ == "__main__":
             print(f"Telegram interactive listener failed to start: {exc}")
 
     try:
+        from prediction_engine.lob_logger import get_global_lob_logger
         from trading.live_upstox_scalping_feed import start_live_upstox_scalping_feed
 
+        lob_logger = get_global_lob_logger()
         start_live_upstox_scalping_feed()
-        print("Upstox V3 Scalping & LOB Feed: ENABLED (background async boot)")
+        lob_mode = "WRITE_OWNER" if lob_logger.is_write_enabled else "READ_ONLY"
+        print(f"Upstox V3 Scalping & LOB Feed: ENABLED (background async boot, LOB mode: {lob_mode})")
     except Exception as exc:
         print(f"Upstox V3 Scalping Feed failed to start: {exc}")
 
