@@ -23,15 +23,16 @@ from __future__ import annotations
 
 import os
 
-# Pin native thread pools BEFORE numerical / DataFrame imports
+# Pin native thread pools BEFORE numerical / DataFrame imports (respecting systemd overrides)
 for _env_key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "POLARS_MAX_THREADS", "MKL_NUM_THREADS"):
-    os.environ[_env_key] = "4"
+    os.environ.setdefault(_env_key, "2")
 os.environ["STOCK_BOT_LIVE_BROKER_ENABLED"] = "false"
 os.environ["PAPER_TRADING"] = "True"
 
 import argparse
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
+import gc
 import json
 import logging
 from pathlib import Path
@@ -41,6 +42,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+import polars as pl
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -198,18 +200,14 @@ def enforce_dev_date_cap(
     dev_end_date: str,
     max_dev_timestamp: str | None = None,
 ) -> tuple[pd.DataFrame, str]:
-    """Filter bars strictly to trading_date <= dev_end_date and assert compliance."""
+    """Filter bars strictly to trading_date <= dev_end_date and assert compliance (avoiding redundant deep copies)."""
     if df.empty:
-        return df.copy(deep=True), ""
+        return df.copy(deep=False), ""
 
     ts = pd.to_datetime(df["timestamp"])
-    if ts.dt.tz is None:
-        ts_ist = ts.dt.tz_localize(_IST)
-    else:
-        ts_ist = ts.dt.tz_convert(_IST)
+    already_ist = ts.dt.tz is not None and str(ts.dt.tz) == str(_IST)
+    ts_ist = ts if already_ist else (ts.dt.tz_localize(_IST) if ts.dt.tz is None else ts.dt.tz_convert(_IST))
 
-    work = df.copy(deep=True)
-    work["timestamp"] = ts_ist
     trading_dates = ts_ist.dt.strftime("%Y-%m-%d")
     mask = trading_dates <= str(dev_end_date)
 
@@ -225,17 +223,112 @@ def enforce_dev_date_cap(
             )
         mask &= ts_ist <= cutoff
 
-    filtered = work.loc[mask].copy(deep=True)
-    if filtered.empty:
-        return filtered, ""
+    if bool(mask.all()):
+        filtered = df if already_ist else df.copy(deep=False)
+        if not already_ist:
+            filtered["timestamp"] = ts_ist
+        max_bar_date = str(trading_dates.max())
+    else:
+        filtered = df.loc[mask].copy(deep=False)
+        if filtered.empty:
+            return filtered, ""
+        if not already_ist:
+            filtered["timestamp"] = ts_ist.loc[mask]
+        max_bar_date = str(trading_dates.loc[mask].max())
 
-    max_bar_date = str(
-        pd.to_datetime(filtered["timestamp"]).dt.tz_convert(_IST).dt.strftime("%Y-%m-%d").max()
-    )
     assert max_bar_date <= dev_end_date, (
         f"Holdout leakage blocked: max_bar_date={max_bar_date} > dev_end_date={dev_end_date}"
     )
     return filtered, max_bar_date
+
+
+def _downcast_float64_to_float32(df: pd.DataFrame) -> pd.DataFrame:
+    """Downcast OHLCV/feature float64 columns to float32 to cut RSS ~50% (PnL/equity stays float64)."""
+    for col in df.columns:
+        if df[col].dtype == np.float64:
+            df[col] = df[col].astype(np.float32)
+    return df
+
+
+def _resolve_matching_phase4_cache(
+    eff_cache_dir: Path,
+    *,
+    ds_sha: str,
+    dev_end_date: str,
+    source_path: Path | None = None,
+) -> Path | None:
+    end_tag = dev_end_date.replace("-", "")
+    if ds_sha:
+        exact = sorted(eff_cache_dir.glob(f"phase4_dev_playbooks_{ds_sha[:12]}_*_{end_tag}.parquet"))
+        if exact:
+            return exact[-1]
+    if source_path is None or source_path.resolve() == DEFAULT_OHLCV_PATH.resolve():
+        legacy = eff_cache_dir / f"phase4_dev_playbooks_20220101_{end_tag}.parquet"
+        if legacy.is_file():
+            return legacy
+    return None
+
+
+def _load_parquet_dev_slice(
+    parquet_path: Path,
+    *,
+    columns: Sequence[str] | None,
+    dev_end_date: str,
+    max_dev_timestamp: str | None = None,
+) -> tuple[pd.DataFrame, str]:
+    """Read only required columns and filter <= dev_end_date via PyArrow before Pandas conversion."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    pf = pq.ParquetFile(parquet_path)
+    schema = pf.schema_arrow
+    schema_names = list(schema.names)
+    keep_cols = [c for c in dict.fromkeys(columns) if c in schema_names] if columns is not None else schema_names
+    if "timestamp" in schema_names and "timestamp" not in keep_cols:
+        keep_cols.append("timestamp")
+
+    cutoff_utc = pd.Timestamp(f"{dev_end_date}T23:59:59+05:30").tz_convert("UTC").to_pydatetime()
+    ts_field = schema.field("timestamp") if "timestamp" in schema_names else None
+    has_trading_date = "trading_date" in keep_cols
+
+    chunks: list[pa.Table] = []
+    for rg_idx in range(pf.num_row_groups):
+        tbl = pf.read_row_group(rg_idx, columns=keep_cols)
+        if tbl.num_rows == 0:
+            continue
+        if has_trading_date:
+            mask = pc.less_equal(pc.cast(tbl["trading_date"], pa.string()), pa.scalar(str(dev_end_date)))
+            tbl = tbl.filter(mask)
+        elif ts_field is not None and pa.types.is_timestamp(ts_field.type):
+            cutoff_val = pa.scalar(cutoff_utc, type=pa.timestamp("us", tz="UTC"))
+            if ts_field.type.tz:
+                cutoff_val = pc.cast(cutoff_val, ts_field.type)
+            else:
+                cutoff_val = pa.scalar(pd.Timestamp(f"{dev_end_date}T23:59:59").to_pydatetime(), type=ts_field.type)
+            tbl = tbl.filter(pc.less_equal(tbl["timestamp"], cutoff_val))
+        if tbl.num_rows == 0:
+            continue
+        # Downcast Float64 OHLCV/feature columns to Float32 in Arrow before Pandas transfer
+        new_cols = []
+        new_names = []
+        for idx, field in enumerate(tbl.schema):
+            col_arr = tbl.column(idx)
+            if pa.types.is_float64(field.type):
+                col_arr = pc.cast(col_arr, pa.float32())
+            new_cols.append(col_arr)
+            new_names.append(field.name)
+        chunks.append(pa.Table.from_arrays(new_cols, names=new_names))
+        del tbl
+
+    if not chunks:
+        return pd.DataFrame(columns=keep_cols), ""
+    full_tbl = pa.concat_tables(chunks, promote_options="default")
+    del chunks
+    pdf = full_tbl.to_pandas(self_destruct=True)
+    del full_tbl
+    gc.collect()
+    return enforce_dev_date_cap(pdf, dev_end_date=dev_end_date, max_dev_timestamp=max_dev_timestamp)
 
 
 def _read_mem_available_gb() -> float:
@@ -1047,7 +1140,7 @@ def run_variant_queue_cycle(
     null_replications: int | None = None,
     rules: GateRules | None = None,
     rules_profile: str = "v1",
-    max_jobs: int = 10,
+    max_jobs: int = 2,
     calendar: NSETradingCalendar | None = None,
     dataframe_override: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
@@ -1127,19 +1220,28 @@ def run_variant_queue_cycle(
         _write_health_summary(eff_health_dir, payload)
         return payload
 
-    # Load and strictly Dev-cap dataset ONCE for the cycle
+    # Resolve source dataset / precomputed Phase 4 cache lazily (avoid duplicating 5M rows in RAM)
     src_file = Path(dataset_path or ohlcv_path or resolve_default_pit_dataset_path()) if dataframe_override is None else None
+    raw_capped: pd.DataFrame | None = None
+    raw_max_date = ""
+    matched_cache_pq: Path | None = None
     if dataframe_override is not None:
         raw_capped, raw_max_date = enforce_dev_date_cap(dataframe_override, dev_end_date=dev_end_date)
         ds_sha = dataset_content_hash(raw_capped) if not raw_capped.empty else ""
     else:
         assert src_file is not None
-        raw_capped, raw_max_date = _load_dev_dataset(src_file, ohlcv_path=ohlcv_path, dev_end_date=dev_end_date)
         ds_sha = _compute_file_sha256_fast(src_file)
+        matched_cache_pq = _resolve_matching_phase4_cache(
+            eff_cache_dir,
+            ds_sha=ds_sha,
+            dev_end_date=dev_end_date,
+            source_path=src_file,
+        )
+        if matched_cache_pq is not None:
+            logger.info("Using precomputed Phase 4 cache slice: %s (sha12=%s)", matched_cache_pq.name, ds_sha[:12])
     if raw_max_date:
         assert raw_max_date <= dev_end_date, f"Holdout leakage blocked: {raw_max_date} > {dev_end_date}"
 
-    pb_matrix_cache: tuple[pd.DataFrame, str] | None = None
     results: list[dict[str, Any]] = []
     observed_max_dates: list[str] = []
 
@@ -1205,20 +1307,47 @@ def run_variant_queue_cycle(
                 continue
 
         vq.mark_running(job_id, now_ist=now_val)
+        df_eval: pd.DataFrame | None = None
         try:
             hypo = hstore.require_registered(hypo_id)
             kind, playbook_id = _resolve_hypothesis_dispatch(hypo)
             if kind == "phase4_playbook":
                 assert playbook_id is not None
-                if pb_matrix_cache is None:
-                    pb_matrix_cache = _prepare_phase4_matrix(
+                req_cols = list(_BASE_KEEP_COLS) + list(_PB_COL_MAP.get(playbook_id, ()))
+                if matched_cache_pq is not None and dataframe_override is None:
+                    df_eval, max_bar_date = _load_parquet_dev_slice(
+                        matched_cache_pq,
+                        columns=req_cols,
+                        dev_end_date=dev_end_date,
+                    )
+                    if playbook_id == "PHASE4_ROUTED" and "playbook_dir" not in df_eval.columns:
+                        df_eval = route_phase4_playbooks(df_eval)
+                        df_eval = _slice_phase4_playbook_df(df_eval, playbook_id=playbook_id)
+                else:
+                    if raw_capped is None:
+                        assert src_file is not None
+                        raw_cols = ["timestamp", "symbol", "open", "high", "low", "close", "volume", "trading_date", "adjustment_factor", "is_corp_action_ex_date", "adj_open", "adj_high", "adj_low", "adj_close", "adj_volume"]
+                        raw_capped, raw_max_date = _load_parquet_dev_slice(
+                            src_file,
+                            columns=raw_cols,
+                            dev_end_date=dev_end_date,
+                        )
+                    pb_full, max_bar_date = _prepare_phase4_matrix(
                         raw_capped,
                         dev_end_date=dev_end_date,
                         include_routed=(playbook_id == "PHASE4_ROUTED"),
                     )
-                pb_base_df, max_bar_date = pb_matrix_cache
-                df_eval = _slice_phase4_playbook_df(pb_base_df, playbook_id=playbook_id)
+                    df_eval = _downcast_float64_to_float32(_slice_phase4_playbook_df(pb_full, playbook_id=playbook_id).copy(deep=False))
+                    del pb_full
+                    gc.collect()
             else:
+                if raw_capped is None:
+                    assert src_file is not None
+                    raw_capped, raw_max_date = _load_parquet_dev_slice(
+                        src_file,
+                        columns=list(_BASE_KEEP_COLS),
+                        dev_end_date=dev_end_date,
+                    )
                 df_eval, max_bar_date = raw_capped, raw_max_date
 
             if max_bar_date:
@@ -1270,6 +1399,10 @@ def run_variant_queue_cycle(
             vq.mark_failed(job_id, reason=str(exc), now_ist=now_val)
             logger.exception("Variant queue job %s (%s) failed: %s", job_id, hypo_id, exc)
             raise
+        finally:
+            if df_eval is not None and df_eval is not raw_capped:
+                del df_eval
+            gc.collect()
 
     final_status = "QUEUE_PAUSED" if vq.is_paused() else "COMPLETED"
     payload = {
@@ -1299,7 +1432,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--enqueue-auto-variant", default=None, help="Enqueue one bounded auto-generated variant for template ID or display alias")
     parser.add_argument("--pause-queue", action="store_true", help="Persist queue_paused=True and exit")
     parser.add_argument("--resume-queue", action="store_true", help="Persist queue_paused=False and exit")
-    parser.add_argument("--max-queue-jobs", type=int, default=10, help="Max queued jobs to execute per cycle")
+    parser.add_argument("--max-jobs-per-run", "--max-queue-jobs", dest="max_jobs_per_run", type=int, default=2, help="Max queued jobs to execute per cycle (default: 2)")
     parser.add_argument("--max-dev-timestamp", default=None, help="Development slice upper timestamp cutoff")
     parser.add_argument("--min-ram-gb", type=float, default=1.5, help="Minimum available host RAM (GiB)")
     parser.add_argument("--max-load-per-cpu", type=float, default=0.85, help="Max 1m load avg per CPU core")
@@ -1350,7 +1483,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_load_per_cpu=args.max_load_per_cpu,
                 null_replications=args.null_reps,
                 rules_profile=args.rules_profile,
-                max_jobs=args.max_queue_jobs,
+                max_jobs=args.max_jobs_per_run,
             )
         else:
             summary = run_scheduler_once(

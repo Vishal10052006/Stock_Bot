@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from dataclasses import replace as dc_replace
+import gc
 import json
 import logging
 import math
@@ -540,24 +541,37 @@ def build_coin_toss_benchmark_dataset(
     replacing directional choice with a seeded 50/50 LONG/SHORT flip.
     """
     if data.empty or entry_df.empty:
-        return data.iloc[0:0].copy(deep=True)
+        return data.iloc[0:0].copy(deep=False)
 
-    out = data.copy(deep=True)
-    out["timestamp"] = pd.to_datetime(out["timestamp"], utc=True)
-    out["symbol"] = out["symbol"].astype(str).str.strip().str.upper()
-    out = out.sort_values(["symbol", "timestamp"], kind="stable").reset_index(drop=True)
+    from trading.strategy.engine import StrategyEngine
+
+    eff_cfg = StrategyEngine.coerce_config(strategy_config)
+    playbook_id = getattr(eff_cfg, "playbook_id", None)
+
+    out = data.copy(deep=False if playbook_id is not None else True)
+    ts_utc = pd.to_datetime(out["timestamp"], utc=True)
+    out["timestamp"] = ts_utc
+    sym_arr = out["symbol"].astype(str).str.strip().str.upper().to_numpy()
+    if playbook_id is None:
+        out["symbol"] = sym_arr
+        out = out.sort_values(["symbol", "timestamp"], kind="stable").reset_index(drop=True)
+        sym_arr = out["symbol"].to_numpy()
+        ts_utc = out["timestamp"]
 
     delay_bars = 1 if fill_timing_mode is FillTimingMode.NEXT_BAR_OPEN else max(0, int(fill_delay_bars))
+    entry_syms = set(entry_df["symbol"].astype(str).str.strip().str.upper().unique())
     sym_positions: dict[str, list[int]] = {}
     ts_to_pos: dict[tuple[str, pd.Timestamp], int] = {}
-    for pos, (sym_val, ts_val) in enumerate(zip(out["symbol"].tolist(), out["timestamp"].tolist())):
-        sym_positions.setdefault(str(sym_val), []).append(pos)
-        ts_to_pos[(str(sym_val), pd.Timestamp(ts_val))] = pos
-
     pos_in_sym: dict[int, int] = {}
-    for sym_val, p_list in sym_positions.items():
-        for local_i, global_pos in enumerate(p_list):
-            pos_in_sym[global_pos] = local_i
+    ts_vals = ts_utc.tolist()
+    for pos in range(len(sym_arr)):
+        sym_u = str(sym_arr[pos])
+        if sym_u not in entry_syms:
+            continue
+        p_list = sym_positions.setdefault(sym_u, [])
+        pos_in_sym[pos] = len(p_list)
+        p_list.append(pos)
+        ts_to_pos[(sym_u, pd.Timestamp(ts_vals[pos]))] = pos
 
     sig_positions: list[int] = []
     seen_sig: set[int] = set()
@@ -583,11 +597,6 @@ def build_coin_toss_benchmark_dataset(
     sig_positions.sort()
     rng = np.random.default_rng(seed)
 
-    from trading.strategy.engine import StrategyEngine
-
-    eff_cfg = StrategyEngine.coerce_config(strategy_config)
-    playbook_id = getattr(eff_cfg, "playbook_id", None)
-
     if playbook_id is not None:
         pb_dir_cols = [
             c
@@ -600,12 +609,12 @@ def build_coin_toss_benchmark_dataset(
             )
             if c in out.columns
         ]
-        for col in pb_dir_cols:
-            out[col] = 0
+        n_rows = len(out)
+        new_dirs = np.zeros(n_rows, dtype=np.int8)
         for sp in sig_positions:
-            flip_dir = 1 if bool(rng.random() < 0.5) else -1
-            for col in pb_dir_cols:
-                out.at[sp, col] = flip_dir
+            new_dirs[sp] = 1 if bool(rng.random() < 0.5) else -1
+        for col in pb_dir_cols:
+            out[col] = new_dirs.copy()
         return out
 
     # BaselineStrategy path: disable all non-matched rows and flip selected signal bars 50/50
@@ -715,29 +724,25 @@ def _run_param_perturbation_check(
             tp_cols = [c for c in data.columns if c.endswith("_tp_bps") or c == "playbook_target_bps"]
             for fac in factors:
                 if sl_cols:
-                    d_sl = data.copy(deep=True)
-                    for c in sl_cols:
-                        d_sl[c] = pd.to_numeric(d_sl[c], errors="coerce") * fac
                     variants.append(
                         {
                             "label": f"playbook_sl_bps*{fac:.2f}",
                             "strategy_config": base_strat,
                             "target_reward_risk": target_reward_risk,
                             "max_holding_minutes": max_holding_minutes,
-                            "data": d_sl,
+                            "scale_cols": sl_cols,
+                            "scale_factor": fac,
                         }
                     )
                 if tp_cols:
-                    d_tp = data.copy(deep=True)
-                    for c in tp_cols:
-                        d_tp[c] = pd.to_numeric(d_tp[c], errors="coerce") * fac
                     variants.append(
                         {
                             "label": f"playbook_tp_bps*{fac:.2f}",
                             "strategy_config": base_strat,
                             "target_reward_risk": target_reward_risk,
                             "max_holding_minutes": max_holding_minutes,
-                            "data": d_tp,
+                            "scale_cols": tp_cols,
+                            "scale_factor": fac,
                         }
                     )
 
@@ -767,8 +772,16 @@ def _run_param_perturbation_check(
     details: list[dict[str, Any]] = []
     passed_cnt = 0
     for var in variants:
-        v_df = var["data"]
-        v_ts = ts_series if v_df is data else pd.to_datetime(v_df["timestamp"], utc=True)
+        scale_cols = var.get("scale_cols")
+        if scale_cols:
+            v_df = data.copy(deep=False)
+            fac = float(var["scale_factor"])
+            for c in scale_cols:
+                v_df[c] = pd.to_numeric(data[c], errors="coerce") * fac
+            v_ts = ts_series
+        else:
+            v_df = var.get("data", data)
+            v_ts = ts_series if v_df is data else pd.to_datetime(v_df["timestamp"], utc=True)
         v_entries, _, _, _, _, _ = _run_backtest_over_windows(
             v_df,
             ts_series=v_ts,
@@ -786,7 +799,11 @@ def _run_param_perturbation_check(
             strategy_config=var["strategy_config"],
             cost_model=cost_model,
             fill_model=fill_model,
+            keep_oos_df=False,
         )
+        if v_df is not data:
+            del v_df
+        gc.collect()
         v_n = len(v_entries)
         v_bps, _, _ = _compute_bps_stats(v_entries, n_boot=10, seed=42)
         v_pf = _compute_entry_profit_factor(v_entries)
@@ -847,6 +864,7 @@ def _run_backtest_over_windows(
     cost_model: TransactionCostModel,
     fill_model: FillModel,
     progress_cb: Any | None = None,
+    keep_oos_df: bool = True,
 ) -> tuple[pd.DataFrame, list[float], pd.DataFrame, pd.DataFrame, int, int]:
     all_entries: dict[tuple[str, pd.Timestamp], dict[str, Any]] = {}
     fold_net_pnls: list[float] = []
@@ -858,8 +876,9 @@ def _run_backtest_over_windows(
     for fold_idx, w in enumerate(windows, start=1):
         if progress_cb is not None:
             progress_cb(fold_idx, len(windows))
-        test_df = data.loc[(ts_series >= w.test_start) & (ts_series <= w.test_end)].copy(deep=True)
-        oos_frames.append(test_df)
+        test_df = data.loc[(ts_series >= w.test_start) & (ts_series <= w.test_end)].copy(deep=keep_oos_df)
+        if keep_oos_df:
+            oos_frames.append(test_df)
         cfg = BacktestConfig.realistic(
             starting_equity=starting_equity,
             fill_timing_mode=fill_timing_mode,
@@ -937,6 +956,7 @@ def _run_backtest_over_windows(
 
     entry_df = pd.DataFrame(rows_list)
     oos_all = pd.concat(oos_frames, ignore_index=True) if oos_frames else data.iloc[0:0]
+    oos_frames.clear()
     events_df = (
         pd.DataFrame(event_rows)
         if event_rows
@@ -1217,6 +1237,8 @@ def run_validation(
     null_exp = float(null_res["null_mean"])
     null_status = str(null_res["null_status"])
     beats_null = null_status == "beats_null"
+    del oos_all
+    gc.collect()
 
     # Companion TARGET_FIRST diagnostic run + fill ambiguity distortion warning
     tf_net_bps: float | None = None
@@ -1244,6 +1266,7 @@ def run_validation(
                 strategy_config=strategy_config,
                 cost_model=cost_model,
                 fill_model=fill_model,
+                keep_oos_df=False,
             )
             tf_net_bps, _, _ = _compute_bps_stats(tf_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
             fill_gap_bps = float(tf_net_bps - mean_bps)
@@ -1280,7 +1303,10 @@ def run_validation(
             strategy_config=strategy_config,
             cost_model=cost_model,
             fill_model=fill_model,
+            keep_oos_df=False,
         )
+        del shifted_df, sh_ts
+        gc.collect()
         shifted_bps, _, _ = _compute_bps_stats(sh_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
         sh_inr = (float(sh_entries["net_pnl"].sum()) / len(sh_entries)) if not sh_entries.empty else 0.0
         beats_shifted = bool((n_entries > 0) and (mean_bps > shifted_bps) and (net_exp > sh_inr))
@@ -1339,6 +1365,7 @@ def run_validation(
             strategy_config=strategy_config,
             cost_model=cost_model,
             fill_model=FillModel(slip_cfg.scaled(2.0)),
+            keep_oos_df=False,
         )
         stress_2x_bps, _, _ = _compute_bps_stats(stress_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
         _, _, _, stress_2x_exp_r, _ = _compute_realized_r_and_dd(
@@ -1346,6 +1373,8 @@ def run_validation(
             starting_equity=starting_equity,
             planned_rr=target_reward_risk,
         )
+        del stress_entries
+        gc.collect()
 
     eff_run_pert = (
         bool(rules_obj.min_param_perturbation_pass_fraction is not None and rules_obj.param_perturbation_pct > 0.0)
@@ -1407,7 +1436,10 @@ def run_validation(
             strategy_config=strategy_config,
             cost_model=cost_model,
             fill_model=fill_model,
+            keep_oos_df=False,
         )
+        del coin_df, coin_ts
+        gc.collect()
         coin_bps, _, _ = _compute_bps_stats(coin_entries, n_boot=10, seed=rules_obj.bootstrap_seed)
         _, _, _, coin_exp_r, _ = _compute_realized_r_and_dd(
             coin_entries,
