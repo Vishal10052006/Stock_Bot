@@ -5,7 +5,7 @@ After=network-online.target time-sync.target
 [Service]
 Type=oneshot
 WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
-ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_phase2_backtest_scheduler.py
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_phase2_backtest_scheduler.py --process-variant-queue --rules-profile v2 --dataset /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/ohlcv_5m_nifty50_20220101_20260717.parquet
 Nice=15
 IOSchedulingClass=idle
 MemoryMax=4G

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import time as dt_time
 import json
 from pathlib import Path
 import sys
@@ -12,6 +13,10 @@ import polars as pl
 
 from alpha.lob_features import extract_causal_lob_features, normalize_lob_schema
 from research.lob_passive_eval import PassiveEvalConfig, evaluate_passive_vs_taker_lob
+
+_INDEX_SYMBOLS = frozenset({"NIFTY_50", "NIFTY 50", "INDIA_VIX", "INDIA VIX"})
+_REG_OPEN_IST = dt_time(9, 15, 0)
+_REG_CLOSE_IST = dt_time(15, 30, 0)
 
 
 def audit_lob_directory(lob_dir: str | Path) -> dict[str, object]:
@@ -32,14 +37,23 @@ def audit_lob_directory(lob_dir: str | Path) -> dict[str, object]:
     for grp in norm_df.partition_by("symbol", maintain_order=True):
         sym = str(grp["symbol"][0])
         ts_arr = grp["event_ts"].to_pandas()
-        gaps = ts_arr.diff().dt.total_seconds().dropna()
+        if getattr(ts_arr.dt, "tz", None) is not None:
+            ts_ist = ts_arr.dt.tz_convert("Asia/Kolkata")
+        else:
+            ts_ist = ts_arr
+        tod = ts_ist.dt.time
+        reg_ts = ts_ist[(tod >= _REG_OPEN_IST) & (tod <= _REG_CLOSE_IST)]
+        gaps = reg_ts.diff().dt.total_seconds().dropna()
         max_gap_s = float(gaps.max()) if len(gaps) else 0.0
         drops_gt_30s = int((gaps > 30.0).sum())
 
         bid1 = grp["bid_p1"].cast(pl.Float64).to_numpy()
         ask1 = grp["ask_p1"].cast(pl.Float64).to_numpy()
         mid = 0.5 * (bid1 + ask1)
-        crossed = int(np.sum((~np.isfinite(bid1)) | (~np.isfinite(ask1)) | (bid1 >= ask1) | (bid1 <= 0) | (ask1 <= 0)))
+        if sym.upper() in _INDEX_SYMBOLS:
+            crossed = 0
+        else:
+            crossed = int(np.sum((~np.isfinite(bid1)) | (~np.isfinite(ask1)) | (bid1 >= ask1) | (bid1 <= 0) | (ask1 <= 0)))
         valid_book = np.isfinite(bid1) & np.isfinite(ask1) & np.isfinite(mid) & (mid > 0) & (bid1 > 0) & (ask1 > bid1)
         spread = np.full(len(mid), np.nan, dtype=np.float64)
         np.divide((ask1 - bid1) * 10_000.0, mid, out=spread, where=valid_book)

@@ -18,6 +18,7 @@ import gzip
 import json
 import logging
 from pathlib import Path
+import random
 import threading
 import time
 import uuid
@@ -150,6 +151,14 @@ class LiveUpstoxScalpingFeed:
             self.last_error = "UPSTOX_ACCESS_TOKEN missing"
             logger.warning("LiveUpstoxScalpingFeed not started: UPSTOX_ACCESS_TOKEN missing")
             return False
+        force_second_ws = os.environ.get("STOCK_BOT_FORCE_SECOND_WS", "").strip().lower() in {"1", "true", "yes", "on"}
+        if not getattr(self.lob_logger, "is_write_enabled", True) and not force_second_ws:
+            self.last_error = "skipped_read_only_lob_owner"
+            logger.info(
+                "LiveUpstoxScalpingFeed skipped: LOB Parquet writer lock held by another process "
+                "(READ_ONLY mode); set STOCK_BOT_FORCE_SECOND_WS=true to override."
+            )
+            return False
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return True
@@ -173,9 +182,10 @@ class LiveUpstoxScalpingFeed:
     def _run_loop(self) -> None:
         import websocket
 
-        backoff = 1.0
+        backoff = 2.0
         while not self._stop_event.is_set():
             ws = None
+            stream_start_ts = time.monotonic()
             try:
                 uri = get_authorized_websocket_uri(self.access_token, timeout_seconds=10.0)
                 ws = websocket.create_connection(uri, timeout=10.0)
@@ -191,7 +201,7 @@ class LiveUpstoxScalpingFeed:
                 ws.send(json.dumps(sub_req).encode("utf-8"), opcode=websocket.ABNF.OPCODE_BINARY)
                 self.connected = True
                 self.last_error = None
-                backoff = 1.0
+                stream_start_ts = time.monotonic()
                 self.scalping_manager.watchdog.record_ws_heartbeat()
                 logger.info(
                     "LiveUpstoxScalpingFeed connected (%s mode, %d instruments)",
@@ -204,6 +214,8 @@ class LiveUpstoxScalpingFeed:
                         raw = ws.recv()
                     except websocket.WebSocketTimeoutException:
                         self._maybe_tick_timers()
+                        if (time.monotonic() - stream_start_ts) >= 30.0:
+                            backoff = 2.0
                         continue
                     if raw is None:
                         break
@@ -212,6 +224,8 @@ class LiveUpstoxScalpingFeed:
                     decoded = decode_feed_message(raw, MarketDataFeedV3_pb2)
                     self._process_decoded_message(decoded)
                     self._maybe_tick_timers()
+                    if (time.monotonic() - stream_start_ts) >= 30.0:
+                        backoff = 2.0
 
             except Exception as exc:
                 self.connected = False
@@ -226,8 +240,11 @@ class LiveUpstoxScalpingFeed:
                         pass
 
             if not self._stop_event.is_set():
-                self._stop_event.wait(backoff)
-                backoff = min(30.0, backoff * 2.0)
+                if (time.monotonic() - stream_start_ts) >= 30.0:
+                    backoff = 2.0
+                jitter_wait = min(60.0, backoff * random.uniform(0.85, 1.15))
+                self._stop_event.wait(jitter_wait)
+                backoff = min(60.0, backoff * 2.0)
 
     def _maybe_tick_timers(self) -> None:
         now = time.monotonic()
@@ -280,7 +297,7 @@ class LiveUpstoxScalpingFeed:
                 vwap_hint=raw_tick.vwap_hint,
             )
             self.ticks_received += 1
-            self.scalping_manager.watchdog.record_ws_heartbeat(raw_tick.timestamp_ms)
+            self.scalping_manager.watchdog.record_ws_heartbeat()
 
             # 1. Microstructure Engine (Heatmap, DOM, VWAP, Delta/CVD, Events)
             self.ms_registry.ingest_tick(tick)

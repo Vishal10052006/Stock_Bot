@@ -212,6 +212,38 @@ class PreflightAuditResult:
         }
 
 
+def build_observation_subscription_map(
+    active_instrument_map: Mapping[str, str],
+    universe: Sequence[str],
+    *,
+    context_map: Mapping[str, str] | None = None,
+    extra_lob_map: Mapping[str, str] | None = None,
+) -> tuple[dict[str, str], list[str]]:
+    """Build the full 28-symbol Upstox V3 subscription map (25 equities + NIFTY 50 + NIFTY_FUT + INDIA VIX)."""
+    from trading.observation.universe import get_context_instrument_map
+
+    sub_map = dict(active_instrument_map)
+    if extra_lob_map is None:
+        try:
+            from prediction_engine.config import TRAINING_UNIVERSE_25
+            from trading.live_upstox_scalping_feed import build_scalping_instrument_map
+
+            extra_lob_map = build_scalping_instrument_map(TRAINING_UNIVERSE_25)
+        except Exception:
+            extra_lob_map = {}
+    for sym, key in (extra_lob_map or {}).items():
+        if sym and key and sym not in sub_map:
+            sub_map[sym] = key
+
+    ctx_map = dict(context_map) if context_map is not None else get_context_instrument_map()
+    for sym, key in ctx_map.items():
+        if sym and key:
+            sub_map[sym] = key
+
+    sub_symbols = list(universe) + [k for k in sub_map if k not in universe]
+    return sub_map, sub_symbols
+
+
 class DailyObservationScheduler:
     """Persistent daily observation orchestrator for genuine NSE trading days."""
 
@@ -1590,13 +1622,11 @@ class DailyObservationScheduler:
                 feed.subscribe(sub_symbols)
         else:
             try:
-                from trading.observation.universe import get_context_instrument_map
-
                 feed_config = UpstoxFeedConfig.from_env()
-                ctx_map = get_context_instrument_map()
-                sub_map = dict(active_instrument_map)
-                sub_map.update(ctx_map)
-                sub_symbols = list(self.universe) + [k for k in ctx_map if k not in self.universe]
+                sub_map, sub_symbols = build_observation_subscription_map(
+                    active_instrument_map,
+                    self.universe,
+                )
                 mapper = UpstoxInstrumentMapper(sub_map)
                 feed = UpstoxMarketFeed(
                     config=feed_config,
@@ -1605,7 +1635,11 @@ class DailyObservationScheduler:
                 )
                 logger.info("Connecting to Upstox Market Data Feed V3 for session %s...", s_id)
                 feed.connect()
-                logger.info("Connected. Subscribing to approved universe + context: %s", sub_symbols)
+                logger.info(
+                    "Connected. Subscribing to full %d-symbol universe + context: %s",
+                    len(sub_symbols),
+                    sub_symbols,
+                )
                 feed.subscribe(sub_symbols)
             except Exception as exc:
                 logger.error("Failed to connect live Upstox feed for session %s: %s", s_id, exc)

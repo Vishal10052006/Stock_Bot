@@ -211,6 +211,14 @@ def _is_429_error(exc: Exception) -> bool:
     return "429" in msg or "rate limit" in msg or "resource_exhausted" in msg or "quota" in msg
 
 
+def _is_503_unavailable_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 503:
+        return True
+    msg = str(exc).lower()
+    return "503" in msg or "unavailable" in msg or "overloaded" in msg
+
+
 def _is_daily_quota_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     return any(
@@ -500,7 +508,9 @@ class LLMClient:
                 )
 
             last_err: str | None = None
-            for attempt in range(self._max_retries + 1):
+            fallback_model_tried = False
+            attempt = 0
+            while attempt <= self._max_retries:
                 self._respect_rate_spacing(eff_model)
                 try:
                     if provider == "gemini":
@@ -564,8 +574,22 @@ class LLMClient:
                         if attempt < self._max_retries:
                             backoff = (2.0 ** attempt) * self._min_spacing_for(eff_model) + random.uniform(0.5, 2.0)
                             self._sleep_fn(backoff)
+                            attempt += 1
                             continue
                         break
+                    if (
+                        provider == "gemini"
+                        and _is_503_unavailable_error(exc)
+                        and not fallback_model_tried
+                        and self.config.maahi_model
+                        and eff_model != self.config.maahi_model
+                    ):
+                        fallback_model_tried = True
+                        prev_model = eff_model
+                        eff_model = self.config.maahi_model
+                        last_err = f"LLM_503_FALLBACK:{prev_model}->{eff_model}:{safe_msg[:160]}"
+                        logger.warning("Gemini %s returned 503 UNAVAILABLE; falling back once to %s", prev_model, eff_model)
+                        continue
                     last_err = f"LLM_ERROR:{type(exc).__name__}:{safe_msg[:220]}"
                     logger.warning("LLM call failed (%s/%s): %s", provider, eff_model, last_err)
                     break

@@ -95,6 +95,18 @@ DEFAULT_DATASET_PATH = REPO_ROOT / "data" / "paper" / "ohlcv_5m_20220101_2026120
 DEFAULT_OHLCV_PATH = REPO_ROOT / "data" / "paper" / "ohlcv_5m_20220101_20261208.parquet"
 DEFAULT_PHASE4_CACHE_DIR = REPO_ROOT / ".stock_bot_runtime" / "cache"
 
+
+def resolve_default_pit_dataset_path() -> Path:
+    """Prefer the 62-stock PIT Nifty 50 parquet dataset when present, else fall back to DEFAULT_OHLCV_PATH."""
+    paper_dir = REPO_ROOT / "data" / "paper"
+    pit_candidates = sorted(paper_dir.glob("ohlcv_5m_nifty50_pit_*.parquet"))
+    if pit_candidates:
+        return pit_candidates[-1]
+    n50_candidates = sorted(paper_dir.glob("ohlcv_5m_nifty50_*.parquet"))
+    if n50_candidates:
+        return n50_candidates[-1]
+    return DEFAULT_OHLCV_PATH
+
 _BASELINE_STRATEGIES: frozenset[str] = frozenset(
     {
         "BaselineStrategy_v1.0",
@@ -1116,7 +1128,7 @@ def run_variant_queue_cycle(
         return payload
 
     # Load and strictly Dev-cap dataset ONCE for the cycle
-    src_file = Path(dataset_path or ohlcv_path or DEFAULT_OHLCV_PATH) if dataframe_override is None else None
+    src_file = Path(dataset_path or ohlcv_path or resolve_default_pit_dataset_path()) if dataframe_override is None else None
     if dataframe_override is not None:
         raw_capped, raw_max_date = enforce_dev_date_cap(dataframe_override, dev_end_date=dev_end_date)
         ds_sha = dataset_content_hash(raw_capped) if not raw_capped.empty else ""
