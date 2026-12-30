@@ -187,3 +187,42 @@ def test_audit_lob_day_filters_preopen_gaps_and_index_books(tmp_path) -> None:
     assert by_sym["INFY"]["ws_drops_gt_30s"] == 0
     assert by_sym["NIFTY_50"]["crossed_or_zero_books"] == 0
     assert by_sym["INDIA_VIX"]["crossed_or_zero_books"] == 0
+
+
+def test_rolled_context_instrument_map_resolves_to_canonical_alias_parquet(tmp_path, monkeypatch) -> None:
+    import pyarrow.parquet as pq
+    from trading.observation.universe import resolve_canonical_lob_symbol
+
+    monkeypatch.setenv("UPSTOX_CONTEXT_INSTRUMENT_MAP", '{"NIFTY_FUT": "NSE_FO|54749"}')
+    assert resolve_canonical_lob_symbol("NSE_FO|54749") == "NIFTY_FUT"
+    assert resolve_canonical_lob_symbol("NSE_FO_54749") == "NIFTY_FUT"
+
+    lob_dir = tmp_path / "lob_logs"
+    lock_file = tmp_path / "lob_parquet_writer.lock"
+    logger = ParquetLOBLogger(base_dir=lob_dir, lock_path=lock_file, write_enabled=True)
+    try:
+        ts_ms = int(datetime(2026, 12, 30, 10, 15, 0, tzinfo=IST).timestamp() * 1000)
+        tick = NormalizedTick(
+            symbol="NSE_FO|54749",
+            timestamp_ms=ts_ms,
+            ltp=24120.0,
+            ltq=25,
+            vtt=5000,
+            bids=tuple(DepthLevel(price=24119.0 - i * 0.5, qty=50, orders=1) for i in range(5)),
+            asks=tuple(DepthLevel(price=24121.0 + i * 0.5, qty=50, orders=1) for i in range(5)),
+            vwap_hint=24110.0,
+        )
+        assert logger.enqueue_tick(tick) is True
+        logger.flush()
+    finally:
+        logger.stop()
+
+    day_dir = lob_dir / "2026-12-30"
+    canonical_pq = day_dir / "NIFTY_FUT.parquet"
+    raw_pq = day_dir / "NSE_FO_54749.parquet"
+    assert canonical_pq.exists()
+    assert not raw_pq.exists()
+    tbl = pq.read_table(canonical_pq)
+    assert tbl.num_rows == 1
+    assert tbl.column("symbol").to_pylist() == ["NIFTY_FUT"]
+

@@ -176,6 +176,36 @@ def get_evaluation_instrument_key(symbol: str) -> str:
 _SAFE_LOB_TOKEN_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _CANONICAL_LOB_LOCK = threading.RLock()
 _CANONICAL_LOB_MAP: dict[str, str] | None = None
+_CTX_REVERSE_CACHE: tuple[str, dict[str, str]] | None = None
+
+
+def _get_dynamic_context_reverse_map() -> dict[str, str]:
+    """Return reverse mapping (instrument_key/token -> canonical alias) from UPSTOX_CONTEXT_INSTRUMENT_MAP."""
+    global _CTX_REVERSE_CACHE
+    raw = os.getenv("UPSTOX_CONTEXT_INSTRUMENT_MAP", "").strip()
+    if not raw:
+        return {}
+    with _CANONICAL_LOB_LOCK:
+        if _CTX_REVERSE_CACHE is not None and _CTX_REVERSE_CACHE[0] == raw:
+            return _CTX_REVERSE_CACHE[1]
+        rev: dict[str, str] = {}
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, Mapping):
+                for alias, ikey in parsed.items():
+                    alias_s = str(alias or "").strip()
+                    ikey_s = str(ikey or "").strip()
+                    if not alias_s or not ikey_s:
+                        continue
+                    canonical = _canonical_target_name(alias_s)
+                    rev[ikey_s.upper()] = canonical
+                    tok = _lob_token(ikey_s)
+                    if tok:
+                        rev[tok] = canonical
+        except Exception:
+            rev = {}
+        _CTX_REVERSE_CACHE = (raw, rev)
+        return rev
 
 
 def _lob_token(raw: str) -> str:
@@ -283,6 +313,13 @@ def resolve_canonical_lob_symbol(
             ku = str(k).strip().upper()
             if upper == ku or tok == _lob_token(ku):
                 return _canonical_target_name(str(v))
+
+    # Dynamic reverse mapping from UPSTOX_CONTEXT_INSTRUMENT_MAP (alias -> instrument_key)
+    ctx_rev = _get_dynamic_context_reverse_map()
+    if upper in ctx_rev:
+        return ctx_rev[upper]
+    if tok in ctx_rev:
+        return ctx_rev[tok]
 
     lob_map = _get_canonical_lob_symbol_map()
     if upper in lob_map:

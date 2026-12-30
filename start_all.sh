@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+export STOCK_BOT_LOB_PARQUET_WRITE="${STOCK_BOT_LOB_PARQUET_WRITE:-false}"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
