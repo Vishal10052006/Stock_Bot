@@ -203,6 +203,15 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 .back-to-screener-btn{display:inline-flex;align-items:center;gap:6px;background:#181926;border:1px solid #2a2b3b;color:#ffd60a;padding:7px 14px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;transition:all 0.15s ease}
 .back-to-screener-btn:hover{background:#232536;border-color:#ffd60a}
 .custom-search-box{display:inline-flex;align-items:center;gap:6px}
+main.quant-monitor-active{padding:0;overflow:hidden;display:flex;flex-direction:column}
+main.quant-monitor-active > .view.active{display:flex;flex-direction:column;height:100%;min-height:0;flex:1 1 auto}
+.qm-embed-shell{display:flex;flex-direction:column;height:100%;min-height:0;flex:1 1 auto;background:#0b0f17}
+.qm-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 18px;background:#09090e;border-bottom:1px solid #222330;flex:0 0 auto}
+.qm-toolbar-left,.qm-toolbar-right{display:flex;align-items:center;gap:10px}
+.qm-frame-wrap{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
+.qm-iframe{width:100%;height:100%;border:0;display:block;background:#0b0f17}
+.qm-offline{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0b0f17;color:#e6edf7;z-index:2}
+.qm-offline.visible{display:flex}
 .custom-search-input{background:#090a10;border:1px solid #2a2b3b;color:#ffffff;padding:6px 12px;border-radius:6px;font-size:12px;outline:none;width:150px;text-transform:uppercase}
 .custom-search-input:focus{border-color:#ffd60a}
 .intel-tab-bar{display:flex;gap:8px;border-bottom:1px solid #1e202e;padding-bottom:10px;margin-bottom:14px;overflow-x:auto}
@@ -1562,66 +1571,91 @@ input:focus,select:focus,textarea:focus{border-color:#ffd60a!important;box-shado
 .maahi-orb.listening{animation:maahiOrbPulse 1.3s ease-in-out infinite}
 .maahi-orb.thinking{animation:maahiOrbSpin 1.1s linear infinite;filter:brightness(1.15)}
 .maahi-orb.speaking{animation:maahiOrbSpeak 0.65s ease-in-out infinite;box-shadow:0 0 36px rgba(255,214,10,0.65),0 0 72px rgba(56,189,248,0.55)}
-/* Maahi JARVIS Blue Hologram HUD (M1-M6) */
-.mh-hud{--mh-cyan:#38bdf8;--mh-cyan-soft:rgba(56,189,248,0.14);--mh-cyan-border:rgba(56,189,248,0.32);--mh-bg:#050811;--mh-card:#09101d;--mh-card2:#0d1626;--mh-ok:#22c55e;--mh-warn:#f59e0b;--mh-bad:#ef4444;color:#e2e8f0;display:flex;flex-direction:column;gap:14px}
-.mh-topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(8,16,32,0.96),rgba(5,10,20,0.98));border:1px solid var(--mh-cyan-border);box-shadow:0 0 24px rgba(56,189,248,0.10)}
-.mh-title{font-size:15px;font-weight:800;letter-spacing:0.06em;color:#7dd3fc}
-.mh-sub{font-size:11px;color:#94a3b8;margin-top:2px}
-.mh-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.mh-pill{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid #1e293b;background:#0b1322;color:#cbd5e1}
-.mh-pill.ok{border-color:rgba(34,197,94,0.45);background:rgba(34,197,94,0.12);color:#86efac}
-.mh-pill.warn{border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.12);color:#fcd34d}
-.mh-pill.bad{border-color:rgba(239,68,68,0.5);background:rgba(239,68,68,0.14);color:#fca5a5}
-.mh-pill.cyan{border-color:var(--mh-cyan-border);background:var(--mh-cyan-soft);color:#7dd3fc}
-.mh-grid{display:grid;grid-template-columns:300px minmax(340px,1fr) 310px;gap:14px;align-items:start}
-@media(max-width:1180px){.mh-grid{grid-template-columns:1fr}}
-.mh-col{display:flex;flex-direction:column;gap:12px}
-.mh-panel{background:var(--mh-card);border:1px solid #17243b;border-radius:12px;padding:13px;box-shadow:inset 0 1px 0 rgba(56,189,248,0.06)}
-.mh-panel-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#38bdf8}
-.mh-worker{padding:9px 10px;border-radius:9px;background:var(--mh-card2);border:1px solid #1c2c47;margin-bottom:8px}
-.mh-worker:last-child{margin-bottom:0}
-.mh-wrow{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700}
-.mh-wmeta{font-size:11px;color:#94a3b8;margin-top:4px;display:flex;flex-wrap:wrap;gap:8px}
-.mh-spark{display:flex;align-items:flex-end;gap:2px;height:16px;margin-top:6px}
-.mh-spark span{flex:1;min-width:3px;border-radius:2px;background:#38bdf8;opacity:0.8}
-.mh-avatar-stage{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px;border-radius:12px;background:radial-gradient(circle at 50% 35%,rgba(56,189,248,0.16),rgba(6,10,20,0.96) 72%);border:1px solid var(--mh-cyan-border);position:relative;overflow:hidden}
-#maahi-avatar-svg{width:148px;height:168px;filter:drop-shadow(0 0 16px rgba(56,189,248,0.5));transition:transform 0.3s ease,filter 0.3s ease}
-.mh-avatar-stage.speaking #maahi-avatar-svg{filter:drop-shadow(0 0 24px rgba(56,189,248,0.85));transform:scale(1.03)}
-.mh-avatar-stage.alert #maahi-avatar-svg{filter:drop-shadow(0 0 24px rgba(239,68,68,0.8))}
-.mh-avatar-stage.heal #maahi-avatar-svg{filter:drop-shadow(0 0 24px rgba(34,197,94,0.8))}
-.mh-avatar-stage.think #maahi-avatar-svg{filter:drop-shadow(0 0 22px rgba(168,85,247,0.75))}
-@media(prefers-reduced-motion:reduce){#maahi-avatar-svg,.mh-holo-ring{animation:none !important;transition:none !important}}
-.mh-bubble{width:100%;max-width:460px;padding:8px 12px;border-radius:10px;border:1px solid var(--mh-cyan-border);background:rgba(9,18,34,0.9);font-size:12px;color:#e0f2fe;text-align:center;line-height:1.45}
-.mh-chips{display:flex;flex-wrap:wrap;gap:6px}
-.mh-chip{padding:5px 10px;border-radius:999px;border:1px solid #1e3352;background:#0a1324;color:#bae6fd;font-size:11px;cursor:pointer}
-.mh-chip:hover{border-color:#38bdf8;background:rgba(56,189,248,0.14)}
-.mh-chatbox{height:330px;overflow-y:auto;padding:10px;border-radius:10px;background:#050912;border:1px solid #16233a}
-.mh-msg{margin-bottom:10px;display:flex;flex-direction:column}
-.mh-msg.user{align-items:flex-end}
-.mh-msg.bot{align-items:flex-start}
-.mh-msg-inner{max-width:88%;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;border:1px solid #1e293b;background:#0b1322;color:#f1f5f9}
-.mh-msg.user .mh-msg-inner{border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.12)}
-.mh-src{margin-top:5px;font-size:10.5px;color:#7dd3fc;opacity:0.85}
-.mh-ctrlbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.mh-btn{padding:6px 11px;border-radius:8px;border:1px solid #1e3352;background:#0a1324;color:#cbd5e1;font-size:11.5px;font-weight:600;cursor:pointer}
-.mh-btn.on{border-color:#38bdf8;background:rgba(56,189,248,0.16);color:#7dd3fc}
-.mh-btn.ok{border-color:rgba(34,197,94,0.5);background:rgba(34,197,94,0.14);color:#86efac}
-.mh-btn.bad{border-color:rgba(239,68,68,0.55);background:rgba(239,68,68,0.16);color:#fca5a5}
-.mh-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.mh-kpi{padding:8px 10px;border-radius:8px;background:var(--mh-card2);border:1px solid #1a2a44}
-.mh-kpi-l{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em}
-.mh-kpi-v{font-size:15px;font-weight:800;color:#f8fafc;margin-top:2px}
-.mh-rephdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.mh-tabs{display:flex;flex-wrap:wrap;gap:6px}
-.mh-tab{padding:5px 11px;border-radius:8px;border:1px solid #1e3352;background:#0a1324;color:#94a3b8;font-size:12px;font-weight:600;cursor:pointer}
-.mh-tab.active{border-color:#38bdf8;background:rgba(56,189,248,0.16);color:#7dd3fc}
-.mh-repgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
-.mh-table{width:100%;border-collapse:collapse;font-size:12px}
-.mh-table th,.mh-table td{padding:6px 8px;border-bottom:1px solid #17243b;text-align:left}
-.mh-table th{color:#7dd3fc;font-size:11px;text-transform:uppercase}
-.mh-bar-row{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:11.5px}
-.mh-bar-track{flex:1;height:8px;border-radius:999px;background:#0f172a;overflow:hidden}
-.mh-bar-fill{height:100%;border-radius:999px;background:#38bdf8}
+/* Maahi OpenJarvis Institutional Quant Command Center (#chat) */
+.oj-hud{--oj-bg:#050912;--oj-panel:#0a1120;--oj-card:#0e1729;--oj-border:#1a2942;--oj-cyan:#38bdf8;--oj-ok:#10b981;--oj-warn:#f59e0b;--oj-bad:#ef4444;--oj-text:#e2e8f0;--oj-muted:#94a3b8;color:var(--oj-text);display:flex;flex-direction:column;gap:12px;font-feature-settings:"tnum" 1,"cv05" 1}
+.oj-ribbon{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;border-radius:10px;background:linear-gradient(135deg,#081121 0%,#0b1528 100%);border:1px solid #1e3352;box-shadow:0 4px 20px rgba(0,0,0,0.35)}
+.oj-brand{display:flex;align-items:center;gap:10px}
+.oj-brand-title{font-size:14px;font-weight:800;letter-spacing:0.06em;color:#f8fafc}
+.oj-brand-sub{font-size:10.5px;color:var(--oj-muted)}
+.oj-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.oj-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:0.04em;border:1px solid #243652;background:#0d1628;color:#cbd5e1;white-space:nowrap}
+.oj-pill.ok{border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.12);color:#6ee7b7}
+.oj-pill.warn{border-color:rgba(245,158,11,0.48);background:rgba(245,158,11,0.12);color:#fcd34d}
+.oj-pill.bad{border-color:rgba(239,68,68,0.5);background:rgba(239,68,68,0.14);color:#fca5a5}
+.oj-pill.cyan{border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.12);color:#7dd3fc}
+.oj-grid{display:grid;grid-template-columns:280px minmax(380px,1fr) 290px;gap:12px;align-items:start}
+@media(max-width:1200px){.oj-grid{grid-template-columns:1fr}}
+.oj-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.oj-panel{background:var(--oj-panel);border:1px solid var(--oj-border);border-radius:10px;padding:12px;box-shadow:inset 0 1px 0 rgba(56,189,248,0.05)}
+.oj-ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px;font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#38bdf8}
+.oj-svc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;background:var(--oj-card);border:1px solid #16233a;margin-bottom:6px;font-size:11.5px}
+.oj-svc-row:last-child{margin-bottom:0}
+.oj-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.oj-dot.ok{background:#10b981;box-shadow:0 0 8px rgba(16,185,129,0.7)}
+.oj-dot.warn{background:#f59e0b}
+.oj-dot.bad{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,0.7)}
+.oj-bar{height:7px;border-radius:999px;background:#0f172a;overflow:hidden;border:1px solid #1e293b;margin:5px 0}
+.oj-bar-fill{height:100%;border-radius:999px;transition:width 0.3s ease}
+.oj-orb-hdr{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:9px;background:linear-gradient(135deg,rgba(14,23,41,0.95),rgba(8,14,26,0.98));border:1px solid #1e3352}
+.oj-orb-wrap{display:flex;align-items:center;gap:12px;min-width:0}
+@keyframes ojRingSpin{to{transform:rotate(360deg)}}
+@keyframes ojRingPulse{0%,100%{transform:scale(1);opacity:0.85}50%{transform:scale(1.1);opacity:1}}
+.oj-orb{width:46px;height:46px;border-radius:50%;cursor:pointer;position:relative;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#7dd3fc 0%,#0284c7 55%,#0c4a6e 100%);box-shadow:0 0 18px rgba(56,189,248,0.45);border:1px solid rgba(125,211,252,0.5)}
+.oj-orb::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px dashed rgba(56,189,248,0.55);pointer-events:none}
+.oj-orb.thinking::after,.oj-orb.tool::after{border-color:#a855f7;animation:ojRingSpin 1.6s linear infinite}
+.oj-orb.speaking{box-shadow:0 0 26px rgba(16,185,129,0.75);animation:ojRingPulse 0.9s ease-in-out infinite}
+.oj-orb.alert{background:radial-gradient(circle at 35% 30%,#fde68a 0%,#10b981 55%,#d97706 100%);box-shadow:0 0 28px rgba(16,185,129,0.85),0 0 44px rgba(245,158,11,0.55);animation:ojRingPulse 0.65s ease-in-out infinite}
+.oj-orb.alert::after{border-color:#fbbf24;animation:ojRingSpin 0.9s linear infinite}
+.oj-orb.error{background:radial-gradient(circle at 35% 30%,#fca5a5,#b91c1c 70%)}
+@media(prefers-reduced-motion:reduce){.oj-orb,.oj-orb::after,.oj-scalp-banner{animation:none !important;transition:none !important}}
+@keyframes ojAlarmPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.45)}50%{box-shadow:0 0 22px 2px rgba(16,185,129,0.5)}}
+.oj-scalp-banner{position:sticky;top:8px;z-index:35;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 14px;border-radius:10px;border:2px solid #f59e0b;background:linear-gradient(135deg,rgba(6,78,59,0.96),rgba(120,53,15,0.95));color:#fefce8;animation:ojAlarmPulse 1.1s ease-in-out infinite}
+.oj-scalp-banner.test{border-color:#38bdf8;background:linear-gradient(135deg,rgba(12,74,110,0.96),rgba(120,53,15,0.92))}
+.oj-scalp-ack{padding:9px 16px;border-radius:8px;border:1px solid #fecaca;background:#b91c1c;color:#fff;font-size:12px;font-weight:800;letter-spacing:0.04em;cursor:pointer}
+.oj-scalp-ack:hover{background:#dc2626}
+.oj-quickbar{display:flex;flex-wrap:wrap;gap:6px}
+.oj-qbtn{padding:6px 10px;border-radius:7px;border:1px solid #1e3352;background:#0c1527;color:#bae6fd;font-size:11px;font-weight:600;cursor:pointer;transition:all 0.15s ease}
+.oj-qbtn:hover{border-color:#38bdf8;background:rgba(56,189,248,0.14);color:#e0f2fe}
+.oj-btn{padding:5px 10px;border-radius:7px;border:1px solid #243652;background:#0c1527;color:#cbd5e1;font-size:11px;font-weight:600;cursor:pointer}
+.oj-btn:hover{border-color:#38bdf8}
+.oj-btn.on{border-color:#38bdf8;background:rgba(56,189,248,0.16);color:#7dd3fc}
+.oj-btn.ok{border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7}
+.oj-btn.bad{border-color:rgba(239,68,68,0.55);background:rgba(239,68,68,0.16);color:#fca5a5}
+.oj-btn.kill{width:100%;padding:8px 12px;border-radius:7px;border:1px solid rgba(239,68,68,0.65);background:rgba(127,29,29,0.55);color:#fecaca;font-weight:800;letter-spacing:0.06em;font-size:11.5px;cursor:pointer}
+.oj-btn.kill:hover{background:rgba(185,28,28,0.75)}
+.oj-chatlog{height:400px;overflow-y:auto;padding:10px;border-radius:9px;background:var(--oj-bg);border:1px solid #16233a;display:flex;flex-direction:column;gap:10px}
+.oj-msg{display:flex;flex-direction:column;gap:4px}
+.oj-msg.user{align-items:flex-end}
+.oj-msg.bot{align-items:flex-start}
+.oj-bubble{max-width:94%;padding:10px 12px;border-radius:9px;font-size:12.5px;line-height:1.5;border:1px solid #1c2c47;background:#0b1322;color:#f1f5f9;white-space:pre-wrap;word-break:break-word}
+.oj-msg.user .oj-bubble{border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.12);max-width:82%}
+.oj-traces{display:flex;flex-wrap:wrap;gap:5px}
+.oj-trace-pill{font-size:10px;font-weight:600;padding:2px 7px;border-radius:5px;border:1px solid rgba(16,185,129,0.35);background:rgba(16,185,129,0.08);color:#6ee7b7;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.oj-trace-pill.warn{border-color:rgba(245,158,11,0.4);background:rgba(245,158,11,0.1);color:#fcd34d}
+.oj-trace-pill.err{border-color:rgba(239,68,68,0.45);background:rgba(239,68,68,0.1);color:#fca5a5}
+.oj-card{width:100%;max-width:100%;border-radius:9px;border:1px solid #1e3352;background:#0a1222;padding:10px;margin-top:4px}
+.oj-card-h{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px;font-size:11px;font-weight:800;color:#7dd3fc;text-transform:uppercase;letter-spacing:0.05em}
+.oj-card.confirm{border-color:rgba(245,158,11,0.55);background:rgba(69,26,3,0.22)}
+.oj-card.confirm.critical{border-color:rgba(239,68,68,0.65);background:rgba(69,10,10,0.28)}
+.oj-table{width:100%;border-collapse:collapse;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.oj-table th,.oj-table td{padding:5px 6px;border-bottom:1px solid #16233a;text-align:left;white-space:nowrap}
+.oj-table th{color:#7dd3fc;font-size:10px;text-transform:uppercase;letter-spacing:0.04em}
+.oj-table-wrap{overflow-x:auto}
+.oj-input-wrap{position:relative;display:flex;flex-direction:column;gap:4px}
+.oj-slash-menu{position:absolute;bottom:100%;left:0;right:0;margin-bottom:6px;background:#0a1222;border:1px solid #2b4a70;border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,0.6);max-height:240px;overflow-y:auto;z-index:40;padding:4px}
+.oj-slash-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 9px;border-radius:6px;cursor:pointer;font-size:11.5px}
+.oj-slash-item:hover,.oj-slash-item.active{background:rgba(56,189,248,0.16)}
+.oj-slash-cmd{font-weight:700;color:#7dd3fc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.oj-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.oj-kpi{padding:8px 9px;border-radius:7px;background:var(--oj-card);border:1px solid #17263f}
+.oj-kpi-l{font-size:9.5px;color:var(--oj-muted);text-transform:uppercase;letter-spacing:0.05em}
+.oj-kpi-v{font-size:13.5px;font-weight:800;color:#f8fafc;margin-top:2px;word-break:break-word}
+.oj-artifacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:1000px){.oj-artifacts{grid-template-columns:1fr}}
+.oj-art-card{background:var(--oj-card);border:1px solid #1a2a44;border-radius:9px;padding:11px;display:flex;flex-direction:column;gap:5px}
+.oj-fb{display:flex;gap:5px;align-items:center;font-size:10px;color:#64748b;margin-top:2px}
+.oj-fb button{border:1px solid #1e293b;background:transparent;color:#94a3b8;border-radius:4px;padding:1px 6px;font-size:10px;cursor:pointer}
+.oj-fb button:hover{border-color:#38bdf8;color:#7dd3fc}
 </style>
 </head>
 <body>
@@ -1660,15 +1694,18 @@ const DEFAULT={
   health:{status:"UNKNOWN",services:[],snapshot_available:false,snapshot_freshness:"MISSING",snapshot_path:null,live_broker_locked:true,authority:"OBSERVATION_ONLY",checked_at:null,details:{}},
   notifications:{status:"EMPTY",notifications:[],total_count:0,authority:"OBSERVATION_ONLY"},
   observation:{status:"SUSTAINED_QUALIFICATION_IN_PROGRESS",summary:{},sessions:[],incidents:[]},
-  workflow:{status:"LOADING",nodes:[],flow_links:[],data_collecting_working:false,data_collecting_sign:"LOADING",current_phase_id:"self_learning"}
+  workflow:{status:"LOADING",nodes:[],flow_links:[],data_collecting_working:false,data_collecting_sign:"LOADING",current_phase_id:"self_learning"},
+  microstructure:{symbol:"RELIANCE",authority:"OBSERVATION_ONLY",metrics:{},dom:{bids:[],asks:[]},heatmap:[],delta_series:[],events:[]}
  }
 };
 const snapshot=window.STOCK_BOT_SNAPSHOT||DEFAULT;
 if(!snapshot.views) snapshot.views={};
 if(!snapshot.views.observation) snapshot.views.observation=DEFAULT.views.observation;
 if(!snapshot.views.workflow) snapshot.views.workflow=DEFAULT.views.workflow;
+if(!snapshot.views.microstructure) snapshot.views.microstructure=DEFAULT.views.microstructure;
+if(!snapshot.views["quant-monitor"]) snapshot.views["quant-monitor"]={status:"EMBEDDED",url:"http://127.0.0.1:8767"};
 if(!snapshot.views.chat) snapshot.views.chat={status:"READY",messages:[]};
-const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["paper","Paper Trading"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
+const allNames=[["workflow","3D Workflow Flow"],["scanner","Stock Scanner"],["market","Market Dashboard"],["microstructure","Order Flow & Heatmap"],["quant-monitor","Quant Monitor (v2)"],["paper","Paper Trading"],["screen","Screen Observer"],["notifications","Notification & News"],["observation","Controlled Observation"],["health","System Health"],["memory","Memory & Context"],["prediction","Prediction"],["research","Research / News"],["timeline","Decision Timeline"],["telemetry","Model Telemetry"],["risk","Risk"],["chat","Maahi Assistant"]];
 const names=allNames.filter(x=>(snapshot.views||{})[x[0]]!==undefined);
 
 function getInitialActiveView() {
@@ -7511,6 +7548,7 @@ async function loadFreqhubStrategyLab() {
 let paperFilterSymbol = "";
 let paperFilterSide = "ALL";
 let paperFilterStatus = "ALL";
+let _lastPaperAutoHydrateMs = 0;
 
 function renderPaper(v){
  const status = v.status || (v.execution_state === "IDLE" ? "UNAVAILABLE" : "READY");
@@ -7518,6 +7556,13 @@ function renderPaper(v){
  const execState = v.execution_state || "PAPER_ONLY";
  const authority = v.authority || "OBSERVATION_ONLY";
  const dataSource = v.data_source || (isUnavailable ? "NOT_CONNECTED" : "PAPER_RUNTIME");
+ if (isUnavailable && dataSource === "NOT_CONNECTED") {
+  const nowMs = Date.now();
+  if (nowMs - _lastPaperAutoHydrateMs > 3000) {
+   _lastPaperAutoHydrateMs = nowMs;
+   setTimeout(() => { if (typeof refreshPaperAccount === "function") refreshPaperAccount(); }, 50);
+  }
+ }
  const lastUpdated = v.timestamp || v.last_synced_at || "—";
  const initialCapital = v.initial_equity != null ? Number(v.initial_equity) : 100000.0;
  
@@ -7965,9 +8010,185 @@ function renderPaper(v){
   '<div id="paper-auto-lifecycle-slot" style="font-size:12px;color:#94a3b8;margin-top:8px;">Loading active &amp; closed paper trades...</div>' +
  '</div>';
 
- setTimeout(function(){ if(typeof loadAutoPaperTrades === "function") loadAutoPaperTrades(); }, 10);
+ const scalpingOverridePanel = '<div class="card" id="scalping-override-panel" style="margin-top:14px;border:1px solid #ffd60a;background:#090a10;">' +
+  '<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
+   '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+    '<h2 style="margin:0;color:#ffd60a;">⚡ Momentum Scalping — Active Execution &amp; Override Panel</h2>' +
+    '<span id="scalp-mode-badge" class="badge badge-ok">PAPER MODE</span>' +
+    '<span id="scalp-kill-badge" class="badge badge-muted" style="display:none;">KILL SWITCH ACTIVE</span>' +
+   '</div>' +
+   '<div style="display:flex;align-items:center;gap:8px;">' +
+    '<button class="btn" style="padding:6px 12px;font-size:12px;" onclick="loadScalpingOverridePanel()">↻ Sync</button>' +
+    '<button class="btn" style="padding:6px 14px;font-size:12px;background:#991b1b;border-color:#ef4444;color:#fff;font-weight:800;" onclick="scalpingKillSwitch()">🛑 KILL SWITCH</button>' +
+   '</div>' +
+  '</div>' +
+  '<div id="scalp-audit-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0;"></div>' +
+  '<div id="scalp-watchlist-strip" style="margin:10px 0;padding:10px;background:#101118;border:1px solid #1e202e;border-radius:8px;">Loading Today\'s Stocks in Play (Top 8)...</div>' +
+  '<div id="scalp-active-trades-slot" style="margin-top:10px;">Loading active scalping positions...</div>' +
+  '<div id="scalp-closed-log-slot" style="margin-top:14px;"></div>' +
+ '</div>';
 
- return toolbar + banner + autoPaperCard + paperExecutionCard + liveRecsCard + postTradeMonitorCard + manifestCard + metricsGrid + diagGrid + scorecardCard + recSummaryCard + posCard + orderCard + eventsCard + safetyCard;
+ setTimeout(function(){
+  if(typeof loadAutoPaperTrades === "function") loadAutoPaperTrades();
+  if(typeof loadScalpingOverridePanel === "function") loadScalpingOverridePanel();
+ }, 10);
+
+ return toolbar + banner + scalpingOverridePanel + autoPaperCard + paperExecutionCard + liveRecsCard + postTradeMonitorCard + manifestCard + metricsGrid + diagGrid + scorecardCard + recSummaryCard + posCard + orderCard + eventsCard + safetyCard;
+}
+
+async function loadScalpingOverridePanel() {
+ const modeBadge = document.getElementById("scalp-mode-badge");
+ const killBadge = document.getElementById("scalp-kill-badge");
+ const stripEl = document.getElementById("scalp-audit-strip");
+ const wlEl = document.getElementById("scalp-watchlist-strip");
+ const activeEl = document.getElementById("scalp-active-trades-slot");
+ const closedEl = document.getElementById("scalp-closed-log-slot");
+ if (!activeEl || !stripEl) return;
+ try {
+  const [res, wlRes] = await Promise.all([
+   fetch("/api/scalping/state"),
+   fetch("/api/scalping/watchlist").catch(() => null)
+  ]);
+  if (!res.ok) return;
+  const data = await res.json();
+  if (wlEl && wlRes && wlRes.ok) {
+   const wl = await wlRes.json();
+   const regime = wl.nifty_regime || "CHOP";
+   const regCls = regime === "BULLISH" ? "badge-ok" : (regime === "BEARISH" ? "badge-bad" : "badge-warn");
+   const stocks = Array.isArray(wl.stocks_in_play) ? wl.stocks_in_play : [];
+   wlEl.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+     '<span style="font-size:11px;font-weight:800;color:#ffd60a;text-transform:uppercase;">🎯 Today\'s Stocks in Play (Top ' + stocks.length + ' / ' + (wl.training_universe_size || 25) + ')</span>' +
+     '<span class="badge ' + regCls + '">NIFTY 50 REGIME: ' + esc(regime) + '</span>' +
+    '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+     stocks.map(s => {
+      const cd = Number(s.cooldown_sec || 0);
+      const vw = s.vwap_alignment === "ABOVE_VWAP" ? "▲VWAP" : (s.vwap_alignment === "BELOW_VWAP" ? "▼VWAP" : "•VWAP");
+      return '<div style="padding:6px 10px;background:#090a10;border:1px solid #262736;border-radius:6px;font-size:11px;">' +
+       '<b style="color:#fff;">' + esc(s.symbol) + '</b> ' +
+       '<span class="muted">RVOL ' + Number(s.rvol || 1).toFixed(1) + 'x · Gap ' + Number(s.gap_pct || 0).toFixed(1) + '% · Spr ' + Number(s.spread_pct || 0).toFixed(2) + '% · ' + vw + '</span>' +
+       (cd > 0 ? ' <span class="badge badge-warn" style="font-size:10px;">CD ' + cd + 's</span>' : '') +
+      '</div>';
+     }).join("") +
+    '</div>';
+  }
+  const guard = data.guardrails || {};
+  const audit = data.audit || {};
+  const active = Array.isArray(data.active_trades) ? data.active_trades : [];
+  const closed = Array.isArray(data.closed_trades) ? data.closed_trades : [];
+
+  if (modeBadge) {
+   const isPaper = guard.paper_trading !== false;
+   modeBadge.textContent = isPaper ? "PAPER MODE" : "LIVE NAVIA";
+   modeBadge.className = "badge " + (isPaper ? "badge-ok" : "badge-bad");
+  }
+  if (killBadge) {
+   if (guard.kill_switch_active) {
+    killBadge.style.display = "inline-block";
+    killBadge.textContent = "KILL SWITCH ACTIVE";
+    killBadge.className = "badge badge-bad";
+   } else {
+    killBadge.style.display = "none";
+   }
+  }
+
+  const netExp = Number(audit.net_expectancy_inr || 0);
+  const realPnl = Number(audit.realized_pnl_inr || 0);
+  const unPnl = Number(audit.unrealized_pnl_inr || 0);
+  stripEl.innerHTML =
+   '<div style="background:#101118;border:1px solid #1e202e;border-radius:8px;padding:10px;"><div class="muted" style="font-size:11px;">SESSION WIN RATE</div><div style="font-size:16px;font-weight:800;color:#ffd60a;">' + esc(audit.win_rate_label || "0/0 - 0%") + '</div></div>' +
+   '<div style="background:#101118;border:1px solid #1e202e;border-radius:8px;padding:10px;"><div class="muted" style="font-size:11px;">NET EXPECTANCY</div><div style="font-size:16px;font-weight:800;color:' + (netExp >= 0 ? "#34d399" : "#f87171") + ';">₹' + netExp.toFixed(2) + '</div></div>' +
+   '<div style="background:#101118;border:1px solid #1e202e;border-radius:8px;padding:10px;"><div class="muted" style="font-size:11px;">PROFIT FACTOR</div><div style="font-size:16px;font-weight:800;color:#38bdf8;">' + Number(audit.profit_factor || 0).toFixed(2) + '</div></div>' +
+   '<div style="background:#101118;border:1px solid #1e202e;border-radius:8px;padding:10px;"><div class="muted" style="font-size:11px;">NET REALIZED / UNREALIZED</div><div style="font-size:15px;font-weight:800;color:' + ((realPnl + unPnl) >= 0 ? "#34d399" : "#f87171") + ';">₹' + realPnl.toFixed(2) + ' / ₹' + unPnl.toFixed(2) + '</div></div>';
+
+  if (active.length === 0) {
+   activeEl.innerHTML = '<p class="muted" style="font-size:12px;margin:4px 0;">No active scalping trades. Engine is monitoring microstructure signals (P ≥ 0.62).</p>';
+  } else {
+   activeEl.innerHTML = '<div style="overflow-x:auto;"><table class="table"><thead><tr>' +
+    '<th>Symbol</th><th>Side</th><th>Entry</th><th>Live LTP</th><th>Net P&amp;L</th><th>Hard SL</th><th>Target</th><th>Conf %</th><th>Time Left</th><th>Overrides</th>' +
+    '</tr></thead><tbody>' +
+    active.map(t => {
+     const pnl = Number(t.unrealized_pnl_net || 0);
+     const sideCls = t.side === "BUY" ? "badge-ok" : "badge-bad";
+     const remMin = Math.floor((Number(t.time_remaining_sec || 0)) / 60);
+     const remSec = Number(t.time_remaining_sec || 0) % 60;
+     const tgtTxt = t.runner_mode ? '<span class="badge badge-warn">RUNNER TRAIL</span>' : ('₹' + Number(t.target_price || 0).toFixed(2));
+     return '<tr>' +
+      '<td><b>' + esc(t.symbol) + '</b><div class="muted" style="font-size:10px;">' + esc((t.reasons || []).slice(0, 2).join(" · ")) + '</div></td>' +
+      '<td><span class="badge ' + sideCls + '">' + esc(t.side) + '</span></td>' +
+      '<td>₹' + Number(t.entry_price || 0).toFixed(2) + '</td>' +
+      '<td><b>₹' + Number(t.live_ltp || 0).toFixed(2) + '</b></td>' +
+      '<td class="' + (pnl >= 0 ? "ok" : "bad") + '"><b>₹' + pnl.toFixed(2) + '</b></td>' +
+      '<td style="color:#f87171;">₹' + Number(t.hard_sl || 0).toFixed(2) + '</td>' +
+      '<td>' + tgtTxt + '</td>' +
+      '<td>' + Number(t.confidence_pct || 0).toFixed(1) + '%</td>' +
+      '<td>' + remMin + 'm ' + String(remSec).padStart(2, "0") + 's</td>' +
+      '<td style="white-space:nowrap;display:flex;gap:6px;">' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;background:#1e3a8a;border-color:#3b82f6;color:#fff;" onclick="scalpingOverrideHold(\'' + esc(t.trade_id) + '\')"' + (t.runner_mode ? ' disabled' : '') + '>HOLD (Trail SL)</button>' +
+       '<button class="btn" style="padding:4px 8px;font-size:11px;background:#7f1d1d;border-color:#ef4444;color:#fff;" onclick="scalpingOverrideExit(\'' + esc(t.trade_id) + '\')">EXIT NOW</button>' +
+      '</td>' +
+     '</tr>';
+    }).join("") +
+    '</tbody></table></div>';
+  }
+
+  if (closedEl) {
+   if (closed.length === 0) {
+    closedEl.innerHTML = '';
+   } else {
+    closedEl.innerHTML = '<h3 style="font-size:12px;color:#94a3b8;margin-bottom:6px;text-transform:uppercase;">Today\'s Trade Log &amp; Microstructure Reasons (' + closed.length + ')</h3>' +
+     '<div style="overflow-x:auto;"><table class="table"><thead><tr><th>Symbol</th><th>Side</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Reason</th><th>Top Microstructure Reasons</th></tr></thead><tbody>' +
+     closed.slice(0, 15).map(c => {
+      const pnl = Number(c.net_pnl_inr || 0);
+      return '<tr>' +
+       '<td><b>' + esc(c.symbol) + '</b></td>' +
+       '<td><span class="badge ' + (c.side === "BUY" ? "badge-ok" : "badge-bad") + '">' + esc(c.side) + '</span></td>' +
+       '<td>₹' + Number(c.entry_price || 0).toFixed(2) + ' → ₹' + Number(c.exit_price || 0).toFixed(2) + '</td>' +
+       '<td class="' + (pnl >= 0 ? "ok" : "bad") + '"><b>₹' + pnl.toFixed(2) + '</b></td>' +
+       '<td><span class="badge badge-muted">' + esc(c.exit_reason) + '</span></td>' +
+       '<td style="font-size:11px;color:#cbd5e1;">' + esc((c.reasons || []).slice(0, 3).join(" · ")) + '</td>' +
+      '</tr>';
+     }).join("") +
+     '</tbody></table></div>';
+   }
+  }
+ } catch (e) {
+  console.warn("Scalping panel sync error:", e);
+ }
+}
+
+async function scalpingOverrideHold(tradeId) {
+ try {
+  await fetch("/api/scalping/override/hold", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({trade_id: tradeId})
+  });
+  await loadScalpingOverridePanel();
+ } catch (e) { console.error(e); }
+}
+
+async function scalpingOverrideExit(tradeId) {
+ try {
+  await fetch("/api/scalping/override/exit", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({trade_id: tradeId})
+  });
+  await loadScalpingOverridePanel();
+ } catch (e) { console.error(e); }
+}
+
+async function scalpingKillSwitch() {
+ try {
+  await fetch("/api/scalping/override/kill_switch", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({reason: "MAAHI_DASHBOARD_KILL_SWITCH"})
+  });
+  await loadScalpingOverridePanel();
+ } catch (e) { console.error(e); }
 }
 
 async function loadAutoPaperTrades() {
@@ -7991,28 +8212,110 @@ async function loadAutoPaperTrades() {
      }).join("")
    : '<p class="muted">No active paper positions right now. Confirmed setups during live market hours auto-execute here.</p>';
 
-  const netPnlVal = Number(perfRes.net_pnl != null ? perfRes.net_pnl : (perfRes.net_realized_pnl || 0));
-  const netColor = netPnlVal >= 0 ? '#34d399' : '#f87171';
-  const winsCnt = closed.filter(t => Number(t.realized_pnl || 0) > 0).length;
-  const lossCnt = closed.filter(t => Number(t.realized_pnl || 0) < 0).length;
-  const flatCnt = closed.length - winsCnt - lossCnt;
-  const closedHtml = closed.slice(0, 50).map(t => {
-   const pnl = Number(t.realized_pnl || 0);
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  function tradeIstDate(t) {
+   const raw = t.exit_timestamp || t.accepted_at || '';
+   if (!raw) return '';
+   const d = new Date(raw);
+   if (isNaN(d.getTime())) return String(raw).slice(0, 10);
+   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  }
+  function tradeIstTime(t) {
+   const raw = t.exit_timestamp || t.accepted_at || '';
+   if (!raw) return '';
+   const d = new Date(raw);
+   if (isNaN(d.getTime())) return String(raw).replace('T', ' ').slice(0, 19);
+   return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function summarizeTrades(list) {
+   let pnl = 0, w = 0, l = 0, be = 0;
+   for (const t of list) {
+    const v = Number(t.realized_pnl != null ? t.realized_pnl : (t.net_pnl || 0));
+    pnl += v;
+    if (v > 0) w++;
+    else if (v < 0) l++;
+    else be++;
+   }
+   const wr = (w + l) > 0 ? ((w / (w + l)) * 100).toFixed(0) : '0';
+   return { count: list.length, pnl, w, l, be, wr };
+  }
+  function renderTradeRow(t) {
+   const pnl = Number(t.realized_pnl != null ? t.realized_pnl : (t.net_pnl || 0));
    const pnlColor = pnl > 0 ? '#34d399' : (pnl < 0 ? '#f87171' : '#94a3b8');
+   const dirColor = String(t.direction || '').toUpperCase() === 'LONG' ? '#38bdf8' : '#f59e0b';
    const entryPx = Number(t.actual_entry_price || 0).toFixed(2);
    const exitPx = t.exit_price != null ? Number(t.exit_price).toFixed(2) : '—';
-   const ts = String(t.exit_timestamp || t.accepted_at || '').replace('T', ' ').slice(0, 19);
-   return '<div class="row">' +
-    '<span><b>' + esc(t.symbol) + '</b> (' + esc(t.direction) + ') · ' + esc(t.current_trade_status) + ' · Entry ₹' + entryPx + ' → Exit ₹' + exitPx + (ts ? ' <span class="muted">(' + esc(ts) + ')</span>' : '') + '</span>' +
-    '<span style="color:' + pnlColor + ';font-weight:700;">₹' + pnl.toFixed(2) + '</span>' +
+   const qty = Number(t.actual_quantity || 0);
+   const ts = tradeIstTime(t);
+   return '<div class="row" style="padding:8px 10px;border-bottom:1px solid rgba(148,163,184,0.1);display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+    '<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+     '<b>' + esc(t.symbol) + '</b>' +
+     '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid ' + dirColor + ';color:' + dirColor + ';">' + esc(t.direction) + '</span>' +
+     '<span class="badge badge-muted" style="font-size:10px;">' + esc(t.current_trade_status) + '</span>' +
+     '<span style="font-size:12px;">Entry ₹' + entryPx + ' → Exit ₹' + exitPx + (qty ? ' · Qty ' + qty : '') + '</span>' +
+     (ts ? '<span class="muted" style="font-size:11px;">(' + esc(ts) + ' IST)</span>' : '') +
+    '</span>' +
+    '<span style="color:' + pnlColor + ';font-weight:800;font-family:ui-monospace,monospace;">' + (pnl >= 0 ? '+' : '') + '₹' + pnl.toFixed(2) + '</span>' +
+   '</div>';
+  }
+
+  const todayClosed = closed.filter(t => tradeIstDate(t) === todayIst);
+  const historyClosed = closed.filter(t => tradeIstDate(t) !== todayIst);
+  const todaySum = summarizeTrades(todayClosed);
+  const histSum = summarizeTrades(historyClosed);
+  const allNetPnl = Number(perfRes.net_pnl != null ? perfRes.net_pnl : (todaySum.pnl + histSum.pnl));
+  const todayColor = todaySum.pnl >= 0 ? '#34d399' : '#f87171';
+  const histColor = histSum.pnl >= 0 ? '#34d399' : '#f87171';
+  const allColor = allNetPnl >= 0 ? '#34d399' : '#f87171';
+
+  const todayBlockHtml =
+   '<div style="margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.28);background:rgba(15,23,42,0.75);">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">' +
+     '<div>' +
+      '<div style="font-size:13px;font-weight:800;color:#f8fafc;">📅 Today\'s Trades (' + esc(todayIst) + ' IST)</div>' +
+      '<div style="font-size:12px;margin-top:2px;">' +
+       'Trades: <b>' + todaySum.count + '</b> · Today\'s Net P&amp;L: <span style="color:' + todayColor + ';font-weight:800;">' + (todaySum.pnl >= 0 ? '+' : '') + '₹' + todaySum.pnl.toFixed(2) + '</span> · ' +
+       '<span class="muted">' + todaySum.w + 'W / ' + todaySum.l + 'L / ' + todaySum.be + 'BE (' + todaySum.wr + '% win)</span>' +
+      '</div>' +
+     '</div>' +
+     '<button type="button" class="btn" style="padding:4px 10px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;" onclick="learnFromPaperTrades(this)">Learn From Today\'s Trades</button>' +
+    '</div>' +
+    (todayClosed.length
+     ? '<div style="max-height:280px;overflow-y:auto;">' + todayClosed.map(renderTradeRow).join("") + '</div>'
+     : '<div class="muted" style="font-size:12px;padding:6px 0;">No closed paper trades yet today (' + esc(todayIst) + ' IST).</div>') +
+   '</div>';
+
+  const historyByDate = {};
+  for (const t of historyClosed) {
+   const d = tradeIstDate(t) || 'Unknown';
+   if (!historyByDate[d]) historyByDate[d] = [];
+   historyByDate[d].push(t);
+  }
+  const histDates = Object.keys(historyByDate).sort((a, b) => b.localeCompare(a));
+  const histGroupsHtml = histDates.map(d => {
+   const list = historyByDate[d];
+   const ds = summarizeTrades(list);
+   const dc = ds.pnl >= 0 ? '#34d399' : '#f87171';
+   return '<div style="margin-top:8px;border:1px solid rgba(148,163,184,0.16);border-radius:8px;background:rgba(10,14,21,0.65);">' +
+    '<div style="padding:7px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;">' +
+     '<span><b>' + esc(d) + '</b> · ' + ds.count + ' trades · <span class="muted">' + ds.w + 'W / ' + ds.l + 'L / ' + ds.be + 'BE</span></span>' +
+     '<span style="color:' + dc + ';font-weight:800;">' + (ds.pnl >= 0 ? '+' : '') + '₹' + ds.pnl.toFixed(2) + '</span>' +
+    '</div>' +
+    list.map(renderTradeRow).join("") +
    '</div>';
   }).join("");
 
+  const historyBlockHtml =
+   '<details style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.2);background:rgba(15,23,42,0.45);">' +
+    '<summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;font-weight:700;color:#cbd5e1;">' +
+     '<span>🗂️ Trade History — Previous Sessions (' + histSum.count + ' trades across ' + histDates.length + ' day(s))</span>' +
+     '<span>History Net P&amp;L: <span style="color:' + histColor + ';">' + (histSum.pnl >= 0 ? '+' : '') + '₹' + histSum.pnl.toFixed(2) + '</span> · All-Time (' + closed.length + '): <span style="color:' + allColor + ';">' + (allNetPnl >= 0 ? '+' : '') + '₹' + allNetPnl.toFixed(2) + '</span></span>' +
+    '</summary>' +
+    '<div style="max-height:360px;overflow-y:auto;margin-top:8px;">' + (histGroupsHtml || '<div class="muted" style="font-size:12px;">No previous session trades.</div>') + '</div>' +
+   '</details>';
+
   el.innerHTML = '<div style="margin-bottom:8px;"><b>Active Paper Positions (' + active.length + ')</b></div>' + activeHtml +
-   (closedHtml ? '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px 0;">' +
-    '<div><b>Recent Closed Paper Trades (' + closed.length + ')</b> · Net P&amp;L: <span style="color:' + netColor + ';font-weight:800;">₹' + netPnlVal.toFixed(2) + '</span> · <span class="muted">' + winsCnt + 'W / ' + lossCnt + 'L / ' + flatCnt + 'BE · Avg R: ' + Number(perfRes.average_r_multiple || 0).toFixed(2) + '</span></div>' +
-    '<button type="button" class="btn" style="padding:4px 10px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;" onclick="learnFromPaperTrades(this)">Learn From Today\'s Trades</button>' +
-   '</div><div style="max-height:360px;overflow-y:auto;">' + closedHtml + '</div>' : '');
+   todayBlockHtml + historyBlockHtml;
  } catch (e) {
   el.innerHTML = '<span class="warn">Unable to load paper trades: ' + esc(e.message || e) + '</span>';
  }
@@ -8531,80 +8834,45 @@ function synthesizeWorkflowFromLegacyEndpoints(snap, sched, intel, resData, simT
 
  const n1 = {
   id: "data_collecting", order: 1, title: "Data Collecting & Pre-Open", window: "09:00 AM – 09:15 AM IST",
-  phase_state: inCollect ? "ACTIVE" : (pastCollect ? "COMPLETED" : "WAITING"),
-  is_active: inCollect || (dcWorking && !pastCollect), is_working: dcWorking,
-  collecting_sign: dcWorking ? "WORKING" : "NOT WORKING", badge_tone: dcWorking ? "green" : "red",
-  status_text: dcWorking ? "DATA COLLECTING WORKING" : "DATA COLLECTING NOT WORKING",
-  summary: `Live collector sync (${resItems.length} research items, scheduler ${schedLocked ? "locked" : "standby"}).`,
-  indicators: { internet_feeds: String((resData && resData.sources_available ? resData.sources_available.length : 0) || 12), tick_count: 0 },
-  subparts: [
-   { id: "pre_open_orchestrator", name: "PRE_OPEN Orchestrator & Safety", module: "maahi/lifecycle.py::_run_pre_open", status: dcWorking ? "WORKING" : "STANDBY", metric: "Asia/Kolkata", detail: "Credentials, clock & broker lock" },
-   { id: "observation_preflight", name: "8-Point Observation Preflight", module: "trading/observation/daily_scheduler.py", status: schedLocked ? "WORKING" : "STANDBY", metric: sched && sched.pid ? `PID ${sched.pid}` : "STANDBY", detail: "Exclusive flock & Upstox preflight" },
-   { id: "internet_news_collector", name: "Internet News Collector", module: "research/live/runtime.py", status: resItems.length > 0 ? "WORKING" : "STANDBY", metric: `${resItems.length} items`, detail: "Live RSS & corporate filings" },
-   { id: "market_feed_warmup", name: "Upstox V3 & Snapshot Publisher", module: "scripts/publish_live_review_snapshot.py", status: health.snapshot_available ? "WORKING" : "STANDBY", metric: health.snapshot_freshness || "SNAPSHOT", detail: "Operator snapshot stream" }
-  ]
+  effective_state: "SCHEDULED", phase_state: "SCHEDULED",
+  is_active: false, is_working: false,
+  collecting_sign: "SCHEDULED", badge_tone: "grey",
+  status_text: "AWAITING NODE RECEIPT (/api/workflow offline)",
+  summary: "Status derives strictly from NodeReceipts (never green from clock alone).",
+  indicators: { internet_feeds: "—", tick_count: 0 },
+  subparts: []
  };
 
  const n2 = {
   id: "active_market", order: 2, title: "Active Market Session", window: "09:15 AM – 15:30 PM IST",
-  phase_state: inMarket ? "ACTIVE" : (pastMarket ? "COMPLETED" : "WAITING"),
-  is_active: inMarket, is_working: inMarket, badge_tone: inMarket ? "green" : (pastMarket ? "teal" : "amber"),
-  status_text: inMarket ? "ACTIVE MARKET SESSION (09:15–15:30 IST)" : (pastMarket ? "SESSION CLOSED AT 15:30 IST" : "AWAITING 09:15 IST"),
-  summary: `8-stage causal pipeline across ${scSum.total_scanned || (sc.rows || []).length || 6} NSE instruments (${scSum.valid_opportunities || 0} valid setups).`,
-  indicators: { symbols_scanned: scSum.total_scanned || (sc.rows || []).length || 0, valid_setups: scSum.valid_opportunities || 0 },
-  subparts: [
-   { id: "stage_data_ingest", name: "Stage 1 · Live Market Vision", module: "trading/observation/authoritative_pipeline.py", status: mkt.feed_status === "CONNECTED" ? "WORKING" : "STANDBY", metric: mkt.feed_status || "STANDBY", detail: "Upstox V3 ticks" },
-   { id: "stage_candles", name: "Stage 2 · 1m/5m Candle Aggregator", module: "market/candles/multi_timeframe.py", status: mkt.freshness_state === "LIVE" ? "WORKING" : "STANDBY", metric: mkt.timeframe || "5m", detail: mkt.freshness_reason || "OHLCV bars" },
-   { id: "stage_analysis", name: "Stage 3 · Indicators & Structure", module: "market/indicators/engine.py", status: mkt.symbol ? "WORKING" : "STANDBY", metric: `${mkt.symbol || "—"} ${mkt.price != null ? "₹" + mkt.price : ""}`, detail: "EMA, VWAP, RSI, S/R zones" },
-   { id: "stage_news_gate", name: "Stage 4 · M3 News Risk Gate", module: "trading/risk/news_risk_gate.py", status: "WORKING", metric: ((mkt.news_risk || {}).risk_gate_status) || "CLEAR", detail: "Adverse event screening" },
-   { id: "stage_prediction", name: "Stage 5 · ML Prediction Engine", module: "ml/prediction/inference.py", status: pred.predicted_class ? "WORKING" : "STANDBY", metric: pred.predicted_class || "NO_EDGE", detail: pred.model_version || "phase9-logistic-v1" },
-   { id: "stage_scanner_strategy", name: "Stage 6 · NSE Universe Scanner", module: "scripts/publish_live_review_snapshot.py", status: (sc.rows || []).length ? "WORKING" : "STANDBY", metric: `${(sc.rows || []).length} symbols`, detail: `${scSum.valid_opportunities || 0} valid setups` },
-   { id: "stage_risk_safety", name: "Stage 7 · Risk & Broker Lock", module: "trading/risk/engine.py", status: "LOCKED", metric: `${risk.status || "WAIT"} · 0 Orders`, detail: "STOCK_BOT_LIVE_BROKER_ENABLED=false" },
-   { id: "stage_screen_outcome", name: "Stage 8 · Screen & Outcomes", module: "screen_observer/service.py", status: screen.capture_status === "READY" ? "WORKING" : "STANDBY", metric: screen.capture_status || "STANDBY", detail: "OCR & target/SL tracking" }
-  ]
+  effective_state: "NOT_INSTRUMENTED", phase_state: "NOT_INSTRUMENTED",
+  is_active: false, is_working: false, badge_tone: "grey",
+  status_text: "NOT_INSTRUMENTED",
+  summary: "Active market composite loop is not instrumented; inspect feature_building & prediction_inference.",
+  indicators: { symbols_scanned: 0, valid_setups: 0 },
+  subparts: []
  };
 
  const n3 = {
   id: "post_market", order: 3, title: "Post-Market Processing", window: "15:30 PM – 16:30 PM IST",
-  phase_state: inPost ? "WRAPPING_UP" : (pastPost ? "COMPLETED" : "IDLE"),
-  is_active: inPost, is_working: inPost, activity_label: inPost ? "WRAPPING UP (ACTIVE)" : (pastPost ? "IDLE • COMPLETED TODAY" : "IDLE (AWAITING 15:30 IST)"),
-  badge_tone: inPost ? "green" : (pastPost ? "teal" : "muted"),
-  status_text: inPost ? "ACTIVELY WRAPPING UP (15:30–16:30 IST)" : "IDLE",
-  summary: "7-gate session reconciliation and immutable SessionEvidenceLedger sealing.",
-  indicators: { bars_reconciled: "Session Ledger" },
-  subparts: [
-   { id: "finalize_active_workers", name: "Stop Live Workers", module: "maahi/lifecycle.py::_run_market_close", status: inPost ? "WORKING" : (pastPost ? "COMPLETED" : "IDLE"), metric: inPost ? "ACTIVE" : "IDLE", detail: "Prevent closed candles from live use" },
-   { id: "seven_gate_reconcile", name: "7-Gate Reconciliation", module: "trading/observation/daily_scheduler.py", status: inPost ? "WORKING" : (pastPost ? "COMPLETED" : "IDLE"), metric: "7 Gates", detail: "Continuity, completeness, broker lock" },
-   { id: "ledger_seal", name: "Evidence Ledger Seal", module: "trading/observation/session_ledger.py", status: pastPost ? "COMPLETED" : "IDLE", metric: "SHA-256", detail: "Immutable session seal" },
-   { id: "journal_outcome_sync", name: "Journal & Paper Sync", module: "journal/manual_review.py", status: pastPost ? "COMPLETED" : "IDLE", metric: "OBSERVATION_ONLY", detail: "Reconcile manual & paper outcomes" }
-  ]
+  effective_state: "NOT_INSTRUMENTED", phase_state: "NOT_INSTRUMENTED",
+  is_active: false, is_working: false, activity_label: "NOT_INSTRUMENTED",
+  badge_tone: "grey",
+  status_text: "NOT_INSTRUMENTED",
+  summary: "Post-market reconciliation is not instrumented with NodeReceipt.",
+  indicators: { bars_reconciled: "—" },
+  subparts: []
  };
 
  const n4 = {
-  id: "self_learning", order: 4, title: "Self-Learning Phase", window: "16:30 PM – 08:30 AM IST (Continuous)",
-  phase_state: currentPhaseId === "self_learning" ? "ACTIVE" : "CONTINUOUS",
-  is_active: currentPhaseId === "self_learning", is_working: true, badge_tone: "green",
-  status_text: "SELF-LEARNING ACTIVE",
-  summary: `Learning from ${recMetrics.total_recommendations || 0} trade setups & ${resItems.length} internet catalysts.`,
-  learning_from_trade_setups: {
-   total_experiences: recMetrics.total_recommendations || 0,
-   eligible_defect_experiences: recMetrics.stop_loss_breaches || 0,
-   top_failure_categories: Object.entries((intel && intel.failure_category_distribution) || {}).map(([category, count]) => ({ category, count })),
-   recent_lessons: patterns.slice(0, 4).map(p => ({ symbol: (p.relevant_symbols || []).join(","), outcome: p.primary_failure_category, responsible_component: p.responsible_component, lesson: p.title })),
-   hypotheses: cands.slice(0, 3).map(c => ({ hypothesis_id: c.candidate_id, challenger: c.title, design: c.experiment_stage, status: c.status }))
-  },
-  learning_from_internet: {
-   active_sources_count: (resData && resData.sources_available ? resData.sources_available.length : 0) || 12,
-   total_documents_ingested: resItems.length,
-   total_extracted_events: resItems.length,
-   recent_insights: resItems.slice(0, 6).map(it => ({ symbol: (it.symbols && it.symbols[0]) || "MACRO", category: it.claim_type || "NEWS", sentiment: it.sentiment_label || "NEUTRAL", title: it.title, source: it.source || "internet" }))
-  },
-  subparts: [
-   { id: "trade_setup_experiences", name: "Daily Trade Setup Diagnosis", module: "trade_intelligence/experience_memory.py", status: "WORKING", metric: `${recMetrics.total_recommendations || 0} setups`, detail: `${recMetrics.stop_loss_breaches || 0} SL breaches analyzed` },
-   { id: "repeated_mistake_detector", name: "Repeated Mistake Detector", module: "trade_intelligence/pattern_detection.py", status: "WORKING", metric: `${patterns.length} patterns`, detail: "Cluster-penalized error patterns" },
-   { id: "night_research_engine", name: "Night Research Engine", module: "maahi/night_research.py", status: currentPhaseId === "self_learning" ? "WORKING" : "STANDBY", metric: `${cands.length} candidates`, detail: "SL-26 promotion governance" },
-   { id: "internet_knowledge_ingest", name: "Internet News Extraction", module: "research/events/extractor.py", status: resItems.length > 0 ? "WORKING" : "STANDBY", metric: `${resItems.length} live docs`, detail: "RSS, Exchange, RBI & SEBI feeds" }
-  ]
+  id: "self_learning", order: 4, title: "Self-Learning Phase", window: "16:30 PM – 08:30 AM IST",
+  effective_state: "SCHEDULED", phase_state: "SCHEDULED",
+  is_active: false, is_working: false, badge_tone: "grey",
+  status_text: "AWAITING NODE RECEIPT",
+  summary: "Status derives strictly from NodeReceipts.",
+  learning_from_trade_setups: { total_experiences: recMetrics.total_recommendations || 0, recent_lessons: [], hypotheses: [] },
+  learning_from_internet: { total_documents_ingested: resItems.length, total_extracted_events: resItems.length, recent_insights: [] },
+  subparts: []
  };
 
  const inWaitBuffer = mins >= 990 && mins < 995;
@@ -8613,30 +8881,22 @@ function synthesizeWorkflowFromLegacyEndpoints(snap, sched, intel, resData, simT
   safe_to_off: safeToOff,
   verdict: safeToOff ? "SAFE TO OFF" : (inPost || inWaitBuffer ? "WAIT (RECONCILING)" : "DO NOT OFF"),
   tone: safeToOff ? "green" : (inPost || inWaitBuffer ? "amber" : "red"),
-  headline: safeToOff
-   ? "Daily cycle & 16:30 Night Research window complete"
-   : (inCollect || (mins >= 510 && mins < 540)
-    ? "Pre-Open & Data Collecting active (08:30–09:15 IST)"
-    : (inMarket ? "Active NSE Market Session running (09:15–15:30 IST)" : "Post-Market reconciliation & 16:30 Night Research window")),
+  headline: "Client fallback active — restart server for /api/workflow",
   safe_window: safeToOff ? "Safe now → 08:30 IST next trading day" : "After 16:35 IST – 08:30 IST next trading day",
-  shutdown_note: "Use normal OS Shut Down (SIGTERM) or scripts/stop_daily_observation_scheduler.sh so 60s RSS/snapshot loops & SQLite WAL flush cleanly."
+  shutdown_note: "Use normal OS Shut Down (SIGTERM)."
  };
 
  return {
   status: "READY",
   clock_display_ist: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} IST` + (simTime ? " (PREVIEW)" : " (CLIENT SYNC — RESTART SERVER FOR /api/workflow)"),
   current_phase_id: currentPhaseId,
-  current_activity: n1.id === currentPhaseId ? "Collecting pre-open feeds" : (n2.id === currentPhaseId ? "Active 8-stage trading session" : (n3.id === currentPhaseId ? "Wrapping up post-market reconciliation" : "Self-Learning from trade setups & internet data")),
-  data_collecting_working: dcWorking,
-  data_collecting_sign: dcWorking ? "WORKING" : "NOT WORKING",
+  current_activity: "Status derived strictly from NodeReceipts (server offline)",
+  data_collecting_working: false,
+  data_collecting_sign: "SCHEDULED",
   power_off_advisory: powerOffAdvisory,
+  edge_status: { state: "UNVALIDATED", failing_rules: ["server_offline"], reason: "No live /api/workflow" },
   nodes: [n1, n2, n3, n4],
-  flow_links: [
-   { id: "link_collect_to_market", active: currentPhaseId === "data_collecting" || currentPhaseId === "active_market", completed: pastCollect },
-   { id: "link_market_to_post", active: currentPhaseId === "active_market" || currentPhaseId === "post_market", completed: pastPost },
-   { id: "link_post_to_learning", active: currentPhaseId === "post_market" || currentPhaseId === "self_learning", completed: false },
-   { id: "link_learning_to_collect", active: currentPhaseId === "self_learning" || currentPhaseId === "data_collecting", is_feedback: true }
-  ]
+  flow_links: []
  };
 }
 
@@ -8943,14 +9203,29 @@ function renderWorkflowInspector(wf, selectedId, selectedSubId) {
   '</div>'
  ) : "";
 
+ const rec = node.receipt || {};
+ const receiptHtml = '<div style="margin-bottom:10px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.2);font-size:11.5px;">' +
+  '<div style="display:flex;flex-wrap:wrap;gap:14px;">' +
+   '<span><b>Effective State:</b> ' + esc(rec.effective_state || node.effective_state || node.phase_state || "SCHEDULED") + '</span>' +
+   '<span><b>Trigger:</b> ' + esc(rec.trigger || "—") + '</span>' +
+   '<span><b>Writer:</b> ' + esc(rec.writer && rec.writer.process_name ? (rec.writer.process_name + " (pid " + rec.writer.pid + "@" + rec.writer.hostname + ")") : "—") + '</span>' +
+   '<span><b>Last Run:</b> ' + esc(rec.last_run || "—") + '</span>' +
+   '<span><b>Duration:</b> ' + esc(rec.duration_seconds != null ? rec.duration_seconds.toFixed(2) + "s" : "—") + '</span>' +
+   '<span><b>Stage:</b> ' + esc(rec.stage || "—") + (rec.progress != null ? " (" + Math.round(rec.progress * 100) + "%)" : "") + '</span>' +
+  '</div>' +
+  '<div style="margin-top:4px;color:#cbd5e1;"><b>Reason:</b> ' + esc(rec.reason || "—") + (rec.error ? ' · <span style="color:#ff8a96;"><b>Error:</b> ' + esc(rec.error) + '</span>' : '') + '</div>' +
+  (rec.outputs && Object.keys(rec.outputs).length ? '<div style="margin-top:4px;color:#93c5fd;font-family:ui-monospace,monospace;font-size:10.5px;"><b>Outputs:</b> ' + esc(JSON.stringify(rec.outputs)) + '</div>' : '') +
+ '</div>';
+
  return '<div class="wf-inspector">' +
   '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">' +
    '<div>' +
-    '<div style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;">ISOMETRIC NODE INSPECTOR · ' + esc(node.window) + '</div>' +
-    '<h3 style="margin:2px 0 0 0;font-size:16px;color:#ffffff;">' + esc(node.title) + ' — ' + esc(node.status_text) + '</h3>' +
+    '<div style="font-size:10px;font-weight:800;color:#00ff88;letter-spacing:0.08em;text-transform:uppercase;">ISOMETRIC NODE INSPECTOR · ' + esc(node.window || node.time_window || "") + '</div>' +
+    '<h3 style="margin:2px 0 0 0;font-size:16px;color:#ffffff;">' + esc(node.title) + ' — ' + esc(node.effective_state || node.status_text || node.phase_state) + '</h3>' +
    '</div>' +
-   '<span class="wf-status-pill ' + esc(node.badge_tone || "muted") + '">' + esc(node.phase_state) + '</span>' +
+   '<span class="wf-status-pill ' + esc(node.badge_tone || "grey") + '">' + esc(node.effective_state || node.phase_state) + '</span>' +
   '</div>' +
+  receiptHtml +
   '<div style="overflow-x:auto;">' +
    '<table class="table" style="margin-top:6px;">' +
     '<thead><tr><th>Subpart / Branch</th><th>Codebase Module</th><th>Status</th><th>Live Metric</th><th>Operational Detail</th></tr></thead>' +
@@ -9176,12 +9451,17 @@ function renderWorkflow(v) {
  const dcSign = wf.data_collecting_sign || (dcWorking ? "WORKING" : "NOT WORKING");
  const simTime = workflowState.simTime;
 
+ const edgeStatus = wf.edge_status || { state: "UNVALIDATED", failing_rules: [] };
+ const edgeBadgeColor = edgeStatus.state === "VALIDATED" ? "#00ff88" : (edgeStatus.state === "CANDIDATE" ? "#38bdf8" : "#ff3b4e");
  const topBar = '<div class="wf-topbar">' +
   '<div class="wf-title-group">' +
    '<div class="wf-pulse-orb ' + (dcWorking ? "" : "off") + '"></div>' +
    '<div>' +
-    '<div style="font-size:13px;font-weight:900;color:#ffffff;letter-spacing:0.04em;">STOCK_BOT ISOMETRIC 3D EXECUTION CIRCUIT</div>' +
-    '<div style="font-size:11px;color:#94a3b8;">' + esc(wf.clock_display_ist || "Asia/Kolkata") + ' · ' + esc(wf.current_activity || "Initializing isometric pipeline...") + '</div>' +
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+     '<span style="font-size:13px;font-weight:900;color:#ffffff;letter-spacing:0.04em;">STOCK_BOT ISOMETRIC 3D EXECUTION CIRCUIT</span>' +
+     '<span id="wf-edge-status-badge" style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid ' + edgeBadgeColor + ';color:' + edgeBadgeColor + ';">EDGE: ' + esc(edgeStatus.state || "UNVALIDATED") + '</span>' +
+    '</div>' +
+    '<div style="font-size:11px;color:#94a3b8;">' + esc(wf.clock_display_ist || "Asia/Kolkata") + ' · ' + esc(wf.current_activity || "Status derived strictly from NodeReceipts") + '</div>' +
    '</div>' +
   '</div>' +
   '<div class="wf-controls-bar">' +
@@ -9287,11 +9567,39 @@ function renderWorkflow(v) {
   drawWorkflowConnectors();
  }, 30);
 
+ const bm = wf.backtest_monitor || {};
+ const mt = wf.model_telemetry || {};
+ const bmRun = bm.latest_run || {};
+ const bmRules = Array.isArray(bm.gate_rules_table) ? bm.gate_rules_table : [];
+ const backtestMonitorHtml = '<div class="card" id="wf-backtest-monitor" style="margin-top:14px;">' +
+  '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+   '<div><h3 style="margin:0;">Backtest Monitor (Read-Only)</h3><div class="muted" style="font-size:11px;">Trigger: ' + esc(bm.trigger || "—") + ' · Strategy: ' + esc(bm.strategy_id || "—") + ' (' + esc(bm.policy_version || "—") + ') · Fill: ' + esc(bm.fill_mode || "—") + ' · Costs: ' + esc(bm.cost_config_id || "—") + ' / ' + esc(bm.slippage_config_id || "—") + '</div></div>' +
+   '<span class="wf-status-pill" style="border-color:' + edgeBadgeColor + ';color:' + edgeBadgeColor + ';">EDGE: ' + esc((bm.edge_status || {}).state || edgeStatus.state || "UNVALIDATED") + '</span>' +
+  '</div>' +
+  (bm.implemented === false ? '<div class="muted">NOT_IMPLEMENTED: edge_validation package unavailable.</div>' : (
+   '<div style="font-size:11.5px;color:#cbd5e1;margin-bottom:8px;">Window: ' + esc(bm.data_window || "—") + ' · Stage: ' + esc(bm.live_stage || "—") + ' · Cache: ' + (bm.cache_hit ? "HIT" : "MISS") + (bm.changed_fingerprint_input ? " (changed: " + esc(bm.changed_fingerprint_input) + ")" : "") + (bmRun.run_id ? " · Net PnL: ₹" + Number(bmRun.net_pnl || 0).toFixed(2) : "") + '</div>' +
+   '<table class="table"><thead><tr><th>Gate Rule</th><th>Actual</th><th>Threshold</th><th>Status</th></tr></thead><tbody>' +
+   bmRules.map(r => '<tr><td>' + esc(r.rule) + '</td><td>' + esc(r.actual) + '</td><td>' + esc(r.threshold) + '</td><td style="color:' + (r.passed ? "#00ff88" : "#ff3b4e") + ';font-weight:700;">' + (r.passed ? "PASS" : "FAIL") + '</td></tr>').join("") +
+   '</tbody></table>'
+  )) +
+ '</div>';
+
+ const modelTelemetryHtml = '<div class="card" id="wf-model-telemetry" style="margin-top:14px;">' +
+  '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
+   '<div><h3 style="margin:0;">Model Telemetry (Display-Only · No Retraining)</h3><div class="muted" style="font-size:11px;">Model: ' + esc(mt.model_version || "—") + ' · Schema Hash (' + esc(mt.feature_count || 40) + ' features): <code>' + esc(mt.feature_schema_hash || "—") + '</code></div></div>' +
+   (mt.leakage_alarm ? '<span class="wf-status-pill red">LEAKAGE ALARM</span>' : '<span class="wf-status-pill green">NO LEAKAGE DETECTED</span>') +
+  '</div>' +
+  (mt.leakage_alarm ? '<div style="color:#ff8a96;font-size:11.5px;margin-bottom:8px;">' + esc((mt.leakage_reasons || []).join("; ")) + '</div>' : '') +
+  '<div style="font-size:11.5px;color:#cbd5e1;">Fit Time: ' + esc(mt.fit_time || "—") + ' · Refit Trigger: ' + esc(mt.refit_trigger || "—") + ' · Rows: ' + esc(mt.row_count || "—") + ' · Today Predictions: ' + esc(mt.today_prediction_count || 0) + ' · Last Bar: ' + esc(mt.last_bar_timestamp_used || "—") + ' · Feature Lag: ' + esc(mt.feature_lag_seconds != null ? mt.feature_lag_seconds + "s" : "—") + '</div>' +
+ '</div>';
+
  return '<div class="wf-shell ' + (workflowState.isFullscreen ? "is-fullscreen" : "") + '" id="workflow-dashboard-root">' +
   topBar +
   bannerStrip +
   splitHtml +
   '<div id="wf-inspector-slot">' + renderWorkflowInspector(wf, selectedId, selectedSubId) + '</div>' +
+  backtestMonitorHtml +
+  modelTelemetryHtml +
  '</div>';
 }
 
@@ -9318,8 +9626,380 @@ function render(id){
  }
  if(id==="health") return renderSystemHealth(v);
  if(id==="notifications") return renderNotifications(v);
+ if(id==="microstructure") return renderMicrostructureView(v);
+ if(id==="quant-monitor") return renderQuantMonitor(v);
  if(id==="chat") return renderMaahiChat(v);
  return '<div class="card">No view data.</div>';
+}
+
+function renderQuantMonitor(v) {
+ const url = (v && v.url) ? String(v.url) : "http://127.0.0.1:8767";
+ return '<section class="qm-embed-shell" aria-label="Quant Monitor v2 Workspace">' +
+  '<div class="qm-toolbar">' +
+   '<div class="qm-toolbar-left">' +
+    '<h2 style="margin:0;font-size:15px;">Quant Monitor (v2)</h2>' +
+    '<span class="badge badge-muted" id="qm-status-pill">CHECKING :8767…</span>' +
+   '</div>' +
+   '<div class="qm-toolbar-right">' +
+    '<button type="button" class="btn" id="qm-retry-btn">↻ Retry</button>' +
+    '<a class="btn btn-primary" href="' + esc(url) + '/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Open in New Tab ↗</a>' +
+   '</div>' +
+  '</div>' +
+  '<div class="qm-frame-wrap">' +
+   '<iframe id="qm-iframe" class="qm-iframe" src="' + esc(url) + '" title="STOCK_BOT Phase 7 Quant Monitor (v2)"></iframe>' +
+   '<div id="qm-offline-banner" class="qm-offline" role="status">' +
+    '<div class="badge badge-bad">PORT 8767 OFFLINE</div>' +
+    '<h3 style="margin:0;color:#ffffff;">Phase 7 Quant Monitor (port 8767) is not reachable</h3>' +
+    '<p class="muted" style="max-width:520px;font-size:13px;">Start the background user service or run Uvicorn cleanly to stream live FastAPI telemetry, WebSocket charts, and self-learning state.</p>' +
+    '<pre style="max-width:640px;margin:4px 0;">systemctl --user enable --now stock-bot-monitor-ui.service</pre>' +
+    '<div style="display:flex;gap:10px;margin-top:6px;">' +
+     '<button type="button" class="btn btn-primary" id="qm-offline-retry-btn">↻ Retry Port 8767</button>' +
+     '<a class="btn" href="' + esc(url) + '/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Open in New Tab ↗</a>' +
+    '</div>' +
+   '</div>' +
+  '</div>' +
+ '</section>';
+}
+
+async function probeQuantMonitorHealth(forceReloadFrame) {
+ const pill = document.getElementById("qm-status-pill");
+ const offlineEl = document.getElementById("qm-offline-banner");
+ const frame = document.getElementById("qm-iframe");
+ if (!pill || !offlineEl || !frame) return;
+ try {
+  const signal = (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function")
+   ? AbortSignal.timeout(2500)
+   : undefined;
+  const resp = await fetch("http://127.0.0.1:8767/api/v2/state", { signal });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  pill.className = "badge badge-ok";
+  pill.textContent = "PORT 8767 · ONLINE";
+  offlineEl.classList.remove("visible");
+  if (forceReloadFrame) {
+   frame.src = "http://127.0.0.1:8767/?t=" + Date.now();
+  }
+ } catch (err) {
+  pill.className = "badge badge-bad";
+  pill.textContent = "PORT 8767 · OFFLINE";
+  offlineEl.classList.add("visible");
+ }
+}
+
+function initQuantMonitorView() {
+ const retryBtn = document.getElementById("qm-retry-btn");
+ const offlineRetryBtn = document.getElementById("qm-offline-retry-btn");
+ if (retryBtn) retryBtn.addEventListener("click", () => probeQuantMonitorHealth(true));
+ if (offlineRetryBtn) offlineRetryBtn.addEventListener("click", () => probeQuantMonitorHealth(true));
+ probeQuantMonitorHealth(false);
+}
+
+const msState = {
+ symbol: (function(){ try { return localStorage.getItem("stock_bot_ms_symbol") || "RELIANCE"; } catch(e){ return "RELIANCE"; } })(),
+ paused: false,
+ es: null,
+ lastSnap: null,
+ rafPending: false
+};
+
+function renderMicrostructureView(v) {
+ const snap = msState.lastSnap || v || {};
+ const m = snap.metrics || {};
+ const syms = Array.isArray(snap.available_symbols) && snap.available_symbols.length
+  ? snap.available_symbols
+  : ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK", "SBIN", "NIFTY 50"];
+ if (!syms.includes(msState.symbol)) syms.unshift(msState.symbol);
+ const opts = syms.map(s => '<option value="' + esc(s) + '"' + (s === msState.symbol ? ' selected' : '') + '>' + esc(s) + '</option>').join("");
+ const imb = Number(m.imbalance_ratio || 1.0);
+ const imbPct = Math.max(5, Math.min(95, (imb / (imb + 1.0)) * 100));
+ const deltaVal = Number(m.candle_delta || 0);
+ const cvdVal = Number(m.cvd || 0);
+
+ return '<div id="microstructure-root" style="display:flex;flex-direction:column;gap:12px;">' +
+  '<div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;">' +
+   '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+    '<span style="font-size:14px;font-weight:800;color:#3fd8ff;">Order Flow &amp; Liquidity Heatmap</span>' +
+    '<select id="ms-symbol-select" onchange="onMicrostructureSymbolChange(this.value)" style="padding:5px 10px;border-radius:6px;border:1px solid #334155;background:#0d111a;color:#f8fafc;font-size:12px;font-weight:700;">' + opts + '</select>' +
+    '<button id="ms-pause-btn" type="button" onclick="toggleMicrostructurePause()" style="padding:5px 12px;border-radius:6px;border:1px solid ' + (msState.paused ? '#f59e0b' : '#10b981') + ';background:' + (msState.paused ? 'rgba(245,158,11,0.14)' : 'rgba(16,185,129,0.14)') + ';color:' + (msState.paused ? '#fbbf24' : '#34d399') + ';font-size:12px;font-weight:700;cursor:pointer;">' + (msState.paused ? '▶ Resume Stream' : '⏸ Pause') + '</button>' +
+    '<span id="ms-stream-badge" class="badge badge-ok">OBSERVATION_ONLY · SSE</span>' +
+   '</div>' +
+   '<div id="ms-last-time" style="font-size:11.5px;color:#94a3b8;font-family:ui-monospace,monospace;">Last tick: ' + esc(snap.time_ist || "--:--:--") + ' IST</div>' +
+  '</div>' +
+
+  '<div id="ms-metric-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">LIVE LTP</div><div id="ms-m-ltp" style="font-size:16px;font-weight:800;color:#f8fafc;font-family:ui-monospace,monospace;">' + (m.ltp ? '₹' + Number(m.ltp).toFixed(2) : '—') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">SESSION VWAP</div><div id="ms-m-vwap" style="font-size:16px;font-weight:800;color:#38bdf8;font-family:ui-monospace,monospace;">' + (m.vwap ? '₹' + Number(m.vwap).toFixed(2) : '—') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">POC (PROFILE)</div><div id="ms-m-poc" style="font-size:16px;font-weight:800;color:#ffd60a;font-family:ui-monospace,monospace;">' + (m.poc ? '₹' + Number(m.poc).toFixed(2) : '—') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">VAH / VAL (70%)</div><div id="ms-m-va" style="font-size:13px;font-weight:700;color:#cbd5e1;font-family:ui-monospace,monospace;">' + (m.vah ? Number(m.vah).toFixed(2) + ' / ' + Number(m.val || 0).toFixed(2) : '—') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">1M CANDLE DELTA</div><div id="ms-m-delta" style="font-size:16px;font-weight:800;color:' + (deltaVal >= 0 ? '#34d399' : '#f87171') + ';font-family:ui-monospace,monospace;">' + (deltaVal >= 0 ? '+' : '') + deltaVal.toLocaleString('en-IN') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">SESSION CVD</div><div id="ms-m-cvd" style="font-size:16px;font-weight:800;color:' + (cvdVal >= 0 ? '#34d399' : '#f87171') + ';font-family:ui-monospace,monospace;">' + (cvdVal >= 0 ? '+' : '') + cvdVal.toLocaleString('en-IN') + '</div></div>' +
+   '<div class="card" style="padding:10px 12px;"><div class="muted" style="font-size:10px;">BID / ASK IMBALANCE</div><div id="ms-m-imb" style="font-size:14px;font-weight:800;color:#f8fafc;font-family:ui-monospace,monospace;">' + imb.toFixed(2) + 'x</div><div style="height:5px;background:#ef4444;border-radius:99px;overflow:hidden;margin-top:4px;"><div id="ms-m-imb-bar" style="height:100%;width:' + imbPct.toFixed(0) + '%;background:#10b981;"></div></div></div>' +
+  '</div>' +
+
+  '<div style="display:grid;grid-template-columns:minmax(0,1fr) 260px 320px;gap:12px;align-items:stretch;">' +
+   '<div style="display:flex;flex-direction:column;gap:10px;min-width:0;">' +
+    '<div class="card" style="padding:12px;">' +
+     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+      '<span style="font-size:12px;font-weight:800;color:#e2e8f0;">Liquidity Heatmap (Bids Teal · Asks Amber/Red · LTP White · VWAP Cyan)</span>' +
+      '<span id="ms-depth-mode" class="muted" style="font-size:11px;">Depth: ' + esc(m.depth_levels || 0) + ' levels</span>' +
+     '</div>' +
+     '<canvas id="ms-heatmap-canvas" width="760" height="320" style="width:100%;height:320px;background:#070a12;border-radius:8px;border:1px solid #1e293b;display:block;"></canvas>' +
+    '</div>' +
+    '<div class="card" style="padding:12px;">' +
+     '<div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:6px;">Per-Minute Delta Bars &amp; Session CVD Trend</div>' +
+     '<canvas id="ms-delta-canvas" width="760" height="150" style="width:100%;height:150px;background:#070a12;border-radius:8px;border:1px solid #1e293b;display:block;"></canvas>' +
+    '</div>' +
+   '</div>' +
+
+   '<div class="card" style="padding:12px;display:flex;flex-direction:column;">' +
+    '<div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:8px;">Live DOM Ladder</div>' +
+    '<div id="ms-dom-ladder" style="flex:1;max-height:500px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:11px;">Awaiting depth ticks...</div>' +
+   '</div>' +
+
+   '<div class="card" style="padding:12px;display:flex;flex-direction:column;">' +
+    '<div style="font-size:12px;font-weight:800;color:#ffd60a;margin-bottom:8px;">Live Microstructure Events</div>' +
+    '<div id="ms-event-feed" style="flex:1;max-height:500px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:11.5px;">No events yet. Waiting for live or replayed ticks...</div>' +
+   '</div>' +
+  '</div>' +
+ '</div>';
+}
+
+function onMicrostructureSymbolChange(sym) {
+ msState.symbol = String(sym || "RELIANCE").toUpperCase();
+ try { localStorage.setItem("stock_bot_ms_symbol", msState.symbol); } catch(e){}
+ initMicrostructureView();
+}
+
+function toggleMicrostructurePause() {
+ msState.paused = !msState.paused;
+ const btn = document.getElementById("ms-pause-btn");
+ if (btn) {
+  btn.textContent = msState.paused ? "▶ Resume Stream" : "⏸ Pause";
+  btn.style.borderColor = msState.paused ? "#f59e0b" : "#10b981";
+  btn.style.color = msState.paused ? "#fbbf24" : "#34d399";
+ }
+}
+
+function closeMicrostructureStream() {
+ if (msState.es) {
+  try { msState.es.close(); } catch(e){}
+  msState.es = null;
+ }
+}
+
+async function initMicrostructureView() {
+ closeMicrostructureStream();
+ if (active !== "microstructure") return;
+ const sym = msState.symbol || "RELIANCE";
+ try {
+  const res = await fetch("/api/microstructure/snapshot?symbol=" + encodeURIComponent(sym));
+  if (res.ok) {
+   const snap = await res.json();
+   applyMicrostructureSnapshot(snap);
+  }
+ } catch(e) {}
+ if (typeof EventSource !== "undefined" && active === "microstructure") {
+  const es = new EventSource("/api/microstructure/stream?symbol=" + encodeURIComponent(sym));
+  msState.es = es;
+  es.addEventListener("microstructure_update", (ev) => {
+   if (msState.paused || active !== "microstructure") return;
+   try {
+    const snap = JSON.parse(ev.data);
+    applyMicrostructureSnapshot(snap);
+   } catch(e) {}
+  });
+ }
+}
+
+function applyMicrostructureSnapshot(snap) {
+ if (!snap || active !== "microstructure") return;
+ msState.lastSnap = snap;
+ const m = snap.metrics || {};
+ const setT = (id, txt, col) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.textContent !== txt) el.textContent = txt;
+  if (col) el.style.color = col;
+ };
+ setT("ms-last-time", "Last tick: " + (snap.time_ist || "--:--:--") + " IST");
+ setT("ms-m-ltp", m.ltp ? "₹" + Number(m.ltp).toFixed(2) : "—");
+ setT("ms-m-vwap", m.vwap ? "₹" + Number(m.vwap).toFixed(2) : "—");
+ setT("ms-m-poc", m.poc ? "₹" + Number(m.poc).toFixed(2) : "—");
+ setT("ms-m-va", m.vah ? Number(m.vah).toFixed(2) + " / " + Number(m.val || 0).toFixed(2) : "—");
+ const dVal = Number(m.candle_delta || 0);
+ setT("ms-m-delta", (dVal >= 0 ? "+" : "") + dVal.toLocaleString("en-IN"), dVal >= 0 ? "#34d399" : "#f87171");
+ const cVal = Number(m.cvd || 0);
+ setT("ms-m-cvd", (cVal >= 0 ? "+" : "") + cVal.toLocaleString("en-IN"), cVal >= 0 ? "#34d399" : "#f87171");
+ const imb = Number(m.imbalance_ratio || 1.0);
+ setT("ms-m-imb", imb.toFixed(2) + "x");
+ const bar = document.getElementById("ms-m-imb-bar");
+ if (bar) bar.style.width = Math.max(5, Math.min(95, (imb / (imb + 1.0)) * 100)).toFixed(0) + "%";
+ setT("ms-depth-mode", "Depth: " + (m.depth_levels || 0) + " levels");
+
+ renderMicrostructureDom(snap);
+ renderMicrostructureEvents(snap);
+ if (!msState.rafPending) {
+  msState.rafPending = true;
+  requestAnimationFrame(() => {
+   msState.rafPending = false;
+   drawMicrostructureHeatmap(msState.lastSnap);
+   drawMicrostructureDeltaCvd(msState.lastSnap);
+  });
+ }
+}
+
+function renderMicrostructureDom(snap) {
+ const el = document.getElementById("ms-dom-ladder");
+ if (!el) return;
+ const dom = snap.dom || {};
+ const asks = Array.isArray(dom.asks) ? dom.asks.slice().reverse() : [];
+ const bids = Array.isArray(dom.bids) ? dom.bids : [];
+ if (!asks.length && !bids.length) {
+  safeSetInnerHTML(el, '<div class="muted" style="padding:12px;">Awaiting live depth ticks...</div>');
+  return;
+ }
+ const maxQ = Math.max(1, ...asks.map(a => Number(a.qty || 0)), ...bids.map(b => Number(b.qty || 0)));
+ const rowHtml = (lvl, side) => {
+  const pct = Math.min(100, (Number(lvl.qty || 0) / maxQ) * 100).toFixed(0);
+  const bg = side === "ASK" ? "rgba(248,113,113,0.18)" : "rgba(52,211,153,0.18)";
+  const col = side === "ASK" ? "#f87171" : "#34d399";
+  const wallTag = lvl.is_wall ? '<span style="background:#ffd60a;color:#000;font-size:9px;font-weight:800;padding:1px 4px;border-radius:3px;">WALL</span>' : '';
+  return '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 6px;border-bottom:1px solid #131826;background:linear-gradient(90deg,' + bg + ' ' + pct + '%,transparent ' + pct + '%);">' +
+   '<span style="color:' + col + ';font-weight:700;">' + Number(lvl.price).toFixed(2) + '</span>' +
+   '<span style="display:flex;align-items:center;gap:5px;">' + wallTag + '<span style="color:#e2e8f0;">' + Number(lvl.qty).toLocaleString("en-IN") + '</span></span>' +
+  '</div>';
+ };
+ const ltp = Number((snap.metrics || {}).ltp || 0);
+ const html = asks.map(a => rowHtml(a, "ASK")).join("") +
+  '<div style="text-align:center;padding:4px;background:#1e293b;color:#ffd60a;font-weight:800;font-size:11px;">LTP ₹' + ltp.toFixed(2) + '</div>' +
+  bids.map(b => rowHtml(b, "BID")).join("");
+ safeSetInnerHTML(el, html);
+}
+
+function renderMicrostructureEvents(snap) {
+ const el = document.getElementById("ms-event-feed");
+ if (!el) return;
+ const evs = Array.isArray(snap.events) ? snap.events : [];
+ if (!evs.length) {
+  safeSetInnerHTML(el, '<div class="muted" style="padding:10px;">No microstructure events detected yet.</div>');
+  return;
+ }
+ const badgeColors = {
+  ABSORPTION: "#f59e0b",
+  SPOOF_PULL: "#ef4444",
+  IMBALANCE: "#38bdf8",
+  CVD_DIVERGENCE: "#a855f7",
+  LIQUIDITY_WALL: "#10b981",
+  LIQUIDITY_SWEEP: "#ffd60a"
+ };
+ const html = evs.slice(0, 40).map(ev => {
+  const c = badgeColors[ev.event_type] || "#94a3b8";
+  return '<div style="padding:7px 9px;border-radius:7px;background:#0b101d;border:1px solid #1e293b;border-left:3px solid ' + c + ';">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">' +
+    '<span style="font-size:10px;font-weight:800;color:' + c + ';">' + esc(ev.event_type) + ' @ ₹' + Number(ev.price || 0).toFixed(2) + '</span>' +
+    '<span class="muted" style="font-size:10px;font-family:ui-monospace,monospace;">' + esc(ev.time_ist || "") + '</span>' +
+   '</div>' +
+   '<div style="color:#cbd5e1;line-height:1.35;">' + esc(ev.summary || "") + '</div>' +
+  '</div>';
+ }).join("");
+ safeSetInnerHTML(el, html);
+}
+
+function drawMicrostructureHeatmap(snap) {
+ const canvas = document.getElementById("ms-heatmap-canvas");
+ if (!canvas || !snap) return;
+ const ctx = canvas.getContext("2d");
+ const w = canvas.width, h = canvas.height;
+ ctx.clearRect(0, 0, w, h);
+ const frames = Array.isArray(snap.heatmap) ? snap.heatmap : [];
+ if (!frames.length) {
+  ctx.fillStyle = "#64748b";
+  ctx.font = "12px monospace";
+  ctx.fillText("Waiting for depth frames...", 20, h / 2);
+  return;
+ }
+ let minP = Infinity, maxP = -Infinity, maxQ = 1;
+ for (const f of frames) {
+  if (f.ltp > 0) { minP = Math.min(minP, f.ltp); maxP = Math.max(maxP, f.ltp); }
+  for (const [p, q] of (f.bids || [])) { minP = Math.min(minP, p); maxP = Math.max(maxP, p); maxQ = Math.max(maxQ, q); }
+  for (const [p, q] of (f.asks || [])) { minP = Math.min(minP, p); maxP = Math.max(maxP, p); maxQ = Math.max(maxQ, q); }
+ }
+ if (!Number.isFinite(minP) || maxP <= minP) { minP = (frames[0].ltp || 100) - 5; maxP = (frames[0].ltp || 100) + 5; }
+ const pad = (maxP - minP) * 0.08;
+ minP -= pad; maxP += pad;
+ const yOf = (p) => h - ((p - minP) / (maxP - minP)) * (h - 20) - 10;
+ const colW = Math.max(4, w / frames.length);
+ const bandH = Math.max(4, Math.min(12, h / 24));
+
+ frames.forEach((f, idx) => {
+  const x = idx * colW;
+  for (const [p, q] of (f.bids || [])) {
+   const alpha = Math.min(0.92, 0.12 + (q / maxQ) * 0.8);
+   ctx.fillStyle = "rgba(20, 184, 166, " + alpha.toFixed(2) + ")";
+   ctx.fillRect(x, yOf(p) - bandH / 2, colW + 0.5, bandH);
+  }
+  for (const [p, q] of (f.asks || [])) {
+   const alpha = Math.min(0.92, 0.12 + (q / maxQ) * 0.8);
+   ctx.fillStyle = "rgba(245, 158, 11, " + alpha.toFixed(2) + ")";
+   ctx.fillRect(x, yOf(p) - bandH / 2, colW + 0.5, bandH);
+  }
+ });
+
+ ctx.save();
+ ctx.strokeStyle = "#38bdf8";
+ ctx.lineWidth = 1.5;
+ ctx.setLineDash([4, 4]);
+ ctx.beginPath();
+ frames.forEach((f, i) => {
+  const x = i * colW + colW / 2, y = yOf(f.vwap || f.ltp);
+  if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+ });
+ ctx.stroke();
+ ctx.restore();
+
+ ctx.strokeStyle = "#ffffff";
+ ctx.lineWidth = 2;
+ ctx.beginPath();
+ frames.forEach((f, i) => {
+  const x = i * colW + colW / 2, y = yOf(f.ltp);
+  if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+ });
+ ctx.stroke();
+
+ ctx.fillStyle = "#94a3b8";
+ ctx.font = "10px monospace";
+ ctx.fillText("₹" + maxP.toFixed(2), 6, 12);
+ ctx.fillText("₹" + minP.toFixed(2), 6, h - 6);
+}
+
+function drawMicrostructureDeltaCvd(snap) {
+ const canvas = document.getElementById("ms-delta-canvas");
+ if (!canvas || !snap) return;
+ const ctx = canvas.getContext("2d");
+ const w = canvas.width, h = canvas.height;
+ ctx.clearRect(0, 0, w, h);
+ const bars = Array.isArray(snap.delta_series) ? snap.delta_series : [];
+ if (!bars.length) return;
+ const maxD = Math.max(1, ...bars.map(b => Math.abs(Number(b.delta || 0))));
+ const midY = h * 0.55;
+ const barW = Math.max(6, (w - 20) / bars.length - 3);
+ bars.forEach((b, i) => {
+  const x = 10 + i * ((w - 20) / bars.length);
+  const bh = (Math.abs(Number(b.delta || 0)) / maxD) * (h * 0.42);
+  ctx.fillStyle = b.delta >= 0 ? "rgba(52,211,153,0.75)" : "rgba(248,113,113,0.75)";
+  ctx.fillRect(x, b.delta >= 0 ? midY - bh : midY, barW, Math.max(2, bh));
+ });
+ const cvds = bars.map(b => Number(b.cvd || 0));
+ const minC = Math.min(...cvds), maxC = Math.max(...cvds);
+ const spanC = Math.max(1, maxC - minC);
+ ctx.strokeStyle = "#ffd60a";
+ ctx.lineWidth = 2;
+ ctx.beginPath();
+ bars.forEach((b, i) => {
+  const x = 10 + i * ((w - 20) / bars.length) + barW / 2;
+  const y = h - 14 - ((Number(b.cvd || 0) - minC) / spanC) * (h - 28);
+  if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+ });
+ ctx.stroke();
 }
 
 const maahiChatState = {
@@ -9348,17 +10028,45 @@ const maahiHudState = {
  liveOn: true,
  voiceOn: true,
  wakeOn: false,
+ autoSpeak: false,
+ deepMode: false,
+ scalpAlarmEnabled: (function(){ try { return localStorage.getItem("maahi_scalp_alarm_enabled") !== "false"; } catch(e) { return true; } })(),
+ activeScalpAlert: null,
+ scalpAlarmTimer: null,
+ scalpAlarmRepeats: 0,
+ scalpWatchTimer: null,
+ acknowledgedAlertIds: {},
+ audioUnlocked: false,
  autoFixDisabled: false,
- reportTab: "backtest",
+ reportTab: "artifacts",
  avatarState: "idle",
  speaking: false,
- bubbleText: "Online. Read-only proxy active — ask for daily report, research status, backtest, or model accuracy.",
+ bubbleText: "OpenJarvis 5-Primitive Quant Command Center online. Type `/` for commands.",
+ systemTruth: null,
  daySummary: null,
  truth: null,
  incidents: null,
  reports: null,
  learning: null,
  timeline: null,
+ toolsCatalog: [],
+ slashCommands: [
+  { command: "/scalp", description: "Scan live/last-session scalping setups", category: "read", requires_confirmation: false },
+  { command: "/brief", description: "5-bullet CEO executive desk brief", category: "read", requires_confirmation: false },
+  { command: "/arena", description: "Paper Arena Champion & Challengers status", category: "read", requires_confirmation: false },
+  { command: "/queue", description: "Alpha R&D memo & variant queue quota", category: "read", requires_confirmation: false },
+  { command: "/health", description: "Systemd services, LOB depth%, RAM/swap", category: "read", requires_confirmation: false },
+  { command: "/risk", description: "PreTradeRMS utilization & safety locks", category: "read", requires_confirmation: false },
+  { command: "/symbol RELIANCE", description: "L1-L5 DOM, VWAP, POC/VAH/VAL & CVD", category: "read", requires_confirmation: false },
+  { command: "/pause", description: "Pause variant queue (confirm required)", category: "control", requires_confirmation: true },
+  { command: "/resume", description: "Resume variant queue (confirm required)", category: "control", requires_confirmation: true },
+  { command: "/kill", description: "Activate kill switch (confirm required)", category: "control", requires_confirmation: true }
+ ],
+ slashOpen: false,
+ slashMatches: [],
+ slashIndex: 0,
+ actionStatusMap: {},
+ pollTimer: null,
  sse: null,
  sseBackoffMs: 1500,
  sseConnected: false,
@@ -9367,250 +10075,270 @@ const maahiHudState = {
  lastFetchError: null
 };
 
-function renderMaahiAvatarSvg(state, speaking) {
- const accent = state === "alert" ? "#ef4444" : (state === "heal" ? "#22c55e" : (state === "think" ? "#a855f7" : "#38bdf8"));
- const mouthRy = speaking ? 4.5 : 1.6;
- return '<svg id="maahi-avatar-svg" viewBox="0 0 180 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Maahi Hologram Assistant">' +
-  '<defs>' +
-   '<radialGradient id="mhHoloBg" cx="50%" cy="40%" r="55%">' +
-    '<stop offset="0%" stop-color="' + accent + '" stop-opacity="0.38"/>' +
-    '<stop offset="70%" stop-color="#0ea5e9" stop-opacity="0.10"/>' +
-    '<stop offset="100%" stop-color="#020617" stop-opacity="0"/>' +
-   '</radialGradient>' +
-   '<linearGradient id="mhHoloBody" x1="0%" y1="0%" x2="0%" y2="100%">' +
-    '<stop offset="0%" stop-color="#bae6fd" stop-opacity="0.92"/>' +
-    '<stop offset="55%" stop-color="' + accent + '" stop-opacity="0.72"/>' +
-    '<stop offset="100%" stop-color="#0369a1" stop-opacity="0.28"/>' +
-   '</linearGradient>' +
-  '</defs>' +
-  '<circle cx="90" cy="94" r="82" fill="url(#mhHoloBg)"/>' +
-  '<circle class="mh-holo-ring" cx="90" cy="94" r="74" fill="none" stroke="' + accent + '" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="10 6"/>' +
-  '<circle class="mh-holo-ring" cx="90" cy="94" r="64" fill="none" stroke="#7dd3fc" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 8"/>' +
-  '<ellipse cx="90" cy="182" rx="46" ry="7" fill="' + accent + '" fill-opacity="0.25"/>' +
-  '<path d="M54 166 C56 136, 70 124, 90 124 C110 124, 124 136, 126 166 Z" fill="url(#mhHoloBody)" stroke="#7dd3fc" stroke-opacity="0.6" stroke-width="1.2"/>' +
-  '<path d="M54 78 C52 44, 68 28, 90 28 C112 28, 128 44, 126 78 C128 96, 122 114, 114 122 C108 112, 108 98, 110 82 C104 62, 76 62, 70 82 C72 98, 72 112, 66 122 C58 114, 52 96, 54 78 Z" fill="#0ea5e9" fill-opacity="0.35" stroke="#7dd3fc" stroke-opacity="0.7" stroke-width="1.2"/>' +
-  '<ellipse cx="90" cy="78" rx="23" ry="28" fill="url(#mhHoloBody)" stroke="#bae6fd" stroke-opacity="0.85" stroke-width="1.3"/>' +
-  '<ellipse cx="81" cy="76" rx="3.2" ry="3.6" fill="#e0f2fe"/>' +
-  '<ellipse cx="99" cy="76" rx="3.2" ry="3.6" fill="#e0f2fe"/>' +
-  '<ellipse cx="90" cy="92" rx="6.5" ry="' + mouthRy + '" fill="#e0f2fe" fill-opacity="0.85"/>' +
-  '<path d="M62 72 Q58 58 68 50" fill="none" stroke="' + accent + '" stroke-width="2" stroke-linecap="round"/>' +
-  '<circle cx="62" cy="74" r="3" fill="' + accent + '"/>' +
- '</svg>';
-}
-
-function renderMaahiTruthWorkersHtml() {
- const truth = maahiHudState.truth;
- const workers = (truth && Array.isArray(truth.workers)) ? truth.workers : [];
- if (!workers.length) {
-  return '<div class="muted" style="font-size:12px;">No worker heartbeats recorded yet (waiting for /api/maahi/research_truth).</div>';
+function renderMaahiInlineCardHtml(card) {
+ if (!card || typeof card !== "object") return "";
+ const ctype = String(card.type || "");
+ if (ctype === "scalping_table") {
+  const rows = Array.isArray(card.rows) ? card.rows : [];
+  const f = String(card.freshness || "STALE");
+  const fCls = f === "LIVE" ? "ok" : (f === "MARKET_CLOSED" ? "warn" : "bad");
+  const advHtml = card.advisory_warning
+   ? '<div style="margin-bottom:7px;padding:6px 8px;border-radius:6px;border:1px solid rgba(245,158,11,0.45);background:rgba(120,53,15,0.28);color:#fde68a;font-size:10.5px;font-weight:600;">⚠ ' + esc(card.advisory_warning) + '</div>'
+   : '';
+  const trHtml = rows.length
+   ? rows.map(r => {
+      const vw = r.vwap_dist_pct != null ? ((r.vwap_dist_pct >= 0 ? "+" : "") + Number(r.vwap_dist_pct).toFixed(2) + "%") : "n/a";
+      const sp = r.spread_bps != null ? (Number(r.spread_bps).toFixed(1) + "bps") : (r.spread_pct != null ? (Number(r.spread_pct * 100).toFixed(1) + "bps") : "n/a");
+      const vrd = String(r.verdict_detail || r.verdict || "WAIT");
+      const vCls = vrd.startsWith("ACTIONABLE") ? "ok" : (vrd.startsWith("BLOCKED") ? "bad" : "warn");
+      return '<tr>' +
+       '<td><b>' + esc(r.symbol) + '</b></td>' +
+       '<td>₹' + esc(r.ltp != null ? Number(r.ltp).toFixed(2) : "n/a") + '</td>' +
+       '<td>' + esc(r.ofi_l1_l5 != null ? r.ofi_l1_l5 : "n/a") + '</td>' +
+       '<td>' + esc(vw) + '</td>' +
+       '<td>' + esc(sp) + '</td>' +
+       '<td><span class="oj-pill ' + vCls + '">' + esc(vrd) + '</span></td>' +
+      '</tr>';
+     }).join("")
+   : '<tr><td colspan="6" class="muted">No scalping rows available.</td></tr>';
+  return '<div class="oj-card">' +
+   '<div class="oj-card-h"><span>' + esc(card.title || "Scalping Opportunities") + '</span><span class="oj-pill ' + fCls + '">' + esc(f) + '</span></div>' +
+   advHtml +
+   '<div class="oj-table-wrap"><table class="oj-table"><thead><tr><th>Symbol</th><th>LTP</th><th>OFI</th><th>VWAP Δ</th><th>Spread</th><th>Verdict</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>' +
+   '<div style="font-size:10px;color:#64748b;margin-top:5px;">actionable: ' + esc(card.actionable_count != null ? card.actionable_count : 0) + ' • source: ' + esc(card.data_source || "n/a") + ' • as_of: ' + esc(String(card.as_of_ist || "").replace("T", " ").slice(0, 19)) + '</div>' +
+  '</div>';
  }
- return workers.map(w => {
-  const verdict = String(w.verdict || "UNKNOWN");
-  const cls = verdict === "VERIFIED_RUNNING" ? "ok" : (verdict === "ALIVE_NO_PROGRESS" ? "warn" : "bad");
-  const spark = Array.isArray(w.sparkline) ? w.sparkline : [2,4,3,6,5,7,6,8];
-  const maxS = Math.max.apply(null, spark.concat([1]));
-  const bars = spark.slice(-14).map(v => {
-   const h = Math.max(15, Math.round((Number(v || 0) / maxS) * 100));
-   return '<span style="height:' + h + '%;background:' + (cls === "ok" ? "#22c55e" : (cls === "warn" ? "#f59e0b" : "#ef4444")) + ';"></span>';
+ if (ctype === "microstructure_card") {
+  const f = String(card.freshness || "STALE");
+  const fCls = f === "LIVE" ? "ok" : "warn";
+  const bids = (card.bids || []).slice(0, 5);
+  const asks = (card.asks || []).slice(0, 5);
+  const depthRows = Math.max(bids.length, asks.length);
+  let bookHtml = "";
+  for (let i = 0; i < depthRows; i++) {
+   const b = bids[i] || {};
+   const a = asks[i] || {};
+   bookHtml += '<tr><td style="color:#6ee7b7;">' + esc(b.qty != null ? b.qty : "—") + '</td><td style="color:#6ee7b7;">' + esc(b.price != null ? ("₹" + Number(b.price).toFixed(2)) : "—") + '</td><td style="color:#fca5a5;">' + esc(a.price != null ? ("₹" + Number(a.price).toFixed(2)) : "—") + '</td><td style="color:#fca5a5;">' + esc(a.qty != null ? a.qty : "—") + '</td></tr>';
+  }
+  return '<div class="oj-card">' +
+   '<div class="oj-card-h"><span>' + esc(card.title || card.symbol) + '</span><span class="oj-pill ' + fCls + '">' + esc(f) + '</span></div>' +
+   '<div class="oj-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:7px;">' +
+    '<div class="oj-kpi"><div class="oj-kpi-l">LTP</div><div class="oj-kpi-v">₹' + esc(card.ltp != null ? card.ltp : "n/a") + '</div></div>' +
+    '<div class="oj-kpi"><div class="oj-kpi-l">VWAP</div><div class="oj-kpi-v">₹' + esc(card.vwap != null ? card.vwap : "n/a") + '</div></div>' +
+    '<div class="oj-kpi"><div class="oj-kpi-l">POC / VA</div><div class="oj-kpi-v" style="font-size:11.5px;">₹' + esc(card.poc != null ? card.poc : "n/a") + '</div></div>' +
+    '<div class="oj-kpi"><div class="oj-kpi-l">CVD / Imb</div><div class="oj-kpi-v" style="font-size:11.5px;">' + esc(card.cvd != null ? card.cvd : "n/a") + ' • ' + esc(card.imbalance_ratio != null ? (card.imbalance_ratio + "x") : "n/a") + '</div></div>' +
+   '</div>' +
+   (depthRows ? '<div class="oj-table-wrap"><table class="oj-table"><thead><tr><th>Bid Qty</th><th>Bid</th><th>Ask</th><th>Ask Qty</th></tr></thead><tbody>' + bookHtml + '</tbody></table></div>' : '') +
+  '</div>';
+ }
+ if (ctype === "paper_arena_card") {
+  const ch = card.champion || {};
+  const challs = Array.isArray(card.challengers) ? card.challengers : [];
+  const ct = card.coin_toss || {};
+  const sr = card.shadow_retained;
+  const rows = [ch].concat(challs).concat(ct.strategy_id ? [ct] : []).concat(sr ? [sr] : []);
+  const trHtml = rows.map(s => {
+   const badge = String(s.status_badge || s.role || "");
+   const bCls = badge === "READY_TO_REPLACE" ? "ok" : (badge === "SUSPENDED" ? "bad" : (badge === "CHAMPION" ? "cyan" : "warn"));
+   return '<tr><td><b>' + esc(s.display_name || s.strategy_id || "slot") + '</b></td><td><span class="oj-pill ' + bCls + '">' + esc(badge) + '</span></td><td>' + esc((Number(s.expectancy_r || 0) >= 0 ? "+" : "") + Number(s.expectancy_r || 0).toFixed(2) + "R") + '</td><td>' + esc(s.trades_completed || 0) + '</td><td>' + esc(Number(s.drawdown_pct || 0).toFixed(2) + "%") + '</td><td>' + esc(s.bootstrap_win_prob != null ? (Number(s.bootstrap_win_prob * 100).toFixed(0) + "%") : "—") + '</td></tr>';
   }).join("");
-  return '<div class="mh-worker">' +
-   '<div class="mh-wrow">' +
-    '<span>' + esc(w.worker || "worker") + '</span>' +
-    '<span class="mh-pill ' + cls + '">' + esc(verdict) + '</span>' +
-   '</div>' +
-   '<div class="mh-wmeta">' +
-    '<span>claimed: <b>' + esc(w.claimed_status || "n/a") + '</b></span>' +
-    '<span>hb: <b>' + esc(w.heartbeat_age_sec != null ? (Math.round(w.heartbeat_age_sec) + "s") : "n/a") + '</b></span>' +
-    '<span>out: <b>' + esc(w.last_output_age_sec != null ? (Math.round(w.last_output_age_sec) + "s") : "n/a") + '</b></span>' +
-    '<span>items: <b>' + esc(w.items_processed != null ? w.items_processed : 0) + '</b></span>' +
-    '<span>q: <b>' + esc(w.queue_depth != null ? w.queue_depth : 0) + '</b></span>' +
-   '</div>' +
-   '<div class="mh-spark">' + bars + '</div>' +
+  return '<div class="oj-card">' +
+   '<div class="oj-card-h"><span>' + esc(card.title || "Paper Arena") + '</span><span class="oj-pill ' + (card.arena_paused ? "warn" : "ok") + '">' + (card.arena_paused ? "PAUSED" : "ACTIVE") + '</span></div>' +
+   '<div class="oj-table-wrap"><table class="oj-table"><thead><tr><th>Strategy</th><th>Status</th><th>Exp (R)</th><th>Trades</th><th>DD</th><th>Boot Win</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>' +
   '</div>';
- }).join("");
-}
-
-function renderMaahiSelfHealHtml() {
- const inc = maahiHudState.incidents || {};
- const activeList = Array.isArray(inc.active_incidents) ? inc.active_incidents : [];
- const auditList = Array.isArray(inc.audit_log) ? inc.audit_log.slice(-5).reverse() : [];
- const killOn = !!(inc.auto_fix_disabled || maahiHudState.autoFixDisabled);
- let html = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
-  '<span class="mh-pill ' + (killOn ? "bad" : "ok") + '">Auto-Fix: ' + (killOn ? "DISABLED (KILL SWITCH)" : "TIER 0 ACTIVE") + '</span>' +
-  '<button type="button" class="mh-btn ' + (killOn ? "ok" : "bad") + '" onclick="toggleMaahiAutoFixKillSwitch()">' + (killOn ? "Re-enable Tier 0" : "Kill Switch") + '</button>' +
- '</div>';
- if (!activeList.length && !auditList.length) {
-  html += '<div class="muted" style="font-size:12px;">No active incidents. Tier 2 (Risk/Strategy/Broker/LTM) is permanently locked.</div>';
-  return html;
  }
- activeList.slice(0, 4).forEach(it => {
-  const tier = String(it.tier || "TIER_0");
-  html += '<div class="mh-worker">' +
-   '<div class="mh-wrow"><span>' + esc(it.summary || it.id || "Incident") + '</span><span class="mh-pill warn">' + esc(tier) + '</span></div>' +
-   '<div class="mh-wmeta"><span>status: ' + esc(it.status || "OPEN") + '</span><span>attempts: ' + esc(it.attempts || 0) + '</span></div>' +
-   (tier === "TIER_1" && it.status === "AWAITING_APPROVAL"
-    ? '<div style="display:flex;gap:6px;margin-top:6px;">' +
-       '<button type="button" class="mh-btn ok" onclick="approveMaahiIncident(\'' + esc(it.id) + '\')">Approve Branch Patch</button>' +
-       '<button type="button" class="mh-btn bad" onclick="rejectMaahiIncident(\'' + esc(it.id) + '\')">Reject</button>' +
-      '</div>'
-    : '') +
+ if (ctype === "ceo_brief_card") {
+  const bullets = Array.isArray(card.bullets) ? card.bullets : [];
+  return '<div class="oj-card">' +
+   '<div class="oj-card-h"><span>' + esc(card.title || "CEO Executive Brief") + '</span><span class="oj-pill cyan">' + (card.cached ? "CACHED" : "FRESH") + '</span></div>' +
+   '<ol style="margin:0;padding-left:18px;font-size:12px;line-height:1.5;color:#e2e8f0;">' +
+    bullets.map(b => '<li style="margin-bottom:4px;">' + esc(b) + '</li>').join("") +
+   '</ol>' +
   '</div>';
- });
- auditList.forEach(a => {
-  html += '<div style="font-size:11px;color:#94a3b8;padding:4px 0;border-top:1px solid #16233a;">' +
-   '<b style="color:#7dd3fc;">[' + esc(a.outcome || a.action || "AUDIT") + ']</b> ' + esc(a.detect || a.summary || a.incident_id || "") +
+ }
+ if (ctype === "research_queue_card") {
+  const used = Number(card.weekly_used || 0), cap = Number(card.weekly_cap || 10);
+  const pct = Math.min(100, Math.round((used / Math.max(1, cap)) * 100));
+  const best = card.best_playbook || {};
+  return '<div class="oj-card">' +
+   '<div class="oj-card-h"><span>' + esc(card.title || "Alpha R&D & Queue") + '</span><span class="oj-pill ' + (card.queue_paused ? "warn" : "ok") + '">' + (card.queue_paused ? "PAUSED" : ("QUOTA " + used + "/" + cap)) + '</span></div>' +
+   '<div class="oj-bar"><div class="oj-bar-fill" style="width:' + pct + '%;background:' + (pct >= 90 ? "#ef4444" : "#38bdf8") + ';"></div></div>' +
+   '<div style="font-size:11.5px;color:#cbd5e1;margin-top:5px;">Pending: <b>' + esc(card.pending_count || 0) + '</b> • Completed: <b>' + esc(card.completed_count || 0) + '</b> • Phase 2: <b>' + esc(card.phase2_status || "UNKNOWN") + '</b></div>' +
+   (best.playbook_id ? '<div style="font-size:11.5px;color:#7dd3fc;margin-top:4px;">Best Dev v2: <b>' + esc(best.playbook_id) + '</b> (' + esc(Number(best.net_exp_bps || 0).toFixed(2)) + ' bps, PF ' + esc(Number(best.profit_factor || 0).toFixed(2)) + ', ' + esc(best.decision || "") + ')</div>' : '') +
+   (card.memo_diagnosis ? '<div style="font-size:11px;color:#94a3b8;margin-top:4px;">R&amp;D (' + esc(card.memo_date || "latest") + '): ' + esc(String(card.memo_diagnosis).slice(0, 200)) + '</div>' : '') +
   '</div>';
- });
- return html;
-}
-
-function renderMaahiTodayIstHtml() {
- const ds = maahiHudState.daySummary || {};
- const m = ds.metrics || ds;
- const val = (k, def) => (m && m[k] != null) ? String(m[k]) : (def || "not available");
- return '<div class="mh-kpis">' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Session (IST)</div><div class="mh-kpi-v" style="font-size:13px;">' + esc(val("session_phase", val("session_date_ist", "n/a"))) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Scans / Cands</div><div class="mh-kpi-v">' + esc(val("scans", "0")) + ' / ' + esc(val("candidates", "0")) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Decisions (T/NT)</div><div class="mh-kpi-v">' + esc(val("trade_decisions", "0")) + ' / ' + esc(val("no_trade_decisions", "0")) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Paper P&amp;L</div><div class="mh-kpi-v">' + esc(val("paper_pnl", "not available")) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Open Pos / Risk Blk</div><div class="mh-kpi-v">' + esc(val("open_positions", "0")) + ' / ' + esc(val("risk_blocks", "0")) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Health / News</div><div class="mh-kpi-v" style="font-size:13px;">' + esc(val("health_status", "UNKNOWN")) + ' · ' + esc(val("news_count", "0")) + '</div></div>' +
- '</div>' +
- '<div class="mh-src">as_of: ' + esc(ds.as_of || "not available") + ' • source: ' + esc((ds.sources || ["day_summary"]).join(", ")) + '</div>';
-}
-
-function renderMaahiTimelineHtml() {
- const tl = maahiHudState.timeline || {};
- const evs = Array.isArray(tl.events) ? tl.events.slice(0, 8) : [];
- if (!evs.length) return '<div class="muted" style="font-size:12px;">No proxy events recorded yet today.</div>';
- return evs.map(e =>
-  '<div style="font-size:11.5px;padding:6px 0;border-bottom:1px solid #16233a;">' +
-   '<div style="display:flex;justify-content:space-between;color:#7dd3fc;font-weight:700;"><span>' + esc(e.type || e.category || "EVENT") + '</span><span class="muted">' + esc(String(e.timestamp || "").slice(11, 19)) + '</span></div>' +
-   '<div style="color:#cbd5e1;margin-top:2px;">' + esc(e.summary || e.message || JSON.stringify(e)) + '</div>' +
-  '</div>'
- ).join("");
-}
-
-function renderMaahiReportBodyHtml() {
- const rep = maahiHudState.reports || {};
- const learn = maahiHudState.learning || {};
- const tab = maahiHudState.reportTab || "backtest";
- if (tab === "backtest") {
-  const bt = rep.backtest || {};
-  const label = bt.data_status === "REAL" ? '<span class="mh-pill ok">REAL</span>' : '<span class="mh-pill warn">NO DATA</span>';
-  if (bt.data_status !== "REAL") {
-   const s5 = bt.stage5_reference;
-   let s5Html = "";
-   if (s5) {
-    s5Html = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #16233a;">' +
-     '<div style="margin-bottom:8px;"><span class="mh-pill ok">REAL (STAGE 5 OOS)</span> <strong style="margin-left:6px;">Stage 5 Economic Edge Benchmark</strong> <span class="muted" style="font-size:11px;">(' + esc(s5.total_oos_bars || 0) + ' OOS bars • small sample, not Phase 12 certified)</span></div>' +
-     '<div class="mh-repgrid">' +
-      '<div class="mh-kpi"><div class="mh-kpi-l">Baseline Trades</div><div class="mh-kpi-v">' + esc(s5.baseline_trades != null ? s5.baseline_trades : 0) + '</div></div>' +
-      '<div class="mh-kpi"><div class="mh-kpi-l">Baseline Net P&amp;L</div><div class="mh-kpi-v">₹' + esc(s5.baseline_net_pnl != null ? s5.baseline_net_pnl : 0) + '</div></div>' +
-      '<div class="mh-kpi"><div class="mh-kpi-l">Filtered (14 bps)</div><div class="mh-kpi-v">' + esc(s5.filtered_trades != null ? s5.filtered_trades : 0) + ' trades</div></div>' +
-      '<div class="mh-kpi"><div class="mh-kpi-l">Friction Saved</div><div class="mh-kpi-v">₹' + esc(s5.friction_savings_inr != null ? s5.friction_savings_inr : 0) + '</div></div>' +
-     '</div>' +
-     '<div class="mh-src">artifact: ' + esc(s5.metrics_file) + ' • as_of: ' + esc(s5.timestamp) + '</div>' +
-    '</div>';
-   }
-   return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">' + label + '<strong>NO BACKTEST RUN</strong></div>' +
-    '<div class="muted" style="font-size:12px;">' + esc(bt.message || "No Phase 12 event-driven backtest run recorded yet. Real numbers only — no mock data.") + '</div>' + s5Html;
-  }
-  return '<div style="margin-bottom:8px;">' + label + ' run_id: <code>' + esc(bt.run_id) + '</code></div>' +
-   '<div class="mh-repgrid">' +
-    '<div class="mh-kpi"><div class="mh-kpi-l">Trades</div><div class="mh-kpi-v">' + esc(bt.trades) + '</div></div>' +
-    '<div class="mh-kpi"><div class="mh-kpi-l">Win Rate</div><div class="mh-kpi-v">' + esc(bt.win_rate) + '</div></div>' +
-    '<div class="mh-kpi"><div class="mh-kpi-l">Net Expectancy</div><div class="mh-kpi-v">' + esc(bt.net_expectancy) + '</div></div>' +
-    '<div class="mh-kpi"><div class="mh-kpi-l">Max Drawdown</div><div class="mh-kpi-v">' + esc(bt.max_drawdown) + '</div></div>' +
+ }
+ if (ctype === "confirmation_card") {
+  const pa = card.pending_action || {};
+  const tok = String(pa.token || "");
+  const st = String(maahiHudState.actionStatusMap[tok] || pa.status || "PENDING");
+  const isCrit = String(pa.severity || card.severity || "").toUpperCase() === "CRITICAL";
+  let btnHtml = "";
+  if (st === "PENDING") {
+   btnHtml = '<div style="display:flex;gap:8px;margin-top:8px;">' +
+    '<button type="button" class="oj-btn ' + (isCrit ? "bad" : "ok") + '" onclick="confirmMaahiPendingAction(\'' + esc(tok) + '\', true)">Confirm Execute</button>' +
+    '<button type="button" class="oj-btn" onclick="confirmMaahiPendingAction(\'' + esc(tok) + '\', false)">Cancel</button>' +
    '</div>';
- }
- if (tab === "model") {
-  const m = rep.model || rep.model_accuracy || {};
-  const label = m.data_status === "REAL" ? '<span class="mh-pill ok">REAL</span>' : '<span class="mh-pill warn">NO DATA</span>';
-  const test = m.test_split || m.test || {};
-  const val = m.validation || {};
-  const rec = (test && Object.keys(test).length) ? test : ((val && Object.keys(val).length) ? val : m);
-  return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
-   '<div>' + label + ' <strong style="margin-left:6px;">Logistic Regression Evaluation (' + esc(m.model_version || "phase9") + ')</strong></div>' +
-   '<span class="muted" style="font-size:11px;">Random 3-class baseline ln(3) = ' + esc(m.random_3class_log_loss || 1.0986) + '</span>' +
-  '</div>' +
-  '<div class="mh-repgrid">' +
-   '<div class="mh-kpi"><div class="mh-kpi-l">Holdout Log Loss</div><div class="mh-kpi-v">' + esc(rec.holdout_log_loss != null ? rec.holdout_log_loss : (rec.log_loss != null ? rec.log_loss : "not available")) + '</div></div>' +
-   '<div class="mh-kpi"><div class="mh-kpi-l">Calibrated ECE</div><div class="mh-kpi-v">' + esc(rec.calibrated_ece != null ? rec.calibrated_ece : (rec.ece != null ? rec.ece : "not available")) + '</div></div>' +
-   '<div class="mh-kpi"><div class="mh-kpi-l">Calibrated Brier</div><div class="mh-kpi-v">' + esc(rec.calibrated_brier_score != null ? rec.calibrated_brier_score : "not available") + '</div></div>' +
-   '<div class="mh-kpi"><div class="mh-kpi-l">Accuracy / Bal Acc</div><div class="mh-kpi-v" style="font-size:13px;">' + esc((rec.accuracy || "not available") + " / " + (rec.balanced_accuracy || "not available")) + '</div></div>' +
-  '</div>' +
-  '<div class="mh-src">artifact: ' + esc(m.metrics_file || "phase9_logistic_v1_evaluation.json") + ' • commit: ' + esc(m.git_commit || "n/a") + ' • as_of: ' + esc(m.timestamp || rep.as_of || "n/a") + '</div>';
- }
- if (tab === "learning") {
-  const entries = Array.isArray(learn.entries) ? learn.entries : (Array.isArray(learn.lessons) ? learn.lessons : []);
-  const drift = Array.isArray(learn.feature_drift) ? learn.feature_drift : (Array.isArray(learn.drift_reviews) ? learn.drift_reviews : []);
-  const autoApplied = learn.auto_applied_trading_changes != null ? learn.auto_applied_trading_changes : 0;
-  let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
-   '<span class="mh-pill ok">auto_applied_trading_changes: ' + esc(autoApplied) + ' (enforced 0)</span>' +
-   '<span class="muted" style="font-size:11px;">PSI &gt; 0.25 raises review item only</span>' +
-  '</div>';
-  if (entries.length) {
-   html += '<table class="mh-table"><thead><tr><th>Lesson / Proposal</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
-    entries.slice(-6).reverse().map(e => {
-     const lid = e.lesson_id || e.id || "";
-     return '<tr><td>' + esc(e.lesson || e.proposed_change || lid) + '</td><td><span class="mh-pill cyan">' + esc(e.status || "NEEDS_DATA") + '</span></td>' +
-      '<td>' + (e.status === "VALIDATED" && e.category === "OPERATIONAL" ? '<button type="button" class="mh-btn ok" onclick="approveMaahiLearning(\'' + esc(lid) + '\')">Approve Ops</button>' : '—') + '</td></tr>';
-    }).join("") +
-   '</tbody></table>';
   } else {
-   html += '<div class="muted" style="font-size:12px;">No learning entries recorded yet.</div>';
+   const sCls = st === "EXECUTED" ? "ok" : (st === "CANCELLED" ? "warn" : "bad");
+   btnHtml = '<div style="margin-top:8px;"><span class="oj-pill ' + sCls + '">Status: ' + esc(st) + '</span></div>';
   }
-  if (drift.length) {
-   html += '<div style="margin-top:10px;">' + drift.map(d =>
-    '<div class="mh-bar-row"><span style="width:150px;">' + esc(d.feature) + '</span><div class="mh-bar-track"><div class="mh-bar-fill" style="width:' + Math.min(100, Math.round((Number(d.psi || 0) / 0.4) * 100)) + '%;background:' + (Number(d.psi || 0) > 0.25 ? "#ef4444" : "#22c55e") + ';"></div></div><span>PSI ' + esc(d.psi) + '</span></div>'
-   ).join("") + '</div>';
-  }
-  return html;
+  return '<div class="oj-card confirm' + (isCrit ? " critical" : "") + '">' +
+   '<div class="oj-card-h" style="color:' + (isCrit ? "#fca5a5" : "#fcd34d") + ';"><span>' + esc(pa.title || card.title || "Action Confirmation") + '</span><span class="oj-pill ' + (isCrit ? "bad" : "warn") + '">' + esc(pa.severity || "WARNING") + '</span></div>' +
+   '<div style="font-size:12px;color:#f1f5f9;">' + esc(pa.summary || card.summary || "") + '</div>' +
+   '<div style="font-size:10px;color:#94a3b8;margin-top:4px;font-family:ui-monospace,monospace;">token: ' + esc(tok) + ' • tool: ' + esc(pa.tool_name || "") + '</div>' +
+   btnHtml +
+  '</div>';
  }
- if (tab === "gates") {
-  const gObj = rep.gates || rep.readiness_gates || {};
-  const gates = Array.isArray(gObj.gates) ? gObj.gates : [];
-  if (!gates.length) return '<div class="muted" style="font-size:12px;">No readiness gate records found. Live trading remains LOCKED.</div>';
-  return '<div style="margin-bottom:8px;"><span class="mh-pill ' + (gObj.data_status === "REAL" ? "ok" : "warn") + '">' + esc(gObj.data_status || "REAL") + '</span> <span class="muted" style="font-size:11.5px;margin-left:6px;">' + esc((gObj.completed != null ? gObj.completed : 0) + ' of ' + gates.length + ' gates complete • Live trading LOCKED until all PASS') + '</span></div>' +
-   '<table class="mh-table"><thead><tr><th>Gate</th><th>Status</th><th>Detail</th></tr></thead><tbody>' +
-   gates.map(g => {
-    const st = String(g.status || "PENDING");
-    const cls = st === "PASS" ? "ok" : (st === "LOCKED" || st === "FAIL" ? "bad" : "warn");
-    return '<tr><td>' + esc(g.gate || g.name || g.id) + '</td><td><span class="mh-pill ' + cls + '">' + esc(st) + '</span></td><td class="muted">' + esc(g.detail || "") + '</td></tr>';
-   }).join("") +
-  '</tbody></table>';
+ return "";
+}
+
+function formatMaahiBubbleHtml(text) {
+ const safe = esc(String(text || ""));
+ return safe
+  .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+  .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function cleanForSpeech(text) {
+ let out = String(text || "");
+ // Strip fenced code blocks and inline JSON objects
+ out = out.replace(/```[\s\S]*?```/g, " ").replace(/\{[^{}]{0,500}\}/g, " ");
+ // Markdown links [label](url) -> label
+ out = out.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+ // Strip markdown formatting markers and decorative emojis
+ out = out.replace(/\*\*/g, "").replace(/__/g, "").replace(/[`*#_]/g, " ");
+ out = out.replace(/[📡⚡🛡️✅🔒⚠️👍👎✕✓]+/g, " ");
+ // Natural spoken units
+ out = out.replace(/₹/g, "rupees ").replace(/%/g, " percent");
+ // Replace pipes, em/en dashes, slashes, bullets, and line breaks with natural pauses
+ out = out.replace(/\s*[|•]\s*/g, ", ");
+ out = out.replace(/\s*[—–]\s*/g, ", ");
+ out = out.replace(/\s*\/\s*/g, ", ");
+ out = out.replace(/\n+/g, ". ");
+ // Collapse repeated punctuation and whitespace
+ out = out.replace(/([,.])\s*([,.])+/g, "$1").replace(/\s+([,.])/g, "$1").replace(/\s+/g, " ").replace(/^[ ,.\-]+|[ ,.\-]+$/g, "");
+ // Cap spoken length so Maahi never drones through a multi-row table
+ if (out.length > 260) {
+  const cut = out.slice(0, 260);
+  const pause = Math.max(cut.lastIndexOf("."), cut.lastIndexOf(","));
+  out = (pause > 80 ? cut.slice(0, pause) : cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : 260)).replace(/[ ,]+$/, "") + ".";
  }
- const ds = rep.data_system || rep.data_and_system || {};
- return '<div class="mh-repgrid">' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Dataset Version</div><div class="mh-kpi-v" style="font-size:12px;">' + esc(ds.dataset_version || "not available") + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Holdout Samples</div><div class="mh-kpi-v">' + esc(ds.holdout_samples != null ? ds.holdout_samples : (ds.total_rows != null ? ds.total_rows : "not available")) + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Snapshot Freshness</div><div class="mh-kpi-v" style="font-size:13px;">' + esc(ds.snapshot_freshness || "not available") + '</div></div>' +
-  '<div class="mh-kpi"><div class="mh-kpi-l">Zero-Vol Policy</div><div class="mh-kpi-v" style="font-size:13px;">' + esc(ds.zero_volume_policy || "kept raw by policy") + '</div></div>' +
- '</div>';
+ return out;
 }
 
 function renderMaahiChatMessagesHtml() {
  const msgs = maahiChatState.messages || [];
  if (!msgs.length) {
-  return '<div style="padding:14px;border:1px dashed #1e3352;border-radius:10px;background:#070d1a;color:#94a3b8;font-size:12.5px;line-height:1.55;">' +
-   '<strong style="color:#7dd3fc;">Maahi Blue Hologram Proxy ready.</strong> Ask for daily report, research status, backtest, model accuracy, readiness gates, or self-learning.' +
+  return '<div style="padding:16px;border:1px dashed #1e3352;border-radius:9px;background:#070d1a;color:#94a3b8;font-size:12.5px;line-height:1.55;">' +
+   '<strong style="color:#7dd3fc;">Maahi OpenJarvis Command Center ready.</strong> Click a quick command above, ask in plain English, or type <code style="color:#38bdf8;">/</code> for slash commands.' +
   '</div>';
  }
  return msgs.map(m => {
   const isUser = String(m.role || "assistant").toLowerCase() === "user";
-  const text = String(m.content || m.response_text || m.text || "");
-  const ts = m.timestamp ? String(m.timestamp).replace("T", " ").slice(0, 19) : "";
-  const srcs = Array.isArray(m.sources) && m.sources.length ? m.sources.join(", ") : "";
-  const asOf = m.as_of ? (" • as_of: " + m.as_of) : "";
-  return '<div class="mh-msg ' + (isUser ? "user" : "bot") + '">' +
-   '<div class="mh-msg-inner">' +
-    '<div style="font-size:11px;font-weight:700;margin-bottom:3px;color:' + (isUser ? "#7dd3fc" : "#38bdf8") + ';">' + (isUser ? "You" : "Maahi") + (ts ? ' <span class="muted">• ' + esc(ts) + '</span>' : '') + '</div>' +
-    esc(text) +
-    (!isUser && (srcs || asOf) ? '<div class="mh-src">source: ' + esc(srcs || "maahi_proxy") + esc(asOf) + '</div>' : '') +
-   '</div>' +
+  const text = String(m.content || m.reply || m.response_text || m.text || "");
+  const ts = m.timestamp_ist || m.timestamp || "";
+  const tsShort = ts ? String(ts).replace("T", " ").slice(11, 19) : "";
+  const traces = Array.isArray(m.tool_traces) ? m.tool_traces : [];
+  const cards = Array.isArray(m.cards) ? m.cards : [];
+  const tracesHtml = (!isUser && traces.length)
+   ? '<div class="oj-traces">' + traces.map(t => {
+      const st = String(t.status || "OK");
+      const cls = st === "OK" ? "" : (st === "CONFIRM_REQUIRED" ? "warn" : "err");
+      const sym = st === "OK" ? "✓ " : (st === "CONFIRM_REQUIRED" ? "⚠ " : "✕ ");
+      return '<span class="oj-trace-pill ' + cls + '">' + sym + esc(t.tool) + ' (' + esc(Math.round(Number(t.latency_ms || 0))) + 'ms)</span>';
+     }).join("") + '</div>'
+   : '';
+  const cardsHtml = (!isUser && cards.length)
+   ? cards.map(c => renderMaahiInlineCardHtml(c)).join("")
+   : '';
+  const fbHtml = (!isUser && m.trace_id)
+   ? '<div class="oj-fb"><span>' + esc(m.mode || "") + (m.model ? (" · " + esc(m.model)) : "") + (tsShort ? (" · " + esc(tsShort)) : "") + '</span>' +
+     '<button type="button" onclick="sendMaahiFeedback(\'' + esc(m.trace_id) + '\',\'up\')" title="Helpful">👍</button>' +
+     '<button type="button" onclick="sendMaahiFeedback(\'' + esc(m.trace_id) + '\',\'down\')" title="Needs work">👎</button></div>'
+   : (tsShort ? '<div style="font-size:9.5px;color:#64748b;">' + esc(tsShort) + '</div>' : '');
+  return '<div class="oj-msg ' + (isUser ? "user" : "bot") + '">' +
+   tracesHtml +
+   '<div class="oj-bubble">' + formatMaahiBubbleHtml(text) + '</div>' +
+   cardsHtml +
+   fbHtml +
   '</div>';
  }).join("");
+}
+
+function renderMaahiServicesPanelHtml() {
+ const st = maahiHudState.systemTruth || {};
+ const services = Array.isArray(st.services) ? st.services : [];
+ const lob = st.lob || {};
+ const mem = st.memory || {};
+ let rows = "";
+ if (services.length) {
+  rows += services.map(s => {
+   const activeOk = !!s.ok;
+   const stLabel = String(s.active_state || "unknown").toUpperCase();
+   const dotCls = activeOk ? "ok" : (stLabel === "INACTIVE" || stLabel === "UNKNOWN" ? "warn" : "bad");
+   const pillCls = activeOk ? "ok" : (stLabel === "UNKNOWN" ? "warn" : "bad");
+   return '<div class="oj-svc-row"><span style="display:flex;align-items:center;gap:7px;min-width:0;"><span class="oj-dot ' + dotCls + '"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(s.label || s.unit) + '</span></span><span class="oj-pill ' + pillCls + '">' + esc(stLabel) + '</span></div>';
+  }).join("");
+ } else {
+  rows += '<div class="muted" style="font-size:11.5px;">Loading systemd user services...</div>';
+ }
+ const d5 = lob.depth5_pct != null ? (Number(lob.depth5_pct).toFixed(1) + "%") : "n/a";
+ const d5Cls = lob.depth5_pct != null && Number(lob.depth5_pct) >= 90 ? "ok" : "warn";
+ rows += '<div class="oj-svc-row"><span style="display:flex;align-items:center;gap:7px;"><span class="oj-dot ' + d5Cls + '"></span><span>LOB Depth 5-Level</span></span><span class="oj-pill ' + d5Cls + '">' + esc(d5) + '</span></div>';
+ const ramPct = mem.ram_used_pct != null ? Number(mem.ram_used_pct) : null;
+ const ramCls = ramPct != null ? (ramPct < 80 ? "ok" : (ramPct < 92 ? "warn" : "bad")) : "warn";
+ rows += '<div class="oj-svc-row"><span style="display:flex;align-items:center;gap:7px;"><span class="oj-dot ' + ramCls + '"></span><span>System RAM / Swap</span></span><span class="oj-pill ' + ramCls + '">' + esc(ramPct != null ? (ramPct.toFixed(0) + "% · " + Math.round(mem.swap_used_mb || 0) + "MB") : "n/a") + '</span></div>';
+ return rows;
+}
+
+function renderMaahiRmsPanelHtml() {
+ const st = maahiHudState.systemTruth || {};
+ const risk = st.risk || {};
+ const sf = st.safety || {};
+ const rms = risk.rms_utilization || {};
+ const dailyUsed = Number(rms.daily_loss_pct || rms.daily_loss_used_pct || 0);
+ const dailyLim = Number(rms.daily_loss_limit_pct || 3.0);
+ const barPct = Math.min(100, Math.round((Math.abs(dailyUsed) / Math.max(0.1, dailyLim)) * 100));
+ const killOn = !!risk.kill_switch_active;
+ return '<div style="display:flex;flex-direction:column;gap:8px;">' +
+  '<div>' +
+   '<div style="display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;"><span>Daily Loss / ' + esc(dailyLim.toFixed(1)) + '%</span><b>' + esc(Math.abs(dailyUsed).toFixed(2)) + '%</b></div>' +
+   '<div class="oj-bar"><div class="oj-bar-fill" style="width:' + barPct + '%;background:' + (barPct > 70 ? "#ef4444" : (barPct > 40 ? "#f59e0b" : "#10b981")) + ';"></div></div>' +
+  '</div>' +
+  '<div class="oj-svc-row"><span>Holdout Vault</span><span class="oj-pill ' + (sf.holdout_locked !== false ? "ok" : "bad") + '">' + (sf.holdout_locked !== false ? "LOCKED" : "CONSUMED") + '</span></div>' +
+  '<div class="oj-svc-row"><span>Open Positions</span><span class="oj-pill cyan">' + esc(risk.open_positions || 0) + '</span></div>' +
+  '<div class="oj-svc-row"><span>L2 Cert Sessions</span><span class="oj-pill cyan">' + esc(risk.l2_cert_progress || "0 / 20") + '</span></div>' +
+  '<div class="oj-svc-row"><span>Kill-Switch Latch</span><span class="oj-pill ' + (killOn ? "bad" : "ok") + '">' + (killOn ? "ACTIVE" : "INACTIVE") + '</span></div>' +
+  '<button type="button" class="oj-btn kill" onclick="sendMaahiPrompt(\'/kill\')">🛡️ KILL SWITCH (Confirm)</button>' +
+ '</div>';
+}
+
+function renderMaahiArtifactsStripHtml() {
+ const st = maahiHudState.systemTruth || {};
+ const arts = st.artifacts || {};
+ const p4 = arts.phase4_v2 || {};
+ const best = p4.best_playbook || {};
+ const p2 = arts.phase2_health || {};
+ const memo = arts.latest_rd_memo || {};
+ return '<div class="oj-artifacts">' +
+  '<div class="oj-art-card">' +
+   '<div class="oj-card-h" style="margin-bottom:2px;"><span>Phase 4 Nifty 50 v2 (Dev)</span><span class="oj-pill cyan">' + esc(p4.rules_version || "v2") + '</span></div>' +
+   '<div style="font-size:12.5px;font-weight:700;color:#f8fafc;">' + esc(best.playbook_id || "No run recorded") + '</div>' +
+   '<div style="font-size:11px;color:#94a3b8;">Net Exp: <b>' + esc(best.net_exp_bps != null ? (Number(best.net_exp_bps).toFixed(2) + " bps") : "n/a") + '</b> • PF: <b>' + esc(best.profit_factor != null ? Number(best.profit_factor).toFixed(2) : "n/a") + '</b> • ' + esc(best.decision || "PENDING") + '</div>' +
+   '<div style="font-size:10px;color:#64748b;">cap: &le; ' + esc(p4.dev_end_date_cap || "2026-07-17") + ' • holdout untouched</div>' +
+  '</div>' +
+  '<div class="oj-art-card">' +
+   '<div class="oj-card-h" style="margin-bottom:2px;"><span>Phase 2 Backtest Health</span><span class="oj-pill ' + (p2.status === "COMPLETED" ? "ok" : "warn") + '">' + esc(p2.status || "WAITING") + '</span></div>' +
+   '<div style="font-size:11.5px;color:#e2e8f0;">' + esc(p2.reason || "Awaiting next 16:05 IST scheduled run.") + '</div>' +
+   '<div style="font-size:10px;color:#64748b;">last_run: ' + esc(String(p2.generated_at_ist || "n/a").replace("T", " ").slice(0, 19)) + '</div>' +
+  '</div>' +
+  '<div class="oj-art-card">' +
+   '<div class="oj-card-h" style="margin-bottom:2px;"><span>Latest Alpha R&amp;D Memo</span><span class="oj-pill cyan">' + esc(memo.date_ist || "none") + '</span></div>' +
+   '<div style="font-size:11.5px;color:#e2e8f0;">' + esc(String(memo.diagnosis || "No Alpha R&D memo generated yet.").slice(0, 165)) + '</div>' +
+   '<div style="font-size:10px;color:#64748b;">model: ' + esc(memo.model || "n/a") + ' • quota: ' + esc(memo.weekly_quota_used != null ? (memo.weekly_quota_used + "/" + (memo.weekly_quota_cap || 10)) : "n/a") + '</div>' +
+  '</div>' +
+ '</div>';
 }
 
 function renderMaahiChat(v) {
@@ -9618,101 +10346,127 @@ function renderMaahiChat(v) {
   maahiChatState.messages = v.messages.slice();
   maahiChatState.loaded = true;
  }
- const truth = maahiHudState.truth || {};
- const workers = Array.isArray(truth.workers) ? truth.workers : [];
- const topPills = workers.map(w => {
-  const vrd = String(w.verdict || "UNKNOWN");
-  const cls = vrd === "VERIFIED_RUNNING" ? "ok" : (vrd === "ALIVE_NO_PROGRESS" ? "warn" : "bad");
-  return '<span class="mh-pill ' + cls + '">' + esc(w.worker) + ': ' + esc(vrd) + '</span>';
- }).join("");
+ const st = maahiHudState.systemTruth || {};
+ const sf = st.safety || {};
+ const eng = st.engine || {};
+ const arena = st.arena || {};
+ const lob = st.lob || {};
+ const risk = st.risk || {};
+ const q = st.queue || {};
+ const traces = Array.isArray(st.recent_tool_traces) ? st.recent_tool_traces.slice(0, 10) : [];
 
- const quickPrompts = [
-  "daily report",
-  "is research really running?",
-  "fix errors",
-  "backtest",
-  "accuracy",
-  "gates",
-  "self-learning",
-  "health"
- ];
- const chipsHtml = quickPrompts.map(p =>
-  '<button type="button" class="mh-chip" data-prompt="' + esc(p) + '" onclick="sendMaahiPrompt(this.dataset.prompt)">' + esc(p) + '</button>'
- ).join("");
+ const obsBadge = st.observation_active ? "LIVE" : "CLOSED";
+ const obsCls = st.observation_active ? "ok" : "warn";
+ const engLabel = "ENGINE: OPENJARVIS (" + (eng.mode || "OFFLINE") + ")";
+ const orbCls = "oj-orb " + (maahiHudState.activeScalpAlert ? "alert" : (maahiHudState.avatarState === "think" ? "thinking" : (maahiHudState.avatarState === "alert" ? "error" : (maahiHudState.speaking ? "speaking" : "idle"))));
+ const alarmBannerHtml = renderMaahiScalpBannerHtml();
 
- const avClass = "mh-avatar-stage " + (maahiHudState.avatarState || "idle") + (maahiHudState.speaking ? " speaking" : "");
- const repTab = maahiHudState.reportTab || "backtest";
-
- return '<div class="mh-hud">' +
-  '<div class="mh-topbar">' +
-   '<div>' +
-    '<div class="mh-title">STOCK_BOT // MAAHI</div>' +
-    '<div class="mh-sub">Read-Only Proxy • Privacy Shield ON • Live Broker LOCKED • SSE: ' + (maahiHudState.sseConnected ? "CONNECTED" : "POLLING/RECONNECT") + '</div>' +
+ return '<div class="oj-hud">' +
+  alarmBannerHtml +
+  '<div class="oj-ribbon">' +
+   '<div class="oj-brand">' +
+    '<div style="width:9px;height:9px;border-radius:50%;background:#38bdf8;box-shadow:0 0 12px #38bdf8;"></div>' +
+    '<div>' +
+     '<div class="oj-brand-title">MAAHI // OPENJARVIS QUANT COMMAND CENTER</div>' +
+     '<div class="oj-brand-sub">5-Primitive Orchestrator • SQLite WAL+FTS5 Memory • Confirmation-Gated Controls • Zero Local LLM Daemons</div>' +
+    '</div>' +
    '</div>' +
-   '<div class="mh-pills">' +
-    topPills +
-    '<span class="mh-pill bad">Broker: LOCKED</span>' +
-    '<span class="mh-pill cyan">OBSERVATION_ONLY</span>' +
+   '<div class="oj-pills">' +
+    '<span class="oj-pill ok">' + esc(sf.mode_label || "PAPER MODE") + '</span>' +
+    '<span class="oj-pill ok">LIVE BROKER: LOCKED</span>' +
+    '<span class="oj-pill cyan">HOLDOUT: ' + esc(sf.holdout_status || "SEALED") + '</span>' +
+    '<span class="oj-pill cyan">' + esc(engLabel) + '</span>' +
+    '<span class="oj-pill ' + obsCls + '">OBS FEED: ' + obsBadge + '</span>' +
+    '<span class="oj-pill cyan">ARENA: 1 CHAMP + ' + esc(arena.challenger_count || 0) + ' CHALL</span>' +
    '</div>' +
   '</div>' +
-  '<div class="mh-grid">' +
-   '<div class="mh-col mh-hud-left">' +
-    '<div class="mh-panel">' +
-     '<div class="mh-panel-h"><span>Research Truth Monitor</span><button type="button" class="mh-btn" onclick="loadMaahiHudData()">Refresh</button></div>' +
-     renderMaahiTruthWorkersHtml() +
+
+  '<div class="oj-grid">' +
+   '<div class="oj-col">' +
+    '<div class="oj-panel">' +
+     '<div class="oj-ph"><span>Live Services Monitor</span><button type="button" class="oj-btn" onclick="loadMaahiHudData()">Refresh</button></div>' +
+     renderMaahiServicesPanelHtml() +
     '</div>' +
-    '<div class="mh-panel">' +
-     '<div class="mh-panel-h"><span>Self-Heal Console</span></div>' +
-     renderMaahiSelfHealHtml() +
+    '<div class="oj-panel">' +
+     '<div class="oj-ph"><span>Safety &amp; Kill-Switch Console</span></div>' +
+     renderMaahiRmsPanelHtml() +
     '</div>' +
    '</div>' +
-   '<div class="mh-col">' +
-    '<div class="mh-panel">' +
-     '<div class="' + avClass + '" id="maahi-avatar-stage">' +
-      renderMaahiAvatarSvg(maahiHudState.avatarState, maahiHudState.speaking) +
-      '<div class="mh-bubble" id="maahi-avatar-bubble">' + esc(maahiHudState.bubbleText) + '</div>' +
-      '<div class="mh-ctrlbar">' +
-       '<button type="button" class="mh-btn ' + (maahiHudState.proxyOn ? "on" : "") + '" onclick="toggleMaahiProxyMode()">Proxy: ' + (maahiHudState.proxyOn ? "ON" : "OFF") + '</button>' +
-       '<button id="maahi-voice-toggle" type="button" class="mh-btn ' + (maahiChatState.voiceEnabled ? "on" : "") + '" onclick="toggleMaahiVoice()">Voice: ' + (maahiChatState.voiceEnabled ? "ON" : "OFF") + '</button>' +
-       '<button id="maahi-live-toggle" type="button" class="mh-btn ' + (maahiChatState.liveUpdates ? "on" : "") + '" onclick="toggleMaahiLiveUpdates()">Live: ' + (maahiChatState.liveUpdates ? "ON" : "OFF") + '</button>' +
-       '<button id="maahi-wake-toggle" type="button" class="mh-btn ' + (maahiChatState.wakeWordOnly ? "on" : "") + '" onclick="toggleMaahiWakeWord()">Wake: ' + (maahiChatState.wakeWordOnly ? "ON" : "OFF") + '</button>' +
+
+   '<div class="oj-col">' +
+    '<div class="oj-panel" style="display:flex;flex-direction:column;gap:10px;">' +
+     '<div class="oj-orb-hdr">' +
+      '<div class="oj-orb-wrap">' +
+       '<div id="maahi-orb-stage" class="' + orbCls + '" onclick="toggleMaahiOrb()" title="Tap to toggle voice"></div>' +
+       '<div style="min-width:0;">' +
+        '<div style="font-size:12px;font-weight:700;color:#e0f2fe;">Maahi Orchestrator</div>' +
+        '<div id="maahi-avatar-bubble" style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px;">' + esc(maahiHudState.bubbleText) + '</div>' +
+       '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">' +
+       '<button id="maahi-voice-toggle" type="button" class="oj-btn ' + (maahiChatState.voiceEnabled ? "on" : "") + '" onclick="toggleMaahiVoice()">Voice: ' + (maahiChatState.voiceEnabled ? "ON" : "OFF") + '</button>' +
+       '<button type="button" class="oj-btn ' + (maahiHudState.autoSpeak ? "on" : "") + '" onclick="toggleMaahiAutoSpeak()">Auto-Speak: ' + (maahiHudState.autoSpeak ? "ON" : "OFF") + '</button>' +
+       '<button type="button" class="oj-btn ' + (maahiHudState.deepMode ? "on" : "") + '" onclick="toggleMaahiDeepMode()">Deep Mode: ' + (maahiHudState.deepMode ? "ON" : "OFF") + '</button>' +
+       '<button id="maahi-scalp-alarm-toggle" type="button" class="oj-btn ' + (maahiHudState.scalpAlarmEnabled ? "ok" : "") + '" onclick="toggleScalpAlarm()" title="' + (maahiHudState.audioUnlocked ? "Proactive 3s ACTIONABLE scalping voice alarm" : "Audio locked until first click on page") + '">Scalp Alarm: ' + (maahiHudState.scalpAlarmEnabled ? "ON" : "OFF") + '</button>' +
+       '<button type="button" class="oj-btn" onclick="triggerTestScalpAlarm()" title="Dry-run test mode voice alarm (no live trade)">🔔 Test Alarm</button>' +
+       (!maahiHudState.audioUnlocked ? '<span class="oj-pill warn" style="font-size:9.5px;">Audio locked until click</span>' : '') +
       '</div>' +
      '</div>' +
-    '</div>' +
-    '<div class="mh-panel" style="display:flex;flex-direction:column;gap:10px;">' +
-     '<div class="mh-chips">' + chipsHtml + '</div>' +
-     '<div id="maahi-chat-log" class="mh-chatbox">' + renderMaahiChatMessagesHtml() + '</div>' +
-     '<div id="maahi-chat-error" style="color:#fca5a5;font-size:12px;' + (maahiChatState.error ? '' : 'display:none;') + '">' + esc(maahiChatState.error || '') + '</div>' +
-     '<form onsubmit="event.preventDefault(); sendMaahiMessage();" style="display:flex;gap:8px;align-items:center;">' +
-      '<input id="maahi-chat-input" type="text" placeholder="Ask Maahi (daily report, research status, backtest, accuracy, gates)..." autocomplete="off" style="flex:1;padding:9px 12px;border-radius:8px;border:1px solid #1e3352;background:#060b16;color:#f8fafc;font-size:12.5px;outline:none;" />' +
-      '<button id="maahi-mic-btn" type="button" onclick="toggleMaahiMic()" class="mh-btn">' + (maahiChatState.listening ? "Listening..." : "Speak") + '</button>' +
-      '<button id="maahi-chat-send" type="submit" ' + (maahiChatState.sending ? "disabled" : "") + ' class="mh-btn on">' + (maahiChatState.sending ? "Sending..." : "Send") + '</button>' +
-     '</form>' +
+
+     '<div class="oj-quickbar">' +
+      '<button type="button" class="oj-qbtn" onclick="sendMaahiPrompt(\'Check scalping opportunities in the market right now\')">⚡ Scan Scalping Setups</button>' +
+      '<button type="button" class="oj-qbtn" onclick="sendMaahiPrompt(\'Give me today\\\'s CEO brief\')">📊 CEO Daily Brief</button>' +
+      '<button type="button" class="oj-qbtn" onclick="sendMaahiPrompt(\'Give me Paper Arena status\')">🏆 Paper Arena Status</button>' +
+      '<button type="button" class="oj-qbtn" onclick="sendMaahiPrompt(\'Show Alpha R&amp;D and variant queue status\')">🔬 Alpha R&amp;D &amp; Queue</button>' +
+      '<button type="button" class="oj-qbtn" onclick="sendMaahiPrompt(\'Check risk and system health\')">🛡️ Risk &amp; System Health</button>' +
+     '</div>' +
+
+     '<div id="maahi-chat-log" class="oj-chatlog">' + renderMaahiChatMessagesHtml() + '</div>' +
+     '<div id="maahi-chat-error" style="color:#fca5a5;font-size:11.5px;' + (maahiChatState.error ? "" : "display:none;") + '">' + esc(maahiChatState.error || "") + '</div>' +
+
+     '<div class="oj-input-wrap">' +
+      '<div id="maahi-slash-menu" class="oj-slash-menu" style="display:none;"></div>' +
+      '<form onsubmit="event.preventDefault(); sendMaahiMessage();" style="display:flex;gap:7px;align-items:center;">' +
+       '<input id="maahi-chat-input" type="text" placeholder="Single command or / (e.g. /scalp, /symbol RELIANCE, /brief, /pause)..." autocomplete="off" oninput="onMaahiInputChange(this.value)" onkeydown="onMaahiInputKeydown(event)" style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #243652;background:#050a14;color:#f8fafc;font-size:12.5px;outline:none;" />' +
+       '<button id="maahi-mic-btn" type="button" onclick="toggleMaahiMic()" class="oj-btn">' + (maahiChatState.listening ? "Listening..." : "Speak") + '</button>' +
+       '<button id="maahi-chat-send" type="submit" ' + (maahiChatState.sending ? "disabled" : "") + ' class="oj-btn on">' + (maahiChatState.sending ? "Running..." : "Send") + '</button>' +
+      '</form>' +
+     '</div>' +
     '</div>' +
    '</div>' +
-   '<div class="mh-col">' +
-    '<div class="mh-panel">' +
-     '<div class="mh-panel-h"><span>Today (IST)</span></div>' +
-     renderMaahiTodayIstHtml() +
+
+   '<div class="oj-col">' +
+    '<div class="oj-panel">' +
+     '<div class="oj-ph"><span>Today (IST) Snapshot</span></div>' +
+     '<div class="oj-kpis">' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">Session</div><div class="oj-kpi-v">' + esc(arena.market_status || obsBadge) + '</div></div>' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">LOB Files</div><div class="oj-kpi-v">' + esc(lob.latest_file_count || 0) + ' <span style="font-size:10px;color:#94a3b8;">' + esc(lob.is_today ? "today" : (lob.latest_date || "")) + '</span></div></div>' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">Champion</div><div class="oj-kpi-v">' + esc(arena.champion_name || "Old Guard") + '</div></div>' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">Arena Net P&amp;L</div><div class="oj-kpi-v">₹' + esc(Number(arena.champion_net_pnl_inr || 0).toFixed(2)) + '</div></div>' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">Weekly R&amp;D</div><div class="oj-kpi-v">' + esc((q.weekly_used || 0) + "/" + (q.weekly_cap || 10)) + '</div></div>' +
+      '<div class="oj-kpi"><div class="oj-kpi-l">LLM Calls</div><div class="oj-kpi-v">' + esc((eng.calls_today || 0) + "/" + (eng.daily_cap || 40)) + '</div></div>' +
+     '</div>' +
+     '<div style="font-size:10px;color:#64748b;margin-top:6px;">as_of: ' + esc(String(st.timestamp_ist || "").replace("T", " ").slice(0, 19)) + '</div>' +
     '</div>' +
-    '<div class="mh-panel">' +
-     '<div class="mh-panel-h"><span>Proxy Timeline</span></div>' +
-     renderMaahiTimelineHtml() +
+
+    '<div class="oj-panel">' +
+     '<div class="oj-ph"><span>Recent Tool &amp; Audit Stream</span></div>' +
+     (traces.length
+      ? traces.map(t => {
+         const stCls = t.status === "OK" || t.status === "EXECUTED" ? "ok" : (t.status === "CONFIRM_REQUIRED" || t.status === "CANCELLED" ? "warn" : "bad");
+         return '<div style="padding:6px 0;border-bottom:1px solid #16233a;font-size:11px;">' +
+          '<div style="display:flex;justify-content:space-between;gap:6px;"><span style="color:#7dd3fc;font-weight:700;font-family:ui-monospace,monospace;">' + esc(t.tool) + '</span><span class="oj-pill ' + stCls + '" style="padding:1px 6px;font-size:9.5px;">' + esc(t.status) + '</span></div>' +
+          '<div style="color:#94a3b8;margin-top:2px;">' + esc(String(t.summary || "").slice(0, 95)) + '</div>' +
+         '</div>';
+        }).join("")
+      : '<div class="muted" style="font-size:11.5px;">No tool traces yet. Run a command to audit execution.</div>') +
     '</div>' +
    '</div>' +
   '</div>' +
-  '<div class="mh-panel">' +
-   '<div class="mh-rephdr">' +
-    '<div class="mh-panel-h" style="margin:0;"><span>Reports (Real Artifacts Only)</span></div>' +
-    '<div class="mh-tabs">' +
-     '<button type="button" class="mh-tab ' + (repTab === "backtest" ? "active" : "") + '" onclick="setMaahiReportTab(\'backtest\')">Backtest</button>' +
-     '<button type="button" class="mh-tab ' + (repTab === "model" ? "active" : "") + '" onclick="setMaahiReportTab(\'model\')">Model accuracy</button>' +
-     '<button type="button" class="mh-tab ' + (repTab === "learning" ? "active" : "") + '" onclick="setMaahiReportTab(\'learning\')">Self-learning</button>' +
-     '<button type="button" class="mh-tab ' + (repTab === "gates" ? "active" : "") + '" onclick="setMaahiReportTab(\'gates\')">Readiness gates</button>' +
-     '<button type="button" class="mh-tab ' + (repTab === "data" ? "active" : "") + '" onclick="setMaahiReportTab(\'data\')">Data &amp; system</button>' +
-    '</div>' +
-   '</div>' +
-   '<div class="mh-repbody">' + renderMaahiReportBodyHtml() + '</div>' +
+
+  '<div class="oj-panel">' +
+   '<div class="oj-ph"><span>Real Research &amp; Backtest Artifacts</span><span class="oj-pill cyan">REAL DATA ONLY • NO MOCKS</span></div>' +
+   renderMaahiArtifactsStripHtml() +
   '</div>' +
  '</div>';
 }
@@ -9721,95 +10475,136 @@ function rerenderMaahiHudIfActive() {
  if (active !== "chat") return;
  const mainEl = document.getElementById("main");
  if (!mainEl) return;
- mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:14px">Maahi Assistant</h2>' + renderMaahiChat((snapshot.views || {}).chat || {}) + '</div>';
+ const prevInput = document.getElementById("maahi-chat-input");
+ const prevVal = prevInput ? prevInput.value : "";
+ const hadFocus = prevInput && document.activeElement === prevInput;
+ mainEl.innerHTML = '<div class="view active"><h2 style="margin-bottom:10px">Maahi Assistant</h2>' + renderMaahiChat((snapshot.views || {}).chat || {}) + '</div>';
+ const nextInput = document.getElementById("maahi-chat-input");
+ if (nextInput && prevVal) {
+  nextInput.value = prevVal;
+  if (hadFocus) nextInput.focus();
+ }
  const logEl = document.getElementById("maahi-chat-log");
  if (logEl) logEl.scrollTop = logEl.scrollHeight;
 }
 
-function setMaahiReportTab(tab) {
- maahiHudState.reportTab = tab;
+function toggleMaahiAutoSpeak() {
+ maahiHudState.autoSpeak = !maahiHudState.autoSpeak;
  rerenderMaahiHudIfActive();
 }
 
-function toggleMaahiProxyMode() {
- maahiHudState.proxyOn = !maahiHudState.proxyOn;
- fetch("/api/maahi/settings", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ proxy_on: maahiHudState.proxyOn })
- }).catch(() => {});
+function toggleMaahiDeepMode() {
+ maahiHudState.deepMode = !maahiHudState.deepMode;
  rerenderMaahiHudIfActive();
 }
 
-async function toggleMaahiAutoFixKillSwitch() {
- const nextVal = !maahiHudState.autoFixDisabled;
- try {
-  const res = await fetch("/api/maahi/kill_switch", {
-   method: "POST",
-   headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ disabled: nextVal })
-  });
-  if (res.ok) {
-   maahiHudState.autoFixDisabled = nextVal;
-   await loadMaahiHudData();
-  }
- } catch (e) {}
+function onMaahiInputChange(val) {
+ const s = String(val || "");
+ const menu = document.getElementById("maahi-slash-menu");
+ if (!menu) return;
+ if (!s.startsWith("/")) {
+  maahiHudState.slashOpen = false;
+  menu.style.display = "none";
+  return;
+ }
+ const q = s.trim().toLowerCase();
+ const matches = (maahiHudState.slashCommands || []).filter(c => String(c.command || "").toLowerCase().startsWith(q) || String(c.description || "").toLowerCase().includes(q.slice(1)));
+ maahiHudState.slashMatches = matches;
+ maahiHudState.slashIndex = 0;
+ maahiHudState.slashOpen = matches.length > 0;
+ if (!matches.length) { menu.style.display = "none"; return; }
+ menu.innerHTML = matches.map((c, idx) =>
+  '<div class="oj-slash-item ' + (idx === 0 ? "active" : "") + '" onclick="pickMaahiSlashCommand(' + idx + ')">' +
+   '<span><span class="oj-slash-cmd">' + esc(c.command) + '</span> <span style="color:#94a3b8;">' + esc(c.description || "") + '</span></span>' +
+   '<span class="oj-pill ' + (c.requires_confirmation ? "warn" : "cyan") + '">' + (c.requires_confirmation ? "CONFIRM" : "READ") + '</span>' +
+  '</div>'
+ ).join("");
+ menu.style.display = "block";
 }
 
-async function approveMaahiIncident(id) {
- try {
-  await fetch("/api/maahi/incidents/approve", {
-   method: "POST",
-   headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ incident_id: id })
-  });
-  await loadMaahiHudData();
- } catch (e) {}
+function onMaahiInputKeydown(ev) {
+ if (!maahiHudState.slashOpen || !maahiHudState.slashMatches.length) return;
+ const menu = document.getElementById("maahi-slash-menu");
+ if (ev.key === "ArrowDown") {
+  ev.preventDefault();
+  maahiHudState.slashIndex = (maahiHudState.slashIndex + 1) % maahiHudState.slashMatches.length;
+ } else if (ev.key === "ArrowUp") {
+  ev.preventDefault();
+  maahiHudState.slashIndex = (maahiHudState.slashIndex - 1 + maahiHudState.slashMatches.length) % maahiHudState.slashMatches.length;
+ } else if (ev.key === "Escape") {
+  maahiHudState.slashOpen = false;
+  if (menu) menu.style.display = "none";
+  return;
+ } else if (ev.key === "Tab") {
+  ev.preventDefault();
+  pickMaahiSlashCommand(maahiHudState.slashIndex);
+  return;
+ } else {
+  return;
+ }
+ if (menu) {
+  menu.querySelectorAll(".oj-slash-item").forEach((el, i) => el.classList.toggle("active", i === maahiHudState.slashIndex));
+ }
 }
 
-async function rejectMaahiIncident(id) {
- try {
-  await fetch("/api/maahi/incidents/reject", {
-   method: "POST",
-   headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ incident_id: id })
-  });
-  await loadMaahiHudData();
- } catch (e) {}
+function pickMaahiSlashCommand(idx) {
+ const item = (maahiHudState.slashMatches || [])[idx];
+ const inputEl = document.getElementById("maahi-chat-input");
+ const menu = document.getElementById("maahi-slash-menu");
+ maahiHudState.slashOpen = false;
+ if (menu) menu.style.display = "none";
+ if (item && inputEl) {
+  inputEl.value = item.command;
+  inputEl.focus();
+ }
 }
 
-async function approveMaahiLearning(id) {
+async function confirmMaahiPendingAction(token, confirmed) {
  try {
-  await fetch("/api/maahi/learning/approve", {
+  const res = await fetch("/api/maahi/action/confirm", {
    method: "POST",
    headers: { "Content-Type": "application/json" },
-   body: JSON.stringify({ lesson_id: id })
+   body: JSON.stringify({ token: token, confirmed: !!confirmed, actor: "owner" })
   });
-  await loadMaahiHudData();
+  const data = await res.json();
+  maahiHudState.actionStatusMap[token] = data.status || (data.ok ? "EXECUTED" : "FAILED");
+  if (data.system_truth) maahiHudState.systemTruth = data.system_truth;
+  maahiChatState.messages.push({
+   role: "assistant",
+   content: data.reply || data.error || ("Action " + (confirmed ? "executed" : "cancelled")),
+   mode: "action_confirm",
+   model: "confirmation-gate",
+   timestamp_ist: data.timestamp_ist || new Date().toISOString()
+  });
+  rerenderMaahiHudIfActive();
+  loadMaahiHudData();
+ } catch (e) {
+  maahiChatState.error = "Failed to confirm action: " + String(e && e.message || e);
+  rerenderMaahiHudIfActive();
+ }
+}
+
+async function sendMaahiFeedback(traceId, rating) {
+ try {
+  await fetch("/api/maahi/feedback", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ trace_id: traceId, rating: rating })
+  });
  } catch (e) {}
 }
 
 async function loadMaahiHudData() {
  try {
-  const [ds, tr, inc, rep, lrn, tl] = await Promise.all([
-   fetch("/api/maahi/day_summary").then(r => r.ok ? r.json() : null).catch(() => null),
-   fetch("/api/maahi/research_truth").then(r => r.ok ? r.json() : null).catch(() => null),
-   fetch("/api/maahi/incidents").then(r => r.ok ? r.json() : null).catch(() => null),
-   fetch("/api/maahi/reports").then(r => r.ok ? r.json() : null).catch(() => null),
-   fetch("/api/maahi/learning").then(r => r.ok ? r.json() : null).catch(() => null),
-   fetch("/api/maahi/timeline").then(r => r.ok ? r.json() : null).catch(() => null)
+  const [stRes, toolsRes] = await Promise.all([
+   fetch("/api/maahi/system_truth").then(r => r.ok ? r.json() : null).catch(() => null),
+   maahiHudState.toolsCatalog.length ? Promise.resolve(null) : fetch("/api/maahi/tools").then(r => r.ok ? r.json() : null).catch(() => null)
   ]);
-  if (ds) maahiHudState.daySummary = ds;
-  if (tr) maahiHudState.truth = tr;
-  if (inc) {
-   maahiHudState.incidents = inc;
-   maahiHudState.autoFixDisabled = !!inc.auto_fix_disabled;
-   const hasAlert = Array.isArray(inc.active_incidents) && inc.active_incidents.length > 0;
-   if (!maahiChatState.sending) maahiHudState.avatarState = hasAlert ? "alert" : "idle";
+  if (stRes) maahiHudState.systemTruth = stRes;
+  if (toolsRes && Array.isArray(toolsRes.slash_commands) && toolsRes.slash_commands.length) {
+   maahiHudState.toolsCatalog = toolsRes.tools || [];
+   maahiHudState.slashCommands = toolsRes.slash_commands;
   }
-  if (rep) maahiHudState.reports = rep;
-  if (lrn) maahiHudState.learning = lrn;
-  if (tl) maahiHudState.timeline = tl;
   rerenderMaahiHudIfActive();
  } catch (e) {
   maahiHudState.lastFetchError = String(e && e.message || e);
@@ -9817,32 +10612,162 @@ async function loadMaahiHudData() {
 }
 
 function connectMaahiSse() {
- if (maahiHudState.sse || typeof EventSource === "undefined") return;
+ if (maahiHudState.pollTimer) return;
+ maahiHudState.pollTimer = setInterval(() => {
+  if (active === "chat") loadMaahiHudData();
+ }, 15000);
+}
+
+function renderMaahiScalpBannerHtml() {
+ const al = maahiHudState.activeScalpAlert;
+ if (!al) return "";
+ const opps = Array.isArray(al.opportunities) ? al.opportunities : [];
+ const isTest = !!al.isTest;
+ const detail = opps.map(o => {
+  const sp = o.spread_bps != null ? (Number(o.spread_bps).toFixed(1) + "bps") : "n/a";
+  return esc(o.symbol || "") + " " + esc(o.signal || "BUY") + " @ ₹" + esc(o.ltp != null ? Number(o.ltp).toFixed(2) : "n/a") + " (Spr " + esc(sp) + ")";
+ }).join(" • ");
+ const adv = (!isTest && al.strategy_v2_certified === false)
+  ? '<div style="font-size:10px;color:#fde68a;margin-top:2px;">ADVISORY_ONLY: No strategy passed edge_gate_rules_v2 yet.</div>'
+  : '';
+ return '<div class="oj-scalp-banner' + (isTest ? " test" : "") + '" role="alert">' +
+  '<div style="display:flex;flex-direction:column;gap:2px;min-width:0;">' +
+   '<div style="font-size:13px;font-weight:900;letter-spacing:0.05em;">' +
+    '🚨 SCALP FOUND ' + (isTest ? '<span class="oj-pill cyan">[TEST MODE]</span> ' : '') +
+    '<span style="font-size:11px;font-weight:700;color:#fde68a;">Repeat ' + esc(maahiHudState.scalpAlarmRepeats) + '/12</span>' +
+   '</div>' +
+   '<div style="font-size:12px;font-weight:700;color:#ecfdf5;">' + (detail || esc(al.spoken_alert || "")) + '</div>' +
+   adv +
+  '</div>' +
+  '<button type="button" class="oj-scalp-ack" onclick="acknowledgeScalpAlarm()">🔇 ACKNOWLEDGE / STOP ALARM</button>' +
+ '</div>';
+}
+
+function playScalpChime() {
  try {
-  const es = new EventSource("/api/maahi/events");
-  maahiHudState.sse = es;
-  es.onopen = () => {
-   maahiHudState.sseConnected = true;
-   maahiHudState.sseBackoffMs = 1500;
-   rerenderMaahiHudIfActive();
-  };
-  es.onmessage = (ev) => {
-   try {
-    const payload = JSON.parse(ev.data || "{}");
-    if (payload.truth) maahiHudState.truth = payload.truth;
-    if (payload.day_summary) maahiHudState.daySummary = payload.day_summary;
-    if (payload.incidents) maahiHudState.incidents = payload.incidents;
-    rerenderMaahiHudIfActive();
-   } catch (e) {}
-  };
-  es.onerror = () => {
-   maahiHudState.sseConnected = false;
-   try { es.close(); } catch (e) {}
-   maahiHudState.sse = null;
-   const wait = Math.min(30000, maahiHudState.sseBackoffMs);
-   maahiHudState.sseBackoffMs = Math.min(30000, maahiHudState.sseBackoffMs * 2);
-   setTimeout(connectMaahiSse, wait);
-  };
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  const ctx = new AudioCtx();
+  const now = ctx.currentTime;
+  const freqs = [880, 1175];
+  freqs.forEach((f, idx) => {
+   const osc = ctx.createOscillator();
+   const gain = ctx.createGain();
+   osc.type = "triangle";
+   osc.frequency.setValueAtTime(f, now + idx * 0.12);
+   gain.gain.setValueAtTime(0.001, now + idx * 0.12);
+   gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.12 + 0.02);
+   gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.12);
+   osc.connect(gain);
+   gain.connect(ctx.destination);
+   osc.start(now + idx * 0.12);
+   osc.stop(now + idx * 0.12 + 0.13);
+  });
+  setTimeout(() => { try { ctx.close(); } catch (e) {} }, 600);
+ } catch (e) {}
+}
+
+function speakScalpAlertOnce(text) {
+ const clean = cleanForSpeech(text);
+ if (!clean) return;
+ if (maahiAudioPlayer) {
+  try { maahiAudioPlayer.pause(); maahiAudioPlayer.src = ""; maahiAudioPlayer = null; } catch (e) {}
+ }
+ if (!("speechSynthesis" in window)) return;
+ try {
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(clean);
+  utt.rate = 1.08;
+  utt.pitch = 1.05;
+  utt.volume = 1.0;
+  window.speechSynthesis.speak(utt);
+ } catch (e) {}
+}
+
+function startScalpAlarmLoop(alertObj) {
+ if (!alertObj) return;
+ if (maahiHudState.activeScalpAlert && maahiHudState.activeScalpAlert.alert_id === alertObj.alert_id && maahiHudState.scalpAlarmTimer) {
+  return;
+ }
+ stopScalpAlarmLoop(false);
+ maahiHudState.activeScalpAlert = alertObj;
+ maahiHudState.scalpAlarmRepeats = 0;
+ setMaahiOrbState("alert", alertObj.isTest ? "[TEST MODE] Scalp alarm active" : "SCALP FOUND — Acknowledge to stop alarm");
+ const fireOnce = function() {
+  if (!maahiHudState.activeScalpAlert) return;
+  if (maahiHudState.scalpAlarmRepeats >= 12) {
+   stopScalpAlarmLoop(!alertObj.isTest);
+   return;
+  }
+  maahiHudState.scalpAlarmRepeats++;
+  playScalpChime();
+  speakScalpAlertOnce(alertObj.spoken_alert || "Scalp found! Scalp found!");
+  rerenderMaahiHudIfActive();
+ };
+ fireOnce();
+ maahiHudState.scalpAlarmTimer = setInterval(fireOnce, 3500);
+}
+
+function stopScalpAlarmLoop(acknowledge) {
+ if (maahiHudState.scalpAlarmTimer) {
+  clearInterval(maahiHudState.scalpAlarmTimer);
+  maahiHudState.scalpAlarmTimer = null;
+ }
+ if (maahiHudState.activeScalpAlert && acknowledge && !maahiHudState.activeScalpAlert.isTest && maahiHudState.activeScalpAlert.alert_id) {
+  maahiHudState.acknowledgedAlertIds[maahiHudState.activeScalpAlert.alert_id] = Date.now() + 300000;
+ }
+ maahiHudState.activeScalpAlert = null;
+ maahiHudState.scalpAlarmRepeats = 0;
+ if ("speechSynthesis" in window) {
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+ }
+ setMaahiOrbState("idle");
+ rerenderMaahiHudIfActive();
+}
+
+function acknowledgeScalpAlarm() {
+ stopScalpAlarmLoop(true);
+}
+
+function toggleScalpAlarm() {
+ maahiHudState.scalpAlarmEnabled = !maahiHudState.scalpAlarmEnabled;
+ try { localStorage.setItem("maahi_scalp_alarm_enabled", String(maahiHudState.scalpAlarmEnabled)); } catch (e) {}
+ if (!maahiHudState.scalpAlarmEnabled && maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest) {
+  stopScalpAlarmLoop(false);
+ }
+ rerenderMaahiHudIfActive();
+}
+
+function triggerTestScalpAlarm() {
+ maahiHudState.audioUnlocked = true;
+ startScalpAlarmLoop({
+  isTest: true,
+  has_opportunity: true,
+  actionable_count: 1,
+  alert_id: "TEST-RELIANCE-BUY-" + Date.now(),
+  strategy_v2_certified: false,
+  opportunities: [{ symbol: "RELIANCE", signal: "BUY", ltp: 1220.0, spread_bps: 1.6 }],
+  spoken_alert: "Scalp found! Scalp found! Test alert for RELIANCE BUY at rupees 1220."
+ });
+}
+
+async function pollScalpAlert() {
+ const now = Date.now();
+ Object.keys(maahiHudState.acknowledgedAlertIds || {}).forEach(k => {
+  if (maahiHudState.acknowledgedAlertIds[k] <= now) delete maahiHudState.acknowledgedAlertIds[k];
+ });
+ if (!maahiHudState.scalpAlarmEnabled) return;
+ try {
+  const res = await fetch("/api/maahi/scalp_alert");
+  if (!res.ok) return;
+  const data = await res.json();
+  if (data && data.has_opportunity && data.alert_id) {
+   if (!maahiHudState.acknowledgedAlertIds[data.alert_id]) {
+    startScalpAlarmLoop(data);
+   }
+  } else if (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest) {
+   stopScalpAlarmLoop(false);
+  }
  } catch (e) {}
 }
 
@@ -9851,19 +10776,17 @@ function initMaahiHud(autoActivate) {
   maahiHudState.initialized = true;
   document.addEventListener("pointerdown", function onFirstGesture() {
    maahiHudState.userGestureSeen = true;
-   if (maahiHudState.queuedGreeting && maahiChatState.voiceEnabled) {
-    const g = maahiHudState.queuedGreeting;
-    maahiHudState.queuedGreeting = null;
-    speakMaahiText(g);
-   }
+   maahiHudState.audioUnlocked = true;
+   rerenderMaahiHudIfActive();
   }, { once: true });
-  fetch("/api/maahi/status").then(r => r.ok ? r.json() : null).then(st => {
-   if (st && st.greeting && !(maahiChatState.messages || []).length) {
-    maahiHudState.bubbleText = st.greeting;
-    if (maahiHudState.userGestureSeen && maahiChatState.voiceEnabled) speakMaahiText(st.greeting);
-    else maahiHudState.queuedGreeting = st.greeting;
+  document.addEventListener("keydown", function onAlarmEsc(ev) {
+   if (ev.key === "Escape" && maahiHudState.activeScalpAlert) {
+    acknowledgeScalpAlarm();
    }
-  }).catch(() => {});
+  });
+ }
+ if (!maahiHudState.scalpWatchTimer) {
+  maahiHudState.scalpWatchTimer = setInterval(pollScalpAlert, 3000);
  }
  connectMaahiSse();
  loadMaahiHudData();
@@ -9876,13 +10799,14 @@ function initMaahiHud(autoActivate) {
 function setMaahiOrbState(state, statusText) {
  maahiChatState.orbState = state || "idle";
  if (state === "thinking" || state === "tool") maahiHudState.avatarState = "think";
- else if (state === "error") maahiHudState.avatarState = "alert";
+ else if (state === "alert") maahiHudState.avatarState = "alert";
+ else if (state === "error") maahiHudState.avatarState = "error";
  else if (state === "speaking") maahiHudState.speaking = true;
- else { maahiHudState.speaking = false; if (maahiHudState.avatarState === "think") maahiHudState.avatarState = "idle"; }
+ else { maahiHudState.speaking = false; if (maahiHudState.avatarState === "think" || maahiHudState.avatarState === "alert") maahiHudState.avatarState = "idle"; }
  if (statusText) maahiHudState.bubbleText = statusText;
- const stage = document.getElementById("maahi-avatar-stage");
- if (stage) {
-  stage.className = "mh-avatar-stage " + (maahiHudState.avatarState || "idle") + (maahiHudState.speaking ? " speaking" : "");
+ const orb = document.getElementById("maahi-orb-stage");
+ if (orb) {
+  orb.className = "oj-orb " + (maahiHudState.activeScalpAlert ? "alert" : (maahiHudState.avatarState === "think" ? "thinking" : (maahiHudState.avatarState === "error" ? "error" : (maahiHudState.speaking ? "speaking" : "idle"))));
  }
  const bub = document.getElementById("maahi-avatar-bubble");
  if (bub && statusText) bub.textContent = statusText;
@@ -10023,7 +10947,10 @@ async function sendMaahiMessage(overrideText) {
  const message = String(overrideText !== undefined ? overrideText : (inputEl ? inputEl.value : "")).trim();
  if (!message) return;
  if (inputEl && overrideText === undefined) inputEl.value = "";
- maahiChatState.messages.push({ role: "user", content: message, timestamp: new Date().toISOString() });
+ maahiHudState.slashOpen = false;
+ const slashMenuEl = document.getElementById("maahi-slash-menu");
+ if (slashMenuEl) slashMenuEl.style.display = "none";
+ maahiChatState.messages.push({ role: "user", content: message, timestamp_ist: new Date().toISOString() });
  maahiChatState.sending = true;
  maahiChatState.error = null;
  setMaahiOrbState("thinking");
@@ -10039,7 +10966,7 @@ async function sendMaahiMessage(overrideText) {
    body: JSON.stringify({
     message: message,
     conversation_id: maahiChatState.conversationId,
-    conversational: true,
+    deep: !!maahiHudState.deepMode,
     history: recentHistory
    })
   });
@@ -10048,20 +10975,27 @@ async function sendMaahiMessage(overrideText) {
    maahiChatState.error = data.error || ("Request failed (" + res.status + ")");
    setMaahiOrbState("error", maahiChatState.error);
   } else {
-   const replyText = data.text || data.response_text || "(No response)";
-   const srcs = Array.isArray(data.sources) ? data.sources : [];
+   const replyText = data.reply || data.text || data.response_text || "(No response)";
+   const spokenText = data.spoken_summary || replyText;
    maahiChatState.messages.push({
     role: "assistant",
     content: replyText,
-    sources: srcs,
-    as_of: data.as_of || "",
+    reply: replyText,
+    spoken_summary: data.spoken_summary || "",
+    trace_id: data.trace_id || "",
+    mode: data.mode || "",
+    model: data.model || "",
+    tool_traces: Array.isArray(data.tool_traces) ? data.tool_traces : [],
     cards: Array.isArray(data.cards) ? data.cards : [],
-    timestamp: new Date().toISOString()
+    pending_action: data.pending_action || null,
+    sources: Array.isArray(data.sources) ? data.sources : [],
+    as_of: data.as_of || data.timestamp_ist || "",
+    timestamp_ist: data.timestamp_ist || new Date().toISOString()
    });
    maahiChatState.loaded = true;
    maahiChatState.lastReplyAt = Date.now();
-   maahiHudState.bubbleText = replyText.slice(0, 180);
-   speakMaahiText(replyText);
+   maahiHudState.bubbleText = cleanForSpeech(spokenText).slice(0, 140);
+   if (maahiHudState.autoSpeak && maahiChatState.voiceEnabled) speakMaahiText(spokenText);
    loadMaahiHudData();
   }
  } catch (e) {
@@ -10079,7 +11013,7 @@ let maahiSpeakEpoch = 0;
 async function speakMaahiText(text) {
  if (!maahiChatState.voiceEnabled) return;
  const myEpoch = ++maahiSpeakEpoch;
- const clean = String(text || "").replace(/[`*#📡⚡🛡️✅🔒•]+/g, " ").replace(/\s+/g, " ").trim();
+ const clean = cleanForSpeech(text);
  if (!clean) return;
  if (maahiAudioPlayer) {
   try { maahiAudioPlayer.pause(); maahiAudioPlayer = null; } catch (e) {}
@@ -12371,18 +13305,26 @@ function select(id){
   }
  } catch(e){}
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.id===id));
- main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>';
+ main.classList.toggle("quant-monitor-active", id === "quant-monitor");
+ if(id==="quant-monitor"){
+  main.innerHTML='<div class="view active">'+render(id)+'</div>';
+ }else{
+  main.innerHTML='<div class="view active"><h2 style="margin-bottom:14px">'+esc(names.find(x=>x[0]===id)[1])+'</h2>'+render(id)+'</div>';
+ }
  if(RefreshManager && RefreshManager.lastViewData) {
   RefreshManager.lastViewData[id] = JSON.stringify((snapshot.views||{})[id] || {});
  }
  if(id==="observation") setTimeout(loadObservationData,50);
  if(id==="workflow") setTimeout(function(){ loadWorkflowData(); drawWorkflowConnectors(); }, 30);
+ if(id==="quant-monitor") setTimeout(initQuantMonitorView, 20);
  if(id==="replay"){
   setTimeout(loadReplaySessions,50);
   if((snapshot.views.replay||{}).status === "PLAYING" && !replayTimer) startReplayTimer();
  }
  if(id==="timeline") setTimeout(loadTimelineData,50);
  if(id==="screen") setTimeout(refreshScreenView, 50);
+ if(id!=="microstructure" && typeof closeMicrostructureStream === "function") closeMicrostructureStream();
+ if(id==="microstructure") setTimeout(function(){ if(typeof initMicrostructureView === "function") initMicrostructureView(); }, 30);
  if(id==="chat") setTimeout(function(){ initMaahiHud(false); updateMaahiChatDom(); startMaahiOrbLoop(); }, 50);
  if(id==="market") RefreshManager.fetchMarket(RefreshManager.selectedSymbol, RefreshManager.selectedTimeframe);
 }
@@ -13401,7 +14343,7 @@ async function refreshSnapshot(){
    const tlInput=document.getElementById("tl-query-input");
    const paperInput=document.getElementById("paper-search-sym");
    const isTyping=(inp&&document.activeElement===inp)||(revNote&&document.activeElement===revNote)||(tlInput&&document.activeElement===tlInput)||(paperInput&&document.activeElement===paperInput);
-   if(!isTyping && active !== "timeline" && active !== "chat"){
+   if(!isTyping && active !== "timeline" && active !== "chat" && active !== "quant-monitor"){
     const cur=active;
     if(names.some(x=>x[0]===cur)){
      if (cur === "market" && document.getElementById("market-dashboard-view")) {

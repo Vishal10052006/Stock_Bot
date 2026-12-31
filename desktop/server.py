@@ -270,6 +270,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
         except Exception:
             return None
 
+    def _get_maahi_agent(self) -> Any:
+        injected = getattr(self, "maahi_agent", None)
+        if injected is not None:
+            return injected
+        from maahi.openjarvis import build_default_maahi_agent
+        return build_default_maahi_agent(
+            snapshot_path=self.snapshot_path,
+            live_snapshot_provider=self._build_live_snapshot_dict,
+        )
+
     def _get_market_structure_service(self) -> Any:
         if getattr(self, "market_structure_service", None) is not None:
             return self.market_structure_service
@@ -839,6 +849,45 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     "auto_fix_enabled": ie.is_auto_fix_enabled(),
                     "open_incidents": len([i for i in ie.list_incidents() if i.get("outcome") not in ("FIXED_VERIFIED", "REJECTED", "PATCH_APPLIED")]),
                 })
+                return
+
+            if route == "/api/maahi/system_truth":
+                self._send_json(200, self._get_maahi_agent().build_system_truth())
+                return
+
+            if route == "/api/maahi/scalp_alert":
+                self._send_json(200, self._get_maahi_agent().build_scalp_alert())
+                return
+
+            if route == "/api/maahi/tools":
+                agent = self._get_maahi_agent()
+                tools_list = agent.tools.list_tools()
+                slash_commands = [
+                    {
+                        "command": t["slash_command"],
+                        "tool": t["name"],
+                        "category": t["category"],
+                        "description": t["description"],
+                        "requires_confirmation": t["requires_confirmation"],
+                        "example": t["example"],
+                    }
+                    for t in tools_list
+                    if t.get("slash_command")
+                ]
+                # Extra convenience aliases matching Command Palette
+                slash_commands.extend([
+                    {"command": "/resume", "tool": "control_variant_queue", "category": "control", "description": "Resume BoundedVariantQueue (confirmation-gated).", "requires_confirmation": True, "example": "/resume"},
+                    {"command": "/hold", "tool": "control_scalping_position", "category": "control", "description": "Convert active scalp trade to Runner Mode (confirmation-gated).", "requires_confirmation": True, "example": "/hold RELIANCE"},
+                    {"command": "/exit", "tool": "control_scalping_position", "category": "control", "description": "Immediately exit active scalp trade (confirmation-gated).", "requires_confirmation": True, "example": "/exit RELIANCE"},
+                    {"command": "/rollback", "tool": "control_arena_champion", "category": "control", "description": "Rollback Champion to 28-day Shadow Retained (confirmation-gated).", "requires_confirmation": True, "example": "/rollback"},
+                ])
+                self._send_json(200, {"tools": tools_list, "slash_commands": slash_commands, "count": len(tools_list)})
+                return
+
+            if route == "/api/maahi/memory/search":
+                qs = parse_qs(parsed_url.query)
+                q_str = str((qs.get("q") or [""])[0]).strip()
+                self._send_json(200, self._get_maahi_agent().memory.search_memory(q_str))
                 return
 
             if route == "/api/maahi/research_truth":
@@ -3133,55 +3182,46 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": "message is required"})
                     return
                 import dataclasses
-                from maahi.ceo_brief import build_ceo_brief, is_ceo_brief_query
-                if is_ceo_brief_query(message):
-                    brief = build_ceo_brief()
-                    resp_dict = {
-                        "conversation_id": conv_id or "conv_default",
-                        "intent_type": "CEO_BRIEF",
-                        "status": "SUCCESS",
-                        "response_text": brief["brief_text"],
-                        "ceo_brief": brief,
-                        "companion_source": f"{brief['llm_provider']}:{brief['llm_model']}",
-                        "tool_used": "maahi.ceo_brief",
-                        "secrets_redacted": True,
-                    }
-                    self._send_json(200, resp_dict)
-                    return
-                turn_resp = orch.handle_user_turn(message, conversation_id=conv_id)
-                resp_dict = dataclasses.asdict(turn_resp)
-                if payload.get("conversational") and resp_dict.get("intent_type") in ("UNSUPPORTED", "GREETING"):
-                    live_snap = self._build_live_snapshot_dict()
-                    from jarvis.integrations.maahi_companion import MaahiCompanion
-                    companion = MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None), live_snapshot=live_snap)
-                    comp_out = companion.reply(
-                        message,
-                        history=payload.get("history"),
-                        conversation_id=getattr(turn_resp, "conversation_id", None) or conv_id or "conv_default",
-                        live_snapshot=live_snap,
-                        proxy_mode=bool(payload.get("proxy_mode")),
-                    )
-                    resp_dict["response_text"] = comp_out["response_text"]
-                    resp_dict["status"] = "SUCCESS"
-                    resp_dict["intent_type"] = "CONVERSATION"
-                    resp_dict["companion_source"] = comp_out.get("source")
-                    resp_dict["tool_used"] = comp_out.get("tool_used")
-                    resp_dict["latency_ms"] = comp_out.get("latency_ms")
-                    resp_dict["secrets_redacted"] = comp_out.get("secrets_redacted", True)
-                    try:
-                        conv_key = getattr(turn_resp, "conversation_id", None) or conv_id
-                        if conv_key and hasattr(orch, "_conversations") and conv_key in orch._conversations and orch._conversations[conv_key]:
-                            orch._conversations[conv_key][-1] = dataclasses.replace(
-                                turn_resp,
-                                response_text=comp_out["response_text"],
-                                status="SUCCESS",
-                                intent_type="CONVERSATION",
-                            )
-                    except Exception:
-                        pass
+                agent = self._get_maahi_agent()
+                deep_flag = bool(payload.get("deep", False))
+                offline_flag = bool(payload.get("offline", False))
+                oj_res = agent.handle_command(
+                    message,
+                    conversation_id=str(conv_id or "conv_default"),
+                    deep=deep_flag,
+                    offline=offline_flag,
+                )
+                resp_dict = {
+                    "conversation_id": oj_res["conversation_id"],
+                    "intent_type": oj_res.get("intent", "OPENJARVIS"),
+                    "status": "SUCCESS",
+                    "response_text": oj_res["reply"],
+                    "reply": oj_res["reply"],
+                    "text": oj_res["text"],
+                    "spoken_summary": oj_res.get("spoken_summary", ""),
+                    "mode": oj_res["mode"],
+                    "model": oj_res["model"],
+                    "fallback_used": oj_res.get("fallback_used", False),
+                    "tool_traces": oj_res["tool_traces"],
+                    "cards": oj_res["cards"],
+                    "pending_action": oj_res["pending_action"],
+                    "trace_id": oj_res.get("trace_id"),
+                    "timestamp_ist": oj_res["timestamp_ist"],
+                    "as_of": oj_res["as_of"],
+                    "sources": oj_res["sources"],
+                    "companion_source": f"{oj_res['mode']}:{oj_res['model']}",
+                    "tool_used": (oj_res["tool_traces"][0]["tool"] if oj_res["tool_traces"] else None),
+                    "latency_ms": oj_res.get("latency_ms"),
+                    "secrets_redacted": True,
+                }
+                # Preserve CEO brief payload key when present
+                for c in oj_res.get("cards") or []:
+                    if c.get("type") == "ceo_brief_card":
+                        resp_dict["ceo_brief"] = c
+                        break
                 try:
                     from jarvis.integrations.maahi_companion import MaahiCompanion
-                    conv_key = resp_dict.get("conversation_id") or conv_id or "conv_default"
+                    conv_key = resp_dict["conversation_id"]
                     meta_parts = [
                         str(x) for x in (
                             resp_dict.get("companion_source"),
@@ -3192,9 +3232,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     MaahiCompanion(snapshot_path=getattr(self, "snapshot_path", None)).record_chat_turn(
                         conv_key,
                         message,
-                        str(resp_dict.get("response_text") or ""),
+                        str(resp_dict["reply"]),
                         meta=" • ".join(meta_parts),
-                        intent_type=str(resp_dict.get("intent_type") or "CONVERSATION"),
+                        intent_type=str(resp_dict["intent_type"]),
                     )
                 except Exception:
                     pass
@@ -3256,45 +3296,50 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 if not query:
                     self._send_json(400, {"error": "message is required"})
                     return
-                from maahi.ceo_brief import build_ceo_brief, is_ceo_brief_query
-                if is_ceo_brief_query(query):
-                    brief = build_ceo_brief()
-                    res = {
-                        "conversation_id": conv_id,
-                        "text": brief["brief_text"],
-                        "bullets": brief["bullets"],
-                        "ceo_brief": brief,
-                        "sources": ["PaperArena", "BoundedVariantQueue", "AlphaRD", "SafetyLocks"],
-                    }
-                    self._send_json(200, res)
-                    return
-                from maahi.hud import (
-                    DaySummaryAggregator,
-                    IncidentEngine,
-                    LearningGovernor,
-                    ReportsAggregator,
-                    ResearchTruthMonitor,
-                    build_maahi_chat_response,
-                )
-                live_snap = self._build_live_snapshot_dict()
-                res = build_maahi_chat_response(
+                deep_flag = bool(payload.get("deep", False))
+                offline_flag = bool(payload.get("offline", False))
+                res = self._get_maahi_agent().handle_command(
                     query,
-                    snapshot_path=self.snapshot_path,
-                    live_snapshot=live_snap,
-                    truth_monitor=ResearchTruthMonitor(),
-                    incident_engine=IncidentEngine(),
-                    reports_agg=ReportsAggregator(snapshot_path=self.snapshot_path),
-                    learning_gov=LearningGovernor(),
                     conversation_id=conv_id,
+                    deep=deep_flag,
+                    offline=offline_flag,
                 )
                 try:
                     from jarvis.integrations.maahi_companion import MaahiCompanion
                     MaahiCompanion(snapshot_path=self.snapshot_path).record_chat_turn(
-                        conv_id, query, res["text"], meta=", ".join(res.get("sources") or []), intent_type="MAAHI_HUD"
+                        conv_id, query, res["reply"], meta=", ".join(res.get("sources") or []), intent_type="MAAHI_OPENJARVIS"
                     )
                 except Exception:
                     pass
                 self._send_json(200, res)
+                return
+
+            if route == "/api/maahi/action/confirm":
+                payload = self._request_json() or {}
+                token = str(payload.get("token") or "").strip()
+                if not token:
+                    self._send_json(400, {"ok": False, "error": "token is required"})
+                    return
+                confirmed = bool(payload.get("confirmed", False))
+                actor = str(payload.get("actor") or "owner").strip() or "owner"
+                out = self._get_maahi_agent().confirm_pending_action(token, confirmed=confirmed, actor=actor)
+                code = int(out.pop("status_code", 200 if out.get("ok") else 400))
+                self._send_json(code, out)
+                return
+
+            if route == "/api/maahi/feedback":
+                payload = self._request_json() or {}
+                trace_id = str(payload.get("trace_id") or "").strip()
+                rating = str(payload.get("rating") or "").strip()
+                note = str(payload.get("note") or "").strip()
+                if not trace_id or not rating:
+                    self._send_json(400, {"error": "trace_id and rating are required"})
+                    return
+                try:
+                    rec = self._get_maahi_agent().learning.log_feedback(trace_id, rating, note=note)
+                    self._send_json(200, {"ok": True, "feedback": rec})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
                 return
 
             if route == "/api/maahi/settings":
