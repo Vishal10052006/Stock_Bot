@@ -61,6 +61,7 @@ from backtesting.fills import FillConfig
 from edge_validation.gate import EdgeGate
 from edge_validation.models import EdgeState, EdgeStatus, GateRules, ValidationRun, canonical_strategy_id
 from edge_validation.runner import (
+    apply_playbook_target_rr_override,
     compute_validation_fingerprint,
     current_git_commit,
     dataset_content_hash,
@@ -125,8 +126,8 @@ _PB_COL_MAP: dict[str, tuple[str, ...]] = {
     "M1_PDH_PDL_SWEEP": ("m1_pdh_pdl_sweep_dir", "m1_pdh_pdl_sweep_sl_bps", "m1_pdh_pdl_sweep_tp_bps"),
     "PHASE4_ROUTED": (
         "playbook_dir",
-        "playbook_sl_bps",
-        "playbook_tp_bps",
+        "playbook_stop_bps",
+        "playbook_target_bps",
         "playbook_trail_atr_mult",
         "playbook_eod_minute",
         "playbook_name",
@@ -959,6 +960,13 @@ def run_scheduler_once(
             )
             observed_max_dates.append(max_bar_date)
 
+        if kind == "phase4_playbook" and "target_reward_risk" in spec:
+            df_eval = apply_playbook_target_rr_override(
+                df_eval,
+                playbook_id=playbook_id,
+                target_reward_risk=float(spec["target_reward_risk"]),
+            )
+
         eff_strategy_id = canonical_strategy_id(str(spec.get("strategy_id") or playbook_id or "BaselineStrategy_v1.0"))
         eff_policy_version = str(spec.get("policy_version") or ("phase4_v1" if kind == "phase4_playbook" else "structure_atr_v1.1"))
         eff_timing = FillTimingMode(str(spec.get("fill_timing_mode", "NEXT_BAR_OPEN")))
@@ -1245,6 +1253,9 @@ def run_variant_queue_cycle(
     results: list[dict[str, Any]] = []
     observed_max_dates: list[str] = []
 
+    def _job_now() -> datetime:
+        return datetime.now(_IST) if now_ist is None else now_val
+
     for _ in range(max(0, int(max_jobs))):
         if vq.is_paused():
             break
@@ -1279,7 +1290,7 @@ def run_variant_queue_cycle(
                     reason="RESUMED_FROM_EXISTING_TRIAL_LEDGER",
                     dataset_sha256=str(prior.get("dataset_sha256") or ds_sha),
                     max_bar_date=raw_max_date,
-                    now_ist=now_val,
+                    now_ist=_job_now(),
                 )
                 results.append(
                     {
@@ -1306,10 +1317,11 @@ def run_variant_queue_cycle(
                     observed_max_dates.append(raw_max_date)
                 continue
 
-        vq.mark_running(job_id, now_ist=now_val)
+        vq.mark_running(job_id, now_ist=_job_now())
         df_eval: pd.DataFrame | None = None
         try:
             hypo = hstore.require_registered(hypo_id)
+            spec = dict(hypo.signal_spec)
             kind, playbook_id = _resolve_hypothesis_dispatch(hypo)
             if kind == "phase4_playbook":
                 assert playbook_id is not None
@@ -1354,7 +1366,13 @@ def run_variant_queue_cycle(
                 assert max_bar_date <= dev_end_date, f"Holdout leakage blocked: {max_bar_date} > {dev_end_date}"
                 observed_max_dates.append(max_bar_date)
 
-            spec = dict(hypo.signal_spec)
+            if kind == "phase4_playbook" and "target_reward_risk" in spec:
+                df_eval = apply_playbook_target_rr_override(
+                    df_eval,
+                    playbook_id=playbook_id,
+                    target_reward_risk=float(spec["target_reward_risk"]),
+                )
+
             eff_equity = float(spec.get("starting_equity", 20_000.0))
             eff_max_conc = int(spec.get("advisory_max_concurrent_positions", 1))
             eff_pos_cap = float(spec.get("advisory_position_cap_fraction", 0.75))
@@ -1382,7 +1400,7 @@ def run_variant_queue_cycle(
                 reason=status.reason,
                 dataset_sha256=ds_sha,
                 max_bar_date=max_bar_date,
-                now_ist=now_val,
+                now_ist=_job_now(),
             )
             row = _result_from_run(
                 hypothesis_id=hypo_id,
@@ -1396,7 +1414,7 @@ def run_variant_queue_cycle(
             row["resumed_without_duplicate"] = False
             results.append(row)
         except Exception as exc:
-            vq.mark_failed(job_id, reason=str(exc), now_ist=now_val)
+            vq.mark_failed(job_id, reason=str(exc), now_ist=_job_now())
             logger.exception("Variant queue job %s (%s) failed: %s", job_id, hypo_id, exc)
             raise
         finally:

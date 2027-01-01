@@ -1,8 +1,8 @@
 [Unit]
-Description=Run STOCK_BOT Alpha R&D Agent Post-Market (16:30 IST Weekdays)
+Description=Run STOCK_BOT Alpha R&D Agent Post-Market (17:15 IST Weekdays)
 
 [Timer]
-OnCalendar=Mon..Fri *-*-* 16:30:00 Asia/Kolkata
+OnCalendar=Mon..Fri *-*-* 17:15:00 Asia/Kolkata
 Persistent=true
 AccuracySec=30s
 
