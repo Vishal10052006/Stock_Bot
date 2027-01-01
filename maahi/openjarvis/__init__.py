@@ -2,6 +2,7 @@
 
 from maahi.openjarvis.agent import MaahiOrchestratorAgent, build_default_maahi_agent
 from maahi.openjarvis.engine import MaahiEngine, ToolPlan, plan_deterministic
+from maahi.openjarvis.focus import ScalpFocusManager, get_max_scalps_per_day
 from maahi.openjarvis.learning import MaahiTraceLogger
 from maahi.openjarvis.memory import MaahiMemoryStore
 from maahi.openjarvis.spec import (
@@ -25,9 +26,11 @@ __all__ = [
     "MaahiSpec",
     "MaahiToolRegistry",
     "MaahiTraceLogger",
+    "ScalpFocusManager",
     "ToolDefinition",
     "ToolPlan",
     "ToolsMemorySpec",
     "build_default_maahi_agent",
+    "get_max_scalps_per_day",
     "plan_deterministic",
 ]

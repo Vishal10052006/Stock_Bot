@@ -3327,6 +3327,41 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(code, out)
                 return
 
+            if route == "/api/maahi/focus/take":
+                payload = self._request_json() or {}
+                sym = str(payload.get("symbol") or "").strip().upper()
+                side = str(payload.get("side") or "BUY").strip().upper()
+                entry = payload.get("entry_price")
+                if not sym or entry is None:
+                    self._send_json(400, {"ok": False, "error": "symbol and entry_price are required"})
+                    return
+                out = self._get_maahi_agent().lock_focus_trade(
+                    symbol=sym,
+                    side=side,
+                    entry_price=float(entry),
+                    hard_sl=float(payload["hard_sl"]) if payload.get("hard_sl") is not None else None,
+                    target_price=float(payload["target_price"]) if payload.get("target_price") is not None else None,
+                    qty=int(payload.get("qty") or 1),
+                )
+                code = int(out.pop("status_code", 200 if out.get("ok") else 400))
+                self._send_json(code, out)
+                return
+
+            if route == "/api/maahi/focus/breakeven":
+                out = self._get_maahi_agent().move_focus_sl_breakeven()
+                code = int(out.pop("status_code", 200 if out.get("ok") else 400))
+                self._send_json(code, out)
+                return
+
+            if route == "/api/maahi/focus/exit":
+                payload = self._request_json() or {}
+                ex_px = float(payload["exit_price"]) if payload.get("exit_price") is not None else None
+                reason = str(payload.get("reason") or "MANUAL_EXIT").strip() or "MANUAL_EXIT"
+                out = self._get_maahi_agent().exit_focus_trade(exit_price=ex_px, reason=reason)
+                code = int(out.pop("status_code", 200 if out.get("ok") else 400))
+                self._send_json(code, out)
+                return
+
             if route == "/api/maahi/feedback":
                 payload = self._request_json() or {}
                 trace_id = str(payload.get("trace_id") or "").strip()

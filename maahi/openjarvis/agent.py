@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import hashlib
+import json
 from pathlib import Path
 import re
 import threading
@@ -14,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from llm.client import LLMClient
 from maahi.openjarvis.engine import MaahiEngine
+from maahi.openjarvis.focus import ScalpFocusManager
 from maahi.openjarvis.learning import MaahiTraceLogger
 from maahi.openjarvis.memory import MaahiMemoryStore
 from maahi.openjarvis.spec import MaahiSpec
@@ -323,10 +325,16 @@ class MaahiOrchestratorAgent:
         microstructure_registry_provider: Callable[[], Any] | None = None,
         arena_provider: Callable[[], Any] | None = None,
         variant_queue_provider: Callable[[], Any] | None = None,
+        scalping_predictor_provider: Callable[[], Any] | None = None,
         now_ist_provider: Callable[[], datetime] | None = None,
+        max_scalps_per_day: int | None = None,
     ) -> None:
         self.spec = spec or MaahiSpec.default()
         self.memory = MaahiMemoryStore(self.spec.tools_memory.memory_db_path)
+        self.focus = ScalpFocusManager(
+            self.spec.tools_memory.memory_db_path,
+            max_scalps_per_day=max_scalps_per_day,
+        )
         self.learning = MaahiTraceLogger(self.spec.learning.trace_log_path)
         self.engine = MaahiEngine(self.spec, llm_client=llm_client, llm_timeout_sec=llm_timeout_sec)
         self.tools = MaahiToolRegistry(
@@ -336,8 +344,10 @@ class MaahiOrchestratorAgent:
             microstructure_registry_provider=microstructure_registry_provider,
             arena_provider=arena_provider,
             variant_queue_provider=variant_queue_provider,
+            scalping_predictor_provider=scalping_predictor_provider,
             now_ist_provider=now_ist_provider,
         )
+        self._last_alert_opportunities: list[dict[str, Any]] = []
 
     def _run_read_tools_parallel(
         self,
@@ -407,6 +417,122 @@ class MaahiOrchestratorAgent:
         tool_schemas = self.tools.list_tools()
         plan = self.engine.plan_tools(query, tool_schemas, deep=deep, offline=offline)
 
+        # Direct Active Trade Focus Mode intents (record operator's manual trade state; zero broker orders).
+        if plan.intent == "FOCUS_TAKE":
+            parsed: dict[str, Any] = {}
+            try:
+                parsed = json.loads(plan.direct_reply or "{}")
+            except Exception:
+                parsed = {}
+            lead = self._latest_alert_candidate(symbol=parsed.get("symbol"))
+            sym = parsed.get("symbol") or (lead.get("symbol") if lead else None)
+            side = parsed.get("side") or (lead.get("signal") if lead else None) or "BUY"
+            entry = parsed.get("entry_price")
+            if entry is None and lead:
+                entry = lead.get("entry_price") or lead.get("ltp")
+            if not sym or entry is None or float(entry) <= 0:
+                reply_text = (
+                    "Could not lock Focus Mode yet — no active alerted symbol/price found. "
+                    "Say e.g. `I took RELIANCE BUY at 1220` or click `✅ I Took This Scalp` on a live setup."
+                )
+                spoken_summary = _clean_spoken_text("Could not lock focus mode. Please specify symbol, side, and entry price.")
+                ts_now = datetime.now(IST).isoformat()
+                return {
+                    "conversation_id": conversation_id,
+                    "intent": "FOCUS_TAKE",
+                    "reply": reply_text,
+                    "text": reply_text,
+                    "spoken_summary": spoken_summary,
+                    "mode": "deterministic_direct",
+                    "model": "deterministic-router",
+                    "fallback_used": False,
+                    "tool_traces": [],
+                    "cards": [],
+                    "pending_action": None,
+                    "sources": ["scalp_focus"],
+                    "as_of": ts_now,
+                    "timestamp_ist": ts_now,
+                }
+            res = self.lock_focus_trade(
+                symbol=str(sym),
+                side=str(side),
+                entry_price=float(entry),
+                hard_sl=lead.get("hard_sl") if lead and str(lead.get("symbol")).upper() == str(sym).upper() else None,
+                target_price=lead.get("target_price") if lead and str(lead.get("symbol")).upper() == str(sym).upper() else None,
+            )
+            if res.get("ok"):
+                tr = res["active_trade"]
+                reply_text = (
+                    f"Focus locked on {tr['symbol']} {tr['side']} at ₹{tr['entry_price']:.2f}. "
+                    f"All other scalp alerts muted. Watching your SL ₹{tr['hard_sl']:.2f} and Target ₹{tr['target_price']:.2f}. "
+                    f"(Sniper quota: {res['scalps_taken_today']}/{res['max_scalps_per_day']})"
+                )
+                spoken_summary = _clean_spoken_text(
+                    f"Focus locked on {tr['symbol']} {tr['side']} at rupees {tr['entry_price']:.2f}. "
+                    f"All other scalp alerts muted. Watching your stop loss {tr['hard_sl']:.2f} and target {tr['target_price']:.2f}."
+                )
+                cards = [{"type": "focus_trade_card", "title": f"FOCUS LOCKED: {tr['symbol']} {tr['side']}", "active_trade": tr, "scalps_taken_today": res["scalps_taken_today"], "max_scalps_per_day": res["max_scalps_per_day"]}]
+            else:
+                reply_text = str(res.get("error") or "Unable to lock Focus Mode.")
+                spoken_summary = _clean_spoken_text(reply_text)
+                cards = []
+            ts_now = datetime.now(IST).isoformat()
+            self.memory.record_turn(conversation_id, "user", query, mode="deterministic_direct", model="deterministic-router", timestamp_ist=ts_ist)
+            self.memory.record_turn(conversation_id, "assistant", reply_text, mode="deterministic_direct", model="deterministic-router", cards=cards, timestamp_ist=ts_now)
+            return {
+                "conversation_id": conversation_id,
+                "intent": "FOCUS_TAKE",
+                "reply": reply_text,
+                "text": reply_text,
+                "spoken_summary": spoken_summary,
+                "mode": "deterministic_direct",
+                "model": "deterministic-router",
+                "fallback_used": False,
+                "focus_status": res,
+                "tool_traces": [{"tool": "lock_focus_trade", "status": "OK" if res.get("ok") else "ERROR", "latency_ms": 1.0, "summary": reply_text}],
+                "cards": cards,
+                "pending_action": None,
+                "sources": ["scalp_focus"],
+                "as_of": ts_now,
+                "timestamp_ist": ts_now,
+            }
+
+        if plan.intent == "FOCUS_EXIT":
+            parsed = {}
+            try:
+                parsed = json.loads(plan.direct_reply or "{}")
+            except Exception:
+                parsed = {}
+            res = self.exit_focus_trade(exit_price=parsed.get("exit_price"), reason="CHAT_EXIT")
+            if res.get("ok"):
+                ct = res["closed_trade"]
+                pnl_part = f" Realized {ct['realized_pnl_bps']:+.1f} bps." if ct.get("realized_pnl_bps") is not None else ""
+                next_part = "Daily sniper cap reached; done for the day." if res.get("sniper_cap_reached") else f"Returning to Sniper Scan ({res['scalps_taken_today']}/{res['max_scalps_per_day']})."
+                reply_text = f"Focus released on {ct['symbol']} {ct['side']}.{pnl_part} {next_part}"
+            else:
+                reply_text = str(res.get("error") or "No active scalp trade locked.")
+            spoken_summary = _clean_spoken_text(reply_text)
+            ts_now = datetime.now(IST).isoformat()
+            self.memory.record_turn(conversation_id, "user", query, mode="deterministic_direct", model="deterministic-router", timestamp_ist=ts_ist)
+            self.memory.record_turn(conversation_id, "assistant", reply_text, mode="deterministic_direct", model="deterministic-router", timestamp_ist=ts_now)
+            return {
+                "conversation_id": conversation_id,
+                "intent": "FOCUS_EXIT",
+                "reply": reply_text,
+                "text": reply_text,
+                "spoken_summary": spoken_summary,
+                "mode": "deterministic_direct",
+                "model": "deterministic-router",
+                "fallback_used": False,
+                "focus_status": res,
+                "tool_traces": [{"tool": "exit_focus_trade", "status": "OK" if res.get("ok") else "ERROR", "latency_ms": 1.0, "summary": reply_text}],
+                "cards": [],
+                "pending_action": None,
+                "sources": ["scalp_focus"],
+                "as_of": ts_now,
+                "timestamp_ist": ts_now,
+            }
+
         all_results: list[dict[str, Any]] = []
         tool_traces: list[dict[str, Any]] = []
         cards: list[dict[str, Any]] = []
@@ -439,6 +565,14 @@ class MaahiOrchestratorAgent:
                     })
                     if isinstance(r.get("card"), dict):
                         cards.append(r["card"])
+                    if r.get("tool") == "scan_scalping_opportunities" and r.get("ok"):
+                        act_rows = [row for row in (r.get("opportunities") or []) if str(row.get("verdict") or "") == "ACTIONABLE"]
+                        if act_rows:
+                            self._last_alert_opportunities = act_rows
+                            try:
+                                self.memory.set_preference("last_scalp_alert", act_rows[0])
+                            except Exception:
+                                pass
 
             if control_calls:
                 cc = control_calls[0]
@@ -626,9 +760,165 @@ class MaahiOrchestratorAgent:
             "timestamp_ist": datetime.now(IST).isoformat(),
         }
 
-    def build_scalp_alert(self) -> dict[str, Any]:
-        """Lightweight, zero-LLM deterministic alert check for proactive voice alarm (< 50ms)."""
+    def _latest_alert_candidate(self, *, symbol: str | None = None) -> dict[str, Any] | None:
+        sym_u = str(symbol).strip().upper() if symbol else None
+        if self._last_alert_opportunities:
+            if sym_u:
+                hit = next((o for o in self._last_alert_opportunities if str(o.get("symbol") or "").upper() == sym_u), None)
+                if hit:
+                    return hit
+            else:
+                return self._last_alert_opportunities[0]
+        try:
+            saved = self.memory.get_preferences().get("last_scalp_alert")
+            if isinstance(saved, dict):
+                if not sym_u or str(saved.get("symbol") or "").upper() == sym_u:
+                    return saved
+        except Exception:
+            pass
+        return None
+
+    def lock_focus_trade(
+        self,
+        *,
+        symbol: str,
+        side: str,
+        entry_price: float,
+        hard_sl: float | None = None,
+        target_price: float | None = None,
+        qty: int = 1,
+    ) -> dict[str, Any]:
         now_ist = self.tools._now_ist_provider().astimezone(IST)
+        res = self.focus.lock_active_trade(
+            symbol=symbol,
+            side=side,
+            entry_price=entry_price,
+            hard_sl=hard_sl,
+            target_price=target_price,
+            qty=qty,
+            now_ist=now_ist,
+        )
+        self.memory.log_tool_trace(
+            tool_name="lock_focus_trade",
+            args={"symbol": symbol, "side": side, "entry_price": entry_price, "hard_sl": hard_sl, "target_price": target_price, "qty": qty},
+            status="OK" if res.get("ok") else "ERROR",
+            latency_ms=1.0,
+            summary=f"Focus locked on {symbol} {side} @ {entry_price}" if res.get("ok") else str(res.get("error")),
+            confirmed=True,
+            actor="owner",
+        )
+        return res
+
+    def move_focus_sl_breakeven(self) -> dict[str, Any]:
+        now_ist = self.tools._now_ist_provider().astimezone(IST)
+        res = self.focus.move_sl_to_breakeven(now_ist=now_ist)
+        self.memory.log_tool_trace(
+            tool_name="move_focus_sl_breakeven",
+            args={},
+            status="OK" if res.get("ok") else "ERROR",
+            latency_ms=1.0,
+            summary="Moved active scalp SL to breakeven" if res.get("ok") else str(res.get("error")),
+            confirmed=True,
+            actor="owner",
+        )
+        return res
+
+    def exit_focus_trade(self, *, exit_price: float | None = None, reason: str = "MANUAL_EXIT") -> dict[str, Any]:
+        now_ist = self.tools._now_ist_provider().astimezone(IST)
+        if exit_price is None:
+            active = self.focus.get_active_trade()
+            if active:
+                try:
+                    msnap = self.tools._get_micro_registry().get_snapshot(active["symbol"])
+                    ltp = float((msnap.get("metrics") or {}).get("ltp") or 0.0)
+                    if ltp > 0:
+                        exit_price = ltp
+                except Exception:
+                    pass
+        res = self.focus.release_active_trade(exit_price=exit_price, reason=reason, now_ist=now_ist)
+        self.memory.log_tool_trace(
+            tool_name="exit_focus_trade",
+            args={"exit_price": exit_price, "reason": reason},
+            status="OK" if res.get("ok") else "ERROR",
+            latency_ms=1.0,
+            summary=f"Exited focus trade ({reason})" if res.get("ok") else str(res.get("error")),
+            confirmed=True,
+            actor="owner",
+        )
+        return res
+
+    def build_scalp_alert(self) -> dict[str, Any]:
+        """Lightweight, zero-LLM deterministic alert check (< 50ms): FOCUS_MODE / DAILY_CAP_REACHED / SNIPER_SCAN."""
+        now_ist = self.tools._now_ist_provider().astimezone(IST)
+        focus_status = self.focus.get_daily_status(now_ist)
+
+        # 1) FOCUS_MODE: STOP scanning other symbols; monitor ONLY the locked active trade.
+        if focus_status["active_trade"] is not None:
+            active = focus_status["active_trade"]
+            live_ltp: float | None = None
+            live_ofi: float | None = None
+            live_vwap: float | None = None
+            try:
+                msnap = self.tools._get_micro_registry().get_snapshot(active["symbol"])
+                m = msnap.get("metrics") or {}
+                raw_ltp = float(m.get("ltp") or 0.0)
+                if raw_ltp > 0:
+                    live_ltp = raw_ltp
+                raw_ofi = m.get("ofi_l1_l5")
+                if raw_ofi is None:
+                    raw_ofi = m.get("candle_delta")
+                if raw_ofi is not None:
+                    live_ofi = float(raw_ofi)
+                raw_vwap = float(m.get("vwap") or 0.0)
+                if raw_vwap > 0:
+                    live_vwap = raw_vwap
+            except Exception:
+                pass
+            eval_trade = self.focus.evaluate_active_trade_tick(
+                live_ltp=live_ltp,
+                live_ofi=live_ofi,
+                live_vwap=live_vwap,
+                now_ist=now_ist,
+            )
+            raw_focus_spoken = (eval_trade or {}).get("focus_spoken_alert") or ""
+            focus_spoken = _clean_spoken_text(raw_focus_spoken, max_chars=220) if raw_focus_spoken else ""
+            if eval_trade is not None:
+                eval_trade["focus_spoken_alert"] = focus_spoken
+            return {
+                "mode": "FOCUS_MODE",
+                "has_opportunity": False,
+                "actionable_count": 0,
+                "alert_id": "",
+                "opportunities": [],
+                "spoken_alert": "",
+                "active_trade": eval_trade,
+                "focus_spoken_alert": focus_spoken,
+                "scalps_taken_today": focus_status["scalps_taken_today"],
+                "max_scalps_per_day": focus_status["max_scalps_per_day"],
+                "sniper_cap_reached": focus_status["sniper_cap_reached"],
+                "strategy_v2_certified": False,
+                "timestamp_ist": now_ist.isoformat(),
+            }
+
+        # 2) DAILY_CAP_REACHED: Sniper quota exhausted for the day; suppress all new alerts.
+        if focus_status["sniper_cap_reached"]:
+            return {
+                "mode": "DAILY_CAP_REACHED",
+                "has_opportunity": False,
+                "actionable_count": 0,
+                "alert_id": "",
+                "opportunities": [],
+                "spoken_alert": "",
+                "active_trade": None,
+                "focus_spoken_alert": "",
+                "scalps_taken_today": focus_status["scalps_taken_today"],
+                "max_scalps_per_day": focus_status["max_scalps_per_day"],
+                "sniper_cap_reached": True,
+                "strategy_v2_certified": False,
+                "timestamp_ist": now_ist.isoformat(),
+            }
+
+        # 3) SNIPER_SCAN: Normal fail-closed in-memory scan.
         scan = self.tools.execute(
             "scan_scalping_opportunities",
             {"top_k": 5, "fast_in_memory_only": True},
@@ -639,14 +929,26 @@ class MaahiOrchestratorAgent:
 
         if not actionable:
             return {
+                "mode": "SNIPER_SCAN",
                 "has_opportunity": False,
                 "actionable_count": 0,
                 "alert_id": "",
                 "opportunities": [],
                 "spoken_alert": "",
+                "active_trade": None,
+                "focus_spoken_alert": "",
+                "scalps_taken_today": focus_status["scalps_taken_today"],
+                "max_scalps_per_day": focus_status["max_scalps_per_day"],
+                "sniper_cap_reached": False,
                 "strategy_v2_certified": certified,
                 "timestamp_ist": now_ist.isoformat(),
             }
+
+        self._last_alert_opportunities = actionable
+        try:
+            self.memory.set_preference("last_scalp_alert", actionable[0])
+        except Exception:
+            pass
 
         # Deterministic alert_id = hash of sorted (symbol, side) + 5-min IST bucket
         bucket = int(now_ist.timestamp() // 300)
@@ -669,11 +971,17 @@ class MaahiOrchestratorAgent:
             )
         spoken_alert = _clean_spoken_text(raw_alert, max_chars=220)
         return {
+            "mode": "SNIPER_SCAN",
             "has_opportunity": True,
             "actionable_count": len(actionable),
             "alert_id": alert_id,
             "opportunities": actionable,
             "spoken_alert": spoken_alert,
+            "active_trade": None,
+            "focus_spoken_alert": "",
+            "scalps_taken_today": focus_status["scalps_taken_today"],
+            "max_scalps_per_day": focus_status["max_scalps_per_day"],
+            "sniper_cap_reached": False,
             "strategy_v2_certified": certified,
             "timestamp_ist": now_ist.isoformat(),
         }
@@ -738,6 +1046,7 @@ class MaahiOrchestratorAgent:
                 "pending_count": int(vq.get("pending_count", 0)),
                 "queue_paused": bool(vq.get("queue_paused", False)),
             },
+            "focus": self.focus.get_daily_status(self.tools._now_ist_provider().astimezone(IST)),
             "artifacts": {
                 "phase4_v2": p4,
                 "phase2_health": p2,

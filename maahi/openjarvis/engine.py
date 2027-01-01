@@ -24,6 +24,8 @@ _DIRECT_DISPATCH_INTENTS = frozenset({
     "QUEUE_CONTROL",
     "SCALP_HOLD",
     "SCALP_EXIT",
+    "FOCUS_TAKE",
+    "FOCUS_EXIT",
     "ARENA_APPROVE",
     "ARENA_ROLLBACK",
     "GREETING",
@@ -125,6 +127,50 @@ def plan_deterministic(query: str) -> ToolPlan:
                 "Maahi OpenJarvis Command Center ready (PAPER MODE, Live Broker LOCKED, Holdout SEALED). "
                 "Try `/scalp`, `/brief`, `/arena`, `/queue`, `/health`, `/risk`, or `/symbol RELIANCE`."
             ),
+        )
+
+    # 2b. Active Trade Focus Mode intents (checked before generic control intents)
+    if (
+        low in {"taken", "took it", "i took it", "i took this scalp", "took this scalp", "took the scalp", "i took the scalp"}
+        or re.search(r"\b(?:i\s+)?took\b", low)
+    ):
+        sym_m = re.search(r"\btook\s+(?:this\s+scalp\s+in\s+|the\s+|a\s+)?([A-Za-z][A-Za-z0-9&\-]{1,14})\b", raw, re.I)
+        cand_sym = None
+        if sym_m:
+            w = sym_m.group(1).upper()
+            if w not in {"THIS", "THAT", "THE", "SCALP", "TRADE", "IT", "BUY", "SHORT", "SELL", "LONG"}:
+                cand_sym = w
+        if cand_sym is None:
+            cand_sym = _extract_symbol(raw)
+        side_val = None
+        if re.search(r"\b(?:short|sell)\b", low):
+            side_val = "SHORT"
+        elif re.search(r"\b(?:buy|long)\b", low):
+            side_val = "BUY"
+        px_m = re.search(r"(?:at|@|price|entry)\s*₹?\s*(\d+(?:\.\d+)?)", raw, re.I)
+        entry_val = float(px_m.group(1)) if px_m else None
+        return ToolPlan(
+            "FOCUS_TAKE",
+            [],
+            "deterministic_direct",
+            "deterministic-router",
+            False,
+            direct_reply=json.dumps({"symbol": cand_sym, "side": side_val, "entry_price": entry_val}),
+        )
+
+    if (
+        low in {"i exited", "exited", "closed the scalp", "exit focus", "release focus", "closed trade", "i closed", "done with scalp"}
+        or any(k in low for k in ("i exited", "closed the scalp", "exit focus", "release focus", "exited the scalp", "exited the trade"))
+    ):
+        px_m = re.search(r"(?:at|@|price|exit)\s*₹?\s*(\d+(?:\.\d+)?)", raw, re.I)
+        exit_val = float(px_m.group(1)) if px_m else None
+        return ToolPlan(
+            "FOCUS_EXIT",
+            [],
+            "deterministic_direct",
+            "deterministic-router",
+            False,
+            direct_reply=json.dumps({"exit_price": exit_val}),
         )
 
     # 3. Confirmation-gated control intents (ALWAYS checked before read intents)

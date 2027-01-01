@@ -654,3 +654,224 @@ def test_scalp_alert_endpoint_zero_false_alarms_and_ui_hooks(tmp_path: Path) -> 
         assert needle in html, f"Missing UI hook: {needle}"
 
 
+def test_scalping_predictor_live_scoring_and_trade_levels(tmp_path: Path) -> None:
+    from maahi.openjarvis.tools import _get_navia_statutory_rt_cost_bps
+
+    valid_ist = datetime(2026, 12, 30, 10, 15, 0, tzinfo=IST)
+    valid_ms = int(valid_ist.timestamp() * 1000)
+
+    # Raw live snapshot with NO pre-baked signal, meta_prob, or net_expectancy_bps
+    raw_snap = _make_live_micro_snap(
+        "RELIANCE",
+        ts_ms=valid_ms - 2_000,
+        ltp=1220.0,
+        spread=0.2,
+        depth_levels=5,
+        signal=None,
+        meta_prob=None,
+        net_exp_bps=None,
+    )
+
+    # 1) High-conviction mocked ScalpingPredictor -> BUY, real meta_prob/EV, SL/TP/RR levels
+    calls: list[dict[str, object]] = []
+
+    class _FakeHighPredictor:
+        def predict_from_features(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(side="BUY", meta_prob=0.72)
+
+    (tmp_path / "hi").mkdir(parents=True, exist_ok=True)
+    agent, _a, _q, _m = _make_test_agent(tmp_path / "hi", with_lob=False)
+    agent.tools._now_ist_provider = lambda: valid_ist
+    agent.tools._microstructure_registry_provider = lambda: _FakeMicroRegistry({"RELIANCE": raw_snap})
+    agent.tools._scalping_predictor_provider = lambda: _FakeHighPredictor()
+
+    res = agent.tools.execute("scan_scalping_opportunities", {"top_k": 5})
+    assert len(calls) == 1
+    assert res["actionable_count"] == 1
+    row = res["opportunities"][0]
+    assert row["signal"] == "BUY"
+    assert row["meta_prob"] == pytest.approx(0.72, abs=1e-3)
+    expected_rt = _get_navia_statutory_rt_cost_bps() + row["spread_bps"]
+    expected_ev = round(0.72 * 45.0 - 0.28 * 30.0 - expected_rt, 2)
+    assert row["net_expectancy_bps"] == pytest.approx(expected_ev, abs=0.05)
+    assert row["net_expectancy_bps"] > 0.0
+    assert row["verdict"] == "ACTIONABLE"
+    assert row["entry_price"] == pytest.approx(1220.0, abs=0.01)
+    assert row["hard_sl"] < row["entry_price"] < row["target_price"]
+    assert row["rr_ratio"] == 1.5
+    assert "ADVISORY_ONLY" in (res["advisory_warning"] or "")
+
+    # 2) Low-conviction predictor -> non-zero real meta_prob & negative EV, stays WAIT
+    class _FakeLowPredictor:
+        def predict_from_features(self, **kwargs):
+            return SimpleNamespace(side="NO_TRADE", meta_prob=0.35)
+
+    (tmp_path / "lo").mkdir(parents=True, exist_ok=True)
+    agent_lo, _a2, _q2, _m2 = _make_test_agent(tmp_path / "lo", with_lob=False)
+    agent_lo.tools._now_ist_provider = lambda: valid_ist
+    agent_lo.tools._microstructure_registry_provider = lambda: _FakeMicroRegistry({"RELIANCE": raw_snap})
+    agent_lo.tools._scalping_predictor_provider = lambda: _FakeLowPredictor()
+    res_lo = agent_lo.tools.execute("scan_scalping_opportunities", {"top_k": 5})
+    assert res_lo["actionable_count"] == 0
+    row_lo = res_lo["opportunities"][0]
+    assert row_lo["meta_prob"] == pytest.approx(0.35, abs=1e-3)
+    assert row_lo["net_expectancy_bps"] < 0.0
+    assert row_lo["verdict"] == "WAIT"
+
+
+def test_focus_mode_suppresses_other_alerts_and_fires_milestones(tmp_path: Path) -> None:
+    from urllib.error import HTTPError
+
+    agent, _a, _q, _m = _make_test_agent(tmp_path, with_lob=False)
+    cur_ist = [datetime(2026, 12, 30, 10, 0, 0, tzinfo=IST)]
+    agent.tools._now_ist_provider = lambda: cur_ist[0]
+
+    def _set_ticks(rel_ltp: float, rel_ofi: float = 100.0, rel_vwap: float = 1218.0, tcs_signal: str = "BUY") -> None:
+        ms = int(cur_ist[0].timestamp() * 1000)
+        rel_snap = _make_live_micro_snap("RELIANCE", ts_ms=ms - 1_000, ltp=rel_ltp, spread=0.2, signal="BUY")
+        rel_snap["metrics"]["candle_delta"] = rel_ofi  # type: ignore[index]
+        rel_snap["metrics"]["vwap"] = rel_vwap  # type: ignore[index]
+        tcs_snap = _make_live_micro_snap("TCS", ts_ms=ms - 1_000, ltp=3800.0, spread=0.4, signal=tcs_signal)
+        agent.tools._microstructure_registry_provider = lambda: _FakeMicroRegistry({"RELIANCE": rel_snap, "TCS": tcs_snap})
+
+    _set_ticks(1220.0)
+    srv = create_desktop_server(
+        desktop_app=DesktopApplication(),
+        host="127.0.0.1",
+        port=0,
+        snapshot_path=tmp_path / "operator_snapshot.json",
+    )
+    srv.RequestHandlerClass.maahi_agent = agent
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        port = srv.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+
+        def _get(path: str) -> dict:
+            with urlopen(base + path, timeout=5) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        def _post(path: str, body: dict) -> tuple[int, dict]:
+            req = Request(
+                base + path,
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except HTTPError as exc:
+                return exc.code, json.loads(exc.read().decode("utf-8"))
+
+        # Initial scan sees opportunities
+        a0 = _get("/api/maahi/scalp_alert")
+        assert a0["mode"] == "SNIPER_SCAN"
+        assert a0["has_opportunity"] is True
+        assert a0["scalps_taken_today"] == 0 and a0["max_scalps_per_day"] == 2
+
+        # 1) Lock RELIANCE via POST /api/maahi/focus/take -> suppresses TCS & all scans
+        code, lock_res = _post(
+            "/api/maahi/focus/take",
+            {"symbol": "RELIANCE", "side": "BUY", "entry_price": 1220.0, "hard_sl": 1216.0, "target_price": 1226.0},
+        )
+        assert code == 200 and lock_res["ok"] is True
+        assert lock_res["mode"] == "FOCUS_MODE"
+        assert lock_res["scalps_taken_today"] == 1
+
+        # Move to +25 bps (1223.05) -> MOVE_SL_BREAKEVEN fires & moves trailing_sl to 1220.0
+        _set_ticks(1223.05, rel_ofi=120.0, rel_vwap=1219.0)
+        a_be = _get("/api/maahi/scalp_alert")
+        assert a_be["mode"] == "FOCUS_MODE"
+        assert a_be["has_opportunity"] is False
+        assert a_be["opportunities"] == []
+        assert a_be["spoken_alert"] == ""
+        assert a_be["active_trade"]["suggested_action"] == "MOVE_SL_BREAKEVEN"
+        assert a_be["active_trade"]["trailing_sl"] == pytest.approx(1220.0, abs=0.01)
+        assert "breakeven" in a_be["focus_spoken_alert"].lower()
+
+        # Next tick at same LTP -> HOLD (no repeated BE spam)
+        a_hold = _get("/api/maahi/scalp_alert")
+        assert a_hold["active_trade"]["suggested_action"] == "HOLD"
+        assert a_hold["focus_spoken_alert"] == ""
+
+        # Opposing OFI + below VWAP -> OFI_REVERSAL_WARNING
+        _set_ticks(1220.5, rel_ofi=-120.0, rel_vwap=1222.0)
+        a_ofi = _get("/api/maahi/scalp_alert")
+        assert a_ofi["active_trade"]["suggested_action"] == "OFI_REVERSAL_WARNING"
+        assert "order flow" in a_ofi["focus_spoken_alert"].lower()
+
+        # Target hit (1226.2 >= 1226.0) -> EXIT_TARGET_HIT urgent voice alert
+        _set_ticks(1226.2, rel_ofi=80.0, rel_vwap=1221.0)
+        a_tgt = _get("/api/maahi/scalp_alert")
+        assert a_tgt["active_trade"]["suggested_action"] == "EXIT_TARGET_HIT"
+        assert "target hit" in a_tgt["focus_spoken_alert"].lower()
+
+        # Exit trade 1 via POST /api/maahi/focus/exit
+        code_ex, ex1 = _post("/api/maahi/focus/exit", {"exit_price": 1226.2, "reason": "TARGET_HIT"})
+        assert code_ex == 200 and ex1["ok"] is True
+        assert ex1["mode"] == "SNIPER_SCAN"
+        assert ex1["closed_trade"]["realized_pnl_bps"] > 45.0
+
+        # 2) Lock trade 2 via natural-language chat ("I took RELIANCE BUY at 1220")
+        _set_ticks(1220.0)
+        code_c, chat_take = _post("/api/maahi/chat", {"message": "I took RELIANCE BUY at 1220", "offline": True})
+        assert code_c == 200
+        assert "Focus locked on RELIANCE BUY" in chat_take["reply"]
+        assert "All other scalp alerts muted" in chat_take["reply"]
+
+        # SL hit (1216.0 <= hard_sl) -> EXIT_SL_HIT
+        _set_ticks(1215.5)
+        a_sl = _get("/api/maahi/scalp_alert")
+        assert a_sl["mode"] == "FOCUS_MODE"
+        assert a_sl["active_trade"]["suggested_action"] == "EXIT_SL_HIT"
+        assert "stop loss hit" in a_sl["focus_spoken_alert"].lower()
+
+        # Exit trade 2 via chat ("I exited") -> DAILY_CAP_REACHED (2/2)
+        code_ce, chat_ex = _post("/api/maahi/chat", {"message": "I exited", "offline": True})
+        assert code_ce == 200
+        assert "sniper cap" in chat_ex["reply"].lower()
+
+        # 3) Cap reached blocks a 3rd alert AND blocks a 3rd lock for the same IST day
+        _set_ticks(1220.0)
+        a_cap = _get("/api/maahi/scalp_alert")
+        assert a_cap["mode"] == "DAILY_CAP_REACHED"
+        assert a_cap["has_opportunity"] is False
+        assert a_cap["sniper_cap_reached"] is True
+        assert a_cap["scalps_taken_today"] == 2
+
+        code_3, lock_3 = _post(
+            "/api/maahi/focus/take",
+            {"symbol": "TCS", "side": "BUY", "entry_price": 3800.0},
+        )
+        assert code_3 == 409 and lock_3["ok"] is False
+        assert lock_3["sniper_cap_reached"] is True
+
+        # Next IST trading date resets sniper cap automatically
+        cur_ist[0] = datetime(2026, 12, 31, 10, 0, 0, tzinfo=IST)
+        _set_ticks(1220.0)
+        a_next = _get("/api/maahi/scalp_alert")
+        assert a_next["mode"] == "SNIPER_SCAN"
+        assert a_next["scalps_taken_today"] == 0
+        assert a_next["sniper_cap_reached"] is False
+    finally:
+        srv.RequestHandlerClass.maahi_agent = None
+        srv.shutdown()
+        srv.server_close()
+
+    html = Path("desktop/index.html").read_text(encoding="utf-8")
+    for marker in (
+        "ACTIVE SCALP FOCUS PANEL",
+        "I Took This Scalp",
+        "Move SL to Breakeven",
+        "I Exited (Release Focus)",
+        "SNIPER:",
+        "/api/maahi/focus/take",
+        "/api/maahi/focus/breakeven",
+        "/api/maahi/focus/exit",
+    ):
+        assert marker in html, f"Missing Focus HUD UI marker: {marker}"
+
+

@@ -1613,6 +1613,16 @@ main.quant-monitor-active > .view.active{display:flex;flex-direction:column;heig
 .oj-scalp-banner.test{border-color:#38bdf8;background:linear-gradient(135deg,rgba(12,74,110,0.96),rgba(120,53,15,0.92))}
 .oj-scalp-ack{padding:9px 16px;border-radius:8px;border:1px solid #fecaca;background:#b91c1c;color:#fff;font-size:12px;font-weight:800;letter-spacing:0.04em;cursor:pointer}
 .oj-scalp-ack:hover{background:#dc2626}
+.oj-scalp-take{padding:9px 15px;border-radius:8px;border:1px solid #6ee7b7;background:#047857;color:#ecfdf5;font-size:12px;font-weight:800;letter-spacing:0.03em;cursor:pointer}
+.oj-scalp-take:hover{background:#059669}
+.oj-scalp-take.sm{padding:4px 9px;font-size:10.5px;border-radius:6px}
+.oj-focus-panel{position:sticky;top:8px;z-index:35;padding:12px 14px;border-radius:10px;border:2px solid #10b981;background:linear-gradient(135deg,rgba(6,78,59,0.96),rgba(15,23,42,0.96));color:#ecfdf5;display:flex;flex-direction:column;gap:9px;box-shadow:0 0 24px rgba(16,185,129,0.28)}
+.oj-focus-panel.warn{border-color:#f59e0b;background:linear-gradient(135deg,rgba(120,53,15,0.95),rgba(15,23,42,0.96))}
+.oj-focus-panel.urgent{border-color:#ef4444;background:linear-gradient(135deg,rgba(127,29,29,0.96),rgba(15,23,42,0.96));animation:ojAlarmPulse 1.0s ease-in-out infinite}
+.oj-focus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:7px}
+.oj-focus-cell{padding:6px 8px;border-radius:7px;background:rgba(2,6,23,0.65);border:1px solid rgba(148,163,184,0.2)}
+.oj-focus-l{font-size:9.5px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em}
+.oj-focus-v{font-size:13px;font-weight:800;color:#f8fafc;margin-top:2px;font-variant-numeric:tabular-nums}
 .oj-quickbar{display:flex;flex-wrap:wrap;gap:6px}
 .oj-qbtn{padding:6px 10px;border-radius:7px;border:1px solid #1e3352;background:#0c1527;color:#bae6fd;font-size:11px;font-weight:600;cursor:pointer;transition:all 0.15s ease}
 .oj-qbtn:hover{border-color:#38bdf8;background:rgba(56,189,248,0.14);color:#e0f2fe}
@@ -8535,22 +8545,6 @@ function renderPrediction(v){
   card("SHORT_SUCCESS", shortStr) +
   card("NO_EDGE", noEdgeStr) +
   card("Model", v.model_version || prov.model_version || "— (Unavailable)") +
-  card("Feature Ver", v.feature_version || prov.feature_version || "— (Unavailable)") +
-  card("Calibration", v.calibration_version || prov.calibration_version || "— (Unavailable)") +
-  card("Horizon", v.horizon || prov.horizon || "5m") +
-  '</div>';
-
- const reason = prov.class_selection_reason || prov.reason || (v.predicted_class === "NO_EDGE" ? "Standby neutral prior / No directional edge detected" : "Directional setup confirmed");
-
- const provTable = '<div class="card" style="margin-top:14px;">' +
-  '<div class="section-title"><h2>Inference Provenance & Model Lineage Verification</h2>' +
-  '<span class="badge ' + (isTraceable ? 'badge-ok' : (isPartial ? 'badge-warn' : 'badge-bad')) + '">' +
-  (isTraceable ? 'TRACEABILITY: VERIFIED' : (isPartial ? 'TRACEABILITY: PARTIAL' : 'TRACEABILITY: UNVERIFIED')) +
-  '</span></div>' +
-  '<table class="table">' +
-  '<thead><tr><th>Provenance Dimension</th><th>Observed Value</th><th>Contract State</th></tr></thead>' +
-  '<tbody>' +
-  '<tr><td><b>Model Identity</b></td><td>' + esc(prov.model_version || v.model_version || "UNAVAILABLE") + '</td><td>' + (prov.model_version || v.model_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-bad">MISSING</span>') + '</td></tr>' +
   '<tr><td><b>Feature Version</b></td><td>' + esc(prov.feature_version || v.feature_version || "UNAVAILABLE") + '</td><td>' + (prov.feature_version || v.feature_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-warn">UNAVAILABLE</span>') + '</td></tr>' +
   '<tr><td><b>Calibration Version</b></td><td>' + esc(prov.calibration_version || v.calibration_version || "UNAVAILABLE") + '</td><td>' + (prov.calibration_version || v.calibration_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-warn">UNAVAILABLE</span>') + '</td></tr>' +
   '<tr><td><b>Analysis Version</b></td><td>' + esc(prov.analysis_version || v.analysis_version || "UNAVAILABLE") + '</td><td>' + (prov.analysis_version || v.analysis_version ? '<span class="badge badge-ok">ATTACHED</span>' : '<span class="badge badge-muted">UNSPECIFIED</span>') + '</td></tr>' +
@@ -10036,6 +10030,15 @@ const maahiHudState = {
  scalpAlarmRepeats: 0,
  scalpWatchTimer: null,
  acknowledgedAlertIds: {},
+ focusMode: "SNIPER_SCAN",
+ activeFocusTrade: null,
+ scalpsTakenToday: 0,
+ maxScalpsPerDay: 2,
+ sniperCapReached: false,
+ spokenFocusEventIds: {},
+ focusUrgentTimer: null,
+ focusUrgentRepeats: 0,
+ focusUrgentEventId: "",
  audioUnlocked: false,
  autoFixDisabled: false,
  reportTab: "artifacts",
@@ -10091,20 +10094,27 @@ function renderMaahiInlineCardHtml(card) {
       const sp = r.spread_bps != null ? (Number(r.spread_bps).toFixed(1) + "bps") : (r.spread_pct != null ? (Number(r.spread_pct * 100).toFixed(1) + "bps") : "n/a");
       const vrd = String(r.verdict_detail || r.verdict || "WAIT");
       const vCls = vrd.startsWith("ACTIONABLE") ? "ok" : (vrd.startsWith("BLOCKED") ? "bad" : "warn");
+      const mpTxt = r.meta_prob != null ? (Number(r.meta_prob) * 100).toFixed(1) + "%" : "n/a";
+      const evTxt = r.net_expectancy_bps != null ? ((r.net_expectancy_bps >= 0 ? "+" : "") + Number(r.net_expectancy_bps).toFixed(1) + "bps") : "n/a";
+      const lvlTxt = (r.hard_sl != null && r.target_price != null) ? ("SL ₹" + Number(r.hard_sl).toFixed(2) + " • T ₹" + Number(r.target_price).toFixed(2)) : "";
+      const takeBtn = vrd.startsWith("ACTIONABLE")
+       ? ' <button type="button" class="oj-scalp-take sm" onclick="takeScalpSetup(\'' + esc(r.symbol) + '\',\'' + esc(r.signal || "BUY") + '\',' + Number(r.entry_price || r.ltp || 0) + ',' + Number(r.hard_sl || 0) + ',' + Number(r.target_price || 0) + ')">✅ I Took This Scalp</button>'
+       : '';
       return '<tr>' +
-       '<td><b>' + esc(r.symbol) + '</b></td>' +
+       '<td><b>' + esc(r.symbol) + '</b>' + (lvlTxt ? '<div style="font-size:9.5px;color:#94a3b8;">' + esc(lvlTxt) + '</div>' : '') + '</td>' +
        '<td>₹' + esc(r.ltp != null ? Number(r.ltp).toFixed(2) : "n/a") + '</td>' +
        '<td>' + esc(r.ofi_l1_l5 != null ? r.ofi_l1_l5 : "n/a") + '</td>' +
        '<td>' + esc(vw) + '</td>' +
        '<td>' + esc(sp) + '</td>' +
-       '<td><span class="oj-pill ' + vCls + '">' + esc(vrd) + '</span></td>' +
+       '<td>' + esc(mpTxt) + ' / ' + esc(evTxt) + '</td>' +
+       '<td><span class="oj-pill ' + vCls + '">' + esc(vrd) + '</span>' + takeBtn + '</td>' +
       '</tr>';
      }).join("")
-   : '<tr><td colspan="6" class="muted">No scalping rows available.</td></tr>';
+   : '<tr><td colspan="7" class="muted">No scalping rows available.</td></tr>';
   return '<div class="oj-card">' +
    '<div class="oj-card-h"><span>' + esc(card.title || "Scalping Opportunities") + '</span><span class="oj-pill ' + fCls + '">' + esc(f) + '</span></div>' +
    advHtml +
-   '<div class="oj-table-wrap"><table class="oj-table"><thead><tr><th>Symbol</th><th>LTP</th><th>OFI</th><th>VWAP Δ</th><th>Spread</th><th>Verdict</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>' +
+   '<div class="oj-table-wrap"><table class="oj-table"><thead><tr><th>Symbol</th><th>LTP</th><th>OFI</th><th>VWAP Δ</th><th>Spread</th><th>Meta / EV</th><th>Verdict</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>' +
    '<div style="font-size:10px;color:#64748b;margin-top:5px;">actionable: ' + esc(card.actionable_count != null ? card.actionable_count : 0) + ' • source: ' + esc(card.data_source || "n/a") + ' • as_of: ' + esc(String(card.as_of_ist || "").replace("T", " ").slice(0, 19)) + '</div>' +
   '</div>';
  }
@@ -10355,10 +10365,14 @@ function renderMaahiChat(v) {
  const q = st.queue || {};
  const traces = Array.isArray(st.recent_tool_traces) ? st.recent_tool_traces.slice(0, 10) : [];
 
+ const fInfo = st.focus || {};
+ const sniperTaken = maahiHudState.scalpsTakenToday != null ? maahiHudState.scalpsTakenToday : (fInfo.scalps_taken_today || 0);
+ const sniperMax = maahiHudState.maxScalpsPerDay || fInfo.max_scalps_per_day || 2;
+ const sniperCls = maahiHudState.focusMode === "FOCUS_MODE" ? "ok" : ((maahiHudState.sniperCapReached || sniperTaken >= sniperMax) ? "warn" : "cyan");
  const obsBadge = st.observation_active ? "LIVE" : "CLOSED";
  const obsCls = st.observation_active ? "ok" : "warn";
  const engLabel = "ENGINE: OPENJARVIS (" + (eng.mode || "OFFLINE") + ")";
- const orbCls = "oj-orb " + (maahiHudState.activeScalpAlert ? "alert" : (maahiHudState.avatarState === "think" ? "thinking" : (maahiHudState.avatarState === "alert" ? "error" : (maahiHudState.speaking ? "speaking" : "idle"))));
+ const orbCls = "oj-orb " + ((maahiHudState.activeScalpAlert || maahiHudState.focusUrgentTimer) ? "alert" : (maahiHudState.avatarState === "think" ? "thinking" : (maahiHudState.avatarState === "alert" ? "error" : (maahiHudState.speaking ? "speaking" : "idle"))));
  const alarmBannerHtml = renderMaahiScalpBannerHtml();
 
  return '<div class="oj-hud">' +
@@ -10376,6 +10390,7 @@ function renderMaahiChat(v) {
     '<span class="oj-pill ok">LIVE BROKER: LOCKED</span>' +
     '<span class="oj-pill cyan">HOLDOUT: ' + esc(sf.holdout_status || "SEALED") + '</span>' +
     '<span class="oj-pill cyan">' + esc(engLabel) + '</span>' +
+    '<span class="oj-pill ' + sniperCls + '">SNIPER: ' + esc(sniperTaken) + '/' + esc(sniperMax) + '</span>' +
     '<span class="oj-pill ' + obsCls + '">OBS FEED: ' + obsBadge + '</span>' +
     '<span class="oj-pill cyan">ARENA: 1 CHAMP + ' + esc(arena.challenger_count || 0) + ' CHALL</span>' +
    '</div>' +
@@ -10619,9 +10634,49 @@ function connectMaahiSse() {
 }
 
 function renderMaahiScalpBannerHtml() {
+ // 1) Dedicated ACTIVE SCALP FOCUS PANEL replaces scan banner during FOCUS_MODE
+ if (maahiHudState.focusMode === "FOCUS_MODE" && maahiHudState.activeFocusTrade) {
+  const ft = maahiHudState.activeFocusTrade;
+  const act = String(ft.suggested_action || "HOLD");
+  const isUrgent = act === "EXIT_TARGET_HIT" || act === "EXIT_SL_HIT";
+  const isWarn = act === "MOVE_SL_BREAKEVEN" || act === "OFI_REVERSAL_WARNING" || act === "TIME_STOP_WARNING";
+  const panelCls = "oj-focus-panel" + (isUrgent ? " urgent" : (isWarn ? " warn" : ""));
+  const badgeLabel = act === "EXIT_TARGET_HIT" ? "EXIT NOW (TARGET)" : (act === "EXIT_SL_HIT" ? "EXIT NOW (SL)" : (act === "MOVE_SL_BREAKEVEN" ? "MOVE SL TO BE" : (act === "OFI_REVERSAL_WARNING" ? "OFI REVERSAL" : (act === "TIME_STOP_WARNING" ? "TIME STOP" : "HOLD"))));
+  const badgeCls = isUrgent ? "bad" : (isWarn ? "warn" : "ok");
+  const pnlBps = ft.pnl_bps != null ? ((Number(ft.pnl_bps) >= 0 ? "+" : "") + Number(ft.pnl_bps).toFixed(1) + " bps") : "n/a";
+  const pnlColor = Number(ft.pnl_bps || 0) >= 0 ? "#6ee7b7" : "#fca5a5";
+  const effSl = ft.effective_sl != null ? ft.effective_sl : (ft.trailing_sl != null ? ft.trailing_sl : ft.hard_sl);
+  const holdTxt = ft.hold_minutes != null ? (Number(ft.hold_minutes).toFixed(1) + " min") : "0.0 min";
+  return '<div class="' + panelCls + '" role="alert">' +
+   '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+     '<span style="font-size:13px;font-weight:900;letter-spacing:0.04em;">🎯 ACTIVE SCALP FOCUS PANEL</span>' +
+     '<span class="oj-pill cyan">' + esc(ft.symbol) + ' · ' + esc(ft.side) + '</span>' +
+     '<span class="oj-pill ' + badgeCls + '">' + esc(badgeLabel) + '</span>' +
+     '<span class="oj-pill warn">SNIPER ' + esc(maahiHudState.scalpsTakenToday) + '/' + esc(maahiHudState.maxScalpsPerDay) + '</span>' +
+    '</div>' +
+    '<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">' +
+     (maahiHudState.focusUrgentTimer ? '<button type="button" class="oj-btn" onclick="stopFocusUrgentLoop()">Mute Alarm</button>' : '') +
+     '<button type="button" class="oj-btn" onclick="moveFocusSlBreakeven()">🔒 Move SL to Breakeven</button>' +
+     '<button type="button" class="oj-scalp-ack" onclick="exitFocusTrade()">🏁 I Exited (Release Focus)</button>' +
+    '</div>' +
+   '</div>' +
+   '<div class="oj-focus-grid">' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Entry</div><div class="oj-focus-v">₹' + esc(ft.entry_price != null ? Number(ft.entry_price).toFixed(2) : "n/a") + '</div></div>' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Live LTP</div><div class="oj-focus-v">' + esc(ft.live_ltp != null ? ("₹" + Number(ft.live_ltp).toFixed(2)) : "waiting...") + '</div></div>' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Live P&amp;L</div><div class="oj-focus-v" style="color:' + pnlColor + ';">' + esc(pnlBps) + '</div></div>' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Hard / Trail SL</div><div class="oj-focus-v">₹' + esc(effSl != null ? Number(effSl).toFixed(2) : "n/a") + '</div></div>' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Target</div><div class="oj-focus-v">₹' + esc(ft.target_price != null ? Number(ft.target_price).toFixed(2) : "n/a") + '</div></div>' +
+    '<div class="oj-focus-cell"><div class="oj-focus-l">Hold Timer</div><div class="oj-focus-v">' + esc(holdTxt) + '</div></div>' +
+   '</div>' +
+   '<div style="font-size:10.5px;color:#cbd5e1;">All other scalp scans &amp; alarms are muted until you exit this trade.</div>' +
+  '</div>';
+ }
+
  const al = maahiHudState.activeScalpAlert;
  if (!al) return "";
  const opps = Array.isArray(al.opportunities) ? al.opportunities : [];
+ const lead = opps[0] || {};
  const isTest = !!al.isTest;
  const detail = opps.map(o => {
   const sp = o.spread_bps != null ? (Number(o.spread_bps).toFixed(1) + "bps") : "n/a";
@@ -10629,6 +10684,9 @@ function renderMaahiScalpBannerHtml() {
  }).join(" • ");
  const adv = (!isTest && al.strategy_v2_certified === false)
   ? '<div style="font-size:10px;color:#fde68a;margin-top:2px;">ADVISORY_ONLY: No strategy passed edge_gate_rules_v2 yet.</div>'
+  : '';
+ const tookBtn = (!isTest && lead.symbol)
+  ? '<button type="button" class="oj-scalp-take" onclick="takeScalpSetup(\'' + esc(lead.symbol) + '\',\'' + esc(lead.signal || "BUY") + '\',' + Number(lead.entry_price || lead.ltp || 0) + ',' + Number(lead.hard_sl || 0) + ',' + Number(lead.target_price || 0) + ')">✅ I Took This Scalp</button>'
   : '';
  return '<div class="oj-scalp-banner' + (isTest ? " test" : "") + '" role="alert">' +
   '<div style="display:flex;flex-direction:column;gap:2px;min-width:0;">' +
@@ -10639,7 +10697,10 @@ function renderMaahiScalpBannerHtml() {
    '<div style="font-size:12px;font-weight:700;color:#ecfdf5;">' + (detail || esc(al.spoken_alert || "")) + '</div>' +
    adv +
   '</div>' +
-  '<button type="button" class="oj-scalp-ack" onclick="acknowledgeScalpAlarm()">🔇 ACKNOWLEDGE / STOP ALARM</button>' +
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+   tookBtn +
+   '<button type="button" class="oj-scalp-ack" onclick="acknowledgeScalpAlarm()">🔇 ACKNOWLEDGE / STOP ALARM</button>' +
+  '</div>' +
  '</div>';
 }
 
@@ -10751,17 +10812,162 @@ function triggerTestScalpAlarm() {
  });
 }
 
+function stopFocusUrgentLoop() {
+ if (maahiHudState.focusUrgentTimer) {
+  clearInterval(maahiHudState.focusUrgentTimer);
+  maahiHudState.focusUrgentTimer = null;
+ }
+ maahiHudState.focusUrgentRepeats = 0;
+ maahiHudState.focusUrgentEventId = "";
+ if ("speechSynthesis" in window) {
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+ }
+ rerenderMaahiHudIfActive();
+}
+
+function startFocusUrgentLoop(eventId, text) {
+ if (!eventId || !text) return;
+ if (maahiHudState.focusUrgentEventId === eventId && maahiHudState.focusUrgentTimer) return;
+ stopFocusUrgentLoop();
+ maahiHudState.focusUrgentEventId = eventId;
+ maahiHudState.focusUrgentRepeats = 0;
+ const tickSpeak = function() {
+  if (maahiHudState.focusUrgentRepeats >= 12 || maahiHudState.focusMode !== "FOCUS_MODE") {
+   stopFocusUrgentLoop();
+   return;
+  }
+  maahiHudState.focusUrgentRepeats++;
+  playScalpChime();
+  speakScalpAlertOnce(text);
+ };
+ tickSpeak();
+ maahiHudState.focusUrgentTimer = setInterval(tickSpeak, 3500);
+}
+
+async function takeScalpSetup(symbol, side, entryPrice, hardSl, targetPrice) {
+ maahiHudState.audioUnlocked = true;
+ stopScalpAlarmLoop(true);
+ try {
+  const res = await fetch("/api/maahi/focus/take", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({
+    symbol: symbol,
+    side: side || "BUY",
+    entry_price: Number(entryPrice),
+    hard_sl: hardSl ? Number(hardSl) : null,
+    target_price: targetPrice ? Number(targetPrice) : null
+   })
+  });
+  const data = await res.json();
+  if (data && data.ok) {
+   maahiHudState.focusMode = "FOCUS_MODE";
+   maahiHudState.activeFocusTrade = data.active_trade;
+   maahiHudState.scalpsTakenToday = Number(data.scalps_taken_today || 0);
+   maahiHudState.maxScalpsPerDay = Number(data.max_scalps_per_day || 2);
+   maahiHudState.sniperCapReached = !!data.sniper_cap_reached;
+   speakScalpAlertOnce("Focus locked on " + symbol + " " + (side || "BUY") + ". All other scalp alerts muted.");
+   await pollScalpAlert();
+   rerenderMaahiHudIfActive();
+  } else {
+   maahiChatState.error = (data && data.error) || "Unable to lock Focus Mode.";
+   rerenderMaahiHudIfActive();
+  }
+ } catch (e) {
+  maahiChatState.error = "Focus lock failed: " + e.message;
+  rerenderMaahiHudIfActive();
+ }
+}
+
+async function moveFocusSlBreakeven() {
+ try {
+  const res = await fetch("/api/maahi/focus/breakeven", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const data = await res.json();
+  if (data && data.ok && data.active_trade) {
+   maahiHudState.activeFocusTrade = data.active_trade;
+   speakScalpAlertOnce("Stop loss moved to breakeven at rupees " + Number(data.active_trade.entry_price).toFixed(2) + ".");
+   await pollScalpAlert();
+   rerenderMaahiHudIfActive();
+  }
+ } catch (e) {}
+}
+
+async function exitFocusTrade() {
+ stopFocusUrgentLoop();
+ try {
+  const exPrice = (maahiHudState.activeFocusTrade && maahiHudState.activeFocusTrade.live_ltp) ? Number(maahiHudState.activeFocusTrade.live_ltp) : null;
+  const res = await fetch("/api/maahi/focus/exit", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ exit_price: exPrice, reason: "MANUAL_EXIT" })
+  });
+  const data = await res.json();
+  if (data && data.ok) {
+   maahiHudState.activeFocusTrade = null;
+   maahiHudState.focusMode = data.mode || (data.sniper_cap_reached ? "DAILY_CAP_REACHED" : "SNIPER_SCAN");
+   maahiHudState.scalpsTakenToday = Number(data.scalps_taken_today || 0);
+   maahiHudState.maxScalpsPerDay = Number(data.max_scalps_per_day || 2);
+   maahiHudState.sniperCapReached = !!data.sniper_cap_reached;
+   speakScalpAlertOnce(data.sniper_cap_reached ? "Focus released. Daily sniper cap reached." : "Focus released. Returning to sniper scan.");
+   rerenderMaahiHudIfActive();
+  }
+ } catch (e) {}
+}
+
 async function pollScalpAlert() {
  const now = Date.now();
  Object.keys(maahiHudState.acknowledgedAlertIds || {}).forEach(k => {
   if (maahiHudState.acknowledgedAlertIds[k] <= now) delete maahiHudState.acknowledgedAlertIds[k];
  });
- if (!maahiHudState.scalpAlarmEnabled) return;
+ if (!maahiHudState.scalpAlarmEnabled && maahiHudState.focusMode !== "FOCUS_MODE") return;
  try {
   const res = await fetch("/api/maahi/scalp_alert");
   if (!res.ok) return;
   const data = await res.json();
-  if (data && data.has_opportunity && data.alert_id) {
+  if (!data) return;
+
+  if (data.scalps_taken_today != null) maahiHudState.scalpsTakenToday = Number(data.scalps_taken_today);
+  if (data.max_scalps_per_day != null) maahiHudState.maxScalpsPerDay = Number(data.max_scalps_per_day);
+  maahiHudState.sniperCapReached = !!data.sniper_cap_reached;
+  maahiHudState.focusMode = String(data.mode || "SNIPER_SCAN");
+
+  if (data.mode === "FOCUS_MODE" && data.active_trade) {
+   if (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest) {
+    stopScalpAlarmLoop(false);
+   }
+   maahiHudState.activeFocusTrade = data.active_trade;
+   const evId = String(data.active_trade.alert_event_id || "");
+   const spoken = String(data.focus_spoken_alert || data.active_trade.focus_spoken_alert || "");
+   const act = String(data.active_trade.suggested_action || "HOLD");
+   if (spoken && evId) {
+    if (act === "EXIT_TARGET_HIT" || act === "EXIT_SL_HIT") {
+     if (!maahiHudState.spokenFocusEventIds[evId]) {
+      maahiHudState.spokenFocusEventIds[evId] = true;
+      startFocusUrgentLoop(evId, spoken);
+     }
+    } else if (!maahiHudState.spokenFocusEventIds[evId]) {
+     maahiHudState.spokenFocusEventIds[evId] = true;
+     playScalpChime();
+     speakScalpAlertOnce(spoken);
+    }
+   }
+   rerenderMaahiHudIfActive();
+   return;
+  }
+
+  // Not in FOCUS_MODE
+  maahiHudState.activeFocusTrade = null;
+  if (maahiHudState.focusUrgentTimer) stopFocusUrgentLoop();
+
+  if (data.mode === "DAILY_CAP_REACHED") {
+   if (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest) {
+    stopScalpAlarmLoop(false);
+   }
+   rerenderMaahiHudIfActive();
+   return;
+  }
+
+  if (maahiHudState.scalpAlarmEnabled && data.has_opportunity && data.alert_id) {
    if (!maahiHudState.acknowledgedAlertIds[data.alert_id]) {
     startScalpAlarmLoop(data);
    }
@@ -10786,6 +10992,7 @@ function initMaahiHud(autoActivate) {
   });
  }
  if (!maahiHudState.scalpWatchTimer) {
+  pollScalpAlert();
   maahiHudState.scalpWatchTimer = setInterval(pollScalpAlert, 3000);
  }
  connectMaahiSse();
