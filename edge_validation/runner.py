@@ -78,6 +78,46 @@ _SHIFTED_SIGNAL_COLUMNS: tuple[str, ...] = (
     "m1_pdh_pdl_sweep_tp_bps",
 )
 
+_PLAYBOOK_SL_TP_COLS: dict[str, tuple[str, str]] = {
+    "M1_ORB_WIDE": ("m1_orb_wide_sl_bps", "m1_orb_wide_tp_bps"),
+    "M1_VWAP_MR_RANGE": ("m1_vwap_mr_sl_bps", "m1_vwap_mr_tp_bps"),
+    "M1_GAP_AND_GO": ("m1_gap_and_go_sl_bps", "m1_gap_and_go_tp_bps"),
+    "M1_PDH_PDL_SWEEP": ("m1_pdh_pdl_sweep_sl_bps", "m1_pdh_pdl_sweep_tp_bps"),
+    "PHASE4_ROUTED": ("playbook_stop_bps", "playbook_target_bps"),
+}
+
+
+def apply_playbook_target_rr_override(
+    df: pd.DataFrame,
+    *,
+    playbook_id: str | None,
+    target_reward_risk: float | None,
+) -> pd.DataFrame:
+    """Recompute the active playbook's TP bps column from SL bps * target_reward_risk.
+
+    Uses shallow column replacement (copy(deep=False)) so cached multi-million-row
+    Phase 4 DataFrames are never deep-copied or mutated in place.
+    """
+    if not playbook_id or target_reward_risk is None:
+        return df
+    rr = float(target_reward_risk)
+    if not math.isfinite(rr) or rr <= 0.0:
+        return df
+    cols = _PLAYBOOK_SL_TP_COLS.get(str(playbook_id))
+    if cols is None:
+        return df
+    sl_col, tp_col = cols
+    if sl_col not in df.columns or tp_col not in df.columns:
+        return df
+    out = df.copy(deep=False)
+    sl_vals = pd.to_numeric(df[sl_col], errors="coerce")
+    tp_dtype = df[tp_col].dtype
+    if pd.api.types.is_float_dtype(tp_dtype):
+        out[tp_col] = (sl_vals * rr).astype(tp_dtype)
+    else:
+        out[tp_col] = (sl_vals * rr).astype(np.float64)
+    return out
+
 
 def _day_clustered_bootstrap_ci(
     entry_df: pd.DataFrame,
@@ -1680,6 +1720,13 @@ def run_phase2_validation(
         eff_strategy_cfg = _StratConfig(
             strategy_id=eff_strategy_id,
             playbook_id=str(spec["playbook_id"]),
+        )
+
+    if eff_strategy_cfg is not None and eff_strategy_cfg.playbook_id and "target_reward_risk" in spec:
+        data = apply_playbook_target_rr_override(
+            data,
+            playbook_id=str(eff_strategy_cfg.playbook_id),
+            target_reward_risk=eff_rr,
         )
 
     eff_cost = cost_config or CostConfig.for_profile(hypo.cost_preset or rules_obj.cost_profile)
