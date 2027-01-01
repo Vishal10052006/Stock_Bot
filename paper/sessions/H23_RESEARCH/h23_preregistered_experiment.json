@@ -1,0 +1,143 @@
+{
+  "milestone": "H23",
+  "hypothesis_id": "H-R3_REGIME_ADAPTIVE_ASYMMETRIC_EXPOSURE",
+  "title": "Point-in-Time Regime-Adaptive Directional Gating Research",
+  "pre_registration_timestamp": "2026-10-24T22:50:00+05:30",
+  "status": "PRE_REGISTERED_FROZEN",
+  "governance_invariants": {
+    "live_broker_enabled": false,
+    "operational_mode": "OBSERVATION_ONLY",
+    "production_baseline": "RiskConfig(allow_resize=False)",
+    "permitted_partition": "P1_IN_SAMPLE_DISCOVERY",
+    "p1_date_range": {
+      "start": "2025-10-24",
+      "end": "2026-05-29",
+      "sessions": 146
+    },
+    "holdout_protection": {
+      "partition_id": "P4_PRISTINE_HOLDOUT",
+      "start": "2026-09-16",
+      "end": "2026-10-24",
+      "status": "SEALED_PRISTINE"
+    }
+  },
+  "rationale": "Empirical evidence from H18-H22 demonstrated that unconditioned entry signals in hostile macro regimes generate catastrophic friction drag and counter-trend losses (-₹50.5k in Sideways, -₹20.0k in Warmup, -₹7.1k on Shorts in Bull). A point-in-time causal macro regime classifier that dynamically gates long eligibility to Bull markets, short eligibility to Bear markets, and fails closed during Sideways, Transitional, and Warmup regimes aims to eliminate counter-trend drag, achieving an annualized Information Ratio >= 1.00 relative to control and positive net expectancy after 14.0 bps RT friction.",
+  "classifier_specification": {
+    "feature_family": "Point-in-Time Benchmark Rolling Return & Range Volatility",
+    "benchmark": "NIFTY 50",
+    "lookback_window": 20,
+    "causality_enforcement": "Daily NIFTY features computed on session d-1 close and lagged by 1 session (shift(1)). Session d regime is strictly immutable before 09:15 IST open. Zero lookahead.",
+    "regime_definitions": {
+      "WARMUP": "Less than 20 completed sessions of NIFTY benchmark data available.",
+      "HIGH_VOLATILITY": "20-day average normalized daily range > 1.8%.",
+      "BULL": "20-day NIFTY close return > +5.0%.",
+      "BEAR": "20-day NIFTY close return < -5.0%.",
+      "SIDEWAYS": "Absolute 20-day NIFTY close return <= 2.5% and normalized volatility <= 1.8%.",
+      "TRANSITIONAL": "20-day return between +2.5% and +5.0% or between -2.5% and -5.0%."
+    },
+    "fail_closed_policy": "If evidence is insufficient, data missing, or regime is WARMUP/UNKNOWN, classifier fails closed to NO_TRADE."
+  },
+  "baseline_benchmarks": {
+    "frozen_baseline": {
+      "config_id": "FROZEN_BASELINE",
+      "allow_resize": false,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 13,
+      "gross_pnl_inr": 2717.89,
+      "friction_inr": 5072.43,
+      "net_pnl_inr": -2354.53,
+      "net_profit_factor": 0.8100
+    },
+    "resized_control": {
+      "config_id": "RESIZED_CONTROL",
+      "allow_resize": true,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 481,
+      "gross_pnl_inr": 28316.34,
+      "friction_inr": 126770.93,
+      "net_pnl_inr": -98454.59,
+      "net_profit_factor": 0.4616
+    }
+  },
+  "primary_candidate": {
+    "config_id": "H23_V1_STRICT_TREND_GATING",
+    "allow_resize": true,
+    "gating_rules": {
+      "BULL": "LONG_ONLY",
+      "BEAR": "SHORT_ONLY",
+      "SIDEWAYS": "NO_TRADE",
+      "TRANSITIONAL": "NO_TRADE",
+      "HIGH_VOLATILITY": "NO_TRADE",
+      "WARMUP": "NO_TRADE"
+    },
+    "description": "Primary pre-registered candidate: Longs only in Bull, Shorts only in Bear, strictly fail closed (No Trade) in Sideways, Transitional, and Warmup."
+  },
+  "sensitivity_and_ablation_variants": [
+    {
+      "config_id": "H23_V2_TREND_PLUS_TRANSITIONAL",
+      "allow_resize": true,
+      "gating_rules": {
+        "BULL": "LONG_ONLY",
+        "BEAR": "SHORT_ONLY",
+        "TRANSITIONAL": "SHORT_ONLY",
+        "SIDEWAYS": "NO_TRADE",
+        "WARMUP": "NO_TRADE"
+      },
+      "description": "Sensitivity variant: Expands short eligibility into Transitional regimes to capture emerging trend breaks."
+    },
+    {
+      "config_id": "H23_V3_PERMISSIVE_SIDEWAYS",
+      "allow_resize": true,
+      "gating_rules": {
+        "BULL": "LONG_ONLY",
+        "BEAR": "SHORT_ONLY",
+        "SIDEWAYS": "LONG_AND_SHORT",
+        "TRANSITIONAL": "NO_TRADE",
+        "WARMUP": "NO_TRADE"
+      },
+      "description": "Ablation variant: Isolates the impact of permitting trading during Sideways regimes."
+    },
+    {
+      "config_id": "H23_V4_WARMUP_FILTER_ONLY",
+      "allow_resize": true,
+      "gating_rules": {
+        "BULL": "LONG_AND_SHORT",
+        "BEAR": "LONG_AND_SHORT",
+        "SIDEWAYS": "LONG_AND_SHORT",
+        "TRANSITIONAL": "LONG_AND_SHORT",
+        "WARMUP": "NO_TRADE"
+      },
+      "description": "Ablation variant: Isolates the effect of Warmup exclusion without directional regime gating."
+    }
+  ],
+  "decision_criteria": {
+    "promising_in_sample": {
+      "annualized_information_ratio_min": 1.0,
+      "net_pnl_min_inr": 0.0,
+      "min_trades": 40,
+      "bull_regime_net_performance_greater_than_baseline": true
+    },
+    "falsification_threshold": {
+      "annualized_information_ratio_max": 0.50,
+      "or_net_pnl_negative": true,
+      "or_bull_net_deteriorates": true
+    },
+    "inconclusive_zone": {
+      "information_ratio_range": [0.50, 1.00]
+    }
+  },
+  "mathematical_definitions": {
+    "capital_denominator_inr": 500000.0,
+    "annualization_factor": "sqrt(252)",
+    "information_ratio_formula": "IR = (mean(R_candidate - R_control) / std(R_candidate - R_control)) * sqrt(252)",
+    "daily_return_formula": "R_t = Net_PnL_t / Starting_Equity"
+  },
+  "cost_assumptions": {
+    "brokerage_fee_bps_side": 2.0,
+    "slippage_bps_side": 5.0,
+    "total_round_trip_friction_bps": 14.0
+  }
+}
+

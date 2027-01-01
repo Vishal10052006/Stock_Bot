@@ -1,0 +1,192 @@
+{
+  "metadata": {
+    "experiment_id": "EXP-C7-OBSTACLE-CLEARANCE-V1",
+    "parent_benchmark": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+    "parent_spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df",
+    "strategy_name": "Candidate C7: Structural Obstacle Clearance Gated Dual Leaders",
+    "filter_type": "OBSTACLE_CLEARANCE",
+    "filter_rule": "Reject entries if distance to nearest opposing zone / swing pivot < 2.0R",
+    "c5_baseline_parameters_preserved": true,
+    "config_fingerprint": "fe477cf7d5e6ae2771ddca35836fdd422415beb1602c46bf08c688db22dade23",
+    "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+    "nifty_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+    "generated_at": "2026-11-12T17:24:23.833636+00:00",
+    "live_broker_locked": true
+  },
+  "results": {
+    "summary": {
+      "name": "Challenger C7 (Obstacle Clearance)",
+      "trade_count": 37,
+      "win_count": 20,
+      "loss_count": 17,
+      "win_rate_pct": 54.05,
+      "net_pnl_r": 2.5702,
+      "net_expectancy_r": 0.0695,
+      "profit_factor": 1.42,
+      "max_drawdown_r": 4.16,
+      "avg_win_r": 0.438,
+      "avg_loss_r": -0.364,
+      "avg_mfe_r": 0.476,
+      "avg_mae_r": 0.316,
+      "avg_bars_held": 11.5,
+      "expiration_rate_pct": 91.89
+    },
+    "bootstrap": {
+      "expectancy_mean": 0.0758,
+      "expectancy_95_ci": [
+        -0.1814,
+        0.4154
+      ],
+      "p_non_positive": 0.3437
+    },
+    "walk_forward_folds": {
+      "fold_1_aug03_aug14": {
+        "name": "Fold 1",
+        "trade_count": 12,
+        "win_count": 9,
+        "loss_count": 3,
+        "win_rate_pct": 75.0,
+        "net_pnl_r": 5.68,
+        "net_expectancy_r": 0.4733,
+        "profit_factor": 5.27,
+        "max_drawdown_r": 1.33,
+        "avg_win_r": 0.779,
+        "avg_loss_r": -0.444,
+        "avg_mfe_r": 0.688,
+        "avg_mae_r": 0.23,
+        "avg_bars_held": 10.6,
+        "expiration_rate_pct": 75.0
+      },
+      "fold_2_aug17_aug31": {
+        "name": "Fold 2",
+        "trade_count": 17,
+        "win_count": 8,
+        "loss_count": 9,
+        "win_rate_pct": 47.06,
+        "net_pnl_r": -1.3791,
+        "net_expectancy_r": -0.0811,
+        "profit_factor": 0.5,
+        "max_drawdown_r": 2.25,
+        "avg_win_r": 0.172,
+        "avg_loss_r": -0.306,
+        "avg_mfe_r": 0.464,
+        "avg_mae_r": 0.337,
+        "avg_bars_held": 12.0,
+        "expiration_rate_pct": 100.0
+      },
+      "fold_3_sep01_sep15": {
+        "name": "Fold 3",
+        "trade_count": 8,
+        "win_count": 3,
+        "loss_count": 5,
+        "win_rate_pct": 37.5,
+        "net_pnl_r": -1.7307,
+        "net_expectancy_r": -0.2163,
+        "profit_factor": 0.18,
+        "max_drawdown_r": 1.45,
+        "avg_win_r": 0.123,
+        "avg_loss_r": -0.42,
+        "avg_mfe_r": 0.181,
+        "avg_mae_r": 0.399,
+        "avg_bars_held": 12.0,
+        "expiration_rate_pct": 100.0
+      }
+    },
+    "counterfactual_rejections": {
+      "rejected_count": 25,
+      "counterfactual_wins": 13,
+      "counterfactual_losses": 12,
+      "counterfactual_pnl_r": 1.5185,
+      "counterfactual_expectancy_r": 0.0607
+    },
+    "symbol_breakdown": {
+      "HDFCBANK": {
+        "name": "HDFCBANK",
+        "trade_count": 24,
+        "win_count": 13,
+        "loss_count": 11,
+        "win_rate_pct": 54.17,
+        "net_pnl_r": -2.1091,
+        "net_expectancy_r": -0.0879,
+        "profit_factor": 0.51,
+        "max_drawdown_r": 3.31,
+        "avg_win_r": 0.171,
+        "avg_loss_r": -0.394,
+        "avg_mfe_r": 0.381,
+        "avg_mae_r": 0.319,
+        "avg_bars_held": 12.0,
+        "expiration_rate_pct": 100.0
+      },
+      "BHARTIARTL": {
+        "name": "BHARTIARTL",
+        "trade_count": 13,
+        "win_count": 7,
+        "loss_count": 6,
+        "win_rate_pct": 53.85,
+        "net_pnl_r": 4.6793,
+        "net_expectancy_r": 0.3599,
+        "profit_factor": 3.53,
+        "max_drawdown_r": 0.94,
+        "avg_win_r": 0.932,
+        "avg_loss_r": -0.308,
+        "avg_mfe_r": 0.651,
+        "avg_mae_r": 0.311,
+        "avg_bars_held": 10.7,
+        "expiration_rate_pct": 76.92
+      }
+    },
+    "regime_breakdown": {
+      "BULL_TREND": {
+        "name": "BULL_TREND",
+        "trade_count": 4,
+        "win_count": 3,
+        "loss_count": 1,
+        "win_rate_pct": 75.0,
+        "net_pnl_r": 0.3284,
+        "net_expectancy_r": 0.0821,
+        "profit_factor": 8.97,
+        "max_drawdown_r": 0.04,
+        "avg_win_r": 0.123,
+        "avg_loss_r": -0.041,
+        "avg_mfe_r": 0.298,
+        "avg_mae_r": 0.259,
+        "avg_bars_held": 12.0,
+        "expiration_rate_pct": 100.0
+      },
+      "COMPRESSED_RANGE": {
+        "name": "COMPRESSED_RANGE",
+        "trade_count": 17,
+        "win_count": 9,
+        "loss_count": 8,
+        "win_rate_pct": 52.94,
+        "net_pnl_r": 3.9115,
+        "net_expectancy_r": 0.2301,
+        "profit_factor": 2.3,
+        "max_drawdown_r": 1.69,
+        "avg_win_r": 0.77,
+        "avg_loss_r": -0.377,
+        "avg_mfe_r": 0.534,
+        "avg_mae_r": 0.295,
+        "avg_bars_held": 11.0,
+        "expiration_rate_pct": 82.35
+      },
+      "BEAR_TREND": {
+        "name": "BEAR_TREND",
+        "trade_count": 16,
+        "win_count": 8,
+        "loss_count": 8,
+        "win_rate_pct": 50.0,
+        "net_pnl_r": -1.6697,
+        "net_expectancy_r": -0.1044,
+        "profit_factor": 0.47,
+        "max_drawdown_r": 2.87,
+        "avg_win_r": 0.181,
+        "avg_loss_r": -0.39,
+        "avg_mfe_r": 0.457,
+        "avg_mae_r": 0.353,
+        "avg_bars_held": 12.0,
+        "expiration_rate_pct": 100.0
+      }
+    }
+  }
+}

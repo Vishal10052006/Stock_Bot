@@ -1,0 +1,1 @@
+/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/docs/CTO_NEXT_DECISION.md

@@ -29,7 +29,7 @@ from .contracts import RiskTransitionSizing
 from .correlation import correlation_exposure_allowed
 from .daily_limits import DailyRiskState, daily_loss_limit_reached
 from .exposure import gross_exposure_after, projected_gross_exposure
-from .kill_switch import KillSwitchState
+from .kill_switch import KillSwitchState, KillSwitchStatus
 from .position_sizing import calculate_position_size, floor_to_step
 from .stop_loss import validate_stop
 from .target import build_target
@@ -316,12 +316,28 @@ class RiskEngine:
                 RiskReasonCode.SYSTEM_NOT_READY,
             )
 
-        kill_active = value.kill_switch_active or (
-            value.kill_switch_state.active
-            if value.kill_switch_state is not None
-            else False
-        )
-        if kill_active:
+        if value.kill_switch_state is not None:
+            if (
+                value.kill_switch_state.is_unknown
+                or value.kill_switch_state.status == KillSwitchStatus.UNKNOWN
+            ):
+                return self._reject(
+                    value,
+                    f"Kill switch state is UNKNOWN ({value.kill_switch_state.reason or 'fail-closed'}).",
+                    daily_pnl,
+                    RiskReasonCode.KILL_SWITCH_UNKNOWN,
+                )
+            if (
+                value.kill_switch_state.active
+                or value.kill_switch_state.status == KillSwitchStatus.ACTIVE
+            ):
+                return self._reject(
+                    value,
+                    f"Kill switch is active ({value.kill_switch_state.reason or 'blocked'}).",
+                    daily_pnl,
+                    RiskReasonCode.KILL_SWITCH_ACTIVE,
+                )
+        elif value.kill_switch_active:
             return self._reject(
                 value,
                 "Kill switch is active.",

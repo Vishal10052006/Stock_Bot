@@ -1,0 +1,58 @@
+{
+  "run_namespace": "phase11_2a_run3",
+  "command": ".venv/bin/python scripts/trading/run_resized_candidate_backtest.py --output-suffix phase11_2a_run3",
+  "exit_code": 1,
+  "start_time_iso": "2026-10-17T20:14:07,694+05:30",
+  "failure_time_iso": "2026-10-17T21:00:42,956+05:30",
+  "simulation_duration_seconds": 2794.92,
+  "dataset": "/home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet",
+  "dataset_rows_processed": 630719,
+  "rows_per_second": 225.7,
+  "period": "2025-10-15T12:35:00+05:30 to 2026-06-30T15:25:00+05:30",
+  "error_type": "NameError",
+  "error_message": "name 'risk_config' is not defined. Did you mean: 'RiskConfig'?",
+  "failing_file": "scripts/trading/run_resized_candidate_backtest.py",
+  "failing_line": 382,
+  "failing_expression": "risk_per_trade=risk_config.risk_per_trade",
+  "confirmed_root_cause": "Variable risk_config was referenced instead of in-scope candidate_risk initialized at line 279 (candidate_risk = make_resized_candidate_risk_config(...))",
+  "target_output_files_status": {
+    "/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_run_report_phase11_2a_run3.json": {
+      "exists": false
+    },
+    "/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_audit_phase11_2a_run3.md": {
+      "exists": false
+    },
+    "/home/vishal-rajbans/.stock_bot_data/phase11_2a_resizing_comparison_phase11_2a_run3.md": {
+      "exists": false
+    }
+  },
+  "frozen_baseline_report": {
+    "path": "/home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_development_run_report.json",
+    "sha256": "6274586088164a71f4e46fc926ef1576d773329fe106d2f0cd185b5b2e1208e7",
+    "status": "intact"
+  },
+  "execution_log": [
+    "2026-10-17 20:14:07,694 [INFO] run_resized_candidate_backtest: ================================================================================",
+    "2026-10-17 20:14:07,694 [INFO] run_resized_candidate_backtest: STOCK_BOT — AUTHORIZED PHASE 11.2A CANDIDATE BACKTEST (RESIZED CANDIDATE)",
+    "2026-10-17 20:14:07,694 [INFO] run_resized_candidate_backtest: ================================================================================",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest: Resolving candidate output paths and performing fail-closed collision checks...",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest: Target output paths verified unoccupied:",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest:   JSON Report: /home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_run_report_phase11_2a_run3.json",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest:   Audit Trail: /home/vishal-rajbans/.stock_bot_data/baseline_trend_v1_resized_development_audit_phase11_2a_run3.md",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest:   Scorecard:   /home/vishal-rajbans/.stock_bot_data/phase11_2a_resizing_comparison_phase11_2a_run3.md",
+    "2026-10-17 20:14:07,695 [INFO] run_resized_candidate_backtest: Executing mandatory safety pre-checks...",
+    "2026-10-17 20:14:07,741 [INFO] run_resized_candidate_backtest: Loading strategy dataset from /home/vishal-rajbans/.stock_bot_data/research_emp03/strategy_ready_5m.parquet...",
+    "2026-10-17 20:14:08,040 [INFO] run_resized_candidate_backtest: Development dataset boundaries verified: 630719 rows from 2025-10-15T12:35:00+05:30 to 2026-06-30T15:25:00+05:30",
+    "2026-10-17 20:14:08,040 [INFO] run_resized_candidate_backtest: Starting candidate simulation replay...",
+    "2026-10-17 21:00:42,956 [INFO] run_resized_candidate_backtest: Candidate simulation completed in 2794.92 seconds (225.7 rows/s).",
+    "2026-10-17 21:00:42,956 [INFO] run_resized_candidate_backtest: Auditing resizing decisions and mathematical invariants...",
+    "Traceback (most recent call last):",
+    "  File \"/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/trading/run_resized_candidate_backtest.py\", line 631, in <module>",
+    "    sys.exit(main())",
+    "             ~~~~^^",
+    "  File \"/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/trading/run_resized_candidate_backtest.py\", line 382, in main",
+    "    risk_per_trade=risk_config.risk_per_trade,",
+    "                   ^^^^^^^^^^^",
+    "NameError: name 'risk_config' is not defined. Did you mean: 'RiskConfig'?"
+  ]
+}

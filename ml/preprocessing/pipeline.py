@@ -19,6 +19,7 @@ from sklearn.preprocessing import (
     StandardScaler,
 )
 
+from market.features.builder import FEATURE_COLUMNS
 from .models import (
     BOOLEAN_FEATURES,
     NUMERIC_FEATURES,
@@ -55,14 +56,38 @@ class FeaturePreprocessor:
     def __init__(
         self,
         config: PreprocessingConfig | None = None,
+        feature_columns: tuple[str, ...] | list[str] | None = None,
     ) -> None:
-        """Initialize the preprocessing pipeline."""
+        """Initialize the preprocessing pipeline.
+
+        Parameters
+        ----------
+        config : PreprocessingConfig | None
+            Pipeline configuration options.
+        feature_columns : tuple[str, ...] | list[str] | None
+            Specific feature columns to preprocess. If None, defaults to the
+            frozen Phase 5 `FEATURE_COLUMNS` (40 features) for backward
+            compatibility.
+        """
 
         self.config = (
             config
             if config is not None
             else PreprocessingConfig()
         )
+
+        if feature_columns is not None:
+            self._feature_columns: tuple[str, ...] = tuple(feature_columns)
+            self._boolean_columns: tuple[str, ...] = tuple(
+                col for col in self._feature_columns if col in BOOLEAN_FEATURES
+            )
+            self._numeric_columns: tuple[str, ...] = tuple(
+                col for col in self._feature_columns if col not in BOOLEAN_FEATURES
+            )
+        else:
+            self._feature_columns = tuple(FEATURE_COLUMNS)
+            self._boolean_columns = tuple(sorted(BOOLEAN_FEATURES))
+            self._numeric_columns = tuple(NUMERIC_FEATURES)
 
         numeric_steps = [
             (
@@ -103,19 +128,26 @@ class FeaturePreprocessor:
             ]
         )
 
-        self._transformer = ColumnTransformer(
-            transformers=[
+        transformers = []
+        if self._numeric_columns:
+            transformers.append(
                 (
                     "numeric",
                     numeric_pipeline,
-                    list(NUMERIC_FEATURES),
-                ),
+                    list(self._numeric_columns),
+                )
+            )
+        if self._boolean_columns:
+            transformers.append(
                 (
                     "boolean",
                     boolean_pipeline,
-                    list(BOOLEAN_FEATURES),
-                ),
-            ],
+                    list(self._boolean_columns),
+                )
+            )
+
+        self._transformer = ColumnTransformer(
+            transformers=transformers,
             remainder="drop",
             verbose_feature_names_out=False,
         )
@@ -170,10 +202,8 @@ class FeaturePreprocessor:
             feature_columns=tuple(
                 X_train.columns
             ),
-            numeric_columns=NUMERIC_FEATURES,
-            boolean_columns=tuple(
-                sorted(BOOLEAN_FEATURES)
-            ),
+            numeric_columns=self._numeric_columns,
+            boolean_columns=self._boolean_columns,
             fitted_on_rows=len(X_train),
         )
 
@@ -227,8 +257,8 @@ class FeaturePreprocessor:
 
         return self._transformer.get_feature_names_out()
 
-    @staticmethod
     def _validate_input(
+        self,
         X: pd.DataFrame,
     ) -> None:
         """Validate the feature matrix before transformation."""
@@ -243,9 +273,21 @@ class FeaturePreprocessor:
                 "X must not be empty."
             )
 
+        numeric_cols = getattr(self, "_numeric_columns", None)
+        if numeric_cols is None and self._result is not None:
+            numeric_cols = self._result.numeric_columns
+        elif numeric_cols is None:
+            numeric_cols = tuple(NUMERIC_FEATURES)
+
+        boolean_cols = getattr(self, "_boolean_columns", None)
+        if boolean_cols is None and self._result is not None:
+            boolean_cols = self._result.boolean_columns
+        elif boolean_cols is None:
+            boolean_cols = tuple(sorted(BOOLEAN_FEATURES))
+
         expected = (
-            *NUMERIC_FEATURES,
-            *sorted(BOOLEAN_FEATURES),
+            *numeric_cols,
+            *sorted(boolean_cols),
         )
 
         actual = tuple(X.columns)

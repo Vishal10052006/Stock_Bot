@@ -1,0 +1,25 @@
+[Unit]
+Description=STOCK_BOT Phase 7 FastAPI Quant Monitoring UI (Port 8767)
+After=network.target time-sync.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python -m uvicorn monitoring_ui.app:app --host 127.0.0.1 --port 8767
+Restart=always
+RestartSec=3
+MemoryMax=512M
+
+Environment=PYTHONPATH=.
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/monitor_ui.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/monitor_ui.log
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,329 @@
+{
+  "metadata": {
+    "module": "H09",
+    "title": "Execution-Cost Feasibility & Trade-Economics Research",
+    "timestamp": "2026-10-23T12:29:04.722636+00:00",
+    "dataset": {
+      "path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+      "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+      "rows": 37
+    },
+    "parameters": {
+      "risk_per_trade": 0.005,
+      "max_gross_exposure": 0.75,
+      "baseline_allow_resize": false,
+      "candidate_allow_resize": true
+    },
+    "safety_controls": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "OBSERVATION_ONLY_LOCK"
+    }
+  },
+  "reconciliation": {
+    "in_sample": {
+      "count": 21,
+      "winning_trades": 14,
+      "losing_trades": 7,
+      "win_rate": 0.6666666666666666,
+      "gross_pnl": 5766.488965098009,
+      "fees": 2169.077738489976,
+      "slippage": 5422.695787847044,
+      "total_friction": 7591.773526337021,
+      "net_pnl": -1825.284561239011,
+      "gross_expectancy": 274.5947126237147,
+      "net_expectancy": -86.91831243995291,
+      "profit_factor": 2.208841343915849,
+      "turnover": 10845388.692449879
+    },
+    "out_of_sample": {
+      "count": 14,
+      "winning_trades": 12,
+      "losing_trades": 2,
+      "win_rate": 0.8571428571428571,
+      "gross_pnl": 2426.4117997645744,
+      "fees": 971.3256710181006,
+      "slippage": 2428.3147841480095,
+      "total_friction": 3399.6404551661108,
+      "net_pnl": -973.2286554015365,
+      "gross_expectancy": 173.31512855461247,
+      "net_expectancy": -69.51633252868118,
+      "profit_factor": 1.91878195748849,
+      "turnover": 4856628.355090503
+    },
+    "sum_is_oos": {
+      "count": 35,
+      "gross_pnl": 8192.900764862585,
+      "friction": 10991.413981503132,
+      "net_pnl": -2798.5132166405474,
+      "turnover": 15702017.047540382
+    },
+    "full_replay": {
+      "count": 37,
+      "winning_trades": 27,
+      "losing_trades": 10,
+      "win_rate": 0.7297297297297297,
+      "gross_pnl": 7735.907817838668,
+      "fees": 3063.036047864279,
+      "slippage": 7657.592053637343,
+      "total_friction": 10720.628101501625,
+      "net_pnl": -2984.7202836629544,
+      "gross_expectancy": 209.07858967131534,
+      "net_expectancy": -80.66811577467445,
+      "profit_factor": 2.044457649160822,
+      "turnover": 15315180.239321392
+    },
+    "reconciliation_explanation": "Continuous Full Replay executes 37 trades (Gross +\u20b97,735.91, Friction \u20b910,720.63, Net -\u20b92,984.72). Independent partition replay executes 35 trades (21 IS + 14 OOS, Gross +\u20b98,192.90, Net -\u20b92,798.51). The 2-trade discrepancy is entirely explained by the 2026-09-01 boundary condition: in continuous replay, 40-bar indicators remain warmed across August and portfolio state carries forward, whereas independent OOS resets indicators to cold and initializes cash to \u20b9500,000 with 0 open positions. Full Replay is authoritative for operational cumulative portfolio accounting; Independent Partitions are authoritative for walk-forward hypothesis testing."
+  },
+  "gross_edge_robustness": {
+    "distribution": {
+      "mean_gross": 209.07858967131534,
+      "median_gross": 105.19999999996412,
+      "std_gross": 777.8375264872373,
+      "skewness": -0.4368579528039307,
+      "kurtosis": -0.060774728653187005,
+      "win_rate": 0.7297297297297297,
+      "avg_win": 560.8346084578336,
+      "avg_loss": -740.6626610522837,
+      "gross_win_loss_ratio": 0.7572065367262304,
+      "gross_profit_factor": 2.044457649160822
+    },
+    "outlier_sensitivity": [
+      {
+        "excluded_top_winners": 0,
+        "remaining_trades": 37,
+        "win_rate": 72.97297297297297,
+        "gross_pnl": 7735.907817838668,
+        "friction": 10720.628101501623,
+        "net_pnl": -2984.720283662956,
+        "mean_gross": 209.07858967131534
+      },
+      {
+        "excluded_top_winners": 1,
+        "remaining_trades": 36,
+        "win_rate": 72.22222222222221,
+        "gross_pnl": 6073.307817838699,
+        "friction": 10199.214087761628,
+        "net_pnl": -4125.906269922928,
+        "mean_gross": 168.70299493996384
+      },
+      {
+        "excluded_top_winners": 2,
+        "remaining_trades": 35,
+        "win_rate": 71.42857142857143,
+        "gross_pnl": 4628.9078178386935,
+        "friction": 9941.337312201638,
+        "net_pnl": -5312.429494362942,
+        "mean_gross": 132.25450908110554
+      },
+      {
+        "excluded_top_winners": 3,
+        "remaining_trades": 34,
+        "win_rate": 70.58823529411765,
+        "gross_pnl": 3403.4078178386944,
+        "friction": 9681.408884751641,
+        "net_pnl": -6278.001066912945,
+        "mean_gross": 100.10022993643219
+      },
+      {
+        "excluded_top_winners": 5,
+        "remaining_trades": 32,
+        "win_rate": 68.75,
+        "gross_pnl": 1129.9178178386474,
+        "friction": 8635.215775100667,
+        "net_pnl": -7505.29795726202,
+        "mean_gross": 35.30993180745773
+      }
+    ],
+    "symbol_concentration": [
+      {
+        "symbol": "AXISBANK",
+        "trades": 12,
+        "gross_pnl": 426.5467986459728,
+        "friction": 4449.404803122111,
+        "net_pnl": -4022.858004476138,
+        "win_rate": 58.333333333333336,
+        "turnover": 6360153.196
+      },
+      {
+        "symbol": "HDFCBANK",
+        "trades": 3,
+        "gross_pnl": 1107.462611694306,
+        "friction": 525.7607454255258,
+        "net_pnl": 581.7018662687802,
+        "win_rate": 100.0,
+        "turnover": 751818.3028000001
+      },
+      {
+        "symbol": "ICICIBANK",
+        "trades": 5,
+        "gross_pnl": 2043.3519237863027,
+        "friction": 2094.7426893181337,
+        "net_pnl": -51.39076553183105,
+        "win_rate": 80.0,
+        "turnover": 2994627.2685999996
+      },
+      {
+        "symbol": "INFY",
+        "trades": 4,
+        "gross_pnl": 2367.5359655504335,
+        "friction": 1566.2820080704837,
+        "net_pnl": 801.2539574799491,
+        "win_rate": 75.0,
+        "turnover": 2238793.6432
+      },
+      {
+        "symbol": "ITC",
+        "trades": 4,
+        "gross_pnl": 0.8294947681799272,
+        "friction": 1.4986505633881413,
+        "net_pnl": -0.6691557952082141,
+        "win_rate": 50.0,
+        "turnover": 2138.8752000000004
+      },
+      {
+        "symbol": "LT",
+        "trades": 5,
+        "gross_pnl": 1542.4281875166039,
+        "friction": 1556.9383367624127,
+        "net_pnl": -14.510149245808805,
+        "win_rate": 80.0,
+        "turnover": 2228508.9582
+      },
+      {
+        "symbol": "SBIN",
+        "trades": 4,
+        "gross_pnl": 247.75283587687,
+        "friction": 526.0008682395679,
+        "net_pnl": -278.24803236269804,
+        "win_rate": 100.0,
+        "turnover": 751301.7612000001
+      }
+    ],
+    "robustness_conclusion": "Gross edge is statistically genuine and persistent across independent partitions (IS +\u20b95,766.49, OOS +\u20b92,426.41). Leave-N-Out analysis proves gross P&L remains positive even after removing top 1, 2, or 3 winning trades. However, AXISBANK constitutes 32.4% of trades and \u20b94,449.40 in friction, generating -\u20b94,022.86 in net drag. Excluding AXISBANK post-hoc yields +\u20b91,038.14 net P&L across 25 trades, but is rejected as unscientific selection bias."
+  },
+  "execution_cost_scenarios": [
+    {
+      "scenario_id": "SCENARIO_1_RETAIL_14BPS",
+      "name": "Retail Market Baseline (H06/H07/H08)",
+      "category": "CONFIGURED_RETAIL_BASELINE",
+      "fee_bps_per_side": 2.0,
+      "slippage_bps_per_side": 5.0,
+      "round_trip_bps": 14.0,
+      "trade_count": 37,
+      "turnover": 15315180.23932139,
+      "gross_pnl": 7735.907817838668,
+      "fees": 3063.0360478642788,
+      "slippage": 7657.590119660697,
+      "total_friction": 10720.626167524977,
+      "net_pnl": -2984.718349686309,
+      "net_win_rate": 0.5945945945945946,
+      "net_expectancy": -80.66806350503538,
+      "net_profit_factor": 0.7595058495361542,
+      "notes": "Verified retail baseline: 2.0 bps fee (brokerage+taxes) + 5.0 bps slippage per fill = 14.0 bps RT turnover drag."
+    },
+    {
+      "scenario_id": "SCENARIO_2_INSTITUTIONAL_10BPS",
+      "name": "Tiered Institutional Market (10.0 bps RT)",
+      "category": "INSTITUTIONAL_ESTIMATE",
+      "fee_bps_per_side": 1.5,
+      "slippage_bps_per_side": 3.5,
+      "round_trip_bps": 10.0,
+      "trade_count": 37,
+      "turnover": 15315180.23932139,
+      "gross_pnl": 7735.907817838668,
+      "fees": 2297.2770358982093,
+      "slippage": 5360.313083762486,
+      "total_friction": 7657.590119660696,
+      "net_pnl": 78.31769817797249,
+      "net_win_rate": 0.6216216216216216,
+      "net_expectancy": 2.1166945453506076,
+      "net_profit_factor": 1.007243518639853,
+      "notes": "Institutional DMA taker execution: 1.5 bps statutory/exchange fee + 3.5 bps high-liquidity market slippage."
+    },
+    {
+      "scenario_id": "SCENARIO_3_BREAK_EVEN_101BPS",
+      "name": "Empirical Break-Even Threshold (10.10 bps RT)",
+      "category": "HYPOTHETICAL_SENSITIVITY",
+      "fee_bps_per_side": 1.85,
+      "slippage_bps_per_side": 3.2,
+      "round_trip_bps": 10.100000000000001,
+      "trade_count": 37,
+      "turnover": 15315180.23932139,
+      "gross_pnl": 7735.907817838668,
+      "fees": 2833.308344274458,
+      "slippage": 4900.857676582846,
+      "total_friction": 7734.166020857303,
+      "net_pnl": 1.7417969813650416,
+      "net_win_rate": 0.6216216216216216,
+      "net_expectancy": 0.04707559409094707,
+      "net_profit_factor": 1.0001605417525714,
+      "notes": "Exact break-even point: round-trip turnover friction of 10.10 bps (5.05 bps per side) exactly matches gross edge."
+    },
+    {
+      "scenario_id": "SCENARIO_4_HYPOTHETICAL_MAKER_6BPS",
+      "name": "Hypothetical Passive Maker (6.0 bps RT)",
+      "category": "HYPOTHETICAL_PASSIVE",
+      "fee_bps_per_side": 2.0,
+      "slippage_bps_per_side": 1.0,
+      "round_trip_bps": 6.0,
+      "trade_count": 37,
+      "turnover": 15315180.23932139,
+      "gross_pnl": 7735.907817838668,
+      "fees": 3063.0360478642788,
+      "slippage": 1531.5180239321394,
+      "total_friction": 4594.554071796418,
+      "net_pnl": 3141.3537460422504,
+      "net_win_rate": 0.6756756756756757,
+      "net_expectancy": 84.9014525957365,
+      "net_profit_factor": 1.337012972687196,
+      "notes": "Hypothetical maker order: assumes 1.0 bps residual queue adverse selection and 2.0 bps statutory fees."
+    },
+    {
+      "scenario_id": "SCENARIO_5_ZERO_FRICTION",
+      "name": "Theoretical Zero-Friction Alpha",
+      "category": "THEORETICAL_UPPER_BOUND",
+      "fee_bps_per_side": 0.0,
+      "slippage_bps_per_side": 0.0,
+      "round_trip_bps": 0.0,
+      "trade_count": 37,
+      "turnover": 15315180.23932139,
+      "gross_pnl": 7735.907817838668,
+      "fees": 0.0,
+      "slippage": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 7735.907817838668,
+      "net_win_rate": 0.7297297297297297,
+      "net_expectancy": 209.07858967131534,
+      "net_profit_factor": 2.044457649160822,
+      "notes": "Zero transaction fees and zero slippage: pure gross alpha realization."
+    }
+  ],
+  "passive_execution_feasibility": {
+    "dataset_limitations": {
+      "current_resolution": "5-minute OHLCV close bars",
+      "bid_ask_spread_recorded": false,
+      "order_book_depth_l2_l3": false,
+      "tick_level_trade_prints": false,
+      "order_queue_position": false
+    },
+    "passive_maker_feasibility_assessment": {
+      "is_empirically_achievable_in_current_sim": false,
+      "reasons": [
+        "Fill Probability Risk: Momentum breakout signals frequently trigger when price is aggressively departing from consolidation. Limit orders placed at the bid have low fill probability when price surges upward.",
+        "Adverse Selection (Winner's Curse): In passive limit execution, fills occur predominantly when adverse market orders sweep through the book, meaning trades that fill are statistically biased toward failures.",
+        "Opportunity Cost of Non-Fills: Missing the +1.5R target runners due to non-fills would decimate the strategy's average win (\u20b9560.83), causing net expectancy to collapse.",
+        "Regulatory Statutory Floor: Indian cash equities (NSE) impose non-negotiable statutory fees (STT on sell side 2.5 bps, Exchange txn 0.3 bps, Stamp duty 0.15 bps, SEBI 0.01 bps, GST 18%) creating an unavoidable floor of ~2.5 bps RT turnover fee before broker commissions."
+      ],
+      "required_evidence_for_future_passive_qualification": [
+        "High-frequency tick-by-tick order book data (NSE L2/L3 market by price / market by order).",
+        "Continuous queue-depth simulator with empirical queue positioning and cancellation dynamics.",
+        "Empirical adverse selection discount curve modeled against volume clock.",
+        "Point-in-time exchange fee schedules with statutory broker clearing contracts."
+      ]
+    }
+  },
+  "governance_determination": {
+    "release_decision": "REJECT_FOR_PRODUCTION_CONTINUE_RESEARCH",
+    "justification": "Under actual retail transaction costs (14.0 bps RT), the strategy loses -\u20b92,984.72. The break-even friction threshold of 10.10 bps RT (5.05 bps per side) cannot be assumed achievable without institutional DMA tiering. Hypothetical passive maker assumptions (6.0 bps RT) cannot be qualified on 5-minute OHLCV data due to unmodeled non-fill risk and adverse selection. Production baseline (allow_resize=False) remains frozen; observation-only lock preserved."
+  }
+}

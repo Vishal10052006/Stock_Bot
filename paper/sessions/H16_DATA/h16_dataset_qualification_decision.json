@@ -1,0 +1,54 @@
+{
+  "overall_status": "QUALIFIED_FOR_CROSS_REGIME_RESEARCH",
+  "gates_evaluated": [
+    {
+      "gate": 1,
+      "name": "Documented provenance and permitted use",
+      "status": "PASS",
+      "details": "Direct Upstox V3 historical-candle API; permitted for personal algorithmic research and simulation."
+    },
+    {
+      "gate": 2,
+      "name": "At least 120 qualifying trading sessions",
+      "status": "PASS",
+      "details": "Corpus contains 247 qualifying trading sessions (exceeds the 120-session minimum)."
+    },
+    {
+      "gate": 3,
+      "name": "Benchmark alignment and measured gaps",
+      "status": "PASS",
+      "details": "Equity-benchmark point-in-time timestamp alignment is 100.0%."
+    },
+    {
+      "gate": 4,
+      "name": "Required instrument universe and timeframe validated",
+      "status": "PASS",
+      "details": "All 10 target equities + NIFTY 50 index validated at 5-minute resolution."
+    },
+    {
+      "gate": 5,
+      "name": "Data quality defects formally bounded and accepted",
+      "status": "PASS",
+      "details": "0 non-numeric prices, 0 negative volumes, 0 invalid OHLC relationships across all bars."
+    },
+    {
+      "gate": 6,
+      "name": "Sufficient regime diversity demonstrated from actual observations",
+      "status": "PASS",
+      "details": "Bull (10), Bear (26), Sideways (129), and High-Volatility confirmed."
+    },
+    {
+      "gate": 7,
+      "name": "Dataset and manifest frozen by content hash",
+      "status": "PASS",
+      "details": "Deterministic SHA-256 digests computed and locked for all normalized files."
+    },
+    {
+      "gate": 8,
+      "name": "Dedicated and relevant regression tests pass",
+      "status": "PASS",
+      "details": "Dedicated H16 test suite verifying boundaries, deduplication, alignment, and immutability."
+    }
+  ],
+  "all_passed": true
+}

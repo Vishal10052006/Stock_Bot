@@ -23,6 +23,8 @@ import pandas as pd
 
 from market.data.context.enrichment import (
     CONTEXT_FEATURE_COLUMNS,
+    DELIVERY_FEATURE_COLUMNS,
+    enrich_delivery_context,
     enrich_market_sector_context,
 )
 from market.data.context.models import SectorMapping
@@ -87,6 +89,11 @@ FEATURE_COLUMNS: tuple[str, ...] = (
 
     # Market and sector context.
     *CONTEXT_FEATURE_COLUMNS,
+)
+
+FEATURE_COLUMNS_V1_1: tuple[str, ...] = (
+    *FEATURE_COLUMNS,
+    *DELIVERY_FEATURE_COLUMNS,
 )
 
 
@@ -187,6 +194,8 @@ def build_features(
     market_context: pd.DataFrame | None = None,
     sector_context: pd.DataFrame | None = None,
     sector_mappings: tuple[SectorMapping, ...] = (),
+    delivery_df: pd.DataFrame | None = None,
+    include_delivery: bool = False,
 ) -> pd.DataFrame:
     """Build FeatureDataset v1 from Phase 4 output.
 
@@ -314,11 +323,20 @@ def build_features(
         for column in CONTEXT_FEATURE_COLUMNS:
             result[column] = context[column]
 
+    if include_delivery or delivery_df is not None:
+        deliv_ctx = enrich_delivery_context(
+            data.loc[:, ["timestamp", "symbol"]].copy(),
+            delivery_df=delivery_df,
+        ).reindex(data.index)
+        for column in DELIVERY_FEATURE_COLUMNS:
+            result[column] = deliv_ctx[column]
+
+    feature_list = list(FEATURE_COLUMNS_V1_1 if (include_delivery or delivery_df is not None) else FEATURE_COLUMNS)
     ordered_columns = [
         column
         for column in IDENTIFIER_COLUMNS
         if column in result.columns
-    ] + list(FEATURE_COLUMNS)
+    ] + feature_list
 
     return result.loc[:, ordered_columns].copy()
 
@@ -333,15 +351,19 @@ class FeatureBuilder:
         market_context: pd.DataFrame | None = None,
         sector_context: pd.DataFrame | None = None,
         sector_mappings: tuple[SectorMapping, ...] = (),
+        delivery_df: pd.DataFrame | None = None,
+        include_delivery: bool = False,
     ) -> pd.DataFrame:
-        """Build FeatureDataset v1."""
+        """Build FeatureDataset v1.0 / v1.1."""
         return build_features(
             data,
             market_context=market_context,
             sector_context=sector_context,
             sector_mappings=sector_mappings,
+            delivery_df=delivery_df,
+            include_delivery=include_delivery,
         )
 
 
-# Frozen FeatureDataset contract version.
-FEATURE_VERSION = "v1.0"
+# FeatureDataset contract version.
+FEATURE_VERSION = "v1.1"

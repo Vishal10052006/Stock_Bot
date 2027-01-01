@@ -1,0 +1,257 @@
+{
+  "report_metadata": {
+    "title": "Prediction Model Failure Diagnosis & Root Cause Analysis",
+    "report_version": "1.0.0",
+    "date_utc": "2026-11-15T03:10:00Z",
+    "auditor": "Principal Quantitative ML Engineer & Financial ML Researcher",
+    "repository": "STOCK_MODEL/Stock_Bot",
+    "git_branch": "feat/module1-paper-evidence-integrity",
+    "git_head_commit": "681a5a8",
+    "status": "ROOT CAUSE IDENTIFIED — EXPERIMENTS READY"
+  },
+  "observed_failure_profile": {
+    "test_partition": {
+      "dataset_path": "data/research/phase9_dataset_20260930T040535Z.parquet",
+      "partition_size": 817,
+      "date_range": {
+        "start": "2026-09-11T05:55:00Z",
+        "end": "2026-09-11T08:55:00Z"
+      },
+      "true_class_distribution": {
+        "NO_EDGE": 392,
+        "LONG_SUCCESS": 234,
+        "SHORT_SUCCESS": 191
+      },
+      "true_class_distribution_pct": {
+        "NO_EDGE": 47.98,
+        "LONG_SUCCESS": 28.64,
+        "SHORT_SUCCESS": 23.38
+      }
+    },
+    "phase9_production_metrics": {
+      "accuracy": 0.4786,
+      "majority_class_baseline_accuracy": 0.4798,
+      "balanced_accuracy": 0.3638,
+      "macro_f1": 0.2948,
+      "multiclass_brier_score": 0.6380,
+      "empirical_prior_brier_score": 0.6375,
+      "multiclass_log_loss": 1.5475,
+      "expected_calibration_error": 0.0453,
+      "directional_predictions": {
+        "LONG_SUCCESS": 0,
+        "SHORT_SUCCESS": 93,
+        "NO_EDGE": 724
+      },
+      "class_wise_recall": {
+        "LONG_SUCCESS": 0.0,
+        "SHORT_SUCCESS": 0.1832,
+        "NO_EDGE": 0.9082
+      },
+      "class_wise_precision": {
+        "LONG_SUCCESS": 0.0,
+        "SHORT_SUCCESS": 0.3763,
+        "NO_EDGE": 0.4917
+      },
+      "backtest_expectancy_bps": -14.75,
+      "backtest_profit_factor": 0.94,
+      "backtest_directional_split": {
+        "long_trades": 8,
+        "short_trades": 969
+      }
+    }
+  },
+  "root_cause_investigation": {
+    "layers": [
+      {
+        "layer": 1,
+        "component": "Label Generation Asymmetry",
+        "diagnosis": "Target definition (1.5R target vs 1.0R stop in 12-bar window) creates an inherent ~47% NO_EDGE majority class by construction. In a random walk with zero drift, probability of hitting -1.0R before +1.5R is 60%. In a finite 12-bar window, only ~26% of trades reach +1.5R. However, ground truth labels are symmetric between LONG (26.70%) and SHORT (26.26%). Hence, ground truth absence is NOT the cause of zero LONG recall."
+      },
+      {
+        "layer": 2,
+        "component": "Unbalanced Linear Model Fitting",
+        "diagnosis": "Phase 9 Logistic Regression was trained with default class_weight=None on 4,700 training samples (NO_EDGE: 47.17%, SHORT: 28.43%, LONG: 24.40%). To maximize cross-entropy log-likelihood, the unweighted optimizer assigned a positive intercept to NO_EDGE (+0.1731) and negative intercepts to LONG (-0.0955) and SHORT (-0.0776). Raw predicted probabilities for LONG were compressed below 0.25 (median 0.1965, 75th percentile 0.2301)."
+      },
+      {
+        "layer": 3,
+        "component": "Temporal Feature Distribution Drift",
+        "diagnosis": "Key technical features supporting LONG directional separation experienced substantial drift between training (July-August) and validation/test (September): ema_20_50_distance_pct (top positive LONG feature, coef +0.3426) drifted from +0.075 to -0.024 (-0.23 std), while opening_range_low_distance_pct (top negative LONG feature, coef -0.3656) increased by +0.43 std. The linear decision boundary was unable to adapt."
+      },
+      {
+        "layer": 4,
+        "component": "Isotonic Calibration Ceiling (The Primary Mechanical Defect)",
+        "diagnosis": "Because the raw model had weak discriminative ranking on the chronological validation set (511 samples), the empirical success rate of LONG_SUCCESS in the highest raw probability bin (x > 0.249) was only 27.215% (21/79). The one-vs-rest IsotonicRegression model for LONG_SUCCESS fitted an upper step threshold of y_thresholds_[-1] = 0.27215. After multiclass row-normalization (p / sum(p)), the maximum calibrated probability for LONG_SUCCESS on the test set is mathematically capped at 0.3604."
+      },
+      {
+        "layer": 5,
+        "component": "Static Threshold & Selection Gate Misalignment",
+        "diagnosis": "CalibratedPredictionService hard-coded a static threshold: p_long >= 0.40 and p_long > p_no_edge. Because the isotonic calibrator capped p_long at 0.3604, p_long >= 0.40 evaluates to FALSE on 100% of test samples. Meanwhile, SHORT_SUCCESS had y_thresholds reaching up to 1.0, enabling it to cross 0.40 and trigger 93 predictions on test and 969 in backtest."
+      },
+      {
+        "layer": 6,
+        "component": "Underlying Economic Alpha Deficiency",
+        "diagnosis": "Economic replay of non-linear models (HistGradientBoosting) and balanced linear models reveals that restoring directional LONG trades (taking ~970 LONGs) results in negative gross edge (-3.58 bps) and severe net losses (-752.9% PnL, -17.58 bps net expectancy) under 14 bps friction. Single 5-minute technical features without higher-timeframe trend filters lack sufficient gross alpha to overcome execution costs."
+      }
+    ]
+  },
+  "baseline_model_benchmarks": [
+    {
+      "model": "Majority Class (NO_EDGE)",
+      "accuracy": 0.4798,
+      "balanced_accuracy": 0.3333,
+      "macro_f1": 0.2162,
+      "brier_score": 1.0404,
+      "ece": 0.5202,
+      "long_recall": 0.0,
+      "short_recall": 0.0,
+      "no_edge_recall": 1.0,
+      "pred_long": 0,
+      "pred_short": 0,
+      "pred_no_edge": 817
+    },
+    {
+      "model": "Class Prior Baseline",
+      "accuracy": 0.4798,
+      "balanced_accuracy": 0.3333,
+      "macro_f1": 0.2162,
+      "brier_score": 0.6375,
+      "ece": 0.0081,
+      "long_recall": 0.0,
+      "short_recall": 0.0,
+      "no_edge_recall": 1.0,
+      "pred_long": 0,
+      "pred_short": 0,
+      "pred_no_edge": 817
+    },
+    {
+      "model": "Phase 9 Logistic (Raw)",
+      "accuracy": 0.4223,
+      "balanced_accuracy": 0.3922,
+      "macro_f1": 0.3379,
+      "brier_score": 0.6557,
+      "ece": 0.0525,
+      "long_recall": 0.0427,
+      "short_recall": 0.5445,
+      "no_edge_recall": 0.5893,
+      "pred_long": 20,
+      "pred_short": 356,
+      "pred_no_edge": 441
+    },
+    {
+      "model": "Phase 9 Logistic (Isotonic Calibrated)",
+      "accuracy": 0.4786,
+      "balanced_accuracy": 0.3638,
+      "macro_f1": 0.2948,
+      "brier_score": 0.6380,
+      "ece": 0.0453,
+      "long_recall": 0.0,
+      "short_recall": 0.1832,
+      "no_edge_recall": 0.9082,
+      "pred_long": 0,
+      "pred_short": 93,
+      "pred_no_edge": 724
+    },
+    {
+      "model": "Balanced Logistic (Raw)",
+      "accuracy": 0.3195,
+      "balanced_accuracy": 0.3859,
+      "macro_f1": 0.2890,
+      "brier_score": 0.6904,
+      "ece": 0.1390,
+      "long_recall": 0.1410,
+      "short_recall": 0.8482,
+      "no_edge_recall": 0.1684,
+      "pred_long": 97,
+      "pred_short": 617,
+      "pred_no_edge": 103
+    },
+    {
+      "model": "Balanced Logistic (Sigmoid Calibrated)",
+      "accuracy": 0.4798,
+      "balanced_accuracy": 0.3333,
+      "macro_f1": 0.2162,
+      "brier_score": 0.6399,
+      "ece": 0.0457,
+      "long_recall": 0.0,
+      "short_recall": 0.0,
+      "no_edge_recall": 1.0,
+      "pred_long": 0,
+      "pred_short": 0,
+      "pred_no_edge": 817
+    },
+    {
+      "model": "Random Forest (Balanced, depth=6)",
+      "accuracy": 0.3060,
+      "balanced_accuracy": 0.3756,
+      "macro_f1": 0.2743,
+      "brier_score": 0.6849,
+      "ece": 0.1044,
+      "long_recall": 0.1410,
+      "short_recall": 0.8429,
+      "no_edge_recall": 0.1429,
+      "pred_long": 145,
+      "pred_short": 583,
+      "pred_no_edge": 89
+    },
+    {
+      "model": "Hist Gradient Boosting (Balanced, depth=4)",
+      "accuracy": 0.3623,
+      "balanced_accuracy": 0.4062,
+      "macro_f1": 0.3608,
+      "brier_score": 0.7235,
+      "ece": 0.1510,
+      "long_recall": 0.3504,
+      "short_recall": 0.6283,
+      "no_edge_recall": 0.2398,
+      "pred_long": 232,
+      "pred_short": 415,
+      "pred_no_edge": 170
+    }
+  ],
+  "economic_simulation_comparison": [
+    {
+      "model": "Phase 9 Production (Isotonic p>=0.40)",
+      "trades": 977,
+      "long_trades": 8,
+      "short_trades": 969,
+      "win_rate_pct": 29.48,
+      "profit_factor": 0.99,
+      "gross_edge_bps": -0.18,
+      "net_expectancy_bps": -14.18,
+      "net_pnl_pct": -138.56,
+      "max_drawdown_pct": 75.31
+    },
+    {
+      "model": "Balanced Logistic (Argmax)",
+      "trades": 4969,
+      "long_trades": 787,
+      "short_trades": 4182,
+      "win_rate_pct": 28.34,
+      "profit_factor": 0.77,
+      "gross_edge_bps": -3.46,
+      "net_expectancy_bps": -17.46,
+      "net_pnl_pct": -867.71,
+      "max_drawdown_pct": 99.98
+    },
+    {
+      "model": "Hist Gradient Boosting (Argmax)",
+      "trades": 4283,
+      "long_trades": 973,
+      "short_trades": 3310,
+      "win_rate_pct": 27.50,
+      "profit_factor": 0.77,
+      "gross_edge_bps": -3.58,
+      "net_expectancy_bps": -17.58,
+      "net_pnl_pct": -752.90,
+      "max_drawdown_pct": 99.95
+    }
+  ],
+  "regression_tests_verified": [
+    "tests/ml/test_prediction_model_diagnostics.py::test_ground_truth_directional_symmetry",
+    "tests/ml/test_prediction_model_diagnostics.py::test_isotonic_calibrator_ceiling_defect",
+    "tests/ml/test_prediction_model_diagnostics.py::test_calibrated_prediction_service_zero_long_recall",
+    "tests/ml/test_prediction_model_diagnostics.py::test_brier_score_near_class_prior_baseline",
+    "tests/ml/test_prediction_model_diagnostics.py::test_feature_distribution_drift_between_train_and_test"
+  ],
+  "final_verdict": "ROOT CAUSE IDENTIFIED — EXPERIMENTS READY"
+}

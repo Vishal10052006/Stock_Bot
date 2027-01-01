@@ -37,10 +37,24 @@ from .retraining import ControlledRetrainer, RetrainingResult
 from .validation import ValidationBundle, ValidationOrchestrator
 from .promotion import PromotionGate
 from .champion import ChampionChallenger, RollbackPlan, build_rollback_plan
+from .arena_promotion import (
+    ArenaPromotionEvaluation,
+    ArenaPromotionPolicy,
+    BENCHMARK_STRATEGY_IDS,
+    ManualApprovalRequiredError,
+    SlotRMetrics,
+    compute_slot_r_metrics,
+    day_clustered_paired_bootstrap_win_prob,
+    evaluate_arena_promotion,
+    record_arena_transition_in_champion_store,
+)
 from .drift import DriftInvestigation, DriftInvestigator
 from .orchestrator import ExperimentPreparation, SelfLearningEngine, SelfLearningRun
 
 __all__ = [
+    "ArenaPromotionEvaluation",
+    "ArenaPromotionPolicy",
+    "BENCHMARK_STRATEGY_IDS",
     "ChampionChallenger",
     "ChampionRecord",
     "ControlledRetrainer",
@@ -64,12 +78,14 @@ __all__ = [
     "LearningPattern",
     "LearningReport",
     "LearningState",
+    "ManualApprovalRequiredError",
     "PromotionGate",
     "PromotionReview",
     "RetrainingResult",
     "RollbackPlan",
     "SelfLearningEngine",
     "SelfLearningRun",
+    "SlotRMetrics",
     "TradeOutcomeContext",
     "ValidationBundle",
     "ValidationEvidence",
@@ -77,4 +93,8 @@ __all__ = [
     "audit_journal_linkage",
     "build_rollback_plan",
     "build_trade_experience",
+    "compute_slot_r_metrics",
+    "day_clustered_paired_bootstrap_win_prob",
+    "evaluate_arena_promotion",
+    "record_arena_transition_in_champion_store",
 ]

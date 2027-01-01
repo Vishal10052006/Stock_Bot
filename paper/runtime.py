@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 import math
+from typing import Any
 
 import pandas as pd
 
@@ -60,6 +61,8 @@ class PaperOrder:
     fees: float
     slippage_cost: float
     reason: str
+    cost_breakdown: dict[str, float | str] | None = None
+    unfilled_quantity: float = 0.0
 
     def __post_init__(self) -> None:
         if pd.Timestamp(self.timestamp).tzinfo is None:
@@ -197,6 +200,10 @@ class PaperTradingRuntime:
         *,
         price: float,
         quantity: float | None = None,
+        cost_model: Any | None = None,
+        fill_model: Any | None = None,
+        volatility_bps: float | None = None,
+        bar_volume: float | None = None,
     ) -> PaperOrder:
         """Simulate a fill only when ExecutionAuthorization is approved."""
         if not isinstance(authorization, ExecutionAuthorization):
@@ -234,15 +241,56 @@ class PaperTradingRuntime:
             self._journal.append(order)
             return order
 
-        direction_sign = (
-            1.0 if authorization.direction is StrategyDirection.LONG else -1.0
-        )
-        slippage_rate = self.config.slippage_bps / 10_000.0
-        fill_price = price * (1.0 + direction_sign * slippage_rate)
+        unfilled_qty = 0.0
+        if fill_model is not None:
+            sim_fill = fill_model.fill(
+                price=price,
+                quantity=quantity,
+                direction=authorization.direction,
+                volatility_bps=volatility_bps,
+                bar_volume=bar_volume,
+                timestamp=authorization.timestamp,
+            )
+            if sim_fill.rejected:
+                order = PaperOrder(
+                    timestamp=authorization.timestamp,
+                    symbol=symbol,
+                    direction=authorization.direction,
+                    requested_price=price,
+                    fill_price=price,
+                    quantity=quantity,
+                    status=PaperOrderStatus.REJECTED,
+                    fees=0.0,
+                    slippage_cost=0.0,
+                    reason=f"Paper fill rejected: {sim_fill.rejection_reason}",
+                    unfilled_quantity=float(sim_fill.unfilled_quantity),
+                )
+                self._journal.append(order)
+                return order
+            fill_price = float(sim_fill.fill_price)
+            slippage_cost = float(sim_fill.slippage_cost)
+            quantity = float(sim_fill.quantity)
+            unfilled_qty = float(sim_fill.unfilled_quantity)
+        else:
+            direction_sign = (
+                1.0 if authorization.direction is StrategyDirection.LONG else -1.0
+            )
+            slippage_rate = self.config.slippage_bps / 10_000.0
+            fill_price = price * (1.0 + direction_sign * slippage_rate)
+            slippage_cost = abs(fill_price - price) * quantity
 
         notional = fill_price * quantity
-        fees = notional * self.config.fee_bps / 10_000.0
-        slippage_cost = abs(fill_price - price) * quantity
+        cost_breakdown_dict: dict[str, float | str] | None = None
+        if cost_model is not None:
+            breakdown = cost_model.calculate(
+                price=fill_price,
+                quantity=quantity,
+                side=authorization.direction,
+            )
+            fees = float(breakdown.total)
+            cost_breakdown_dict = breakdown.to_dict()
+        else:
+            fees = notional * self.config.fee_bps / 10_000.0
 
         # Entry fees immediately reduce account equity.
         self._realized_pnl -= fees
@@ -329,6 +377,8 @@ class PaperTradingRuntime:
             fees=fees,
             slippage_cost=slippage_cost,
             reason="Paper fill simulated deterministically.",
+            cost_breakdown=cost_breakdown_dict,
+            unfilled_quantity=unfilled_qty,
         )
         self._journal.append(order)
         return order

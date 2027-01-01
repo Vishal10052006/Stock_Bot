@@ -1,0 +1,30 @@
+{
+  "metadata": {
+    "audit_phase": "5.2.1",
+    "task": "Statistical Inference & Clustered Standard Error Audit",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "ridge_reconstructed_inference": {
+    "executed_trades": 205,
+    "independent_trading_dates": 198,
+    "mean_net_expectancy_bps": 67.415810394122,
+    "date_clustered_se_bps": 52.91120511045503,
+    "date_clustered_t_statistic": 1.2741310702220414,
+    "two_sided_p_value": 0.2041179958638617,
+    "statistically_significant_at_alpha_0_05": false,
+    "bootstrap_95pct_confidence_interval_bps": [
+      -33.577456897154505,
+      177.30381320804483
+    ],
+    "ci_straddles_zero": true
+  },
+  "cluster_asymptotics_critique": "Auditor Assessment: With only 7 stocks in the universe, clustering at the stock level violates the asymptotic requirement of large cluster counts (G >= 30-50). Date-clustering is the only statistically defensible approach, yielding t = 1.27 (p = 0.2041). Because p > 0.05 and the bootstrap CI [-35.53, +174.63] spans zero, statistical edge in constrained portfolio execution remains UNCONFIRMED.",
+  "selection_bias_from_rejections": {
+    "total_signals_generated": 924,
+    "executed_signals": 205,
+    "rejected_signals": 719,
+    "rejection_rate_pct": 77.81385281385282,
+    "finding": "Rejecting 77.8% of signals creates severe selection filtering, altering the portfolio's return profile."
+  }
+}

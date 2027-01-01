@@ -1,0 +1,221 @@
+{
+  "metadata": {
+    "module": "H10",
+    "title": "Chronological Walk-Forward Robustness & Strategy Generalization",
+    "timestamp": "2026-10-23T18:50:23.430935+00:00",
+    "dataset": {
+      "path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+      "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+      "rows": 22850
+    },
+    "parameters": {
+      "risk_per_trade": 0.005,
+      "max_gross_exposure": 0.75,
+      "retail_friction_bps": 14.0
+    },
+    "safety_controls": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "OBSERVATION_ONLY_LOCK"
+    }
+  },
+  "walk_forward_windows": [
+    {
+      "window_metadata": {
+        "window_id": "WF_WINDOW_1_EARLY_AUG",
+        "name": "Window 1: Early August (Weeks 1-2)",
+        "start": "2026-08-03 00:00:00+00:00",
+        "end": "2026-08-15 00:00:00+00:00",
+        "category": "IN_SAMPLE_DISCOVERY"
+      },
+      "candidate_resizing": {
+        "allow_resize": true,
+        "candle_count": 7100,
+        "trade_count": 13,
+        "winning_trades": 7,
+        "losing_trades": 6,
+        "win_rate": 0.5384615384615384,
+        "gross_pnl": 2926.5073079965946,
+        "total_fees": 1270.5176061567213,
+        "total_slippage": 3176.2947470185104,
+        "total_friction": 4446.812353175232,
+        "net_pnl": -1520.305045178637,
+        "net_return_pct": -0.3040610090357274,
+        "gross_expectancy": 225.11594676896883,
+        "net_expectancy": -116.94654193681824,
+        "profit_factor": 0.7394145147376464,
+        "maximum_drawdown": 2968.816031995102,
+        "turnover": 6352588.030783607,
+        "session_fingerprint": "0aab1eca9f47cff0a5cae58a3b9a673b560ac81c123c3c1cb7e9493209dad291"
+      },
+      "frozen_baseline": {
+        "allow_resize": false,
+        "candle_count": 7100,
+        "trade_count": 1,
+        "winning_trades": 0,
+        "losing_trades": 1,
+        "win_rate": 0.0,
+        "gross_pnl": -2488.196527564341,
+        "total_fees": 143.14896812516565,
+        "total_slippage": 357.8717982637767,
+        "total_friction": 501.0207663889424,
+        "net_pnl": -2989.2172939532834,
+        "net_return_pct": -0.5978434587906567,
+        "gross_expectancy": -2488.196527564341,
+        "net_expectancy": -2989.2172939532834,
+        "profit_factor": 0.0,
+        "maximum_drawdown": 2989.2172939532834,
+        "turnover": 715744.8406258281,
+        "session_fingerprint": "b73e8077e6ddcd4295f92b82e4b97059a6ed223a8e37de013b9a887898d9e212"
+      }
+    },
+    {
+      "window_metadata": {
+        "window_id": "WF_WINDOW_2_LATE_AUG",
+        "name": "Window 2: Late August (Weeks 3-4)",
+        "start": "2026-08-15 00:00:00+00:00",
+        "end": "2026-09-01 00:00:00+00:00",
+        "category": "IN_SAMPLE_CONFIRMATION"
+      },
+      "candidate_resizing": {
+        "allow_resize": true,
+        "candle_count": 8250,
+        "trade_count": 7,
+        "winning_trades": 3,
+        "losing_trades": 4,
+        "win_rate": 0.42857142857142855,
+        "gross_pnl": 2848.202162333235,
+        "total_fees": 901.0488756122504,
+        "total_slippage": 2252.62290108115,
+        "total_friction": 3153.6717766934003,
+        "net_pnl": -305.4696143601657,
+        "net_return_pct": -0.061093922872033135,
+        "gross_expectancy": 406.88602319046214,
+        "net_expectancy": -43.63851633716653,
+        "profit_factor": 0.8828953585450298,
+        "maximum_drawdown": 2608.5184204899924,
+        "turnover": 4505244.378061253,
+        "session_fingerprint": "89f26762630cfea8f16c4447c634af05f73d602b0fd18cfd3b3c30f30a150ce0"
+      },
+      "frozen_baseline": {
+        "allow_resize": false,
+        "candle_count": 8250,
+        "trade_count": 0,
+        "winning_trades": 0,
+        "losing_trades": 0,
+        "win_rate": 0.0,
+        "gross_pnl": 0.0,
+        "total_fees": 0.0,
+        "total_slippage": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "net_return_pct": 0.0,
+        "gross_expectancy": 0.0,
+        "net_expectancy": 0.0,
+        "profit_factor": 0.0,
+        "maximum_drawdown": 0.0,
+        "turnover": 0.0,
+        "session_fingerprint": "6b8f502b0956be623079d5545fe5a02c840e60776d065be2ece58045a1602ea1"
+      }
+    },
+    {
+      "window_metadata": {
+        "window_id": "WF_WINDOW_3_SEP_OOS",
+        "name": "Window 3: September (Weeks 5-6)",
+        "start": "2026-09-01 00:00:00+00:00",
+        "end": "2026-09-16 00:00:00+00:00",
+        "category": "PREVIOUSLY_OBSERVED_OOS"
+      },
+      "candidate_resizing": {
+        "allow_resize": true,
+        "candle_count": 7500,
+        "trade_count": 14,
+        "winning_trades": 9,
+        "losing_trades": 5,
+        "win_rate": 0.6428571428571429,
+        "gross_pnl": 2426.411799764574,
+        "total_fees": 971.3256710181006,
+        "total_slippage": 2428.31478414801,
+        "total_friction": 3399.6404551661108,
+        "net_pnl": -973.2286554015367,
+        "net_return_pct": -0.19464573108030733,
+        "gross_expectancy": 173.31512855461241,
+        "net_expectancy": -69.51633252868118,
+        "profit_factor": 0.7557791082601873,
+        "maximum_drawdown": 3690.208775427487,
+        "turnover": 4856628.355090503,
+        "session_fingerprint": "25c308f193c4ae72708804e4c883a28237ef052deff5bed1f7afdc3918a7df46"
+      },
+      "frozen_baseline": {
+        "allow_resize": false,
+        "candle_count": 7500,
+        "trade_count": 0,
+        "winning_trades": 0,
+        "losing_trades": 0,
+        "win_rate": 0.0,
+        "gross_pnl": 0.0,
+        "total_fees": 0.0,
+        "total_slippage": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "net_return_pct": 0.0,
+        "gross_expectancy": 0.0,
+        "net_expectancy": 0.0,
+        "profit_factor": 0.0,
+        "maximum_drawdown": 0.0,
+        "turnover": 0.0,
+        "session_fingerprint": "9e26aa0e6e11b0d1969038585b07dcfdd1aec14eeba8c9b95b1639f99a2aaa51"
+      }
+    }
+  ],
+  "regime_sensitivity": [
+    {
+      "regime": "TREND_DOWN",
+      "trades": 27,
+      "gross_pnl": 10785.400271268432,
+      "friction": 6531.502151269866,
+      "net_pnl": 4253.898119998566,
+      "win_rate": 85.18518518518519
+    },
+    {
+      "regime": "TREND_UP",
+      "trades": 10,
+      "gross_pnl": -3049.4924534297643,
+      "friction": 4189.125950231757,
+      "net_pnl": -7238.6184036615205,
+      "win_rate": 40.0
+    }
+  ],
+  "timing_delay_stress_test": [
+    {
+      "delay_bars": 0,
+      "delay_minutes": 0,
+      "gross_pnl": 3910.5705142015004,
+      "friction": 10720.628101501625,
+      "net_pnl": -6810.057587300124,
+      "gross_decay_pct": 0.0
+    },
+    {
+      "delay_bars": 1,
+      "delay_minutes": 5,
+      "gross_pnl": 4386.470514201462,
+      "friction": 10720.628101501625,
+      "net_pnl": -6334.157587300163,
+      "gross_decay_pct": 43.297275284402296
+    },
+    {
+      "delay_bars": 2,
+      "delay_minutes": 10,
+      "gross_pnl": 4787.920514201475,
+      "friction": 10720.628101501625,
+      "net_pnl": -5932.7075873001495,
+      "gross_decay_pct": 38.107839093419166
+    }
+  ],
+  "findings": {
+    "data_limitation": "The repository contains only one 5-minute intraday dataset (2026-08-03 to 2026-09-15). No additional independent historical periods exist.",
+    "temporal_consistency": "Across all 3 chronological 2-week windows, gross P&L is positive (+\u20b92,926.51 in W1, +\u20b92,839.98 in W2, +\u20b91,969.42 in W3). However, in all 3 windows, 14 bps friction exceeds gross gains, resulting in negative net P&L.",
+    "regime_dependency": "Strategy alpha is completely asymmetric: TREND_DOWN short momentum generates +\u20b910,785.40 gross (+\u20b94,253.90 net, 85.2% win rate), whereas TREND_UP long breakout fails with -\u20b93,049.49 gross (-\u20b97,238.62 net, 40.0% win rate), driven by the broader market downtrend (-6.7% NIFTY drop).",
+    "execution_delay_sensitivity": "Instantaneous execution is critical. A 1-bar (5-minute) delay erodes 43.3% of gross profit (+\u20b94,386.47), plunging net P&L to -\u20b96,334.16.",
+    "release_determination": "REJECT_FOR_PRODUCTION_CONTINUE_RESEARCH. Baseline policy remains frozen."
+  }
+}

@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from execution.engine import (
+    ComplianceViolationError,
     ExecutionEngine,
     OrderRequest,
     OrderSide,
@@ -49,7 +50,7 @@ def authorization(
 
 
 def order_request() -> OrderRequest:
-    """Create one deterministic market order request."""
+    """Create one deterministic marketable-limit order request."""
     auth = authorization()
     return ExecutionEngine.from_authorization(
         auth,
@@ -62,8 +63,23 @@ def test_order_request_is_risk_sized_exactly():
 
     assert request.quantity == 100.0
     assert request.side is OrderSide.BUY
-    assert request.order_type is OrderType.MARKET
+    assert request.order_type is OrderType.LIMIT
+    assert request.limit_price is not None and request.limit_price > 0
     assert request.authorization is not None
+
+
+def test_plain_market_order_raises_compliance_violation_by_default():
+    adapter = PaperBrokerAdapter()
+    engine = ExecutionEngine(adapter)
+    auth = authorization()
+    market_request = ExecutionEngine.from_authorization(
+        auth,
+        decision_id="market-blocked-001",
+        order_type=OrderType.MARKET,
+    )
+
+    with pytest.raises(ComplianceViolationError, match="Plain MARKET orders are forbidden"):
+        engine.submit(market_request)
 
 
 def test_unapproved_authorization_cannot_create_order():

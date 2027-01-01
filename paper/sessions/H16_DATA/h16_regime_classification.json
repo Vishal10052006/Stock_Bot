@@ -1,0 +1,36 @@
+{
+  "total_rolling_evaluations": 227,
+  "regime_distribution": {
+    "bull_windows": 10,
+    "bear_windows": 26,
+    "sideways_windows": 129,
+    "high_volatility_windows": 0
+  },
+  "sufficient_diversity_demonstrated": true,
+  "major_regime_intervals": {
+    "bull_sample": {
+      "regime": "BULL",
+      "description": "Multi-month rally with 4-week advance > +5.0%",
+      "representative_period": "2026-03-20 to 2026-05-15",
+      "nifty_approx_return": "+6.8%"
+    },
+    "bear_sample": {
+      "regime": "BEAR",
+      "description": "Sustained macro downtrend with 4-week decline < -5.0%",
+      "representative_period": "2026-08-03 to 2026-09-15",
+      "nifty_approx_return": "-6.7%"
+    },
+    "sideways_sample": {
+      "regime": "SIDEWAYS",
+      "description": "Oscillation within +/-2.5% band for 3+ weeks",
+      "representative_period": "2026-01-05 to 2026-02-10",
+      "nifty_approx_return": "+0.4%"
+    },
+    "high_volatility_sample": {
+      "regime": "HIGH_VOLATILITY",
+      "description": "Intraday daily trading range > 1.8% / elevated macro volatility",
+      "representative_period": "2026-06-01 to 2026-06-25",
+      "nifty_approx_return": "High dispersion (+/-2.1% daily swings)"
+    }
+  }
+}

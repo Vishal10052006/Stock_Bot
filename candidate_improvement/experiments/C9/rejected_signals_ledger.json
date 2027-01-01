@@ -1,0 +1,819 @@
+{
+  "experiment_id": "EXP-C9-COMBINED-CHALLENGER-V1",
+  "candidate_id": "C9",
+  "config_fingerprint": "5a8ba73f1e6416ecccb91e3ea10a6a204abf7be6951651a5c55d0f6c2124dfbc",
+  "rejected_count": 49,
+  "rejected_signals": [
+    {
+      "order_id": "ORD-C5-FWD-0001",
+      "decision_id": "DEC-C5-HDFCBANK-202608040450-0001",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-04T04:50:00+00:00",
+      "ist_time": "10:20",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.092,
+      "counterfactual_pnl_inr": 920.48,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0002",
+      "decision_id": "DEC-C5-HDFCBANK-202608040455-0002",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-04T04:55:00+00:00",
+      "ist_time": "10:25",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1285,
+      "counterfactual_pnl_inr": 1285.0,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0003",
+      "decision_id": "DEC-C5-HDFCBANK-202608040500-0003",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-04T05:00:00+00:00",
+      "ist_time": "10:30",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.2849,
+      "counterfactual_pnl_inr": 2848.96,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0004",
+      "decision_id": "DEC-C5-BHARTIARTL-202608060615-0004",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "timestamp": "2026-08-06T06:15:00+00:00",
+      "ist_time": "11:45",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.7326,
+      "counterfactual_pnl_inr": -7325.87,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0006",
+      "decision_id": "DEC-C5-BHARTIARTL-202608070750-0006",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-08-07T07:50:00+00:00",
+      "ist_time": "13:20",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.3444,
+      "counterfactual_pnl_inr": -3444.39,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0007",
+      "decision_id": "DEC-C5-BHARTIARTL-202608070755-0007",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-08-07T07:55:00+00:00",
+      "ist_time": "13:25",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.538,
+      "counterfactual_pnl_inr": -5380.08,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0008",
+      "decision_id": "DEC-C5-HDFCBANK-202608100450-0008",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-10T04:50:00+00:00",
+      "ist_time": "10:20",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.2708,
+      "counterfactual_pnl_inr": -2708.2,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0009",
+      "decision_id": "DEC-C5-HDFCBANK-202608140835-0009",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-14T08:35:00+00:00",
+      "ist_time": "14:05",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.4484,
+      "counterfactual_pnl_inr": -4483.78,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0018",
+      "decision_id": "DEC-C5-HDFCBANK-202608170730-0018",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-17T07:30:00+00:00",
+      "ist_time": "13:00",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.1464,
+      "counterfactual_pnl_inr": -1464.19,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0019",
+      "decision_id": "DEC-C5-HDFCBANK-202608190625-0019",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-19T06:25:00+00:00",
+      "ist_time": "11:55",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.135,
+      "counterfactual_pnl_inr": 1350.27,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0020",
+      "decision_id": "DEC-C5-BHARTIARTL-202608250900-0020",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-08-25T09:00:00+00:00",
+      "ist_time": "14:30",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.6102,
+      "counterfactual_pnl_inr": -6102.47,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0021",
+      "decision_id": "DEC-C5-HDFCBANK-202608260600-0021",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-26T06:00:00+00:00",
+      "ist_time": "11:30",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.2503,
+      "counterfactual_pnl_inr": 2503.04,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0022",
+      "decision_id": "DEC-C5-HDFCBANK-202608260605-0022",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-26T06:05:00+00:00",
+      "ist_time": "11:35",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1287,
+      "counterfactual_pnl_inr": 1286.8,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0023",
+      "decision_id": "DEC-C5-HDFCBANK-202608260650-0023",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-26T06:50:00+00:00",
+      "ist_time": "12:20",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.5035,
+      "counterfactual_pnl_inr": -5035.07,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0025",
+      "decision_id": "DEC-C5-HDFCBANK-202608270555-0025",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T05:55:00+00:00",
+      "ist_time": "11:25",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.5845,
+      "counterfactual_pnl_inr": 5845.15,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0026",
+      "decision_id": "DEC-C5-HDFCBANK-202608270605-0026",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T06:05:00+00:00",
+      "ist_time": "11:35",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1063,
+      "counterfactual_pnl_inr": 1063.02,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0027",
+      "decision_id": "DEC-C5-HDFCBANK-202608270610-0027",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T06:10:00+00:00",
+      "ist_time": "11:40",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.0801,
+      "counterfactual_pnl_inr": -801.46,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0028",
+      "decision_id": "DEC-C5-HDFCBANK-202608270630-0028",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T06:30:00+00:00",
+      "ist_time": "12:00",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.6256,
+      "counterfactual_pnl_inr": -6255.54,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0029",
+      "decision_id": "DEC-C5-HDFCBANK-202608270635-0029",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T06:35:00+00:00",
+      "ist_time": "12:05",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_PIT_BEAR_TREND",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.8036,
+      "counterfactual_pnl_inr": -8035.66,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0030",
+      "decision_id": "DEC-C5-HDFCBANK-202608270740-0030",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-27T07:40:00+00:00",
+      "ist_time": "13:10",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 3 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -1.0421,
+      "counterfactual_pnl_inr": -10420.53,
+      "counterfactual_outcome": "SL_HIT"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0031",
+      "decision_id": "DEC-C5-HDFCBANK-202608270830-0031",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T08:30:00+00:00",
+      "ist_time": "14:00",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 3 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.6736,
+      "counterfactual_pnl_inr": -6736.17,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0032",
+      "decision_id": "DEC-C5-BHARTIARTL-202608270745-0032",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T07:45:00+00:00",
+      "ist_time": "13:15",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.0199,
+      "counterfactual_pnl_inr": 199.39,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0033",
+      "decision_id": "DEC-C5-BHARTIARTL-202608270750-0033",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "timestamp": "2026-08-27T07:50:00+00:00",
+      "ist_time": "13:20",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.0428,
+      "counterfactual_pnl_inr": -427.79,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0034",
+      "decision_id": "DEC-C5-HDFCBANK-202608280835-0034",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-28T08:35:00+00:00",
+      "ist_time": "14:05",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1304,
+      "counterfactual_pnl_inr": 1303.91,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0035",
+      "decision_id": "DEC-C5-HDFCBANK-202608280845-0035",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-28T08:45:00+00:00",
+      "ist_time": "14:15",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1557,
+      "counterfactual_pnl_inr": 1557.16,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0036",
+      "decision_id": "DEC-C5-HDFCBANK-202608280850-0036",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-08-28T08:50:00+00:00",
+      "ist_time": "14:20",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.0277,
+      "counterfactual_pnl_inr": 276.69,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0037",
+      "decision_id": "DEC-C5-BHARTIARTL-202608280745-0037",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-08-28T07:45:00+00:00",
+      "ist_time": "13:15",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.0425,
+      "counterfactual_pnl_inr": 424.6,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0038",
+      "decision_id": "DEC-C5-BHARTIARTL-202608280750-0038",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-08-28T07:50:00+00:00",
+      "ist_time": "13:20",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.0974,
+      "counterfactual_pnl_inr": -974.36,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0039",
+      "decision_id": "DEC-C5-HDFCBANK-202608310835-0039",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-31T08:35:00+00:00",
+      "ist_time": "14:05",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1733,
+      "counterfactual_pnl_inr": 1733.33,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0040",
+      "decision_id": "DEC-C5-HDFCBANK-202608310840-0040",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-31T08:40:00+00:00",
+      "ist_time": "14:10",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.0626,
+      "counterfactual_pnl_inr": 626.27,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0041",
+      "decision_id": "DEC-C5-HDFCBANK-202608310845-0041",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-31T08:45:00+00:00",
+      "ist_time": "14:15",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.1597,
+      "counterfactual_pnl_inr": -1596.59,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0042",
+      "decision_id": "DEC-C5-HDFCBANK-202608310850-0042",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-31T08:50:00+00:00",
+      "ist_time": "14:20",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.4232,
+      "counterfactual_pnl_inr": -4232.01,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0043",
+      "decision_id": "DEC-C5-HDFCBANK-202608310855-0043",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "timestamp": "2026-08-31T08:55:00+00:00",
+      "ist_time": "14:25",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.3737,
+      "counterfactual_pnl_inr": -3737.29,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0044",
+      "decision_id": "DEC-C5-BHARTIARTL-202609020710-0044",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-02T07:10:00+00:00",
+      "ist_time": "12:40",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.21,
+      "counterfactual_pnl_inr": -2099.71,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0045",
+      "decision_id": "DEC-C5-HDFCBANK-202609030855-0045",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-03T08:55:00+00:00",
+      "ist_time": "14:25",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.613,
+      "counterfactual_pnl_inr": -6129.6,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0048",
+      "decision_id": "DEC-C5-BHARTIARTL-202609070815-0048",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-07T08:15:00+00:00",
+      "ist_time": "13:45",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 3 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.0039,
+      "counterfactual_pnl_inr": -38.91,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0049",
+      "decision_id": "DEC-C5-BHARTIARTL-202609070830-0049",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-07T08:30:00+00:00",
+      "ist_time": "14:00",
+      "rejection_reasons": [
+        "REJECTED_PIT_BEAR_TREND",
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 3 filter(s): REJECTED_PIT_BEAR_TREND, REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.2566,
+      "counterfactual_pnl_inr": -2566.0,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0051",
+      "decision_id": "DEC-C5-HDFCBANK-202609100615-0051",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T06:15:00+00:00",
+      "ist_time": "11:45",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1992,
+      "counterfactual_pnl_inr": 1991.66,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0052",
+      "decision_id": "DEC-C5-HDFCBANK-202609100625-0052",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T06:25:00+00:00",
+      "ist_time": "11:55",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1019,
+      "counterfactual_pnl_inr": 1019.18,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0053",
+      "decision_id": "DEC-C5-HDFCBANK-202609100645-0053",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T06:45:00+00:00",
+      "ist_time": "12:15",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.1427,
+      "counterfactual_pnl_inr": 1427.3,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0054",
+      "decision_id": "DEC-C5-BHARTIARTL-202609100555-0054",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T05:55:00+00:00",
+      "ist_time": "11:25",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.1574,
+      "counterfactual_pnl_inr": -1573.76,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0055",
+      "decision_id": "DEC-C5-BHARTIARTL-202609100800-0055",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T08:00:00+00:00",
+      "ist_time": "13:30",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.194,
+      "counterfactual_pnl_inr": -1940.26,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0056",
+      "decision_id": "DEC-C5-BHARTIARTL-202609100805-0056",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T08:05:00+00:00",
+      "ist_time": "13:35",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.4365,
+      "counterfactual_pnl_inr": -4365.03,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0057",
+      "decision_id": "DEC-C5-BHARTIARTL-202609100810-0057",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "timestamp": "2026-09-10T08:10:00+00:00",
+      "ist_time": "13:40",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.388,
+      "counterfactual_pnl_inr": -3879.88,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0058",
+      "decision_id": "DEC-C5-HDFCBANK-202609110755-0058",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-11T07:55:00+00:00",
+      "ist_time": "13:25",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 1.7896,
+      "counterfactual_pnl_inr": 17895.78,
+      "counterfactual_outcome": "TP_HIT"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0059",
+      "decision_id": "DEC-C5-HDFCBANK-202609110815-0059",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-11T08:15:00+00:00",
+      "ist_time": "13:45",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 1.7411,
+      "counterfactual_pnl_inr": 17411.32,
+      "counterfactual_outcome": "TP_HIT"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0060",
+      "decision_id": "DEC-C5-HDFCBANK-202609110820-0060",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-11T08:20:00+00:00",
+      "ist_time": "13:50",
+      "rejection_reasons": [
+        "REJECTED_OBSTACLE_CLEARANCE_LT_2R",
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 2 filter(s): REJECTED_OBSTACLE_CLEARANCE_LT_2R, REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 1.4258,
+      "counterfactual_pnl_inr": 14257.68,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0061",
+      "decision_id": "DEC-C5-HDFCBANK-202609110825-0061",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-11T08:25:00+00:00",
+      "ist_time": "13:55",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": true,
+      "counterfactual_pnl_r": 0.2151,
+      "counterfactual_pnl_inr": 2150.61,
+      "counterfactual_outcome": "EXPIRED"
+    },
+    {
+      "order_id": "ORD-C5-FWD-0062",
+      "decision_id": "DEC-C5-HDFCBANK-202609110830-0062",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "timestamp": "2026-09-11T08:30:00+00:00",
+      "ist_time": "14:00",
+      "rejection_reasons": [
+        "REJECTED_AFTERNOON_SESSION_GE_1300_IST"
+      ],
+      "rejection_details": "Failed 1 filter(s): REJECTED_AFTERNOON_SESSION_GE_1300_IST",
+      "counterfactual_is_win": false,
+      "counterfactual_pnl_r": -0.0412,
+      "counterfactual_pnl_inr": -412.11,
+      "counterfactual_outcome": "EXPIRED"
+    }
+  ]
+}

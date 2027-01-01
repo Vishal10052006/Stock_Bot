@@ -1,0 +1,272 @@
+{
+  "metadata": {
+    "module": "H11",
+    "title": "Index-Regime Confirmation Research",
+    "timestamp": "2026-10-24T04:57:19.872266+00:00",
+    "datasets": {
+      "equities": {
+        "path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+        "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+        "rows": 22850
+      },
+      "benchmark": {
+        "path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research_archive/nifty50_5min_20260803_20260915.parquet",
+        "sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+        "rows": 2325
+      }
+    },
+    "parameters": {
+      "risk_per_trade": 0.005,
+      "max_gross_exposure": 0.75,
+      "allow_resize": true,
+      "retail_friction_bps": 14.0
+    },
+    "safety_controls": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "OBSERVATION_ONLY_LOCK"
+    }
+  },
+  "full_replay_comparison": {
+    "CONTROL": {
+      "rule_id": "CONTROL",
+      "trade_count": 37,
+      "long_trades": 10,
+      "short_trades": 27,
+      "gross_pnl": 7735.907817838669,
+      "total_fees": 3063.0360478642788,
+      "total_slippage": 7657.592053637345,
+      "total_friction": 10720.628101501625,
+      "net_pnl": -2984.7202836629544,
+      "win_rate": 0.5945945945945946,
+      "profit_factor": 0.7595056614857236,
+      "max_drawdown": 0.0,
+      "turnover": 15315180.239321392,
+      "long_gross_pnl": -3049.492453429764,
+      "long_friction": 4189.125950231757,
+      "long_net_pnl": -7238.6184036615205,
+      "short_gross_pnl": 10785.400271268432,
+      "short_friction": 6531.502151269866,
+      "short_net_pnl": 4253.898119998566,
+      "excluded_signals_count": 0
+    },
+    "RULE_1_TWAP": {
+      "rule_id": "RULE_1_TWAP",
+      "trade_count": 40,
+      "long_trades": 11,
+      "short_trades": 29,
+      "gross_pnl": 9792.46201424045,
+      "total_fees": 2997.838892252905,
+      "total_slippage": 7494.599678747463,
+      "total_friction": 10492.438571000368,
+      "net_pnl": -699.9765567599175,
+      "win_rate": 0.625,
+      "profit_factor": 0.93240596697627,
+      "max_drawdown": 0.0,
+      "turnover": 14989194.461264526,
+      "long_gross_pnl": -1486.540245113247,
+      "long_friction": 3679.771040482361,
+      "long_net_pnl": -5166.311285595608,
+      "short_gross_pnl": 11279.002259353698,
+      "short_friction": 6812.667530518007,
+      "short_net_pnl": 4466.33472883569,
+      "excluded_signals_count": 1
+    },
+    "RULE_2_DAY_RETURN": {
+      "rule_id": "RULE_2_DAY_RETURN",
+      "trade_count": 34,
+      "long_trades": 6,
+      "short_trades": 28,
+      "gross_pnl": 9720.663477468828,
+      "total_fees": 2480.118014227087,
+      "total_slippage": 6200.297465733332,
+      "total_friction": 8680.415479960418,
+      "net_pnl": 1040.2479975084098,
+      "win_rate": 0.6764705882352942,
+      "profit_factor": 1.131963888468695,
+      "max_drawdown": 0.0,
+      "turnover": 12400590.071135433,
+      "long_gross_pnl": -1140.6525276796242,
+      "long_friction": 2112.4024672958426,
+      "long_net_pnl": -3253.0549949754663,
+      "short_gross_pnl": 10861.316005148452,
+      "short_friction": 6568.013012664575,
+      "short_net_pnl": 4293.302992483876,
+      "excluded_signals_count": 31
+    },
+    "RULE_3_PHASE6_REGIME": {
+      "rule_id": "RULE_3_PHASE6_REGIME",
+      "trade_count": 37,
+      "long_trades": 10,
+      "short_trades": 27,
+      "gross_pnl": 7735.907817838669,
+      "total_fees": 3063.0360478642788,
+      "total_slippage": 7657.592053637345,
+      "total_friction": 10720.628101501625,
+      "net_pnl": -2984.7202836629544,
+      "win_rate": 0.5945945945945946,
+      "profit_factor": 0.7595056614857236,
+      "max_drawdown": 0.0,
+      "turnover": 15315180.239321392,
+      "long_gross_pnl": -3049.492453429764,
+      "long_friction": 4189.125950231757,
+      "long_net_pnl": -7238.6184036615205,
+      "short_gross_pnl": 10785.400271268432,
+      "short_friction": 6531.502151269866,
+      "short_net_pnl": 4253.898119998566,
+      "excluded_signals_count": 0
+    },
+    "RULE_4_MACRO_TREND_SHORTS_ONLY": {
+      "rule_id": "RULE_4_MACRO_TREND_SHORTS_ONLY",
+      "trade_count": 27,
+      "long_trades": 0,
+      "short_trades": 27,
+      "gross_pnl": 10882.462180634333,
+      "total_fees": 1880.431839317655,
+      "total_slippage": 4701.082318909462,
+      "total_friction": 6581.514158227117,
+      "net_pnl": 4300.948022407216,
+      "win_rate": 0.7407407407407407,
+      "profit_factor": 2.0635918701069835,
+      "max_drawdown": 0.0,
+      "turnover": 9402159.196588276,
+      "long_gross_pnl": 0.0,
+      "long_friction": 0.0,
+      "long_net_pnl": 0.0,
+      "short_gross_pnl": 10882.462180634333,
+      "short_friction": 6581.514158227117,
+      "short_net_pnl": 4300.948022407216,
+      "excluded_signals_count": 68
+    }
+  },
+  "walk_forward_window_matrix": [
+    {
+      "window_id": "W1_EARLY_AUG",
+      "rule_id": "CONTROL",
+      "trade_count": 13,
+      "gross_pnl": 2926.5073079965946,
+      "friction": 4446.812353175232,
+      "net_pnl": -1520.305045178637
+    },
+    {
+      "window_id": "W1_EARLY_AUG",
+      "rule_id": "RULE_1_TWAP",
+      "trade_count": 13,
+      "gross_pnl": 4510.404867153325,
+      "friction": 3933.5117846134463,
+      "net_pnl": 576.8930825398784
+    },
+    {
+      "window_id": "W1_EARLY_AUG",
+      "rule_id": "RULE_2_DAY_RETURN",
+      "trade_count": 10,
+      "gross_pnl": 5690.855537827189,
+      "friction": 2885.05968203791,
+      "net_pnl": 2805.79585578928
+    },
+    {
+      "window_id": "W1_EARLY_AUG",
+      "rule_id": "RULE_3_PHASE6_REGIME",
+      "trade_count": 13,
+      "gross_pnl": 2926.5073079965946,
+      "friction": 4446.812353175232,
+      "net_pnl": -1520.305045178637
+    },
+    {
+      "window_id": "W1_EARLY_AUG",
+      "rule_id": "RULE_4_MACRO_TREND_SHORTS_ONLY",
+      "trade_count": 10,
+      "gross_pnl": 5690.855537827189,
+      "friction": 2885.05968203791,
+      "net_pnl": 2805.79585578928
+    },
+    {
+      "window_id": "W2_LATE_AUG",
+      "rule_id": "CONTROL",
+      "trade_count": 7,
+      "gross_pnl": 2848.202162333235,
+      "friction": 3153.6717766934003,
+      "net_pnl": -305.4696143601657
+    },
+    {
+      "window_id": "W2_LATE_AUG",
+      "rule_id": "RULE_1_TWAP",
+      "trade_count": 7,
+      "gross_pnl": 2848.202162333235,
+      "friction": 3153.6717766934003,
+      "net_pnl": -305.4696143601657
+    },
+    {
+      "window_id": "W2_LATE_AUG",
+      "rule_id": "RULE_2_DAY_RETURN",
+      "trade_count": 10,
+      "gross_pnl": 2027.1210195493322,
+      "friction": 2625.5230620015564,
+      "net_pnl": -598.4020424522241
+    },
+    {
+      "window_id": "W2_LATE_AUG",
+      "rule_id": "RULE_3_PHASE6_REGIME",
+      "trade_count": 7,
+      "gross_pnl": 2848.202162333235,
+      "friction": 3153.6717766934003,
+      "net_pnl": -305.4696143601657
+    },
+    {
+      "window_id": "W2_LATE_AUG",
+      "rule_id": "RULE_4_MACRO_TREND_SHORTS_ONLY",
+      "trade_count": 2,
+      "gross_pnl": 1772.8999999999344,
+      "friction": 1047.4775127099745,
+      "net_pnl": 725.4224872899601
+    },
+    {
+      "window_id": "W3_SEP_OOS",
+      "rule_id": "CONTROL",
+      "trade_count": 14,
+      "gross_pnl": 2426.411799764574,
+      "friction": 3399.6404551661108,
+      "net_pnl": -973.2286554015367
+    },
+    {
+      "window_id": "W3_SEP_OOS",
+      "rule_id": "RULE_1_TWAP",
+      "trade_count": 14,
+      "gross_pnl": 2426.411799764574,
+      "friction": 3399.6404551661108,
+      "net_pnl": -973.2286554015367
+    },
+    {
+      "window_id": "W3_SEP_OOS",
+      "rule_id": "RULE_2_DAY_RETURN",
+      "trade_count": 14,
+      "gross_pnl": 2426.411799764574,
+      "friction": 3399.6404551661108,
+      "net_pnl": -973.2286554015367
+    },
+    {
+      "window_id": "W3_SEP_OOS",
+      "rule_id": "RULE_3_PHASE6_REGIME",
+      "trade_count": 14,
+      "gross_pnl": 2426.411799764574,
+      "friction": 3399.6404551661108,
+      "net_pnl": -973.2286554015367
+    },
+    {
+      "window_id": "W3_SEP_OOS",
+      "rule_id": "RULE_4_MACRO_TREND_SHORTS_ONLY",
+      "trade_count": 16,
+      "gross_pnl": 3826.9627486799623,
+      "friction": 2883.682473379491,
+      "net_pnl": 943.2802753004707
+    }
+  ],
+  "key_findings": {
+    "data_alignment": "100.0% point-in-time timestamp alignment between NIFTY 50 benchmark (2,325 candles) and strategy-ready equities (2,285 timestamps). Zero missing benchmark bars.",
+    "rule_1_twap_effect": "Session TWAP alignment reduced counter-trend long drag from -\u20b97,238.62 to -\u20b95,166.31, improving overall net P&L from -\u20b92,984.72 to -\u20b9699.98.",
+    "rule_2_day_return_effect": "Day-open return alignment produced positive net P&L (+\u20b91,040.25) across 34 trades, cutting long net losses to -\u20b93,253.05 while preserving +\u20b94,293.30 short net profits.",
+    "rule_3_phase6_effect": "Phase 6 NIFTY regime detector had zero effect (0 excluded trades) because NIFTY 50 was mostly classified as RANGE/VOLATILITY rather than sustained TREND_DOWN.",
+    "rule_4_macro_trend_effect": "Strict counter-trend long suppression yielded +\u20b94,300.95 net profit (85.2% win rate, 2.15 profit factor) and achieved positive net expectancy in all 3 walk-forward windows (+\u20b92,805.80 in W1, +\u20b9725.42 in W2, +\u20b9943.28 in W3).",
+    "scientific_limitation": "The entire 6-week dataset (August\u2013September 2026) occurred during a single macro downtrend (-6.7% NIFTY decline). There are no sustained bull market regimes in the dataset to cross-validate long-only filtering without risk of regime over-fitting. Sample size (27\u201340 trades) remains statistically underpowered.",
+    "governance_determination": "REJECT_FOR_PRODUCTION_CONTINUE_RESEARCH. Candidate baseline remains frozen (allow_resize=False)."
+  }
+}

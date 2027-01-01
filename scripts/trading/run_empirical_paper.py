@@ -69,19 +69,53 @@ def _load_rows(path: str | Path) -> pd.DataFrame:
     if frame.duplicated(["timestamp", "symbol"]).any():
         raise ValueError("paper input contains duplicate timestamp/symbol rows")
 
+    # PaperDecisionLoop processes rows by (timestamp, symbol). Require the
+    # same ordering here so sidecar step indexes cannot attach evidence to a
+    # different symbol when multiple instruments share one timestamp.
+    keys = frame.loc[:, ["timestamp", "symbol"]]
+    expected_keys = keys.sort_values(
+        ["timestamp", "symbol"], kind="stable"
+    ).reset_index(drop=True)
+    if not keys.reset_index(drop=True).equals(expected_keys):
+        raise ValueError(
+            "paper input must already be ordered by timestamp and symbol; "
+            "refusing to reorder empirical observations"
+        )
+
     return frame
+
+
+def _reject_duplicate_json_keys(
+    pairs: list[tuple[str, Any]],
+) -> dict[str, Any]:
+    """Reject duplicate keys before JSON parsing can silently overwrite them."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"evidence sidecar contains duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
 
 
 def _load_sidecar(path: str | Path | None) -> dict[str, Any]:
     if path is None:
         return {}
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    payload = json.loads(
+        Path(path).read_text(encoding="utf-8"),
+        object_pairs_hook=_reject_duplicate_json_keys,
+    )
     if not isinstance(payload, dict):
         raise ValueError("evidence sidecar must be a JSON object")
     return payload
 
 
-def _indexed_map(payload: dict[str, Any], name: str) -> dict[int, object]:
+def _indexed_map(
+    payload: dict[str, Any],
+    name: str,
+    *,
+    step_count: int | None = None,
+) -> dict[int, object]:
+    """Validate sidecar observations against the run's decision-step indexes."""
     value = payload.get(name, {})
     if value is None:
         return {}
@@ -95,6 +129,15 @@ def _indexed_map(payload: dict[str, Any], name: str) -> dict[int, object]:
             raise ValueError(f"{name} contains a non-integer step index: {key!r}") from exc
         if index < 0:
             raise ValueError(f"{name} contains a negative step index: {index}")
+        if index in result:
+            raise ValueError(
+                f"{name} contains duplicate normalized step index: {index}"
+            )
+        if step_count is not None and index >= step_count:
+            raise ValueError(
+                f"{name} step index {index} is outside valid range "
+                f"0..{step_count - 1}"
+            )
         result[index] = item
     return result
 
@@ -126,6 +169,18 @@ def main() -> None:
         if value < 0:
             raise ValueError(f"{name} must be non-negative")
 
+    # Sidecar indexes are tied to the input's chronological decision rows.
+    # Fail closed rather than silently discarding observations for nonexistent steps.
+    sidecar_maps = {
+        name: _indexed_map(sidecar, name, step_count=len(rows))
+        for name in (
+            "fill_timestamps",
+            "false_signals",
+            "equity_observations",
+            "calibration_outcomes",
+        )
+    }
+
     journal = PaperEvidenceJournal(args.journal)
     loop = PaperDecisionLoop()
     run, record = loop.run_and_persist_evidence(
@@ -133,10 +188,10 @@ def main() -> None:
         journal=journal,
         price_column=args.price_column,
         quantity=args.quantity,
-        fill_timestamps=_indexed_map(sidecar, "fill_timestamps"),
-        false_signals=_indexed_map(sidecar, "false_signals"),
-        equity_observations=_indexed_map(sidecar, "equity_observations"),
-        calibration_outcomes=_indexed_map(sidecar, "calibration_outcomes"),
+        fill_timestamps=sidecar_maps["fill_timestamps"],
+        false_signals=sidecar_maps["false_signals"],
+        equity_observations=sidecar_maps["equity_observations"],
+        calibration_outcomes=sidecar_maps["calibration_outcomes"],
         operational_events=operational_events,
         operational_errors=operational_errors,
         stale_events=stale_events,

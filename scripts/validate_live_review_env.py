@@ -9,6 +9,13 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from core.environment import load_environment
 
 
 class PreflightError(ValueError):
@@ -48,8 +55,13 @@ def _json_object(name: str, *, required: bool = True) -> dict:
     return value
 
 
-def validate_live_review_environment() -> dict[str, object]:
+def validate_live_review_environment(
+    env_file: Path | str | None = None,
+) -> dict[str, object]:
     """Validate local configuration without making any network calls."""
+    if env_file is not None:
+        load_environment(env_file)
+
     _required("UPSTOX_ACCESS_TOKEN")
     _required("UPSTOX_INSTRUMENT_MAP")
     _json_object("UPSTOX_INSTRUMENT_MAP")
@@ -91,6 +103,7 @@ def validate_live_review_environment() -> dict[str, object]:
 
 
 def main() -> int:
+    load_environment()
     try:
         result = validate_live_review_environment()
     except PreflightError as exc:

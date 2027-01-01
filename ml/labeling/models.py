@@ -96,6 +96,7 @@ class TradeCandidate:
     direction: TradeDirection
     entry_price: float
     stop_price: float
+    entry_timestamp: Optional[pd.Timestamp] = None
 
     def __post_init__(self) -> None:
         """Validate the candidate trade."""

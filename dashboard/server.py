@@ -1,5 +1,10 @@
 """Local V1 human-review dashboard server.
 
+DEPRECATED FOR MONITORING UI USE: Use ``monitoring_ui/app.py`` (FastAPI +
+WebSocket + TradingView Lightweight Charts v5) for live/paper monitoring and
+human-override controls. Utility functions in this module remain exported
+for ``desktop/server.py`` (Maahi Desktop UI) backward compatibility.
+
 The server is intentionally local and broker-free. It:
 - serves dashboard/index.html;
 - exposes the latest operator snapshot read-only;
@@ -67,15 +72,38 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _final_selected_symbol(snapshot: dict[str, Any]) -> str | None:
-    """Return the only symbol authorized for V1 human review."""
+def _final_selected_symbol(snapshot: dict[str, Any], requested_symbol: str | None = None) -> str | None:
+    """Return the symbol authorized for V1 human review."""
+    views = snapshot.get("views", {})
+    req = requested_symbol.strip().upper() if requested_symbol else None
+    if req:
+        # Check if requested symbol is an approved setup in v1_signals or shortlist
+        v1_sigs = views.get("v1_signals", {})
+        cand_sig = v1_sigs.get(req) if isinstance(v1_sigs, dict) else None
+        if cand_sig and isinstance(cand_sig, dict):
+            gates = cand_sig.get("gates", {})
+            sig_val = cand_sig.get("signal")
+            if (gates.get("approved") or cand_sig.get("setup_status") in ("VALID_SETUP", "CONFIRMED")) and sig_val in ("BUY", "SHORT", "SELL"):
+                return req
+        selected_cands = views.get("final_candidate", {}).get("selected_candidates", [])
+        if isinstance(selected_cands, list):
+            for c in selected_cands:
+                if isinstance(c, dict) and c.get("symbol") == req:
+                    if c.get("gates", {}).get("approved") or c.get("status") in ("CONFIRMED", "VALID_SETUP"):
+                        return req
+
     setup = snapshot.get("final_trade_setup")
     if not isinstance(setup, dict):
-        setup = snapshot.get("views", {}).get("final_trade_setup")
-    if not isinstance(setup, dict) or setup.get("status") != "VALID_SETUP":
-        return None
-    symbol = str(setup.get("symbol", "")).strip().upper()
-    return symbol or None
+        setup = views.get("final_trade_setup")
+    if not isinstance(setup, dict):
+        setup = views.get("final_candidate", {}).get("selected")
+    if isinstance(setup, dict):
+        status = setup.get("status")
+        if status in ("VALID_SETUP", "CONFIRMED") or setup.get("gates", {}).get("approved"):
+            sym = str(setup.get("symbol", "")).strip().upper()
+            if sym:
+                return sym
+    return None
 
 
 def _signal_from_snapshot(
@@ -136,8 +164,8 @@ def record_review(
     symbol: str | None = None,
 ):
     snapshot = _read_json(snapshot_path)
-    final_symbol = _final_selected_symbol(snapshot)
     requested_symbol = str(symbol or "").strip().upper() or None
+    final_symbol = _final_selected_symbol(snapshot, requested_symbol=requested_symbol)
     if final_symbol is None:
         raise ValueError("review blocked: no VALID_SETUP final trade candidate is available")
     if requested_symbol is not None and requested_symbol != final_symbol:
@@ -145,8 +173,9 @@ def record_review(
             f"review blocked: {requested_symbol} is not the final selected candidate; "
             f"current final candidate is {final_symbol}"
         )
-    signal = _signal_from_snapshot(snapshot, symbol=final_symbol)
-    if signal.symbol.strip().upper() != final_symbol:
+    target_sym = requested_symbol or final_symbol
+    signal = _signal_from_snapshot(snapshot, symbol=target_sym)
+    if signal.symbol.strip().upper() != target_sym:
         raise ValueError("review blocked: final candidate and V1 signal symbols do not match")
     review_action = ManualReviewAction(action)
     if review_action is ManualReviewAction.ACCEPT and signal.is_expired:
@@ -269,6 +298,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         "outcomes": [item.to_dict() for item in self.journal.outcomes()],
                     },
                 )
+                return
+            if route == "/api/health":
+                from desktop.read_models import build_system_health
+                orchestrator = getattr(self, "orchestrator", None)
+                health = build_system_health(
+                    snapshot_path=self.snapshot_path,
+                    orchestrator=orchestrator,
+                )
+                self._send_json(200, health.as_dict())
                 return
             self._send_json(404, {"error": "not_found"})
         except DashboardConfigurationError as exc:

@@ -1,0 +1,113 @@
+{
+  "backlog_version": "1.0.0",
+  "timestamp": "2026-10-24T13:06:52.758429+05:30",
+  "governance_mode": "RESEARCH_RESET",
+  "p4_holdout_status": "SEALED_PRISTINE",
+  "hypotheses": [
+    {
+      "rank": 1,
+      "hypothesis_id": "H-R1_MULTI_TIMEFRAME_TREND",
+      "title": "Multi-Timeframe Trend Confirmation (15-min / 60-min Regime Gating)",
+      "rationale": "H18 proved that 5-minute standalone setups suffer from extreme turnover (580 trades in 190 sessions) with a razor-thin gross margin (~1.5 bps). Filtering entries against 15-min and 60-min trend alignment (EMA 20/50 and Supertrend) is hypothesized to eliminate counter-trend noise and increase gross profit per trade above 25.0 bps.",
+      "required_data": "Qualified 5-minute historical dataset resampled to 15m and 60m candles.",
+      "permitted_partitions": [
+        "P1_IN_SAMPLE_DISCOVERY"
+      ],
+      "validation_partition": "P2_WALK_FORWARD_INTERMEDIATE (strictly after P1 freeze)",
+      "holdout_protection": "P4 strictly prohibited and sealed.",
+      "primary_evaluation_metric": "Net Expectancy in bps of turnover after 14.0 bps RT friction.",
+      "target_threshold": ">= 15.0 bps net expectancy",
+      "falsification_criterion": "Hypothesis is FALSIFIED if Net Expectancy on P1 <= 5.0 bps of turnover or if annual turnover remains > \u20b9100M with negative net return after 14.0 bps friction.",
+      "cost_and_risk_assumptions": {
+        "friction_bps_rt": 14.0,
+        "allow_resize": true,
+        "max_gross_exposure": 0.75,
+        "initial_equity": 500000.0
+      },
+      "multiple_testing_controls": "Strict limit of 3 parameter combinations; Bonferroni corrected significance (p < 0.0167).",
+      "decision_gates": {
+        "reject": "Net expectancy < 5.0 bps or profit factor < 1.15.",
+        "advance_to_p2": "P1 Net expectancy >= 15.0 bps and win rate >= 48% with > 50 trades.",
+        "preregistered_final_review": "Statistically positive net alpha sustained across P1 and P2 before holdout unsealing."
+      }
+    },
+    {
+      "rank": 2,
+      "hypothesis_id": "H-R2_DYNAMIC_VOLATILITY_TRAILING_STOP",
+      "title": "Volatility-Normalized Dynamic Trailing Stop & Extended Holding Horizon",
+      "rationale": "Current trade duration averages < 60 minutes, with winners cut prematurely and turnover compounding fees. Replacing fixed 1.5R profit targets with an ATR-based dynamic trailing stop (e.g. 2.5x ATR trailing from peak) aims to capture extended momentum runs, shifting payoff ratio from 1.07 to > 1.80 and cutting turnover by 60%.",
+      "required_data": "Qualified 5-minute bars with ATR_14.",
+      "permitted_partitions": [
+        "P1_IN_SAMPLE_DISCOVERY"
+      ],
+      "validation_partition": "P2_WALK_FORWARD_INTERMEDIATE",
+      "holdout_protection": "P4 strictly prohibited and sealed.",
+      "primary_evaluation_metric": "Profit Factor after 14.0 bps RT friction.",
+      "target_threshold": ">= 1.35",
+      "falsification_criterion": "Hypothesis is FALSIFIED if Profit Factor on P1 < 1.15 or if average trade holding time does not increase by at least 50% relative to baseline.",
+      "cost_and_risk_assumptions": {
+        "friction_bps_rt": 14.0,
+        "allow_resize": true,
+        "max_gross_exposure": 0.75
+      },
+      "multiple_testing_controls": "Single pre-specified ATR multiplier (2.5x) evaluated against baseline fixed target.",
+      "decision_gates": {
+        "reject": "Profit Factor < 1.15 or Net P&L negative.",
+        "advance_to_p2": "Profit Factor >= 1.35 and trade count >= 40.",
+        "preregistered_final_review": "Validation on P2 confirms PF >= 1.25."
+      }
+    },
+    {
+      "rank": 3,
+      "hypothesis_id": "H-R3_REGIME_ADAPTIVE_ASYMMETRIC_EXPOSURE",
+      "title": "Point-in-Time Regime-Adaptive Directional Gating",
+      "rationale": "H18 proved that static shorts-only bias (Rule 4) fails disastrously in bull and sideways markets (-\u20b986k in P1+P2), yet generated +\u20b911.8k gross in P3 bear collapse. A causal, point-in-time multi-day macro regime classifier (e.g., 50-day EMA slope or 20-day benchmark return) that dynamically restricts long/short eligibility can adapt directional exposure without permanent structural impairment.",
+      "required_data": "Point-in-time daily NIFTY 50 benchmark metrics merged with 5-minute candles.",
+      "permitted_partitions": [
+        "P1_IN_SAMPLE_DISCOVERY"
+      ],
+      "validation_partition": "P2_WALK_FORWARD_INTERMEDIATE",
+      "holdout_protection": "P4 strictly prohibited and sealed.",
+      "primary_evaluation_metric": "Annualized Information Ratio after 14.0 bps RT friction.",
+      "target_threshold": ">= 1.00",
+      "falsification_criterion": "Hypothesis is FALSIFIED if net return in P1 Bull periods decreases relative to resized baseline, or if total net P&L remains negative after 14.0 bps friction.",
+      "cost_and_risk_assumptions": {
+        "friction_bps_rt": 14.0,
+        "allow_resize": true,
+        "max_gross_exposure": 0.75
+      },
+      "multiple_testing_controls": "Maximum 2 regime threshold variants tested (\u00b12.5% vs \u00b15.0% 20-day returns).",
+      "decision_gates": {
+        "reject": "Net return negative or IR < 0.50.",
+        "advance_to_p2": "Information Ratio >= 1.00 on P1.",
+        "preregistered_final_review": "P2 walk-forward demonstrates positive net alpha across transition regimes."
+      }
+    },
+    {
+      "rank": 4,
+      "hypothesis_id": "H-R4_LIQUIDITY_AND_VOLATILITY_UNIVERSE_FILTER",
+      "title": "Spread-Aware High-Beta Instrument Selection",
+      "rationale": "Equal-weight participation across all 10 symbols forces trading in low-volatility, low-beta instruments (e.g. ITC, INFY) where typical 5-min price swings cannot overcome the 14.0 bps friction hurdle. Filtering the universe dynamically to symbols with rolling ATR/Price > 0.15% and relative volume > 1.2 focuses capital on instruments with sufficient expansion potential.",
+      "required_data": "Qualified 5-minute historical dataset.",
+      "permitted_partitions": [
+        "P1_IN_SAMPLE_DISCOVERY"
+      ],
+      "validation_partition": "P2_WALK_FORWARD_INTERMEDIATE",
+      "holdout_protection": "P4 strictly prohibited and sealed.",
+      "primary_evaluation_metric": "Net Edge in bps of turnover after 14.0 bps RT friction.",
+      "target_threshold": ">= 10.0 bps",
+      "falsification_criterion": "Hypothesis is FALSIFIED if Breakeven friction rate remains below the statutory floor of 2.47 bps RT.",
+      "cost_and_risk_assumptions": {
+        "friction_bps_rt": 14.0,
+        "allow_resize": true,
+        "max_gross_exposure": 0.75
+      },
+      "multiple_testing_controls": "Pre-specified top-5 universe by historical ATR-to-price ratio.",
+      "decision_gates": {
+        "reject": "Breakeven friction < 2.47 bps RT.",
+        "advance_to_p2": "Breakeven friction >= 5.0 bps RT on P1.",
+        "preregistered_final_review": "Universe selection stability verified across P2."
+      }
+    }
+  ]
+}

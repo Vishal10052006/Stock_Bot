@@ -1,0 +1,16 @@
+parameter,value,audit_verification
+Block Identifier,BLOCK_04,AUTHORITATIVE_BLOCK_ID
+Prediction Cohort,Prospective_Cohort_4,INDEPENDENT_PROSPECTIVE_COHORT
+Signal Date & Timestamp,2026-11-11T15:30:00+05:30,IMMUTABLE_SIGNAL_RECORD
+Entry Reference,2026-11-12 09:15:00 (Next-Open),PRIMARY_EXECUTION_STANDARD
+Five Scheduled Sessions,2026-11-12; 2026-11-13; 2026-11-16; 2026-11-17; 2026-11-18,OFFICIAL_NSE_CALENDAR_ALIGNED
+Exit Target Timestamp,2026-11-18T15:30:00+05:30 (Close),HORIZON_COMPLETION_REQUIREMENT
+Current System Local Time,2026-11-17T10:32:23+05:30,SYSTEM_CLOCK_AUTHENTICATED
+Completed Sessions,"3 Sessions Completed (Nov 12, Nov 13, Nov 16)",HISTORICAL_SESSIONS_RECORDED
+Active Current Session,Session 4 In Progress (2026-11-17 09:15-15:30 IST),TRADING_HOURS_IN_PROGRESS
+Pending Future Session,Session 5 Pending (2026-11-18),FUTURE_DATE_REACH_REQUIRED
+Horizon Maturity Status,HOLDING_PERIOD_IN_PROGRESS (3.2 / 5.0 sessions),UNMATURED_HORIZON
+Settlement Control,PREMATURE_SETTLEMENT_STRICTLY_BLOCKED,FAIL_CLOSED_CAUSALITY_GATE_ACTIVE
+Post-Maturity Protocol,Fetch Upstox 5-min candles (chunk_18) ONLY post-close on 2026-11-18,POST_MATURITY_DATA_RECOVERY_ENFORCED
+Missing Data Rule,Classify as MATURED_BUT_DATA_BLOCKED if chunk 18 absent post-maturity,AUDIT_PROVENANCE_POLICY
+Model Promotion Gate,STRICTLY_BLOCKED (Gate requirement: 40 blocks; settled: 3 blocks),GOVERNANCE_INVIOLABLE

@@ -1,0 +1,128 @@
+{
+  "manifest_version": "STOCK_BOT-H13-PROVENANCE-v1",
+  "generated_at": "2026-10-24T05:20:33.678856+00:00",
+  "auditor_role": "Senior Quant-Engineering Lead & Market Data Engineer",
+  "repository_head": "f642594a01545ab8ed08e2692b4d49a303e93dd8",
+  "target_universe": {
+    "benchmark": "NIFTY 50",
+    "equities": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "timeframe": "5-minute",
+    "session_calendar": "NSE Equity Market (09:15 to 15:30 IST; 75 bars/day)"
+  },
+  "provider_infrastructure_status": {
+    "upstox_v3": {
+      "provider_name": "Upstox V3 Historical Candle API",
+      "adapter_class": "market.data.historical.adapters.upstox.UpstoxHistoricalMarketDataProvider",
+      "role": "canonical",
+      "token_configured": false,
+      "token_status": "EXPIRED_STALE (OAuth2 tokens expire daily at 03:30 AM IST; requires interactive 2FA/TOTP login)",
+      "granularity_supported": [
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1d"
+      ],
+      "max_chunk_window_days": 30,
+      "historical_depth_limit": "Capped by broker tier: free/standard tier retains 30-60 days of 5m intraday; >6 months requires paid Developer Pro subscription",
+      "licensing": "Personal/Retail Brokerage API (Commercial redistribution prohibited; algorithm trading restricted to account holder)",
+      "network_egress_required": true,
+      "operational_status": "BLOCKED_TOKEN_EXPIRED"
+    },
+    "yfinance": {
+      "provider_name": "Yahoo Finance (yfinance)",
+      "adapter_class": "market.data.historical.adapters.yfinance.YFinanceHistoricalMarketDataProvider",
+      "role": "research",
+      "token_configured": false,
+      "token_status": "PUBLIC_UNAUTHENTICATED",
+      "granularity_supported": [
+        "1m",
+        "2m",
+        "5m",
+        "15m",
+        "30m",
+        "60m",
+        "1d"
+      ],
+      "historical_depth_limit": "STRICT_HARD_LIMIT: 5-minute intraday candles are retained for the last 60 calendar days only. Multi-month data (6\u201312 months) is physically unavailable via Yahoo Finance API.",
+      "benchmark_support": "Poor (^NSEI suffers from missing opening/closing ticks and frequent unadjusted holiday gaps)",
+      "licensing": "RESEARCH_ONLY (Yahoo Terms of Service strictly forbid commercial algorithmic execution or redistribution)",
+      "network_egress_required": true,
+      "operational_status": "BLOCKED_RETENTION_HORIZON_EXCEEDED"
+    },
+    "nse_bhavcopy": {
+      "provider_name": "NSE Official Bhavcopy Archive",
+      "adapter_class": "market.data.historical.adapters.nse_bhavcopy.NSEBhavcopyHistoricalMarketDataProvider",
+      "role": "OFFICIAL_EXCHANGE_EOD",
+      "local_files_available": 201,
+      "granularity_supported": [
+        "1d"
+      ],
+      "historical_depth_limit": "2016 through 2026 available locally",
+      "intraday_suitability": "UNSUITABLE (EOD daily bars cannot evaluate 5-minute intraday breakout strategy or execution latency)",
+      "operational_status": "LOCAL_ARCHIVE_DAILY_ONLY"
+    }
+  },
+  "existing_local_corpus_evaluation": {
+    "corpus_name": "strategy_ready_20260803_20260915",
+    "equity_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/paper/strategy_ready_20260803_20260915.parquet",
+    "equity_sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+    "benchmark_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research_archive/nifty50_5min_20260803_20260915.parquet",
+    "benchmark_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+    "raw_ohlcv_file": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/research_archive/research_ohlcv_validation.parquet",
+    "raw_ohlcv_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+    "temporal_span": {
+      "start": "2026-08-03T07:05:00+00:00",
+      "end": "2026-09-15T09:55:00+00:00",
+      "duration_calendar_days": 43,
+      "duration_trading_days": 31,
+      "target_duration_months_required": 6,
+      "target_duration_met": false
+    },
+    "symbols": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "symbols_count": 10,
+    "benchmark": "NIFTY 50",
+    "temporal_alignment_pct": 100.0,
+    "missing_bars_count": 0,
+    "regime_coverage": {
+      "nifty_total_return_pct": -5.754155099245417,
+      "bear_market_coverage": "100.0% (Macro bear market, -6.7% NIFTY drop)",
+      "bull_market_coverage": "0.0% (Zero multi-week bull regimes in sample)",
+      "sideways_range_coverage": "0.0% (Zero multi-week consolidation regimes)",
+      "high_volatility_coverage": "PARTIAL (Intraday volatility spikes present, but no macro shock)",
+      "cross_regime_qualification_status": "FAILED_REGIME_MONOCULTURE"
+    },
+    "qualification_status": "UNQUALIFIED_FOR_CROSS_REGIME_EVALUATION"
+  },
+  "data_acquisition_gates": {
+    "gate_1_provenance_and_licensing_documented": true,
+    "gate_2_minimum_6_month_coverage_met": false,
+    "gate_3_multi_regime_diversity_verified": false,
+    "gate_4_benchmark_synchronization_complete": true,
+    "gate_5_zero_synthetic_fabrication_enforced": true,
+    "overall_qualification_ruling": "UNQUALIFIED"
+  },
+  "governance_determination": "BLOCKED_UNQUALIFIED: In compliance with H13 Stop Conditions, the dataset cannot be qualified because existing 5-minute historical corpora are restricted to a 6-week macro bear market (-6.7% NIFTY drop), and external providers cannot deliver 6\u201312 months of 5-minute bars due to expired OAuth2 tokens (Upstox) and hard 60-day intraday retention limits (Yahoo Finance). Synthetic prices were strictly not manufactured."
+}

@@ -1,0 +1,39 @@
+{
+  "manifest_version": "1.0.0",
+  "milestone": "H17",
+  "sealed_at": "2026-10-24T11:50:54.735495+05:30",
+  "holdout_partition": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "start_date": "2026-09-16",
+    "end_date": "2026-10-24",
+    "trading_sessions": 26,
+    "bars_per_instrument": 1950,
+    "total_bars_all_instruments": 21450,
+    "status": "SEALED_PRISTINE",
+    "prior_exploration_history": "ZERO_PRIOR_EXPLORATION (Untouched blind holdout)"
+  },
+  "governance_access_controls": {
+    "code_guard_module": "candidate_improvement/holdout_guard.py",
+    "forbidden_workflow_modes": [
+      "DISCOVERY",
+      "PARAMETER_TUNING",
+      "OPTIMIZATION",
+      "RESEARCH_EXPLORATION"
+    ],
+    "permitted_evaluation_mode": "FINAL_SEALED_HOLDOUT_EVALUATION (Requires dual human signoff)",
+    "guard_enforcement_verified": true
+  },
+  "p4_slice_cryptographic_checksums": {
+    "NIFTY_50": "e3b8ee0ec7d872be1dc4b139bd71d30c653ce7e5555ac566eb2536b97dd11c3d",
+    "AXISBANK": "b00b7f4244e9cb9f8c9f58da9fa1a8127254fcbef74277ec5571bda84b9126dd",
+    "BHARTIARTL": "29be8ba8e243ae5ef2aeee1c59f26a94f5747a34fcc1ea46729e2f3f037d5c2c",
+    "HDFCBANK": "3941fa4603ba33ea7734c5617a4b9e52d7c584b3a3971fd9fc6b7ab16a0a0d0c",
+    "ICICIBANK": "436c1e6c95e80de5aae8d3d5b168af5fbff9358c9083ea82b31a8b8c0bf40cb0",
+    "INFY": "b96f4b1754dee5bf594b6ca7bd309d7398785f3a4faa54f72456df60f2c2d566",
+    "ITC": "ec96bd67bd0f2279aac1028053dcb8d3d3538d1ba0677f2ccb4e598624bf2488",
+    "LT": "cf13b000122de1c46e49aac5f3bc667de0419c1075e87b936b679a0c6c4332dd",
+    "RELIANCE": "5f357887171a738d02f456a1b224484f0d6d7c15c97efb58aa37f2e1fdde3ce2",
+    "SBIN": "ce36f1dc412b6e8f188282ea1b6e30093806829c3752f14f3221897b6fc650ee",
+    "TCS": "20ec96c61b847ae476535cf2c94046a0bbb68df1aef214bf63ba8219375d5423"
+  }
+}

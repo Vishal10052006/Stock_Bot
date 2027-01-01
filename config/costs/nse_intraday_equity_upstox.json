@@ -1,0 +1,183 @@
+{
+  "schema_version": "2.1.0",
+  "config_id": "nse_intraday_equity_upstox_v1",
+  "broker": "Navia (primary execution) / Zerodha & Upstox (comparison)",
+  "default_profile": "navia_intraday_equity",
+  "market": "NSE",
+  "segment": "EQUITY_CASH_INTRADAY",
+  "currency": "INR",
+  "rounding_rule": "per_component_paise_round_half_up",
+  "rounding_modes": {
+    "research_default": "no_rounding",
+    "reconciliation_default": "broker_rounding",
+    "component_defaults": {
+      "default": "paise_round_half_up",
+      "stt": "paise_round_half_up",
+      "optional_stt_rule": "nearest_rupee"
+    }
+  },
+  "rounding_note": "Research defaults to no_rounding to prevent order-size bias; broker_rounding applies ROUND_HALF_UP to paise (0.01 INR) per component, with optional round_stt_to_rupee for contract-note reconciliation.",
+  "bse_reference": {
+    "exchange_txn": {
+      "value": 0.0000375,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "notes": "BSE equity cash tariff reference (kept separate from NSE)."
+    }
+  },
+  "effective_schedules": [
+    {
+      "effective_from": "2026-03-01",
+      "effective_to": null,
+      "use_top_level_charges": true,
+      "notes": "Verified NSE Circular effective March 1, 2026: NSE cash exchange txn 0.0030699% + IPFT 0.0000001% (Rs 0.01/crore) = 0.00307% combined per leg; GST 18% on (brokerage + exchange_txn + sebi + ipft)."
+    }
+  ],
+  "charges": {
+    "brokerage": {
+      "value": 0.001,
+      "unit": "fraction_of_turnover",
+      "cap_per_order": {
+        "value": 20.0,
+        "unit": "INR_per_order",
+        "source_url": "https://upstox.com/brokerage-charges/",
+        "as_of": "2026-03-01",
+        "verified": true
+      },
+      "side": "BOTH",
+      "source_url": "https://upstox.com/brokerage-charges/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "Upstox official NSE Equity Cash Intraday brokerage: min(0.10%, Rs 20) per executed order (0.05% applies to Equity Futures only). Primary execution uses 'navia_intraday_equity' (Rs 0 brokerage)."
+    },
+    "stt": {
+      "value": 0.00025,
+      "unit": "fraction_of_turnover",
+      "side": "SELL",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-04-01",
+      "verified": true,
+      "notes": "Securities Transaction Tax (Equity Intraday, unchanged post Apr 1, 2026): 0.025% on SELL-side turnover only."
+    },
+    "exchange_txn": {
+      "value": 0.000030699,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "NSE equity cash transaction charge effective 2026-03-01: 0.0030699% per leg."
+    },
+    "sebi": {
+      "value": 0.000001,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "SEBI turnover fee: Rs 10 per crore (0.0001% = 0.000001) on both legs."
+    },
+    "ipft": {
+      "value": 0.000000001,
+      "unit": "fraction_of_turnover",
+      "side": "BOTH",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "NSE IPFT contribution rolled back effective 2026-03-01: 0.0000001% (Rs 0.01 per crore) per leg; exchange_txn (0.0030699%) + ipft (0.0000001%) = 0.00307% combined per leg."
+    },
+    "stamp_duty": {
+      "value": 0.00003,
+      "unit": "fraction_of_turnover",
+      "side": "BUY",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "Stamp duty (Equity Intraday): 0.003% (Rs 300 per crore) on BUY-side turnover only."
+    },
+    "gst": {
+      "value": 0.18,
+      "unit": "fraction_of_taxable_services",
+      "side": "BOTH",
+      "base": [
+        "brokerage",
+        "exchange_txn",
+        "sebi",
+        "ipft"
+      ],
+      "gst_on_ipft": true,
+      "gst_on_ipft_note": "GST 18% applied on (brokerage + exchange_txn + sebi + ipft) per 2026-03-01 schedule.",
+      "source_url": "https://www.nseindia.com/",
+      "as_of": "2026-03-01",
+      "verified": true,
+      "notes": "GST: 18% on (brokerage + exchange_txn + sebi + ipft). Never applied to STT or stamp duty."
+    }
+  },
+  "profiles": {
+    "navia_intraday_equity": {
+      "aliases": [
+        "navia_zero"
+      ],
+      "broker": "Navia",
+      "brokerage_rate": 0.0,
+      "brokerage_cap_per_order": 0.0,
+      "auto_square_off_fee_inr": 50.0,
+      "fixed_monthly_costs_inr": 0.0,
+      "fixed_monthly_costs_note": "Optional user-supplied fixed monthly subscription; defaults to 0.0.",
+      "verified": true,
+      "comparison_only": false,
+      "notes": "Primary execution broker profile: Rs 0 brokerage on NSE equity intraday."
+    },
+    "upstox_intraday_equity": {
+      "aliases": [],
+      "broker": "Upstox",
+      "use_top_level_brokerage": true,
+      "auto_square_off_fee_inr": 50.0,
+      "fixed_monthly_costs_inr": 0.0,
+      "verified": true,
+      "comparison_only": true,
+      "notes": "Upstox official NSE Equity Cash Intraday brokerage: min(0.10%, Rs 20) per executed order (0.05% applies to Equity Futures only)."
+    },
+    "upstox_standard": {
+      "aliases": [],
+      "broker": "Upstox",
+      "use_top_level_brokerage": true,
+      "auto_square_off_fee_inr": 50.0,
+      "fixed_monthly_costs_inr": 0.0,
+      "verified": true,
+      "comparison_only": true,
+      "notes": "Upstox official NSE Equity Cash Intraday brokerage referencing top-level charges.brokerage: min(0.10%, Rs 20)."
+    },
+    "zerodha_discount": {
+      "aliases": [],
+      "broker": "Zerodha",
+      "brokerage_rate": 0.0003,
+      "brokerage_cap_per_order": 20.0,
+      "auto_square_off_fee_inr": 50.0,
+      "fixed_monthly_costs_inr": 0.0,
+      "verified": true,
+      "comparison_only": true,
+      "notes": "Zerodha Equity Intraday comparison profile: min(0.03%, Rs 20) per executed order."
+    }
+  },
+  "liquidity_tiers": {
+    "nifty50": {
+      "round_trip_spread_bps": 4.0,
+      "vol_scale_k": 0.10,
+      "min_rt_bps": 2.0,
+      "max_rt_bps": 80.0
+    },
+    "midcap": {
+      "round_trip_spread_bps": 15.0,
+      "vol_scale_k": 0.10,
+      "min_rt_bps": 2.0,
+      "max_rt_bps": 80.0
+    },
+    "smallcap": {
+      "round_trip_spread_bps": 30.0,
+      "vol_scale_k": 0.10,
+      "min_rt_bps": 2.0,
+      "max_rt_bps": 80.0
+    }
+  }
+}

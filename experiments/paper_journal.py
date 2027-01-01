@@ -161,6 +161,7 @@ class PaperEvidenceJournal:
             return []
 
         records: list[PaperEvidenceRecord] = []
+        first_line_by_run_id: dict[str, int] = {}
         with self.path.open("r", encoding="utf-8") as handle:
             for line_number, line in enumerate(handle, start=1):
                 if not line.strip():
@@ -173,7 +174,16 @@ class PaperEvidenceJournal:
                     ) from exc
                 if not isinstance(payload, dict):
                     raise ValueError(f"journal line {line_number} must be an object")
-                records.append(PaperEvidenceRecord.from_dict(payload))
+
+                record = PaperEvidenceRecord.from_dict(payload)
+                first_line = first_line_by_run_id.get(record.run_id)
+                if first_line is not None:
+                    raise ValueError(
+                        f"duplicate run_id at journal line {line_number}; "
+                        f"first recorded at line {first_line}"
+                    )
+                first_line_by_run_id[record.run_id] = line_number
+                records.append(record)
 
         return records
 

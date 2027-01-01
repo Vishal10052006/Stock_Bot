@@ -1,0 +1,27 @@
+{
+  "audit_timestamp": "2026-10-24T11:50:54.445494+05:30",
+  "timestamp_semantics": {
+    "interval_convention": "INTERVAL_START",
+    "demonstration": "Timestamp 09:15:00 represents the 5-minute bar spanning 09:15:00 to 09:20:00. The bar completes and is known at 09:20:00.",
+    "final_session_bar": "Timestamp 15:25:00 represents interval 15:25:00 to 15:30:00 (regular market close).",
+    "bars_per_regular_session": 75
+  },
+  "execution_timing": {
+    "signal_timestamp": "Bar t close (formed at t + 5m)",
+    "execution_timestamp": "Bar t+1 open (executed at the exact open price of the subsequent candle)",
+    "lookahead_risk": "ZERO_LOOKAHEAD (Strictly causal; next-open fill prevents consuming future information)"
+  },
+  "indicator_warmup_policy": {
+    "warmup_length_bars": 40,
+    "warmup_duration_minutes": 200,
+    "warmup_handling": "Strategy indicators (14-period ATR, 20-period EMA, 20-period Donchian) require 40 bars to reach valid state. Warm-up data is present in the dataset so indicators compute continuously without NaN drift, but trade signals and entries during the first 40 bars of any session are strictly suppressed. Warm-up periods are excluded from P&L scoring.",
+    "across_session_continuity": "Indicators re-initialize at session open (09:15) to respect intraday market boundaries."
+  },
+  "transaction_friction_model": {
+    "round_trip_friction_bps": 14.0,
+    "per_side_friction_bps": 7.0,
+    "fee_component_bps": 2.0,
+    "slippage_component_bps": 5.0,
+    "consistency_with_prior_milestones": "100% consistent with H07, H08, H09, H10, H10.1, and H11 conventions."
+  }
+}

@@ -127,6 +127,73 @@ def vwap(data: pd.DataFrame) -> pd.Series:
     return result.rename("vwap")
 
 
+def vwap_bands(
+    data: pd.DataFrame,
+    *,
+    eps: float = 1e-6,
+) -> pd.DataFrame:
+    """Calculate strictly causal cumulative session VWAP and volume-weighted std bands.
+
+    Resets cleanly at each IST trading date (09:15 IST) and groups independently per
+    ``symbol`` when present. Uses shifted-anchor variance around each session's initial
+    typical price to eliminate floating-point catastrophic cancellation while preserving
+    100% prefix invariance under arbitrary sequence truncation.
+    """
+    _validate_ohlcv(data)
+    if "timestamp" not in data.columns:
+        raise ValueError("timestamp column is required for session VWAP bands")
+    if eps <= 0.0:
+        raise ValueError("eps must be positive")
+
+    timestamps = pd.to_datetime(data["timestamp"], errors="raise")
+    if timestamps.dt.tz is None:
+        raise ValueError("timestamp must be timezone-aware")
+
+    ts_ist = timestamps.dt.tz_convert("Asia/Kolkata")
+    date_key = ts_ist.dt.date
+    if "symbol" in data.columns:
+        sym_key = data["symbol"].astype(str).str.strip().str.upper()
+        group_keys = [sym_key, date_key]
+    else:
+        group_keys = [date_key]
+
+    tp = (
+        data["high"].astype(float)
+        + data["low"].astype(float)
+        + data["close"].astype(float)
+    ) / 3.0
+    vol = data["volume"].astype(float)
+
+    tp0 = tp.groupby(group_keys, sort=False).transform("first")
+    delta = tp - tp0
+    cum_v = vol.groupby(group_keys, sort=False).cumsum()
+    cum_dv = (delta * vol).groupby(group_keys, sort=False).cumsum()
+    cum_d2v = ((delta * delta) * vol).groupby(group_keys, sort=False).cumsum()
+
+    valid_v = cum_v > 0.0
+    mean_d = np.where(valid_v, cum_dv / cum_v, np.nan)
+    mean_d2 = np.where(valid_v, cum_d2v / cum_v, np.nan)
+    var_vwap = np.where(valid_v, np.maximum(mean_d2 - (mean_d * mean_d), 0.0), np.nan)
+
+    vwap_val = np.where(valid_v, tp0.to_numpy(dtype=np.float64) + mean_d, np.nan)
+    std_val = np.where(valid_v, np.sqrt(var_vwap), np.nan)
+    close_arr = data["close"].to_numpy(dtype=np.float64)
+    z_val = np.where(valid_v, (close_arr - vwap_val) / np.maximum(std_val, float(eps)), np.nan)
+
+    return pd.DataFrame(
+        {
+            "vwap": vwap_val,
+            "vwap_std": std_val,
+            "vwap_upper_1s": vwap_val + std_val,
+            "vwap_lower_1s": vwap_val - std_val,
+            "vwap_upper_2s": vwap_val + 2.0 * std_val,
+            "vwap_lower_2s": vwap_val - 2.0 * std_val,
+            "vwap_zscore": z_val,
+        },
+        index=data.index,
+    )
+
+
 def add_trend_indicators(
     data: pd.DataFrame,
     *,

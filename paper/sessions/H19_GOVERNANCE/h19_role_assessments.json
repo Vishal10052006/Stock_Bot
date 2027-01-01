@@ -1,0 +1,23 @@
+{
+  "assessment_timestamp": "2026-10-24T12:38:41.010296+05:30",
+  "lead_quant_researcher": {
+    "role": "Lead Quantitative Researcher",
+    "signoff_status": "SIGN_OFF_CANDIDATES_REJECTED",
+    "rule_2_assessment": "Rule 2 (Day-Open Return Confirmation) is fundamentally flawed as a trend filter. Because intraday prices oscillate around the 09:15 session open throughout the day, conditioning directional trades on NIFTY day-return generates fatal whipsaw churn (508 trades in P1+P2, resulting in \u20b9139,944.70 in transaction friction and -\u20b9164,343.67 net loss). While Rule 2 appeared beneficial in the 6-week bear crash of August-September 2026 (+\u20b92,071.33), multi-regime cross-validation disproves its viability. There is no credible basis for further research into zero-threshold day-open confirmation.",
+    "rule_4_assessment": "Rule 4 (Macro Shorts Only) is a pure directional overfit to the 2026 bear market. Outside of an unbroken crash, a permanently short-biased rule incurs catastrophic loss (-\u20b961,382.68 net in P1, -\u20b924,760.18 net in P2). In Bull regimes, it misses all profitable long breakout alpha while bleeding capital on short attempts against the macro trend (27.8% win rate). Rule 4 is definitively rejected for production.",
+    "direction_for_future_alpha": "Future research must focus on multi-timeframe regime alignment (e.g., daily/weekly trend structure) and longer holding periods that reduce turnover friction, rather than intraday noise thresholds."
+  },
+  "independent_risk_officer": {
+    "role": "Independent Risk Officer",
+    "signoff_status": "SIGN_OFF_PRODUCTION_PRESERVED_FROZEN",
+    "risk_evaluation": "The empirical evidence demonstrates that unconstrained resizing (allow_resize=True) creates unacceptable drawdown and capital destruction under realistic transaction costs (19.89% MaxDD for Control, 24.52% for Rule 2). Turnover is excessively high, consuming over 1,500% of gross alpha at 14.0 bps friction.",
+    "baseline_preservation_verdict": "The frozen production baseline with RiskConfig(allow_resize=False) is reaffirmed as the mandatory production standard. Baseline capital preservation (MaxDD 1.55%, net loss contained to -\u20b94,474.20 across 190 sessions) successfully protected the portfolio from exposure blowouts. Low trade frequency (14 trades in P1+P2) is not claimed as alpha, but as an effective capital-preservation barrier.",
+    "governance_mandate": "Live broker order execution must remain strictly locked (STOCK_BOT_LIVE_BROKER_ENABLED=false). No candidate is authorized for live capital deployment."
+  },
+  "market_data_auditor": {
+    "role": "Market Data Auditor",
+    "signoff_status": "SIGN_OFF_ROW_COUNT_RECONCILED",
+    "row_count_audit_verdict": "The 400-row discrepancy between expected raw bars (165,750) and actual strategy-ready rows (165,350) is mathematically and causally reconciled to the mandatory 40-bar indicator warm-up lookback applied on the first trading session (2025-10-24 09:15 to 12:30 IST) across the 10 target instruments. Zero bars were lost or missing.",
+    "data_comparability": "All strategy configurations received 100% identical data inputs, timestamps, and causal point-in-time benchmark metrics. The dataset manifest is certified complete and immutable."
+  }
+}

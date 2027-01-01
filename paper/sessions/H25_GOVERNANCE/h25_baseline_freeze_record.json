@@ -1,0 +1,38 @@
+{
+  "baseline_id": "FROZEN_BASELINE_V1",
+  "status": "FROZEN_PRODUCTION_BASELINE",
+  "governance_rule": "DO_NOT_PROMOTE_CANDIDATES_PRESERVE_BASELINE",
+  "parameters": {
+    "allow_resize": false,
+    "max_risk_per_trade_pct": 0.5,
+    "max_daily_loss_pct": 1.5,
+    "max_gross_exposure_pct": 75.0,
+    "max_open_positions": 3,
+    "max_daily_entries": 5,
+    "target_reward_ratio": 1.5,
+    "max_holding_minutes": 60.0,
+    "stop_loss_construction": "STRUCTURE_PLUS_ATR",
+    "cost_model_assumptions": {
+      "retail_roundtrip_friction_bps": 14.0,
+      "brokerage_fee_bps_per_side": 2.0,
+      "slippage_bps_per_side": 5.0,
+      "statutory_floor_nse_cash_bps_rt": 2.47
+    }
+  },
+  "performance_profile_p1_discovery": {
+    "trade_count": 13,
+    "gross_pnl": 2717.892087608117,
+    "friction": 5072.425326778386,
+    "net_pnl": -2354.533239170268,
+    "win_rate": 0.5384615384615384,
+    "max_drawdown_pct": 1.5485886284775547
+  },
+  "performance_profile_p1_to_p3_cross_regime": {
+    "sessions_evaluated": 221,
+    "bars_evaluated": 165350,
+    "net_pnl": -7463.42,
+    "max_drawdown_pct": 1.5485886284775547,
+    "capital_preservation_verdict": "EFFECTIVELY_PRESERVES_CAPITAL_DURING_ADVERSE_REGIMES"
+  },
+  "justification": "The frozen baseline caps exposure and prevents catastrophic turnover churn. While not profitable net of retail friction, it limits portfolio drawdown to 1.55% compared to candidate drawdowns exceeding 19.8% to 22.7%."
+}

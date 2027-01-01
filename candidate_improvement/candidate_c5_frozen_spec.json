@@ -1,0 +1,29 @@
+{
+  "strategy_id": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+  "parent_strategy": "Strategy B (Market-Structure-Gated)",
+  "symbols": [
+    "HDFCBANK",
+    "BHARTIARTL"
+  ],
+  "session_window": "10:00:00 IST to 14:30:00 IST strictly",
+  "entry_rule": "MarketStructureStage3Confirmed + RVOL >= 1.0 + no opposing obstacle within 1.5R",
+  "exit_rule": "Target 2.0R or Stop Loss 1.5 ATR / structural swing or Expired at Bar 12",
+  "max_holding_bars": 12,
+  "commission_rate": 0.0003,
+  "slippage_rate": 0.0005,
+  "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+  "reproduced_metrics": {
+    "name": "Candidate C5 Frozen",
+    "trade_count": 62,
+    "win_rate_pct": 53.23,
+    "expectancy_r": 0.066,
+    "profit_factor": 1.37,
+    "total_return_r": 4.09,
+    "avg_win_r": 0.46,
+    "avg_loss_r": -0.38,
+    "max_drawdown_r": 6.17
+  },
+  "frozen_timestamp": "2026-11-12T16:30:46.290122+00:00",
+  "live_broker_locked": true,
+  "spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df"
+}

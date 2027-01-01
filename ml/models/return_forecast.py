@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
 
 
@@ -32,8 +32,10 @@ class ReturnForecastConfig:
     random_state: int = 42
 
     def __post_init__(self) -> None:
-        if self.model_family not in {"ridge", "random_forest"}:
-            raise ValueError("model_family must be 'ridge' or 'random_forest'")
+        if self.model_family not in {"ridge", "random_forest", "hist_gradient_boosting"}:
+            raise ValueError(
+                "model_family must be 'ridge', 'random_forest', or 'hist_gradient_boosting'"
+            )
         if self.alpha <= 0:
             raise ValueError("alpha must be greater than zero")
         if self.n_estimators <= 0:
@@ -45,12 +47,22 @@ class ReturnForecastConfig:
 
 
 class ReturnForecastModel:
-    """Thin model-neutral wrapper around Ridge or RandomForestRegressor."""
+    """Thin model-neutral wrapper around Ridge, RandomForest, or HistGradientBoosting."""
 
     def __init__(self, config: ReturnForecastConfig | None = None) -> None:
         self.config = config or ReturnForecastConfig()
         if self.config.model_family == "ridge":
             self._model = Ridge(alpha=self.config.alpha)
+        elif self.config.model_family == "hist_gradient_boosting":
+            self._model = HistGradientBoostingRegressor(
+                loss="squared_error",
+                learning_rate=0.05,
+                max_iter=self.config.n_estimators,
+                max_depth=self.config.max_depth,
+                min_samples_leaf=self.config.min_samples_leaf,
+                l2_regularization=1.0,
+                random_state=self.config.random_state,
+            )
         else:
             self._model = RandomForestRegressor(
                 n_estimators=self.config.n_estimators,

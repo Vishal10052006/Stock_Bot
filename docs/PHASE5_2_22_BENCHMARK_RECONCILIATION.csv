@@ -1,0 +1,6 @@
+benchmark_id,block_1_net_twr_pct,block_2_net_twr_pct,arithmetic_mean_net_twr_pct,compounded_sequential_net_twr_pct,overlapping_5tranche_continuous_net_twr_pct,ridge_alpha_block_1_bps,ridge_alpha_block_2_bps,ridge_alpha_arithmetic_mean_bps,ridge_alpha_compounded_sequential_bps,ridge_alpha_overlapping_continuous_bps
+Candidate_1_Ridge_Top2,1.2155,4.3394,2.7774,5.6076,1.1231,0.0,0.0,0.0,0.0,0.0
+Benchmark_EqualWeight_Universe,-0.3496,3.6632,1.6568,3.3008,1.1049,156.51,67.62,112.07,230.69,1.82
+Benchmark_NIFTY_50,-0.9292,4.3431,1.7069,3.3735,1.5451,214.47,-0.37,107.05,223.41,-42.2
+Benchmark_Random_Top2,0.9726,2.9767,1.9747,3.9783,1.749,24.29,136.27,80.28,162.94,-62.59
+Benchmark_Cash_NoTrade,0.0,0.0,0.0,0.0,0.0,121.55,433.94,277.75,560.76,112.31

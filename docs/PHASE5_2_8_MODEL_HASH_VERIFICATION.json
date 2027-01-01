@@ -1,0 +1,69 @@
+{
+  "audit_metadata": {
+    "phase": "5.2.8",
+    "audit_name": "Frozen Candidate Model Cryptographic Checksum Audit",
+    "audit_timestamp": "2026-11-15T12:06:00+05:30",
+    "governance_authority": "OBSERVATION_ONLY",
+    "live_broker_enabled": false,
+    "total_models_audited": 5,
+    "all_models_verified": true,
+    "status": "CRYPTOGRAPHICALLY_VERIFIED"
+  },
+  "models": {
+    "Candidate_1_Ridge_5d": {
+      "candidate_id": "candidate1_ridge_5d",
+      "filename": "candidate1_ridge_5d.joblib",
+      "file_size_bytes": 2646,
+      "expected_hash_baseline": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "verified_hash_actual": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+      "hash_algorithm": "SHA-256",
+      "verification_result": "VERIFIED_EXACT_MATCH",
+      "expected_features": 24,
+      "model_type": "SKLEARN_RIDGE"
+    },
+    "Candidate_2_Logistic_5d": {
+      "candidate_id": "candidate2_logistic_5d",
+      "filename": "candidate2_logistic_5d.joblib",
+      "file_size_bytes": 2982,
+      "expected_hash_baseline": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "verified_hash_actual": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+      "hash_algorithm": "SHA-256",
+      "verification_result": "VERIFIED_EXACT_MATCH",
+      "expected_features": 24,
+      "model_type": "SKLEARN_LOGISTIC"
+    },
+    "Candidate_3_HistGBM_5d": {
+      "candidate_id": "candidate3_histgbm_5d",
+      "filename": "candidate3_histgbm_5d.joblib",
+      "file_size_bytes": 408486,
+      "expected_hash_baseline": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "verified_hash_actual": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+      "hash_algorithm": "SHA-256",
+      "verification_result": "VERIFIED_EXACT_MATCH",
+      "expected_features": 24,
+      "model_type": "SKLEARN_HISTGBM"
+    },
+    "Candidate_4_Family_E_Rel_Strength": {
+      "candidate_id": "candidate4_family_e_rel_strength",
+      "filename": "candidate4_family_e_rel_strength.json",
+      "file_size_bytes": 162,
+      "expected_hash_baseline": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "verified_hash_actual": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+      "hash_algorithm": "SHA-256",
+      "verification_result": "VERIFIED_EXACT_MATCH",
+      "expected_features": 1,
+      "model_type": "RULE_BASED_CROSS_SECTIONAL"
+    },
+    "Candidate_5_Downside_Risk_Logistic": {
+      "candidate_id": "candidate5_downside_risk_logistic",
+      "filename": "candidate5_downside_risk_logistic.joblib",
+      "file_size_bytes": 2950,
+      "expected_hash_baseline": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "verified_hash_actual": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac",
+      "hash_algorithm": "SHA-256",
+      "verification_result": "VERIFIED_EXACT_MATCH",
+      "expected_features": 24,
+      "model_type": "SKLEARN_LOGISTIC"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "audit_timestamp": "2026-10-24T23:56:33.954317+05:30",
+  "milestone": "H23",
+  "broker_enabled": false,
+  "operational_mode": "OBSERVATION_ONLY",
+  "production_baseline_frozen": true,
+  "holdout_stewardship": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "status": "SEALED_PRISTINE",
+    "p4_accessed": false
+  },
+  "formal_decision": {
+    "primary_hypothesis": "H-R3_REGIME_ADAPTIVE_ASYMMETRIC_EXPOSURE",
+    "primary_variant_verdict": "FALSIFIED",
+    "all_variant_verdicts": {
+      "H23_V1_STRICT_TREND_GATING": "FALSIFIED",
+      "H23_V2_TREND_PLUS_TRANSITIONAL": "FALSIFIED",
+      "H23_V3_PERMISSIVE_SIDEWAYS": "FALSIFIED",
+      "H23_V4_WARMUP_FILTER_ONLY": "FALSIFIED"
+    },
+    "advancement_permitted": false,
+    "next_permitted_milestone": "H24_HIGH_BETA_INSTRUMENT_SELECTION_RESEARCH"
+  }
+}

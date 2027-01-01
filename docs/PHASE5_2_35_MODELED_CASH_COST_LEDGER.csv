@@ -1,0 +1,10 @@
+cost_head,statutory_authority,calculation_basis,exact_amount_inr,rounded_amount_inr,rounding_unit,bps_of_buy_turnover,bps_of_sell_turnover,bps_of_combined_turnover,evidence_classification
+STT_DELIVERY_CONTRACT_NOTE,"Section 98, Finance (No. 2) Act, 2004 / Rule 4 STT Rules 2004","0.10% on turnover, rounded to nearest rupee on contract note",20864.0280,20864.00,NEAREST_INTEGER_RUPEE (Rule 4),20.8665 bps,19.2025 bps,10.0000 bps,MODELED_STATUTORY_CONVENTION (Zero physical live broker settlement)
+STAMP_DUTY_BUY,"Indian Stamp Act, 1899 / Finance Act, 2019",0.015% on buy turnover notional,1499.8212,1499.82,NEAREST_PAISA (2 Decimals),1.5000 bps,1.3804 bps,0.7189 bps,MODELED_STATUTORY_CONVENTION
+NSE_TRANSACTION_CHARGES,"NSE Circular NSE/FA/73061 (eff. March 1, 2026)",Rs 306.99 per crore on turnover,640.5048,640.51,SUM_OF_ROUNDED_LEGS (153.47+153.48+167.03+166.53),0.6406 bps,0.5895 bps,0.3070 bps,MODELED_REGULATORY_TARIFF
+IPFT_CONTRIBUTION,NSE Circular NSE/FA/73061,Rs 0.01 per crore on turnover,0.0209,0.02,NEAREST_PAISA (2 Decimals),0.0002 bps,0.0002 bps,0.0001 bps,MODELED_REGULATORY_TARIFF
+SEBI_TURNOVER_FEE,SEBI (Stock Brokers) Regulations,Rs 10.00 per crore on turnover,20.8640,20.86,SUM_OF_ROUNDED_LEGS (5.00+5.00+5.44+5.42),0.0209 bps,0.0192 bps,0.0100 bps,MODELED_REGULATORY_TARIFF
+UPSTOX_BROKERAGE,Upstox Official Pricing Schedule,Flat Rs 20.00 per executed order (4 orders),80.0000,80.00,INTEGER_RUPEE,0.0800 bps,0.0736 bps,0.0383 bps,MODELED_BROKER_TARIFF
+UPSTOX_DP_CHARGE,Upstox Official Tariff / CDSL,Flat Rs 20.00 per scrip sold on debit (2 scrips),40.0000,40.00,INTEGER_RUPEE,0.0400 bps,0.0368 bps,0.0192 bps,MODELED_BROKER_TARIFF
+GST_ON_TAXABLE_SERVICES,"CGST / SGST / IGST Acts, 2017",18% on taxable services base (Rs 781.39),140.6502,140.66,SUM_OF_4_LEGS (32.13+32.13+38.25+38.15),0.1407 bps,0.1295 bps,0.0674 bps,MODELED_STATUTORY_CONVENTION
+TOTAL_MODELED_CASH_PAYABLE_CHARGES,Consolidated Cash Payable Obligations,Sum of Categories 1 to 5 (Pure Cash Fees),23285.8889,23285.87,SUM_OF_CONTRACT_NOTE_LINE_ITEMS,23.2886 bps,21.4316 bps,11.1608 bps,TOTAL_CASH_OUTFLOW_MODEL

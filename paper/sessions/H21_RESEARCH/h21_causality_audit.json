@@ -1,0 +1,14 @@
+{
+  "audit_timestamp": "2026-10-24T13:25:31.839720+05:30",
+  "p1_sessions_count": 146,
+  "p1_total_rows": 109100,
+  "htf_completion_alignment": "100% verified point-in-time. 15m and 60m bars only available after bar completion.",
+  "zero_lookahead_verified": true,
+  "no_forward_fill_verified": true,
+  "boundary_cases_verified": {
+    "session_open_0915": "Only previous session completed bars available. Zero same-day leakage.",
+    "first_15m_completion": "09:30:00 IST (available at bar 09:25 close for 09:30 open execution).",
+    "first_60m_completion": "10:15:00 IST (available at bar 10:10 close for 10:15 open execution).",
+    "session_close_1530": "Final residual bars complete at 15:30. Positions closed intraday."
+  }
+}

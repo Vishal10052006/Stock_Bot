@@ -1,0 +1,37 @@
+{
+  "milestone": "H14",
+  "timestamp": "2026-10-24T11:00:02.272481+05:30",
+  "status": "STOPPED_BY_STOP_CONDITION_AT_PREFLIGHT",
+  "stop_condition_triggered": "PROVIDER_TIER_LOOKBACK_AND_SANDBOX_NETWORK_BLOCKER",
+  "planned_execution_summary": {
+    "target_instruments": 11,
+    "total_planned_requests": 143,
+    "chunks_per_instrument": 13,
+    "resumability_supported": true,
+    "deduplication_filter_enabled": true,
+    "rate_limit_throttle_sec": 0.1
+  },
+  "strict_invariants_preserved": {
+    "STOCK_BOT_LIVE_BROKER_ENABLED": false,
+    "RiskConfig_allow_resize": false,
+    "observation_only": true,
+    "no_synthetic_data_generated": true
+  },
+  "remediation_roadmap": [
+    {
+      "step": 1,
+      "action": "Upgrade Upstox API subscription to Developer Pro (Plus Plan)",
+      "impact": "Unlocks 365-day 5-minute historical candle lookback on canonical Upstox endpoints."
+    },
+    {
+      "step": 2,
+      "action": "Execute interactive OAuth2 authentication token refresh",
+      "impact": "Issues active session token with full 1-year historical read scopes."
+    },
+    {
+      "step": 3,
+      "action": "Execute run_h14_backfill_qualification.py with network egress permission",
+      "impact": "Acquires genuine 143 chunk partitions, runs canonical validation, and certifies dataset."
+    }
+  ]
+}

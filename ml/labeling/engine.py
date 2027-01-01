@@ -161,8 +161,13 @@ def label_candidate(
         validated["symbol"].astype(str) == candidate.symbol
     ]
 
+    cutoff_ts = (
+        candidate.entry_timestamp
+        if candidate.entry_timestamp is not None
+        else candidate.timestamp
+    )
     available_future = symbol_candles[
-        symbol_candles["timestamp"] > candidate.timestamp
+        symbol_candles["timestamp"] > cutoff_ts
     ]
 
     future = available_future.head(config.horizon_bars)

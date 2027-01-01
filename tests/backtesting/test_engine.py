@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from backtesting.engine import BacktestConfig, HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 
 
 def _row(
@@ -37,7 +37,13 @@ def _row(
 
 
 def test_empty_dataframe_returns_empty_result() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame())
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame())
     assert result.steps == ()
     assert result.outcomes == ()
 
@@ -49,7 +55,13 @@ def test_rows_are_processed_chronologically_without_mutating_input() -> None:
     ])
     original = rows.copy(deep=True)
 
-    result = HistoricalBacktestEngine().run(rows)
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(rows)
 
     assert [step.timestamp for step in result.steps] == sorted(
         step.timestamp for step in result.steps
@@ -58,7 +70,13 @@ def test_rows_are_processed_chronologically_without_mutating_input() -> None:
 
 
 def test_actionable_signal_creates_paper_order() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 09:20:00+05:30", close=101.0),
     ]))
@@ -67,14 +85,26 @@ def test_actionable_signal_creates_paper_order() -> None:
 
 
 def test_no_trade_does_not_create_order() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", regime="RANGE"),
     ]))
     assert result.orders == ()
 
 
 def test_final_historical_observation_cannot_open_new_trade() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 09:20:00+05:30", close=101.0),
     ]))
@@ -85,7 +115,13 @@ def test_final_historical_observation_cannot_open_new_trade() -> None:
 
 
 def test_trade_is_closed_at_end_of_historical_data() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 09:20:00+05:30", close=101.0),
     ]))
@@ -97,7 +133,12 @@ def test_trade_is_closed_at_end_of_historical_data() -> None:
 
 def test_max_holding_time_closes_trade() -> None:
     result = HistoricalBacktestEngine(
-        config=BacktestConfig(max_holding_minutes=60.0),
+        config=BacktestConfig(
+            max_holding_minutes=60.0,
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        ),
     ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 10:15:00+05:30", close=102.0),
@@ -122,7 +163,13 @@ def test_missing_required_strategy_column_is_rejected() -> None:
 
 
 def test_intraday_trade_does_not_carry_to_next_session() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 15:25:00+05:30", close=101.0),
         _row("2026-01-02 09:15:00+05:30", close=99.0),
@@ -134,7 +181,13 @@ def test_intraday_trade_does_not_carry_to_next_session() -> None:
 
 
 def test_last_available_session_bar_is_not_an_entry_bar() -> None:
-    result = HistoricalBacktestEngine().run(pd.DataFrame([
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(pd.DataFrame([
         _row("2026-01-01 09:15:00+05:30", close=100.0),
         _row("2026-01-01 15:25:00+05:30", close=101.0),
     ]))

@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "audit_phase": "5.2.1",
+    "task": "Portfolio Accounting & Transaction Cost Verification",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "position_sizing_invariants": {
+    "initial_capital_inr": 1000000.0,
+    "max_position_size_pct": 20.0,
+    "max_position_capital_inr": 200000.0,
+    "max_concurrent_positions": 5,
+    "max_sector_exposure_pct": 35.0,
+    "max_sector_capital_inr": 350000.0
+  },
+  "transaction_friction_audit": {
+    "base_friction_bps": 35.0,
+    "entry_slippage_bps": 2.0,
+    "exit_slippage_bps": 2.0,
+    "total_roundtrip_base_bps": 39.0,
+    "stress_friction_bps": 50.0,
+    "total_roundtrip_stress_bps": 54.0,
+    "single_deduction_verified": true,
+    "double_deduction_detected": false
+  },
+  "reconstructed_metrics_base_39bps": {
+    "total_executed_trades": 205,
+    "rejections_count": 719,
+    "gross_expectancy_bps": 113.2413591238732,
+    "net_expectancy_bps": 74.24135912387318,
+    "net_profit_factor": 1.4228501559674547,
+    "win_rate_gross": 0.5756097560975609,
+    "win_rate_net": 0.5317073170731708,
+    "max_drawdown_pct": 13.837039723083361,
+    "expected_shortfall_95_pct": -14.349138175597428,
+    "capital_utilization_mean": 0.23863372051083592,
+    "portfolio_turnover": 40.933875400000005
+  },
+  "reconstructed_metrics_stress_54bps": {
+    "total_executed_trades": 205,
+    "gross_expectancy_bps": 113.2413591238732,
+    "net_expectancy_bps": 59.24135912387318,
+    "net_profit_factor": 1.3237984056977994,
+    "max_drawdown_pct": 14.718738756567816
+  },
+  "accounting_integrity_verdict": "VERIFIED_ACCURATE"
+}

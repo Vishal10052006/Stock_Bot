@@ -1,0 +1,27 @@
+[Unit]
+Description=STOCK_BOT Prospective Daily Observation Scheduler
+Documentation=https://github.com/STOCK_BOT/docs
+After=network.target network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=vishal-rajbans
+Group=vishal-rajbans
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python3 scripts/run_daily_observation_scheduler.py --daemon
+Restart=always
+RestartSec=10s
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+EnvironmentFile=-/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.env
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

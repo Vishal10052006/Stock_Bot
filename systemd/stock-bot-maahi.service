@@ -1,0 +1,27 @@
+[Unit]
+Description=STOCK_BOT Maahi Desktop Server & Autonomous Scalp Watcher (Port 8766)
+After=network.target sound.target graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python desktop/server.py
+Restart=always
+RestartSec=5
+MemoryMax=1G
+
+Environment=PYTHONPATH=.
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PAPER_TRADING=True
+Environment=MAAHI_SERVER_SPEAKER_ALARM=true
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/maahi_server.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/maahi_server.log
+
+[Install]
+WantedBy=default.target

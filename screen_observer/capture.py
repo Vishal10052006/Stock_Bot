@@ -25,6 +25,18 @@ class MSSCaptureBackend:
     """Linux/Windows/macOS capture backend using python-mss."""
 
     def capture(self, region: tuple[int, int, int, int] | None = None) -> Any:
+        import os
+        import sys
+
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+            for candidate in (":0", ":1", ":0.0"):
+                sock = f"/tmp/.X11-unix/X{candidate.split(':')[1].split('.')[0]}"
+                if os.path.exists(sock):
+                    os.environ["DISPLAY"] = candidate
+                    break
+            if not os.environ.get("DISPLAY"):
+                os.environ["DISPLAY"] = ":0"
+
         try:
             import mss
         except ImportError as exc:
@@ -34,16 +46,15 @@ class MSSCaptureBackend:
             ) from exc
 
         with mss.mss() as session:
-            monitor = (
-                {
-                    "left": region[0],
-                    "top": region[1],
-                    "width": region[2],
-                    "height": region[3],
+            if region:
+                monitor = {
+                    "left": int(region[0]),
+                    "top": int(region[1]),
+                    "width": int(region[2]),
+                    "height": int(region[3]),
                 }
-                if region
-                else session.monitors[1]
-            )
+            else:
+                monitor = session.monitors[1] if len(session.monitors) > 1 else session.monitors[0]
             return session.grab(monitor)
 
 

@@ -23,6 +23,11 @@ CONTEXT_FEATURE_COLUMNS: tuple[str, ...] = (
     "stock_vs_sector_return_1",
 )
 
+DELIVERY_FEATURE_COLUMNS: tuple[str, ...] = (
+    "deliv_per",
+    "deliv_per_vs_5d_mean",
+)
+
 
 def _validate_price_context(
     data: pd.DataFrame,
@@ -265,3 +270,55 @@ def enrich_market_sector_context(
     )
 
     return result.drop(columns=["stock_return_1"])
+
+
+def enrich_delivery_context(
+    observations: pd.DataFrame,
+    *,
+    delivery_df: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Attach strictly lagged (T-1) NSE delivery percentage features.
+
+    ``delivery_df`` requires columns ``['session_date', 'symbol', 'deliv_per']``.
+    Each T-1 session's delivery metrics become available at ``session_date + 1 day``
+    (00:00 in the observation timezone) and are joined via backward ``align_context``.
+    """
+    result = observations.copy()
+    if delivery_df is None or delivery_df.empty:
+        result["deliv_per"] = np.nan
+        result["deliv_per_vs_5d_mean"] = np.nan
+        return result
+
+    required = {"session_date", "symbol", "deliv_per"}
+    missing = required.difference(delivery_df.columns)
+    if missing:
+        raise ValueError(f"delivery_df missing columns: {sorted(missing)}")
+
+    tz = result["timestamp"].dt.tz
+    work = delivery_df[["session_date", "symbol", "deliv_per"]].copy()
+    work["symbol"] = work["symbol"].astype(str).str.strip().str.upper()
+    work["session_date"] = pd.to_datetime(work["session_date"])
+    work["deliv_per"] = pd.to_numeric(work["deliv_per"], errors="coerce")
+    work = work.sort_values(["symbol", "session_date"], kind="stable")
+
+    rolling_5d = work.groupby("symbol", sort=False)["deliv_per"].transform(
+        lambda s: s.rolling(5, min_periods=1).mean()
+    )
+    work["deliv_per_vs_5d_mean"] = np.where(
+        rolling_5d > 0,
+        work["deliv_per"] / rolling_5d,
+        np.nan,
+    )
+    # Strictly lag T-1: available starting next calendar day 00:00 in observation tz
+    avail_ts = work["session_date"] + pd.Timedelta(days=1)
+    if tz is not None:
+        avail_ts = avail_ts.dt.tz_localize(tz)
+    work["timestamp"] = avail_ts
+
+    aligned = align_context(
+        result,
+        work[["timestamp", "symbol", "deliv_per", "deliv_per_vs_5d_mean"]],
+        context_columns=("deliv_per", "deliv_per_vs_5d_mean"),
+        context_key="symbol",
+    )
+    return aligned

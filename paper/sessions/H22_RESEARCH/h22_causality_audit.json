@@ -1,0 +1,21 @@
+{
+  "audit_timestamp": "2026-10-24T22:22:56.050078+05:30",
+  "p1_sessions_count": 146,
+  "p1_total_rows": 109100,
+  "atr_14_point_in_time_causality": "ATR_14 calculated causally from completed bars. No lookahead.",
+  "trailing_stop_monotonic_ratchet": {
+    "long_direction": "Stop = max(previous_stop, peak_price - multiplier * atr_14). Monotonically increasing.",
+    "short_direction": "Stop = min(previous_stop, trough_price + multiplier * atr_14). Monotonically decreasing.",
+    "loosen_forbidden": true
+  },
+  "dual_trigger_precedence": "Conservative OHLC ambiguity rule: stop evaluation takes strict precedence over target.",
+  "execution_friction_model": {
+    "slippage_bps_per_side": 5.0,
+    "brokerage_fee_bps_per_side": 2.0,
+    "round_trip_friction_bps": 14.0
+  },
+  "session_boundary_handling": {
+    "session_close_square_off": "15:25 IST daily square-off verified; zero overnight position leakage.",
+    "holding_horizon_extended": "375.0 minutes intraday maximum allows runners to trend across the session."
+  }
+}

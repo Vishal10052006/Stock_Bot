@@ -1,0 +1,103 @@
+{
+  "title": "STOCK_BOT H14 Historical Data Provider Qualification Comparison",
+  "evaluation_timestamp": "2026-10-24T11:00:02.271633+05:30",
+  "minimum_engineering_criteria": {
+    "min_intraday_lookback_days": 180,
+    "target_intraday_lookback_days": 365,
+    "min_trading_sessions": 120,
+    "candle_interval": "5m",
+    "required_universe": "NIFTY 50 + 10 Liquid Equities",
+    "licensing_mandate": "Permitted local research storage and systematic simulation"
+  },
+  "providers_evaluated": [
+    {
+      "provider_name": "Upstox V3 API (Current Account - Retail Free)",
+      "role": "Brokerage API",
+      "granularity": "1m, 5m, 15m, 30m, 1d",
+      "intraday_5m_lookback": "30 to 60 calendar days (Capped)",
+      "chunk_window_max": "30 calendar days",
+      "rate_limit": "5 - 10 req/s, 25k req/day",
+      "corporate_actions_adjusted": "Split/bonus adjusted on day-close; intraday cash prices unadjusted",
+      "benchmark_index_available": "Yes (NSE_INDEX|Nifty 50)",
+      "licensing_and_redistribution": "Personal retail trading only; strictly no commercial redistribution",
+      "cost_tier": "Free with demat account",
+      "network_auth_overhead": "OAuth2 / daily 2FA TOTP or 1-year extended token",
+      "qualification_status": "REJECTED (Insufficient lookback: 30 days < 180 days required)"
+    },
+    {
+      "provider_name": "Upstox V3 API (Developer Pro / Plus Plan)",
+      "role": "Brokerage API (Upgraded)",
+      "granularity": "1m, 5m, 15m, 30m, 1d",
+      "intraday_5m_lookback": "365 calendar days (12 months)",
+      "chunk_window_max": "30 calendar days",
+      "rate_limit": "25 req/s",
+      "corporate_actions_adjusted": "Split/bonus adjusted; volume raw",
+      "benchmark_index_available": "Yes (NSE_INDEX|Nifty 50)",
+      "licensing_and_redistribution": "Personal/proprietary trading only; no public redistribution",
+      "cost_tier": "\u20b9499 - \u20b9999/month (Developer Pro subscription)",
+      "network_auth_overhead": "OAuth2 interactive authorization required",
+      "qualification_status": "QUALIFIED_PENDING_SUBSCRIPTION (Meets 1-year depth; requires subscription upgrade)"
+    },
+    {
+      "provider_name": "Yahoo Finance (yfinance)",
+      "role": "Public Web Scraping / Research",
+      "granularity": "1m, 2m, 5m, 15m, 30m, 60m, 1d",
+      "intraday_5m_lookback": "60 calendar days (Hard API Ceiling)",
+      "chunk_window_max": "7 - 60 days",
+      "rate_limit": "Aggressively throttled / IP blacklisting on rapid bursts",
+      "corporate_actions_adjusted": "Unreliable intraday adjustments; frequent split anomalies",
+      "benchmark_index_available": "Yes (^NSEI)",
+      "licensing_and_redistribution": "Prohibited by Yahoo Terms of Service for commercial/algorithmic use",
+      "cost_tier": "Free (Unofficial)",
+      "network_auth_overhead": "Unauthenticated / ephemeral crumb cookies",
+      "qualification_status": "REJECTED (Hard 60-day cap violates 180-day minimum; ToS violation)"
+    },
+    {
+      "provider_name": "TrueData Velocity (NSE Authorized Vendor)",
+      "role": "Institutional Market Data Vendor",
+      "granularity": "Tick, 1s, 1m, 5m, 15m, 60m, EOD",
+      "intraday_5m_lookback": "5+ years (Tick & 1m aggregated)",
+      "chunk_window_max": "Bulk multi-month REST requests / Parquet archives",
+      "rate_limit": "High-throughput dedicated REST & WebSocket endpoints",
+      "corporate_actions_adjusted": "Certified split, bonus, merger, dividend adjusted",
+      "benchmark_index_available": "Yes (All NSE/BSE indices real-time & historical)",
+      "licensing_and_redistribution": "Authorized NSE DotEx data redistribution license; institutional research permitted",
+      "cost_tier": "\u20b91,500 - \u20b94,000/month",
+      "network_auth_overhead": "Dedicated API key & static token",
+      "qualification_status": "RECOMMENDED_INSTITUTIONAL (Full cross-regime multi-year depth, zero gap, certified NSE ticks)"
+    },
+    {
+      "provider_name": "GlobalDataFeeds / NimbleDataPro",
+      "role": "Institutional Market Data Vendor",
+      "granularity": "Tick, 1m, 5m, 15m, EOD",
+      "intraday_5m_lookback": "7+ years continuous intraday",
+      "chunk_window_max": "REST endpoint / bulk export",
+      "rate_limit": "Dedicated institutional throughput",
+      "corporate_actions_adjusted": "Fully corporate-action adjusted historical series",
+      "benchmark_index_available": "Yes (NIFTY, BANKNIFTY, sector indices)",
+      "licensing_and_redistribution": "Authorized NSE vendor license",
+      "cost_tier": "\u20b91,800 - \u20b93,500/month",
+      "network_auth_overhead": "API credentials / vendor client",
+      "qualification_status": "QUALIFIED_INSTITUTIONAL (Suitable for institutional backfill & multi-year cross-regime validation)"
+    },
+    {
+      "provider_name": "NSE Data & Analytics (NSE Official Archive)",
+      "role": "Official Exchange Data Subsidiary",
+      "granularity": "Tick-by-tick (Order & Trade level), 1m, EOD",
+      "intraday_5m_lookback": "15+ years comprehensive historical archive",
+      "chunk_window_max": "Bulk delivery (FTP/S3/HDD)",
+      "rate_limit": "N/A (Offline batch archives)",
+      "corporate_actions_adjusted": "Direct official exchange records with master corporate action logs",
+      "benchmark_index_available": "Yes (Direct official index calculation logs)",
+      "licensing_and_redistribution": "Primary exchange data contract",
+      "cost_tier": "Enterprise exchange pricing",
+      "network_auth_overhead": "Enterprise procurement contract",
+      "qualification_status": "GOLD_STANDARD_COMMERCIAL (Definitive truth data; requires formal commercial agreement)"
+    }
+  ],
+  "recommendation": {
+    "tier_1_immediate_action": "Upgrade Upstox subscription to Developer Pro (Plus Plan) to unlock 365-day 5-minute historical candle lookback via existing UpstoxHistoricalMarketDataProvider adapter.",
+    "tier_2_institutional_solution": "Procure institutional historical REST feed from TrueData or GlobalDataFeeds for 3-5 years of continuous multi-regime intraday candles.",
+    "unviable_alternatives": "Yahoo Finance (hard 60-day cap) and synthetic price generation (scientifically invalid / prohibited)."
+  }
+}

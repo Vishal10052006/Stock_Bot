@@ -35,8 +35,8 @@ class CandidateConfig:
     atr_period: int = 14
     atr_multiplier: float = 1.5
     structural_lookback: int = 20
-    policy_version: str = "structure_atr_v1.0"
-    entry_method: str = "DECISION_CLOSE"
+    policy_version: str = "structure_atr_v1.1"
+    entry_method: str = "NEXT_BAR_OPEN"
 
     def __post_init__(self) -> None:
         if self.atr_period <= 0:
@@ -59,10 +59,17 @@ class CandidateConfig:
                 "policy_version must not be empty"
             )
 
-        if self.entry_method != "DECISION_CLOSE":
+        if self.entry_method not in {"DECISION_CLOSE", "NEXT_BAR_OPEN"}:
             raise ValueError(
-                "entry_method must be DECISION_CLOSE"
+                "entry_method must be DECISION_CLOSE or NEXT_BAR_OPEN"
             )
+
+    @classmethod
+    def v1_1(cls, **kwargs: object) -> "CandidateConfig":
+        """Opt-in NEXT_BAR_OPEN candidate policy (structure_atr_v1.1)."""
+        kwargs.setdefault("policy_version", "structure_atr_v1.1")
+        kwargs.setdefault("entry_method", "NEXT_BAR_OPEN")
+        return cls(**kwargs)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,7 @@ class TradeCandidate:
     entry_price: float
     stop_price: float
     policy_version: str
+    entry_timestamp: pd.Timestamp | None = None
 
     def __post_init__(self) -> None:
         timestamp = pd.Timestamp(self.timestamp)

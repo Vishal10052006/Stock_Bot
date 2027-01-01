@@ -1,0 +1,5 @@
+trade_id,trade_date,symbol,side,quantity,price,actual_brokerage,actual_stt,actual_exchange_txn,actual_ipft,actual_sebi,actual_stamp_duty,actual_gst,actual_total
+T001,2026-03-10,RELIANCE,BUY,100,2500.00,0.00,0.00,7.67,0.00,0.25,7.50,1.43,16.85
+T002,2026-03-10,RELIANCE,SELL,100,2510.00,0.00,62.75,7.71,0.00,0.25,0.00,1.43,72.14
+T003,2026-03-11,INFY,BUY,50,1600.00,0.00,0.00,2.46,0.00,0.08,2.40,0.46,5.40
+T004,2026-03-11,INFY,SELL,50,1610.00,0.00,20.13,2.47,0.00,0.08,0.00,0.46,23.14

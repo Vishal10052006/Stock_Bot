@@ -1,0 +1,310 @@
+{
+  "audit_timestamp_utc": "2026-11-15T06:14:00Z",
+  "phase": "5.2.6",
+  "entry_date": "2026-10-16",
+  "as_of_audit_date": "2026-11-15",
+  "overall_settlement_status": "PARTIALLY_SETTLED_DATA_LIMITATIONS",
+  "methodological_qualification": "Intermediate 4-day metrics are strictly diagnostic tracking. Zero statistical profitability certification is conferred from a single truncated session.",
+  "candidate_evaluations": {
+    "Candidate_1_Ridge_5d": {
+      "model_name": "Candidate_1_Ridge_5d",
+      "original_predictions_count": 4,
+      "valid_settled_outcomes_count": 0,
+      "missing_outcomes_count": 4,
+      "settlement_block_reason": "Session 5 (2026-10-26) market data missing from genuine source feed.",
+      "intermediate_day4_tracking": {
+        "evaluated_predictions": 4,
+        "directional_accuracy_day4_pct": 25.0,
+        "average_predicted_return": -0.00145,
+        "average_realized_gross_return_day4": -0.015462,
+        "average_realized_net_return_day4": -0.018962,
+        "per_symbol_tracking": [
+          {
+            "symbol": "HDFCBANK",
+            "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate1_Ridge_5d",
+            "predicted_return": -0.0039238216551602265,
+            "predicted_direction": -1,
+            "day4_realized_gross_return": -0.049461,
+            "day4_realized_net_return": -0.052961,
+            "day4_directional_match": true,
+            "day4_mae": -0.057625,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "ITC",
+            "prediction_id": "PRED-2026-10-16-ITC-Candidate1_Ridge_5d",
+            "predicted_return": 0.0036878821953189272,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.021252,
+            "day4_realized_net_return": -0.024752,
+            "day4_directional_match": false,
+            "day4_mae": -0.033017,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "RELIANCE",
+            "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate1_Ridge_5d",
+            "predicted_return": 0.004302758025877014,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.017503,
+            "day4_realized_net_return": -0.021003,
+            "day4_directional_match": false,
+            "day4_mae": -0.039713,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "TCS",
+            "prediction_id": "PRED-2026-10-16-TCS-Candidate1_Ridge_5d",
+            "predicted_return": -0.009867051242178694,
+            "predicted_direction": -1,
+            "day4_realized_gross_return": 0.026369,
+            "day4_realized_net_return": 0.022869,
+            "day4_directional_match": false,
+            "day4_mae": -0.013347,
+            "day4_downside_triggered": false
+          }
+        ]
+      }
+    },
+    "Candidate_2_Logistic_5d": {
+      "model_name": "Candidate_2_Logistic_5d",
+      "original_predictions_count": 4,
+      "valid_settled_outcomes_count": 0,
+      "missing_outcomes_count": 4,
+      "settlement_block_reason": "Session 5 (2026-10-26) market data missing from genuine source feed.",
+      "intermediate_day4_tracking": {
+        "evaluated_predictions": 4,
+        "directional_accuracy_day4_pct": 0.0,
+        "average_predicted_return": 0.000333,
+        "average_realized_gross_return_day4": -0.015462,
+        "average_realized_net_return_day4": -0.018962,
+        "per_symbol_tracking": [
+          {
+            "symbol": "HDFCBANK",
+            "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate2_Logistic_5d",
+            "predicted_return": -0.0012876413575693647,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": -0.049461,
+            "day4_realized_net_return": -0.052961,
+            "day4_directional_match": false,
+            "day4_mae": -0.057625,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "ITC",
+            "prediction_id": "PRED-2026-10-16-ITC-Candidate2_Logistic_5d",
+            "predicted_return": 0.0023942022767349113,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.021252,
+            "day4_realized_net_return": -0.024752,
+            "day4_directional_match": false,
+            "day4_mae": -0.033017,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "RELIANCE",
+            "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate2_Logistic_5d",
+            "predicted_return": 0.0024597444051390437,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.017503,
+            "day4_realized_net_return": -0.021003,
+            "day4_directional_match": false,
+            "day4_mae": -0.039713,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "TCS",
+            "prediction_id": "PRED-2026-10-16-TCS-Candidate2_Logistic_5d",
+            "predicted_return": -0.0022340210412816995,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": 0.026369,
+            "day4_realized_net_return": 0.022869,
+            "day4_directional_match": false,
+            "day4_mae": -0.013347,
+            "day4_downside_triggered": false
+          }
+        ]
+      }
+    },
+    "Candidate_3_HistGBM_5d": {
+      "model_name": "Candidate_3_HistGBM_5d",
+      "original_predictions_count": 4,
+      "valid_settled_outcomes_count": 0,
+      "missing_outcomes_count": 4,
+      "settlement_block_reason": "Session 5 (2026-10-26) market data missing from genuine source feed.",
+      "intermediate_day4_tracking": {
+        "evaluated_predictions": 4,
+        "directional_accuracy_day4_pct": 25.0,
+        "average_predicted_return": 0.002204,
+        "average_realized_gross_return_day4": -0.015462,
+        "average_realized_net_return_day4": -0.018962,
+        "per_symbol_tracking": [
+          {
+            "symbol": "HDFCBANK",
+            "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate3_HistGBM_5d",
+            "predicted_return": 0.0041999289483490325,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.049461,
+            "day4_realized_net_return": -0.052961,
+            "day4_directional_match": false,
+            "day4_mae": -0.057625,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "ITC",
+            "prediction_id": "PRED-2026-10-16-ITC-Candidate3_HistGBM_5d",
+            "predicted_return": 0.002590225566282114,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.021252,
+            "day4_realized_net_return": -0.024752,
+            "day4_directional_match": false,
+            "day4_mae": -0.033017,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "RELIANCE",
+            "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate3_HistGBM_5d",
+            "predicted_return": 0.0012830511229832897,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.017503,
+            "day4_realized_net_return": -0.021003,
+            "day4_directional_match": false,
+            "day4_mae": -0.039713,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "TCS",
+            "prediction_id": "PRED-2026-10-16-TCS-Candidate3_HistGBM_5d",
+            "predicted_return": 0.0007423586933502646,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": 0.026369,
+            "day4_realized_net_return": 0.022869,
+            "day4_directional_match": true,
+            "day4_mae": -0.013347,
+            "day4_downside_triggered": false
+          }
+        ]
+      }
+    },
+    "Candidate_4_Family_E_Rel_Strength": {
+      "model_name": "Candidate_4_Family_E_Rel_Strength",
+      "original_predictions_count": 4,
+      "valid_settled_outcomes_count": 0,
+      "missing_outcomes_count": 4,
+      "settlement_block_reason": "Session 5 (2026-10-26) market data missing from genuine source feed.",
+      "intermediate_day4_tracking": {
+        "evaluated_predictions": 4,
+        "directional_accuracy_day4_pct": 75.0,
+        "average_predicted_return": 0.021799,
+        "average_realized_gross_return_day4": -0.015462,
+        "average_realized_net_return_day4": -0.018962,
+        "per_symbol_tracking": [
+          {
+            "symbol": "HDFCBANK",
+            "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate4_Family_E_Rel_Strength",
+            "predicted_return": 0.016186381918708304,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": -0.049461,
+            "day4_realized_net_return": -0.052961,
+            "day4_directional_match": false,
+            "day4_mae": -0.057625,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "ITC",
+            "prediction_id": "PRED-2026-10-16-ITC-Candidate4_Family_E_Rel_Strength",
+            "predicted_return": -0.016186381918708304,
+            "predicted_direction": -1,
+            "day4_realized_gross_return": -0.021252,
+            "day4_realized_net_return": -0.024752,
+            "day4_directional_match": true,
+            "day4_mae": -0.033017,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "RELIANCE",
+            "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate4_Family_E_Rel_Strength",
+            "predicted_return": -0.03233191894631521,
+            "predicted_direction": -1,
+            "day4_realized_gross_return": -0.017503,
+            "day4_realized_net_return": -0.021003,
+            "day4_directional_match": true,
+            "day4_mae": -0.039713,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "TCS",
+            "prediction_id": "PRED-2026-10-16-TCS-Candidate4_Family_E_Rel_Strength",
+            "predicted_return": 0.1195271441491706,
+            "predicted_direction": 1,
+            "day4_realized_gross_return": 0.026369,
+            "day4_realized_net_return": 0.022869,
+            "day4_directional_match": true,
+            "day4_mae": -0.013347,
+            "day4_downside_triggered": false
+          }
+        ]
+      }
+    },
+    "Candidate_5_Downside_Risk_Logistic": {
+      "model_name": "Candidate_5_Downside_Risk_Logistic",
+      "original_predictions_count": 4,
+      "valid_settled_outcomes_count": 0,
+      "missing_outcomes_count": 4,
+      "settlement_block_reason": "Session 5 (2026-10-26) market data missing from genuine source feed.",
+      "intermediate_day4_tracking": {
+        "evaluated_predictions": 4,
+        "directional_accuracy_day4_pct": 0.0,
+        "average_predicted_return": 0.0,
+        "average_realized_gross_return_day4": -0.015462,
+        "average_realized_net_return_day4": -0.018962,
+        "per_symbol_tracking": [
+          {
+            "symbol": "HDFCBANK",
+            "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate5_Downside_Risk_Logistic",
+            "predicted_return": 0.0,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": -0.049461,
+            "day4_realized_net_return": -0.052961,
+            "day4_directional_match": false,
+            "day4_mae": -0.057625,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "ITC",
+            "prediction_id": "PRED-2026-10-16-ITC-Candidate5_Downside_Risk_Logistic",
+            "predicted_return": 0.0,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": -0.021252,
+            "day4_realized_net_return": -0.024752,
+            "day4_directional_match": false,
+            "day4_mae": -0.033017,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "RELIANCE",
+            "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate5_Downside_Risk_Logistic",
+            "predicted_return": 0.0,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": -0.017503,
+            "day4_realized_net_return": -0.021003,
+            "day4_directional_match": false,
+            "day4_mae": -0.039713,
+            "day4_downside_triggered": true
+          },
+          {
+            "symbol": "TCS",
+            "prediction_id": "PRED-2026-10-16-TCS-Candidate5_Downside_Risk_Logistic",
+            "predicted_return": 0.0,
+            "predicted_direction": 0,
+            "day4_realized_gross_return": 0.026369,
+            "day4_realized_net_return": 0.022869,
+            "day4_directional_match": false,
+            "day4_mae": -0.013347,
+            "day4_downside_triggered": false
+          }
+        ]
+      }
+    }
+  }
+}

@@ -23,7 +23,7 @@ from enum import Enum
 import hashlib
 import json
 import math
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
@@ -35,8 +35,107 @@ class V1Signal(str, Enum):
     """Human-review action vocabulary required by Version 1."""
 
     BUY = "BUY"
-    SELL = "SELL"
+    SHORT = "SHORT"
+    SELL = "SELL"  # Backward-compatibility alias for SHORT
     WAIT = "WAIT"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Any:
+        if isinstance(value, str):
+            val_upper = value.strip().upper()
+            if val_upper == "SHORT":
+                return cls.SHORT
+            if val_upper == "SELL":
+                return cls.SELL
+            if val_upper == "BUY":
+                return cls.BUY
+            if val_upper == "WAIT":
+                return cls.WAIT
+        return super()._missing_(value)
+
+    @property
+    def is_actionable(self) -> bool:
+        return self in {V1Signal.BUY, V1Signal.SHORT, V1Signal.SELL}
+
+    @property
+    def is_short(self) -> bool:
+        return self in {V1Signal.SHORT, V1Signal.SELL}
+
+    @property
+    def is_buy(self) -> bool:
+        return self is V1Signal.BUY
+
+
+class V1SetupStatus(str, Enum):
+    """Authoritative lifecycle states for confirmed trading setups."""
+
+    PENDING_CONFIRMATION = "PENDING_CONFIRMATION"  # Candidate created, awaiting gate/risk checks
+    CONFIRMED = "CONFIRMED"                        # All gates passed, setup levels frozen
+    WAITING_TRIGGER = "WAITING_TRIGGER"            # Setup confirmed, waiting for price/time trigger
+    TRIGGERED = "TRIGGERED"                        # Entry condition met (price touched or candle confirmed)
+    INVALIDATED = "INVALIDATED"                    # Terminated early (e.g. gate fail, stale data, stop breached before entry)
+    EXPIRED = "EXPIRED"                            # Reached validity deadline without triggering
+    REPLACED = "REPLACED"                          # Replaced in daily shortlist by an approved higher-priority setup
+    NO_TRADE = "NO_TRADE"                          # Terminal: no valid candidate or intentionally rejected
+
+    @classmethod
+    def _missing_(cls, value: object) -> Any:
+        if isinstance(value, str):
+            val_upper = value.strip().upper()
+            if val_upper in ("BLOCKED", "REJECTED", "VETOED"):
+                return cls.NO_TRADE
+            if val_upper in ("REVIEW_REQUIRED", "PENDING"):
+                return cls.PENDING_CONFIRMATION
+        return super()._missing_(value)
+
+
+class IllegalStateTransitionError(ValueError):
+    """Raised when an illegal setup lifecycle transition is attempted."""
+
+
+ALLOWED_SETUP_TRANSITIONS: Mapping[V1SetupStatus, frozenset[V1SetupStatus]] = {
+    V1SetupStatus.PENDING_CONFIRMATION: frozenset({
+        V1SetupStatus.CONFIRMED,
+        V1SetupStatus.INVALIDATED,
+        V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
+        V1SetupStatus.NO_TRADE,
+    }),
+    V1SetupStatus.CONFIRMED: frozenset({
+        V1SetupStatus.WAITING_TRIGGER,
+        V1SetupStatus.TRIGGERED,
+        V1SetupStatus.INVALIDATED,
+        V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
+    }),
+    V1SetupStatus.WAITING_TRIGGER: frozenset({
+        V1SetupStatus.TRIGGERED,
+        V1SetupStatus.INVALIDATED,
+        V1SetupStatus.EXPIRED,
+        V1SetupStatus.REPLACED,
+    }),
+    V1SetupStatus.TRIGGERED: frozenset({
+        V1SetupStatus.INVALIDATED,
+        V1SetupStatus.EXPIRED,
+    }),
+    V1SetupStatus.INVALIDATED: frozenset(),  # Terminal
+    V1SetupStatus.EXPIRED: frozenset(),      # Terminal
+    V1SetupStatus.REPLACED: frozenset(),     # Terminal
+    V1SetupStatus.NO_TRADE: frozenset(),     # Terminal
+}
+
+
+def validate_setup_transition(current: V1SetupStatus, target: V1SetupStatus) -> None:
+    """Validate that transition from current to target lifecycle status is legal."""
+    curr = V1SetupStatus(current)
+    tgt = V1SetupStatus(target)
+    if curr == tgt:
+        return
+    allowed = ALLOWED_SETUP_TRANSITIONS.get(curr, frozenset())
+    if tgt not in allowed:
+        raise IllegalStateTransitionError(
+            f"Illegal setup lifecycle transition from {curr.value} to {tgt.value}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +355,494 @@ def _rr(direction: StrategyDirection, entry: float | None, stop: float | None, t
     if risk == 0:
         return None
     return reward / risk
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedSetup:
+    """Immutable, versioned record of a confirmed trading setup."""
+
+    setup_id: str
+    symbol: str
+    direction: V1Signal
+    status: V1SetupStatus
+    entry_price: float
+    stop_loss: float
+    target: float
+    risk_reward: float
+    decision_timestamp: pd.Timestamp
+    valid_until: pd.Timestamp
+    entry_trigger: str
+    version: int = 1
+    exchange: str = "NSE"
+    created_at: pd.Timestamp | None = None
+    confirmed_at: pd.Timestamp | None = None
+    invalidation_reason: str | None = None
+    invalidation_timestamp: pd.Timestamp | None = None
+    previous_version_id: str | None = None
+    provenance: Mapping[str, str] = field(default_factory=dict)
+    gates: Mapping[str, Any] = field(default_factory=dict)
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.setup_id or not self.setup_id.strip():
+            raise ValueError("setup_id must not be empty")
+        sym = self.symbol.strip().upper()
+        if not sym:
+            raise ValueError("symbol must not be empty")
+        if self.version < 1:
+            raise ValueError("version must be a positive integer (>= 1)")
+        if self.version > 1 and not self.previous_version_id:
+            raise ValueError("revisions with version > 1 require previous_version_id")
+
+        dir_val = V1Signal(self.direction)
+        if dir_val not in (V1Signal.BUY, V1Signal.SHORT, V1Signal.SELL):
+            raise ValueError(f"ConfirmedSetup direction must be BUY or SHORT, got {dir_val}")
+
+        stat_val = V1SetupStatus(self.status)
+
+        dec_ts = pd.Timestamp(self.decision_timestamp)
+        if dec_ts.tzinfo is None:
+            raise ValueError("decision_timestamp must be timezone-aware")
+        vu_ts = pd.Timestamp(self.valid_until)
+        if vu_ts.tzinfo is None:
+            raise ValueError("valid_until must be timezone-aware")
+        if vu_ts < dec_ts:
+            raise ValueError("valid_until must not precede decision_timestamp")
+
+        cr_ts = pd.Timestamp(self.created_at) if self.created_at is not None else dec_ts
+        if cr_ts.tzinfo is None:
+            raise ValueError("created_at must be timezone-aware")
+
+        conf_ts = pd.Timestamp(self.confirmed_at) if self.confirmed_at is not None else None
+        if conf_ts is not None and conf_ts.tzinfo is None:
+            raise ValueError("confirmed_at must be timezone-aware")
+        if conf_ts is None and stat_val in (
+            V1SetupStatus.CONFIRMED,
+            V1SetupStatus.WAITING_TRIGGER,
+            V1SetupStatus.TRIGGERED,
+        ):
+            conf_ts = cr_ts
+
+        inval_ts = pd.Timestamp(self.invalidation_timestamp) if self.invalidation_timestamp is not None else None
+        if inval_ts is not None and inval_ts.tzinfo is None:
+            raise ValueError("invalidation_timestamp must be timezone-aware")
+
+        inval_reason = self.invalidation_reason
+        if stat_val is V1SetupStatus.INVALIDATED:
+            if not inval_reason or not inval_reason.strip():
+                raise ValueError("INVALIDATED status requires an invalidation_reason")
+            if inval_ts is None:
+                inval_ts = pd.Timestamp.now(tz="UTC")
+        elif stat_val is V1SetupStatus.EXPIRED:
+            if not inval_reason:
+                inval_reason = "Setup validity expired"
+            if inval_ts is None:
+                inval_ts = vu_ts
+        elif stat_val is V1SetupStatus.REPLACED:
+            if not inval_reason:
+                inval_reason = "Replaced in daily shortlist"
+            if inval_ts is None:
+                inval_ts = pd.Timestamp.now(tz="UTC")
+
+        # Validate numeric levels
+        entry = float(self.entry_price)
+        stop = float(self.stop_loss)
+        target = float(self.target)
+        rr = float(self.risk_reward)
+        for name, val in (("entry_price", entry), ("stop_loss", stop), ("target", target), ("risk_reward", rr)):
+            if not math.isfinite(val) or val <= 0:
+                raise ValueError(f"{name} must be positive and finite")
+
+        # Directional geometry validation
+        if dir_val is V1Signal.BUY:
+            if not (stop < entry < target):
+                raise ValueError(
+                    f"BUY levels must satisfy stop_loss ({stop}) < entry ({entry}) < target ({target})"
+                )
+        elif dir_val in (V1Signal.SHORT, V1Signal.SELL):
+            if not (target < entry < stop):
+                raise ValueError(
+                    f"SHORT levels must satisfy target ({target}) < entry ({entry}) < stop_loss ({stop})"
+                )
+
+        risk_dist = abs(entry - stop)
+        reward_dist = abs(target - entry)
+        if risk_dist <= 0:
+            raise ValueError("Stop loss distance must be positive")
+        computed_rr = reward_dist / risk_dist
+        if not math.isclose(rr, computed_rr, rel_tol=1e-6, abs_tol=1e-6):
+            raise ValueError(f"risk_reward ({rr}) does not match price levels geometry ({computed_rr})")
+        if rr < 1.5 - 1e-9:
+            raise ValueError(f"Confirmed setup reward/risk ratio ({rr:.2f}) violates minimum 1.5R policy")
+
+        if not self.entry_trigger or not self.entry_trigger.strip():
+            raise ValueError("entry_trigger condition must not be empty")
+
+        prov = {str(k): str(v) for k, v in dict(self.provenance).items()}
+        gt = dict(self.gates)
+        meta = dict(self.metadata)
+
+        object.__setattr__(self, "symbol", sym)
+        object.__setattr__(self, "direction", dir_val)
+        object.__setattr__(self, "status", stat_val)
+        object.__setattr__(self, "decision_timestamp", dec_ts)
+        object.__setattr__(self, "valid_until", vu_ts)
+        object.__setattr__(self, "created_at", cr_ts)
+        object.__setattr__(self, "confirmed_at", conf_ts)
+        object.__setattr__(self, "invalidation_timestamp", inval_ts)
+        object.__setattr__(self, "invalidation_reason", inval_reason)
+        object.__setattr__(self, "entry_price", entry)
+        object.__setattr__(self, "stop_loss", stop)
+        object.__setattr__(self, "target", target)
+        object.__setattr__(self, "risk_reward", rr)
+        object.__setattr__(self, "provenance", prov)
+        object.__setattr__(self, "gates", gt)
+        object.__setattr__(self, "metadata", meta)
+
+    @property
+    def stop_loss_price(self) -> float:
+        return self.stop_loss
+
+    @property
+    def target_price(self) -> float:
+        return self.target
+
+    @property
+    def risk_reward_ratio(self) -> float:
+        return self.risk_reward
+
+    @property
+    def confirmation_reason(self) -> str:
+        return str(self.metadata.get("confirmation_reason", ""))
+
+    @property
+    def revision_reason(self) -> str:
+        return str(self.metadata.get("revision_reason", ""))
+
+    def is_expired(self, as_of: pd.Timestamp | datetime | None = None) -> bool:
+        check = pd.Timestamp(as_of) if as_of is not None else pd.Timestamp.now(tz="UTC")
+        if check.tzinfo is None:
+            check = check.tz_localize("UTC")
+        return bool(check > self.valid_until)
+
+    def is_active(self, as_of: pd.Timestamp | datetime | None = None) -> bool:
+        if self.status not in (
+            V1SetupStatus.CONFIRMED,
+            V1SetupStatus.WAITING_TRIGGER,
+            V1SetupStatus.TRIGGERED,
+        ):
+            return False
+        return not self.is_expired(as_of)
+
+    @property
+    def fingerprint(self) -> str:
+        canonical = json.dumps(self.as_dict(include_fingerprint=False), sort_keys=True, separators=(",", ":"), default=str)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def as_dict(self, include_fingerprint: bool = True) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "setup_id": self.setup_id,
+            "version": self.version,
+            "symbol": self.symbol,
+            "exchange": self.exchange,
+            "direction": self.direction.value,
+            "status": self.status.value,
+            "entry_price": self.entry_price,
+            "stop_loss": self.stop_loss,
+            "stop_loss_price": self.stop_loss,
+            "target": self.target,
+            "target_price": self.target,
+            "risk_reward": self.risk_reward,
+            "risk_reward_ratio": self.risk_reward,
+            "decision_timestamp": self.decision_timestamp.isoformat(),
+            "valid_until": self.valid_until.isoformat(),
+            "entry_trigger": self.entry_trigger,
+            "created_at": self.created_at.isoformat() if self.created_at is not None else None,
+            "confirmed_at": self.confirmed_at.isoformat() if self.confirmed_at is not None else None,
+            "invalidation_reason": self.invalidation_reason,
+            "invalidation_timestamp": self.invalidation_timestamp.isoformat() if self.invalidation_timestamp is not None else None,
+            "previous_version_id": self.previous_version_id,
+            "provenance": dict(self.provenance),
+            "gates": dict(self.gates),
+            "metadata": dict(self.metadata),
+        }
+        if include_fingerprint:
+            canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+            payload["fingerprint"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return payload
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ConfirmedSetup":
+        sl = data.get("stop_loss") if data.get("stop_loss") is not None else data.get("stop_loss_price")
+        tgt = data.get("target") if data.get("target") is not None else data.get("target_price")
+        rr = data.get("risk_reward") if data.get("risk_reward") is not None else data.get("risk_reward_ratio")
+        return cls(
+            setup_id=str(data["setup_id"]),
+            version=int(data.get("version", 1)),
+            symbol=str(data["symbol"]),
+            exchange=str(data.get("exchange", "NSE")),
+            direction=V1Signal(str(data["direction"])),
+            status=V1SetupStatus(str(data["status"])),
+            entry_price=float(data["entry_price"]),
+            stop_loss=float(sl),
+            target=float(tgt),
+            risk_reward=float(rr),
+            decision_timestamp=pd.Timestamp(data["decision_timestamp"]),
+            valid_until=pd.Timestamp(data["valid_until"]),
+            entry_trigger=str(data["entry_trigger"]),
+            created_at=pd.Timestamp(data["created_at"]) if data.get("created_at") else None,
+            confirmed_at=pd.Timestamp(data["confirmed_at"]) if data.get("confirmed_at") else None,
+            invalidation_reason=str(data["invalidation_reason"]) if data.get("invalidation_reason") else None,
+            invalidation_timestamp=pd.Timestamp(data["invalidation_timestamp"]) if data.get("invalidation_timestamp") else None,
+            previous_version_id=str(data["previous_version_id"]) if data.get("previous_version_id") else None,
+            provenance=dict(data.get("provenance", {})),
+            gates=dict(data.get("gates", {})),
+            metadata=dict(data.get("metadata", {})),
+        )
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        symbol: str,
+        direction: V1Signal | str,
+        entry_price: float,
+        stop_loss_price: float | None = None,
+        target_price: float | None = None,
+        stop_loss: float | None = None,
+        target: float | None = None,
+        risk_reward: float | None = None,
+        risk_reward_ratio: float | None = None,
+        decision_timestamp: pd.Timestamp | datetime,
+        valid_until: pd.Timestamp | datetime,
+        entry_trigger: str,
+        setup_id: str | None = None,
+        version: int = 1,
+        exchange: str = "NSE",
+        status: V1SetupStatus | str = V1SetupStatus.CONFIRMED,
+        created_at: pd.Timestamp | datetime | None = None,
+        confirmed_at: pd.Timestamp | datetime | None = None,
+        invalidation_reason: str | None = None,
+        invalidation_timestamp: pd.Timestamp | datetime | None = None,
+        previous_version_id: str | None = None,
+        provenance: Mapping[str, str] | None = None,
+        gates: Mapping[str, Any] | None = None,
+        strategy_id: str | None = None,
+        model_version: str | None = None,
+        data_provenance: str | None = None,
+        hard_gates_passed: Sequence[str] | None = None,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> "ConfirmedSetup":
+        sl = stop_loss if stop_loss is not None else stop_loss_price
+        tgt = target if target is not None else target_price
+        if sl is None:
+            raise ValueError("stop_loss or stop_loss_price is required")
+        if tgt is None:
+            raise ValueError("target or target_price is required")
+
+        dir_val = V1Signal(direction)
+        stat_val = V1SetupStatus(status)
+        dec_ts = pd.Timestamp(decision_timestamp)
+        vu_ts = pd.Timestamp(valid_until)
+
+        # Directional geometry validation upfront for clear messages
+        if dir_val is V1Signal.BUY:
+            if not (sl < entry_price < tgt):
+                raise ValueError(
+                    f"Invalid BUY price geometry: requires stop_loss ({sl}) < entry ({entry_price}) < target ({tgt})"
+                )
+        elif dir_val in (V1Signal.SHORT, V1Signal.SELL):
+            if not (tgt < entry_price < sl):
+                raise ValueError(
+                    f"Invalid SHORT price geometry: requires target ({tgt}) < entry ({entry_price}) < stop_loss ({sl})"
+                )
+
+        if risk_reward is not None:
+            rr_val = float(risk_reward)
+        elif risk_reward_ratio is not None:
+            rr_val = float(risk_reward_ratio)
+        else:
+            calc = _rr(
+                StrategyDirection.LONG if dir_val is V1Signal.BUY else StrategyDirection.SHORT,
+                entry_price,
+                sl,
+                tgt,
+            )
+            rr_val = float(calc) if calc is not None else 0.0
+
+        if setup_id is None:
+            key = f"{symbol}:{entry_price:.2f}:{tgt:.2f}:{sl:.2f}:{int(dec_ts.timestamp())}"
+            setup_id = f"SETUP-{symbol.upper()}-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12].upper()
+
+        prov = dict(provenance or {})
+        if strategy_id:
+            prov["strategy_id"] = str(strategy_id)
+        if model_version:
+            prov["model_version"] = str(model_version)
+        if data_provenance:
+            prov["data_provenance"] = str(data_provenance)
+
+        gt = dict(gates or {})
+        if hard_gates_passed:
+            gt["hard_gates_passed"] = list(hard_gates_passed)
+
+        meta = dict(metadata or {})
+
+        return cls(
+            setup_id=setup_id,
+            version=version,
+            symbol=symbol,
+            exchange=exchange,
+            direction=dir_val,
+            status=stat_val,
+            entry_price=entry_price,
+            stop_loss=sl,
+            target=tgt,
+            risk_reward=rr_val,
+            decision_timestamp=dec_ts,
+            valid_until=vu_ts,
+            entry_trigger=entry_trigger,
+            created_at=pd.Timestamp(created_at) if created_at is not None else dec_ts,
+            confirmed_at=pd.Timestamp(confirmed_at) if confirmed_at is not None else (dec_ts if stat_val is V1SetupStatus.CONFIRMED else None),
+            invalidation_reason=invalidation_reason,
+            invalidation_timestamp=pd.Timestamp(invalidation_timestamp) if invalidation_timestamp is not None else None,
+            previous_version_id=previous_version_id,
+            provenance=prov,
+            gates=gt,
+            metadata=meta,
+        )
+
+    def transition_to(
+        self,
+        new_status: V1SetupStatus,
+        *,
+        timestamp: pd.Timestamp | datetime | None = None,
+        reason: str = "",
+    ) -> "ConfirmedSetup":
+        new_st = V1SetupStatus(new_status)
+        if new_st == self.status:
+            return self
+        validate_setup_transition(self.status, new_st)
+        ts = pd.Timestamp(timestamp) if timestamp is not None else pd.Timestamp.now(tz="UTC")
+        if ts.tzinfo is None:
+            raise ValueError("transition timestamp must be timezone-aware")
+
+        inval_reason = self.invalidation_reason
+        inval_ts = self.invalidation_timestamp
+        conf_ts = self.confirmed_at
+        new_meta = dict(self.metadata)
+
+        if new_st is V1SetupStatus.CONFIRMED:
+            conf_ts = ts
+            if reason.strip():
+                new_meta["confirmation_reason"] = reason.strip()
+        elif new_st is V1SetupStatus.INVALIDATED:
+            inval_reason = reason.strip() or "Explicitly invalidated"
+            inval_ts = ts
+        elif new_st is V1SetupStatus.EXPIRED:
+            inval_reason = reason.strip() or "Setup validity expired"
+            inval_ts = ts
+        elif new_st is V1SetupStatus.REPLACED:
+            inval_reason = reason.strip() or "Replaced in daily shortlist"
+            inval_ts = ts
+
+        return ConfirmedSetup(
+            setup_id=self.setup_id,
+            version=self.version,
+            symbol=self.symbol,
+            exchange=self.exchange,
+            direction=self.direction,
+            status=new_st,
+            entry_price=self.entry_price,
+            stop_loss=self.stop_loss,
+            target=self.target,
+            risk_reward=self.risk_reward,
+            decision_timestamp=self.decision_timestamp,
+            valid_until=self.valid_until,
+            entry_trigger=self.entry_trigger,
+            created_at=self.created_at,
+            confirmed_at=conf_ts,
+            invalidation_reason=inval_reason,
+            invalidation_timestamp=inval_ts,
+            previous_version_id=self.previous_version_id,
+            provenance=self.provenance,
+            gates=self.gates,
+            metadata=new_meta,
+        )
+
+    def create_revision(
+        self,
+        *,
+        new_entry: float | None = None,
+        new_stop: float | None = None,
+        new_target: float | None = None,
+        new_entry_price: float | None = None,
+        new_stop_loss_price: float | None = None,
+        new_target_price: float | None = None,
+        reason: str,
+        timestamp: pd.Timestamp | datetime | None = None,
+        updated_at: pd.Timestamp | datetime | None = None,
+        new_trigger: str | None = None,
+        new_valid_until: pd.Timestamp | datetime | None = None,
+    ) -> "ConfirmedSetup":
+        if self.status not in (V1SetupStatus.CONFIRMED, V1SetupStatus.WAITING_TRIGGER):
+            raise ValueError(
+                f"Cannot revise setup in status {self.status.value}; revisions only permitted before trigger."
+            )
+        if not reason.strip():
+            raise ValueError("Revision reason must not be empty")
+
+        entry_val = new_entry if new_entry is not None else new_entry_price
+        stop_val = new_stop if new_stop is not None else new_stop_loss_price
+        target_val = new_target if new_target is not None else new_target_price
+        if entry_val is None or stop_val is None or target_val is None:
+            raise ValueError("new entry, stop loss, and target prices are required for revision")
+
+        ts_raw = timestamp if timestamp is not None else updated_at
+        ts = pd.Timestamp(ts_raw) if ts_raw is not None else pd.Timestamp.now(tz="UTC")
+        if ts.tzinfo is None:
+            raise ValueError("revision timestamp must be timezone-aware")
+        vu = pd.Timestamp(new_valid_until) if new_valid_until is not None else self.valid_until
+        if vu.tzinfo is None:
+            raise ValueError("new_valid_until must be timezone-aware")
+
+        calc_rr = _rr(
+            StrategyDirection.LONG if self.direction is V1Signal.BUY else StrategyDirection.SHORT,
+            entry_val,
+            stop_val,
+            target_val,
+        )
+        if calc_rr is None or calc_rr <= 0:
+            raise ValueError("Revised levels produce invalid reward/risk ratio")
+
+        new_meta = dict(self.metadata)
+        new_meta["revision_reason"] = reason.strip()
+        new_meta["revised_at"] = ts.isoformat()
+        new_meta["prior_version"] = self.version
+
+        return ConfirmedSetup(
+            setup_id=self.setup_id,
+            version=self.version + 1,
+            symbol=self.symbol,
+            exchange=self.exchange,
+            direction=self.direction,
+            status=V1SetupStatus.CONFIRMED,
+            entry_price=entry_val,
+            stop_loss=stop_val,
+            target=target_val,
+            risk_reward=calc_rr,
+            decision_timestamp=ts,
+            valid_until=vu,
+            entry_trigger=new_trigger.strip() if new_trigger else self.entry_trigger,
+            created_at=self.created_at,
+            confirmed_at=ts,
+            invalidation_reason=None,
+            invalidation_timestamp=None,
+            previous_version_id=f"{self.setup_id}:v{self.version}",
+            provenance=self.provenance,
+            gates=self.gates,
+            metadata=new_meta,
+        )
 
 
 def _prediction_evidence(signal: LiveSignal) -> dict[str, Any]:
@@ -612,4 +1199,15 @@ def build_v1_signal(
     )
 
 
-__all__ = ["V1Evidence", "V1Signal", "V1SignalContract", "build_v1_signal", "build_v1_signal_from_decision"]
+__all__ = [
+    "ALLOWED_SETUP_TRANSITIONS",
+    "ConfirmedSetup",
+    "IllegalStateTransitionError",
+    "V1Evidence",
+    "V1SetupStatus",
+    "V1Signal",
+    "V1SignalContract",
+    "build_v1_signal",
+    "build_v1_signal_from_decision",
+    "validate_setup_transition",
+]

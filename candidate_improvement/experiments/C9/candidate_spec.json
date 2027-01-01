@@ -1,0 +1,14 @@
+{
+  "experiment_id": "EXP-C9-COMBINED-CHALLENGER-V1",
+  "parent_benchmark": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+  "parent_spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df",
+  "strategy_name": "Candidate C9: Combined Regime, Obstacle & Timing Filtered Dual Leaders",
+  "filter_type": "COMPOSITE_FILTER",
+  "filter_rule": "Apply C6 (No BEAR_TREND) + C7 (Clearance >= 2.0R) + C8 (Entry before 13:00 IST)",
+  "c5_baseline_parameters_preserved": true,
+  "config_fingerprint": "5a8ba73f1e6416ecccb91e3ea10a6a204abf7be6951651a5c55d0f6c2124dfbc",
+  "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+  "nifty_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+  "generated_at": "2026-11-12T17:24:23.836565+00:00",
+  "live_broker_locked": true
+}

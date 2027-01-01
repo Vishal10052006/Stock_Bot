@@ -1,0 +1,41 @@
+strategy_id,symbol,sector,trades_count,portfolio_weight_share_pct,mean_net_return
+Candidate_1_Ridge_Top2,AXISBANK,Banking,5,41.66666666666667,-0.006890219750062173
+Candidate_1_Ridge_Top2,BHARTIARTL,Telecommunications,1,8.333333333333332,0.051347440273037406
+Candidate_1_Ridge_Top2,HDFCBANK,Banking,2,16.666666666666664,0.038082991618519815
+Candidate_1_Ridge_Top2,ICICIBANK,Banking,0,0.0,0.0
+Candidate_1_Ridge_Top2,INFY,Information Technology,0,0.0,0.0
+Candidate_1_Ridge_Top2,ITC,Consumer Goods (FMCG),0,0.0,0.0
+Candidate_1_Ridge_Top2,LT,Infrastructure & Capital Goods,0,0.0,0.0
+Candidate_1_Ridge_Top2,RELIANCE,Energy & Conglomerate,0,0.0,0.0
+Candidate_1_Ridge_Top2,SBIN,Banking,4,33.33333333333333,0.002480462638998135
+Candidate_1_Ridge_Top2,TCS,Information Technology,0,0.0,0.0
+Candidate_2_Logistic_LongOnly,AXISBANK,Banking,6,17.647058823529413,-0.002659578082338044
+Candidate_2_Logistic_LongOnly,BHARTIARTL,Telecommunications,1,2.941176470588235,0.03922668463611868
+Candidate_2_Logistic_LongOnly,HDFCBANK,Banking,3,8.823529411764707,0.02408866107901321
+Candidate_2_Logistic_LongOnly,ICICIBANK,Banking,5,14.705882352941178,-0.00292694155164773
+Candidate_2_Logistic_LongOnly,INFY,Information Technology,0,0.0,0.0
+Candidate_2_Logistic_LongOnly,ITC,Consumer Goods (FMCG),5,14.705882352941178,0.02009721204331051
+Candidate_2_Logistic_LongOnly,LT,Infrastructure & Capital Goods,4,11.76470588235294,0.05983535615578052
+Candidate_2_Logistic_LongOnly,RELIANCE,Energy & Conglomerate,4,11.76470588235294,0.03099022318233606
+Candidate_2_Logistic_LongOnly,SBIN,Banking,5,14.705882352941178,0.006658158620773893
+Candidate_2_Logistic_LongOnly,TCS,Information Technology,1,2.941176470588235,-0.0030189074452322403
+Candidate_3_HistGBM_Top2,AXISBANK,Banking,3,25.0,0.004134436473640105
+Candidate_3_HistGBM_Top2,BHARTIARTL,Telecommunications,1,8.333333333333332,0.051347440273037406
+Candidate_3_HistGBM_Top2,HDFCBANK,Banking,1,8.333333333333332,-0.04856292134831451
+Candidate_3_HistGBM_Top2,ICICIBANK,Banking,0,0.0,0.0
+Candidate_3_HistGBM_Top2,INFY,Information Technology,0,0.0,0.0
+Candidate_3_HistGBM_Top2,ITC,Consumer Goods (FMCG),1,8.333333333333332,0.04956153846153845
+Candidate_3_HistGBM_Top2,LT,Infrastructure & Capital Goods,0,0.0,0.0
+Candidate_3_HistGBM_Top2,RELIANCE,Energy & Conglomerate,0,0.0,0.0
+Candidate_3_HistGBM_Top2,SBIN,Banking,3,25.0,-0.004263030028403174
+Candidate_3_HistGBM_Top2,TCS,Information Technology,3,25.0,-0.020983215156508125
+Candidate_4_Family_E_Top2,AXISBANK,Banking,0,0.0,0.0
+Candidate_4_Family_E_Top2,BHARTIARTL,Telecommunications,0,0.0,0.0
+Candidate_4_Family_E_Top2,HDFCBANK,Banking,0,0.0,0.0
+Candidate_4_Family_E_Top2,ICICIBANK,Banking,0,0.0,0.0
+Candidate_4_Family_E_Top2,INFY,Information Technology,5,41.66666666666667,-0.010779394010318208
+Candidate_4_Family_E_Top2,ITC,Consumer Goods (FMCG),0,0.0,0.0
+Candidate_4_Family_E_Top2,LT,Infrastructure & Capital Goods,0,0.0,0.0
+Candidate_4_Family_E_Top2,RELIANCE,Energy & Conglomerate,0,0.0,0.0
+Candidate_4_Family_E_Top2,SBIN,Banking,1,8.333333333333332,-0.03327249666221631
+Candidate_4_Family_E_Top2,TCS,Information Technology,6,50.0,-0.011777990131384109

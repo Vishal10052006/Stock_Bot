@@ -155,6 +155,7 @@ def build_candidate(
     direction: CandidateDirection,
     *,
     config: CandidateConfig | None = None,
+    next_bar_row: pd.Series | None = None,
 ) -> TradeCandidate:
     """
     Build one causal research trade candidate.
@@ -218,8 +219,22 @@ def build_candidate(
             "symbol must not be empty"
         )
 
-    # DECISION_CLOSE is the explicit Phase 9 research entry convention.
-    entry_price = _finite_price(row, "close")
+    if config.entry_method == "NEXT_BAR_OPEN":
+        if next_bar_row is None:
+            raise ValueError("NEXT_BAR_OPEN requires next_bar_row")
+        if "timestamp" not in next_bar_row.index:
+            raise ValueError("next_bar_row is missing required column: timestamp")
+        entry_ts = pd.Timestamp(next_bar_row["timestamp"])
+        if entry_ts.tzinfo is None:
+            raise ValueError("next_bar_row timestamp must be timezone-aware")
+        if entry_ts <= timestamp:
+            raise ValueError("next_bar_row timestamp must be strictly after decision timestamp")
+        entry_price = _finite_price(next_bar_row, "open")
+        entry_timestamp: pd.Timestamp | None = entry_ts
+    else:
+        # DECISION_CLOSE is the explicit Phase 9 research entry convention.
+        entry_price = _finite_price(row, "close")
+        entry_timestamp = None
 
     atr_column = f"atr_{config.atr_period}"
     atr_value = _finite_price(row, atr_column)
@@ -275,4 +290,5 @@ def build_candidate(
         entry_price=entry_price,
         stop_price=stop_price,
         policy_version=config.policy_version,
+        entry_timestamp=entry_timestamp,
     )

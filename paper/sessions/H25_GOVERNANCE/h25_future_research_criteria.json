@@ -1,0 +1,16 @@
+{
+  "prerequisites_for_candidate_promotion": [
+    "1. Verified positive Net Expectancy (>= +5.0 bps of turnover after 14.0 bps RT friction) across Partition 1 Discovery.",
+    "2. Breakeven Friction Rate strictly exceeding the statutory NSE cash floor of 2.47 bps RT (target >= 5.0 bps RT).",
+    "3. Out-of-Sample generalization across Partition 2 (Intermediate) with positive Net P&L.",
+    "4. Cross-regime robustness across both Bull and Bear macro environments (multi-regime diversity).",
+    "5. Formal approval from Lead Researcher and Independent Risk Officer with authenticated session tokens.",
+    "6. Holdout partition P4 may only be evaluated ONCE as a final release verification gate, never for iterative tuning."
+  ],
+  "structural_insights_from_h21_h24": [
+    "Indicator phase lag (15m/60m) causes adverse selection on 5m breakouts (H21).",
+    "Dynamic trailing stops successfully double duration and expand gross alpha, but require directional entry conditioning (H22).",
+    "Point-in-time macro regime gating eliminates 82% of churn and 95.5% of losses, but short-side friction remains uncompensated (H23).",
+    "Na\u00efve volatility/beta filtering does not overcome bid-ask friction without Level 2/3 order book queue intelligence (H24)."
+  ]
+}

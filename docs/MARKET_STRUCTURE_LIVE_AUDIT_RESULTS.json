@@ -1,0 +1,239 @@
+{
+  "timestamp": "2026-11-12T15:37:50.547504+00:00",
+  "phase1_implementation": {
+    "contract_lock_invariant": "VERIFIED_ENFORCED",
+    "zone_provenance_isolation": "VERIFIED_IMMUTABLE"
+  },
+  "phase2_live_data": {
+    "stale_data_rejection": "VERIFIED_STALE_AND_DELAYED_GATED",
+    "incomplete_candle_rejection": "VERIFIED_GATED",
+    "rvol_0_42_anti_hallucination": "VERIFIED_LOW_VOLUME"
+  },
+  "phase3_multi_stock": {
+    "concurrent_threads": 6,
+    "symbol_isolation": "VERIFIED_100%_ISOLATED",
+    "decision_independence": {
+      "HDFCBANK": "WAITING_FOR_BREAKOUT",
+      "RELIANCE": "DIRECTIONAL_BIAS_ONLY",
+      "TCS": "WAITING_FOR_BREAKDOWN",
+      "INFY": "WAITING_FOR_VOLUME_CONFIRMATION",
+      "ITC": "DIRECTIONAL_BIAS_ONLY",
+      "EICHERMOT": "ENTRY_BLOCKED_BY_SUPPORT"
+    }
+  },
+  "phase4_5_historical_and_strategy": {
+    "metrics_strategy_a": {
+      "name": "Strategy A (Naive Directional Entry)",
+      "trade_count": 2081,
+      "win_rate_pct": 29.89,
+      "expectancy_r": -0.383,
+      "profit_factor": 0.45,
+      "total_return_r": -796.06,
+      "avg_win_r": 1.04,
+      "avg_loss_r": -0.99,
+      "max_drawdown_r": 802.38,
+      "false_trap_rate_pct": 55.2
+    },
+    "metrics_strategy_b": {
+      "name": "Strategy B (Market-Structure-Aware Entry)",
+      "trade_count": 575,
+      "win_rate_pct": 30.43,
+      "expectancy_r": -0.205,
+      "profit_factor": 0.38,
+      "total_return_r": -117.85,
+      "avg_win_r": 0.41,
+      "avg_loss_r": -0.47,
+      "max_drawdown_r": 118.38,
+      "false_trap_rate_pct": 14.4
+    }
+  },
+  "phase6_eichermot": {
+    "status": "EICHERMOT_REGRESSION_PASSED",
+    "eval": {
+      "symbol": "EICHERMOT",
+      "current_price": 7556.5,
+      "directional_bias": "SHORT",
+      "decision_status": "ENTRY_BLOCKED_BY_SUPPORT",
+      "entry_eligible": false,
+      "nearest_support": {
+        "zone_id": "USER-ZONE-EICHERMOT-0ACD5C87",
+        "symbol": "EICHERMOT",
+        "zone_type": "MAJOR_SUPPORT",
+        "origin": "USER_DRAWN_ANNOTATION",
+        "timeframe": "15m",
+        "lower_boundary": 7510.0,
+        "upper_boundary": 7560.0,
+        "reference_price": 7535.0,
+        "creation_timestamp": "2026-11-12T15:37:50.492491+00:00",
+        "touch_count": 1,
+        "strength_score": 0.85,
+        "strength_calculation_details": {
+          "source": "Operator Chart Annotation",
+          "user_id": "operator",
+          "notes": "",
+          "confidence_override": 0.85
+        },
+        "freshness_score": 1.0,
+        "breakout_status": "IN_TACT",
+        "supporting_market_data_references": [
+          "User Annotation by operator: "
+        ],
+        "annotation_metadata": {
+          "notes": "",
+          "user_id": "operator",
+          "created_at": "2026-11-12T15:37:50.492491+00:00"
+        },
+        "fingerprint": "ff9aa0c410dfaea2f48feaa8e57ae592612e29b4143f75157dc0558d4b3c21d4"
+      },
+      "nearest_resistance": {
+        "zone_id": "USER-ZONE-EICHERMOT-0ACD5C87",
+        "symbol": "EICHERMOT",
+        "zone_type": "MAJOR_SUPPORT",
+        "origin": "USER_DRAWN_ANNOTATION",
+        "timeframe": "15m",
+        "lower_boundary": 7510.0,
+        "upper_boundary": 7560.0,
+        "reference_price": 7535.0,
+        "creation_timestamp": "2026-11-12T15:37:50.492491+00:00",
+        "touch_count": 1,
+        "strength_score": 0.85,
+        "strength_calculation_details": {
+          "source": "Operator Chart Annotation",
+          "user_id": "operator",
+          "notes": "",
+          "confidence_override": 0.85
+        },
+        "freshness_score": 1.0,
+        "breakout_status": "IN_TACT",
+        "supporting_market_data_references": [
+          "User Annotation by operator: "
+        ],
+        "annotation_metadata": {
+          "notes": "",
+          "user_id": "operator",
+          "created_at": "2026-11-12T15:37:50.492491+00:00"
+        },
+        "fingerprint": "ff9aa0c410dfaea2f48feaa8e57ae592612e29b4143f75157dc0558d4b3c21d4"
+      },
+      "distance_to_support_pts": 0.0,
+      "distance_to_resistance_pts": 0.0,
+      "distance_to_support_pct": 0.0,
+      "distance_to_resistance_pct": 0.0,
+      "risk_to_reward_ratio": 2.0,
+      "volume_confirmation_passed": false,
+      "volume_status": "LOW_VOLUME",
+      "relative_volume": 0.42,
+      "first_candle_status": "INCOMPLETE",
+      "retest_candle_status": "PENDING",
+      "higher_timeframe_alignment": {
+        "1h": "UNKNOWN",
+        "15m": "UNKNOWN",
+        "5m": "UNKNOWN"
+      },
+      "blocking_reasons": [
+        "Volume confirmation pending: Volume evaluated from RVOL 0.42x (Threshold: 1.15x).",
+        "SHORT entry blocked: Price (\u20b97556.50) is testing or directly inside support zone [7510.00 \u2013 7560.00] (USER_DRAWN_ANNOTATION). Shorting directly into support without breakdown confirmation is strictly forbidden."
+      ],
+      "explanation": "SHORT directional bias detected, but price is currently testing a significant support zone [\u20b97510.00 \u2013 \u20b97560.00]. Immediate short entry is blocked. Wait for a confirmed 5-minute breakdown, followed by a valid retest and bearish rejection with the required volume confirmation.",
+      "recommended_entry_zone": "CONDITIONAL REFERENCE \u2014 NOT APPROVED",
+      "structural_stop_loss": 7575.11,
+      "structural_target": 7519.28,
+      "active_zones": [
+        {
+          "zone_id": "USER-ZONE-EICHERMOT-0ACD5C87",
+          "symbol": "EICHERMOT",
+          "zone_type": "MAJOR_SUPPORT",
+          "origin": "USER_DRAWN_ANNOTATION",
+          "timeframe": "15m",
+          "lower_boundary": 7510.0,
+          "upper_boundary": 7560.0,
+          "reference_price": 7535.0,
+          "creation_timestamp": "2026-11-12T15:37:50.492491+00:00",
+          "touch_count": 1,
+          "strength_score": 0.85,
+          "strength_calculation_details": {
+            "source": "Operator Chart Annotation",
+            "user_id": "operator",
+            "notes": "",
+            "confidence_override": 0.85
+          },
+          "freshness_score": 1.0,
+          "breakout_status": "IN_TACT",
+          "supporting_market_data_references": [
+            "User Annotation by operator: "
+          ],
+          "annotation_metadata": {
+            "notes": "",
+            "user_id": "operator",
+            "created_at": "2026-11-12T15:37:50.492491+00:00"
+          },
+          "fingerprint": "ff9aa0c410dfaea2f48feaa8e57ae592612e29b4143f75157dc0558d4b3c21d4"
+        },
+        {
+          "zone_id": "AUTO-VWAP_-EICHERMOT-7562",
+          "symbol": "EICHERMOT",
+          "zone_type": "VWAP_REFERENCE",
+          "origin": "AUTOMATIC_CALCULATED",
+          "timeframe": "5m",
+          "lower_boundary": 7550.67,
+          "upper_boundary": 7573.33,
+          "reference_price": 7562.0,
+          "creation_timestamp": "2026-11-12T15:37:50.492709+00:00",
+          "touch_count": 1,
+          "strength_score": 0.75,
+          "strength_calculation_details": {
+            "level": 7562.0,
+            "buffer": 11.33475,
+            "description": "Intraday VWAP Benchmark"
+          },
+          "freshness_score": 1.0,
+          "breakout_status": "IN_TACT",
+          "supporting_market_data_references": [
+            "Intraday VWAP Benchmark: \u20b97562.00"
+          ],
+          "annotation_metadata": null,
+          "fingerprint": "28353edcd4548dd32a4dc1f893d6a92f9abfbb3625650e55be9bdd525d208dec"
+        }
+      ],
+      "user_drawn_zones": [
+        {
+          "zone_id": "USER-ZONE-EICHERMOT-0ACD5C87",
+          "symbol": "EICHERMOT",
+          "zone_type": "MAJOR_SUPPORT",
+          "origin": "USER_DRAWN_ANNOTATION",
+          "timeframe": "15m",
+          "lower_boundary": 7510.0,
+          "upper_boundary": 7560.0,
+          "reference_price": 7535.0,
+          "creation_timestamp": "2026-11-12T15:37:50.492491+00:00",
+          "touch_count": 1,
+          "strength_score": 0.85,
+          "strength_calculation_details": {
+            "source": "Operator Chart Annotation",
+            "user_id": "operator",
+            "notes": "",
+            "confidence_override": 0.85
+          },
+          "freshness_score": 1.0,
+          "breakout_status": "IN_TACT",
+          "supporting_market_data_references": [
+            "User Annotation by operator: "
+          ],
+          "annotation_metadata": {
+            "notes": "",
+            "user_id": "operator",
+            "created_at": "2026-11-12T15:37:50.492491+00:00"
+          },
+          "fingerprint": "ff9aa0c410dfaea2f48feaa8e57ae592612e29b4143f75157dc0558d4b3c21d4"
+        }
+      ],
+      "evaluation_timestamp": "2026-11-12T15:37:50.492745+00:00",
+      "live_broker_locked": true
+    }
+  },
+  "phase7_safety": {
+    "live_broker_locked": true,
+    "authority": "OBSERVATION_ONLY",
+    "live_execution_state": "LOCKED"
+  }
+}

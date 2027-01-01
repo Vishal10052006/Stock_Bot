@@ -1,0 +1,716 @@
+{
+  "FROZEN_BASELINE": {
+    "AXISBANK": {
+      "trades_count": 1,
+      "gross_pnl": -2506.8756258135545,
+      "total_friction": 508.4799177494831,
+      "net_pnl": -3015.355543563038,
+      "turnover": 726400.7778119994,
+      "net_expectancy_bps": -41.51090741732996,
+      "breakeven_friction_bps": -34.510916045059105,
+      "win_rate": 0.0
+    },
+    "BHARTIARTL": {
+      "trades_count": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "turnover": 0.0,
+      "net_expectancy_bps": 0.0,
+      "breakeven_friction_bps": 0.0,
+      "win_rate": 0.0
+    },
+    "HDFCBANK": {
+      "trades_count": 1,
+      "gross_pnl": -408.85000000001094,
+      "total_friction": 519.4776358849659,
+      "net_pnl": -928.3276358849769,
+      "turnover": 742111.054425,
+      "net_expectancy_bps": -12.509281870275611,
+      "breakeven_friction_bps": -5.509283247596882,
+      "win_rate": 0.0
+    },
+    "ICICIBANK": {
+      "trades_count": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "turnover": 0.0,
+      "net_expectancy_bps": 0.0,
+      "breakeven_friction_bps": 0.0,
+      "win_rate": 0.0
+    },
+    "INFY": {
+      "trades_count": 6,
+      "gross_pnl": 797.777222288134,
+      "total_friction": 2070.5612450718154,
+      "net_pnl": -1272.7840227836805,
+      "turnover": 2957944.350896544,
+      "net_expectancy_bps": -4.302934307732678,
+      "breakeven_friction_bps": 2.697066366533671,
+      "win_rate": 0.5
+    },
+    "ITC": {
+      "trades_count": 1,
+      "gross_pnl": -328.50000000001245,
+      "total_friction": 498.3016828499974,
+      "net_pnl": -826.8016828500099,
+      "turnover": 711859.6642499999,
+      "net_expectancy_bps": -11.61467244700696,
+      "breakeven_friction_bps": -4.614673600675395,
+      "win_rate": 0.0
+    },
+    "LT": {
+      "trades_count": 2,
+      "gross_pnl": 2382.5404911335754,
+      "total_friction": 515.2962634021376,
+      "net_pnl": 1867.2442277314376,
+      "turnover": 736136.668238621,
+      "net_expectancy_bps": 25.365456012390414,
+      "breakeven_friction_bps": 32.365464103756175,
+      "win_rate": 1.0
+    },
+    "RELIANCE": {
+      "trades_count": 1,
+      "gross_pnl": 1897.0,
+      "total_friction": 510.7860302999944,
+      "net_pnl": 1386.2139697000055,
+      "turnover": 729693.6514999999,
+      "net_expectancy_bps": 18.997204742708462,
+      "breakeven_friction_bps": 25.9972112420112,
+      "win_rate": 1.0
+    },
+    "SBIN": {
+      "trades_count": 1,
+      "gross_pnl": 884.7999999999856,
+      "total_friction": 449.5225515199918,
+      "net_pnl": 435.27744847999384,
+      "turnover": 642174.7576,
+      "net_expectancy_bps": 6.778177487180536,
+      "breakeven_friction_bps": 13.778180931725641,
+      "win_rate": 1.0
+    },
+    "TCS": {
+      "trades_count": 0,
+      "gross_pnl": 0.0,
+      "total_friction": 0.0,
+      "net_pnl": 0.0,
+      "turnover": 0.0,
+      "net_expectancy_bps": 0.0,
+      "breakeven_friction_bps": 0.0,
+      "win_rate": 0.0
+    }
+  },
+  "RESIZED_CONTROL": {
+    "AXISBANK": {
+      "trades_count": 89,
+      "gross_pnl": 242.7997745387156,
+      "total_friction": 32850.85927917011,
+      "net_pnl": -32608.059504631412,
+      "turnover": 46929798.8835306,
+      "net_expectancy_bps": -6.948263210238214,
+      "breakeven_friction_bps": 0.051736802695722395,
+      "win_rate": 0.3595505617977528
+    },
+    "BHARTIARTL": {
+      "trades_count": 49,
+      "gross_pnl": 3379.9511504833754,
+      "total_friction": 14886.003226848447,
+      "net_pnl": -11506.05207636507,
+      "turnover": 21265717.688373163,
+      "net_expectancy_bps": -5.410610751527045,
+      "breakeven_friction_bps": 1.5893896458201044,
+      "win_rate": 0.40816326530612246
+    },
+    "HDFCBANK": {
+      "trades_count": 72,
+      "gross_pnl": 7866.1291584517785,
+      "total_friction": 15020.631757279505,
+      "net_pnl": -7154.502598827732,
+      "turnover": 21458042.558211394,
+      "net_expectancy_bps": -3.3341823138895323,
+      "breakeven_friction_bps": 3.6658186025647668,
+      "win_rate": 0.4583333333333333
+    },
+    "ICICIBANK": {
+      "trades_count": 45,
+      "gross_pnl": 3672.13604726759,
+      "total_friction": 14025.250904618182,
+      "net_pnl": -10353.114857350594,
+      "turnover": 20036071.40940694,
+      "net_expectancy_bps": -5.167237950893808,
+      "breakeven_friction_bps": 1.832762507296476,
+      "win_rate": 0.4444444444444444
+    },
+    "INFY": {
+      "trades_count": 38,
+      "gross_pnl": 332.82952259108833,
+      "total_friction": 9712.532826120032,
+      "net_pnl": -9379.703303528946,
+      "turnover": 13875046.775589956,
+      "net_expectancy_bps": -6.760123735244221,
+      "breakeven_friction_bps": 0.23987632472463263,
+      "win_rate": 0.47368421052631576
+    },
+    "ITC": {
+      "trades_count": 80,
+      "gross_pnl": -505.6230983684132,
+      "total_friction": 8928.495959053229,
+      "net_pnl": -9434.119057421642,
+      "turnover": 12754994.407799046,
+      "net_expectancy_bps": -7.396411755110725,
+      "breakeven_friction_bps": -0.396411854213946,
+      "win_rate": 0.4
+    },
+    "LT": {
+      "trades_count": 35,
+      "gross_pnl": 2452.4105990673684,
+      "total_friction": 11760.826031615226,
+      "net_pnl": -9308.41543254786,
+      "turnover": 16801179.16930436,
+      "net_expectancy_bps": -5.540334603153492,
+      "breakeven_friction_bps": 1.4596657617626658,
+      "win_rate": 0.5142857142857142
+    },
+    "RELIANCE": {
+      "trades_count": 15,
+      "gross_pnl": 6275.6336938443,
+      "total_friction": 4098.179204162551,
+      "net_pnl": 2177.4544896817492,
+      "turnover": 5854539.478934777,
+      "net_expectancy_bps": 3.719258359289317,
+      "breakeven_friction_bps": 10.719261039104207,
+      "win_rate": 0.5333333333333333
+    },
+    "SBIN": {
+      "trades_count": 35,
+      "gross_pnl": 5245.501150761746,
+      "total_friction": 7618.636927832705,
+      "net_pnl": -2373.1357770709587,
+      "turnover": 10883765.166368326,
+      "net_expectancy_bps": -2.180436403023589,
+      "breakeven_friction_bps": 4.819564801867234,
+      "win_rate": 0.37142857142857144
+    },
+    "TCS": {
+      "trades_count": 23,
+      "gross_pnl": -645.4253277710682,
+      "total_friction": 7869.514284706712,
+      "net_pnl": -8514.939612477783,
+      "turnover": 11242163.494376251,
+      "net_expectancy_bps": -7.574111172406693,
+      "breakeven_friction_bps": -0.5741113159348145,
+      "win_rate": 0.391304347826087
+    }
+  },
+  "H24_V1_VOL_RVOL_EXPANSION": {
+    "AXISBANK": {
+      "trades_count": 78,
+      "gross_pnl": 903.3283575395019,
+      "total_friction": 27101.701073664743,
+      "net_pnl": -26198.372716125228,
+      "turnover": 38716715.49690515,
+      "net_expectancy_bps": -6.766682653702745,
+      "breakeven_friction_bps": 0.2333174046263584,
+      "win_rate": 0.3717948717948718
+    },
+    "BHARTIARTL": {
+      "trades_count": 44,
+      "gross_pnl": -12164.49514457241,
+      "total_friction": 14171.483199410946,
+      "net_pnl": -26335.97834398334,
+      "turnover": 20244980.34362191,
+      "net_expectancy_bps": -13.008646043106864,
+      "breakeven_friction_bps": -6.008647545269057,
+      "win_rate": 0.25
+    },
+    "HDFCBANK": {
+      "trades_count": 54,
+      "gross_pnl": 1994.615713977142,
+      "total_friction": 11105.834439248409,
+      "net_pnl": -9111.218725271268,
+      "turnover": 15865477.0579929,
+      "net_expectancy_bps": -5.742795310829377,
+      "breakeven_friction_bps": 1.2572050034715285,
+      "win_rate": 0.4074074074074074
+    },
+    "ICICIBANK": {
+      "trades_count": 35,
+      "gross_pnl": 249.00295813454386,
+      "total_friction": 11618.584573585125,
+      "net_pnl": -11369.581615450581,
+      "turnover": 16597977.87333566,
+      "net_expectancy_bps": -6.84997998082381,
+      "breakeven_friction_bps": 0.15002005668085777,
+      "win_rate": 0.42857142857142855
+    },
+    "INFY": {
+      "trades_count": 46,
+      "gross_pnl": 73.80118977623852,
+      "total_friction": 13793.422630144392,
+      "net_pnl": -13719.621440368157,
+      "turnover": 19704889.445278093,
+      "net_expectancy_bps": -6.962546772195064,
+      "breakeven_friction_bps": 0.03745323716795761,
+      "win_rate": 0.4782608695652174
+    },
+    "ITC": {
+      "trades_count": 52,
+      "gross_pnl": -3807.648727569151,
+      "total_friction": 7435.171798445041,
+      "net_pnl": -11242.82052601419,
+      "turnover": 10621675.357653687,
+      "net_expectancy_bps": -10.584790202529511,
+      "breakeven_friction_bps": -3.584791098727626,
+      "win_rate": 0.38461538461538464
+    },
+    "LT": {
+      "trades_count": 29,
+      "gross_pnl": -2781.72710329296,
+      "total_friction": 10644.10587471446,
+      "net_pnl": -13425.832978007422,
+      "turnover": 15205866.528780924,
+      "net_expectancy_bps": -8.829377104287781,
+      "breakeven_friction_bps": -1.829377561632441,
+      "win_rate": 0.4482758620689655
+    },
+    "RELIANCE": {
+      "trades_count": 22,
+      "gross_pnl": 6980.496177755011,
+      "total_friction": 6453.214709937452,
+      "net_pnl": 527.2814678175585,
+      "turnover": 9218875.664019626,
+      "net_expectancy_bps": 0.5719585414037925,
+      "breakeven_friction_bps": 7.571960434393543,
+      "win_rate": 0.45454545454545453
+    },
+    "SBIN": {
+      "trades_count": 30,
+      "gross_pnl": 7720.950899871819,
+      "total_friction": 6776.784181648744,
+      "net_pnl": 944.1667182230718,
+      "turnover": 9681117.50201609,
+      "net_expectancy_bps": 0.975266252089647,
+      "breakeven_friction_bps": 7.97526824590646,
+      "win_rate": 0.43333333333333335
+    },
+    "TCS": {
+      "trades_count": 28,
+      "gross_pnl": 5344.149009890608,
+      "total_friction": 8426.138744929987,
+      "net_pnl": -3081.9897350393785,
+      "turnover": 12037339.15556151,
+      "net_expectancy_bps": -2.560357978794203,
+      "breakeven_friction_bps": 4.439643131116311,
+      "win_rate": 0.5357142857142857
+    }
+  },
+  "H24_V2_TOP5_TRAILING_BETA": {
+    "AXISBANK": {
+      "trades_count": 81,
+      "gross_pnl": 6693.616543410031,
+      "total_friction": 30375.272453439986,
+      "net_pnl": -23681.65591002994,
+      "turnover": 43393243.971481755,
+      "net_expectancy_bps": -5.457452299623792,
+      "breakeven_friction_bps": 1.5425480860129073,
+      "win_rate": 0.3950617283950617
+    },
+    "BHARTIARTL": {
+      "trades_count": 15,
+      "gross_pnl": -351.718536583134,
+      "total_friction": 5715.679540981788,
+      "net_pnl": -6067.3980775649225,
+      "turnover": 8165256.612730947,
+      "net_expectancy_bps": -7.430750024567352,
+      "breakeven_friction_bps": -0.43075013225518016,
+      "win_rate": 0.3333333333333333
+    },
+    "HDFCBANK": {
+      "trades_count": 59,
+      "gross_pnl": 14427.810231667741,
+      "total_friction": 14221.257303146416,
+      "net_pnl": 206.55292852132746,
+      "turnover": 20316076.708849385,
+      "net_expectancy_bps": 0.10166969316046934,
+      "breakeven_friction_bps": 7.101671468577986,
+      "win_rate": 0.5423728813559322
+    },
+    "ICICIBANK": {
+      "trades_count": 34,
+      "gross_pnl": -2910.940099757536,
+      "total_friction": 9377.955385347359,
+      "net_pnl": -12288.895485104893,
+      "turnover": 13397080.16154683,
+      "net_expectancy_bps": -9.172816268112868,
+      "breakeven_friction_bps": -2.1728168113173685,
+      "win_rate": 0.29411764705882354
+    },
+    "INFY": {
+      "trades_count": 15,
+      "gross_pnl": 3161.758439139201,
+      "total_friction": 5327.501816777382,
+      "net_pnl": -2165.743377638183,
+      "turnover": 7610715.751911458,
+      "net_expectancy_bps": -2.8456500652967485,
+      "breakeven_friction_bps": 4.154350973290672,
+      "win_rate": 0.5333333333333333
+    },
+    "ITC": {
+      "trades_count": 8,
+      "gross_pnl": -2532.399758784625,
+      "total_friction": 1672.1771953460059,
+      "net_pnl": -4204.576954130631,
+      "turnover": 2388825.469208578,
+      "net_expectancy_bps": -17.60102195964787,
+      "breakeven_friction_bps": -10.601024609904272,
+      "win_rate": 0.125
+    },
+    "LT": {
+      "trades_count": 46,
+      "gross_pnl": 6105.575632975969,
+      "total_friction": 16028.945224591018,
+      "net_pnl": -9923.369591615048,
+      "turnover": 22898490.997425403,
+      "net_expectancy_bps": -4.333634732843655,
+      "breakeven_friction_bps": 2.6663659337475343,
+      "win_rate": 0.5434782608695652
+    },
+    "RELIANCE": {
+      "trades_count": 26,
+      "gross_pnl": -5386.829412514158,
+      "total_friction": 6903.935492463616,
+      "net_pnl": -12290.764904977774,
+      "turnover": 9862766.913101792,
+      "net_expectancy_bps": -12.461781783214006,
+      "breakeven_friction_bps": -5.461783148660082,
+      "win_rate": 0.11538461538461539
+    },
+    "SBIN": {
+      "trades_count": 38,
+      "gross_pnl": -161.65648042278553,
+      "total_friction": 10540.835821863795,
+      "net_pnl": -10702.492302286582,
+      "turnover": 15058336.946111938,
+      "net_expectancy_bps": -7.107353448516083,
+      "breakeven_friction_bps": -0.10735347535474375,
+      "win_rate": 0.3157894736842105
+    },
+    "TCS": {
+      "trades_count": 13,
+      "gross_pnl": -1843.6293661241175,
+      "total_friction": 4465.2826638064,
+      "net_pnl": -6308.912029930517,
+      "turnover": 6378975.8924485585,
+      "net_expectancy_bps": -9.890164403033749,
+      "breakeven_friction_bps": -2.8901651255754217,
+      "win_rate": 0.38461538461538464
+    }
+  },
+  "H24_V3_TOP5_TRAILING_VOLATILITY": {
+    "AXISBANK": {
+      "trades_count": 69,
+      "gross_pnl": 2579.4285842037298,
+      "total_friction": 25000.490452499533,
+      "net_pnl": -22421.061868295794,
+      "turnover": 35714985.439490624,
+      "net_expectancy_bps": -6.277774327048856,
+      "breakeven_friction_bps": 0.7222258535073109,
+      "win_rate": 0.391304347826087
+    },
+    "BHARTIARTL": {
+      "trades_count": 25,
+      "gross_pnl": 3846.834448242711,
+      "total_friction": 9081.229482695513,
+      "net_pnl": -5234.395034452805,
+      "turnover": 12973183.601410484,
+      "net_expectancy_bps": -4.034780663925627,
+      "breakeven_friction_bps": 2.965220077379057,
+      "win_rate": 0.44
+    },
+    "HDFCBANK": {
+      "trades_count": 30,
+      "gross_pnl": 6567.04828494766,
+      "total_friction": 6121.502947466671,
+      "net_pnl": 445.5453374809884,
+      "turnover": 8745001.865292685,
+      "net_expectancy_bps": 0.5094856974808393,
+      "breakeven_friction_bps": 7.509487574852414,
+      "win_rate": 0.6333333333333333
+    },
+    "ICICIBANK": {
+      "trades_count": 24,
+      "gross_pnl": -4872.588315869751,
+      "total_friction": 9655.323581458893,
+      "net_pnl": -14527.911897328648,
+      "turnover": 13793321.142294798,
+      "net_expectancy_bps": -10.53256989194673,
+      "breakeven_friction_bps": -3.532570775089702,
+      "win_rate": 0.16666666666666666
+    },
+    "INFY": {
+      "trades_count": 58,
+      "gross_pnl": -1511.8938309688706,
+      "total_friction": 18565.47034190938,
+      "net_pnl": -20077.36417287825,
+      "turnover": 26522101.028405316,
+      "net_expectancy_bps": -7.570050408666826,
+      "breakeven_friction_bps": -0.5700505511797967,
+      "win_rate": 0.43103448275862066
+    },
+    "ITC": {
+      "trades_count": 25,
+      "gross_pnl": -4699.704832422128,
+      "total_friction": 2885.501249703867,
+      "net_pnl": -7585.206082125994,
+      "turnover": 4122146.320900246,
+      "net_expectancy_bps": -18.401108285912184,
+      "breakeven_friction_bps": -11.401111136190206,
+      "win_rate": 0.32
+    },
+    "LT": {
+      "trades_count": 23,
+      "gross_pnl": 8652.05952095187,
+      "total_friction": 5643.058273748438,
+      "net_pnl": 3009.0012472034323,
+      "turnover": 8061508.729619771,
+      "net_expectancy_bps": 3.732553481146394,
+      "breakeven_friction_bps": 10.732556164285088,
+      "win_rate": 0.6521739130434783
+    },
+    "RELIANCE": {
+      "trades_count": 22,
+      "gross_pnl": -5469.752116927549,
+      "total_friction": 6613.278470321259,
+      "net_pnl": -12083.030587248804,
+      "turnover": 9447542.62537088,
+      "net_expectancy_bps": -12.789601557129215,
+      "breakeven_friction_bps": -5.789603004530317,
+      "win_rate": 0.18181818181818182
+    },
+    "SBIN": {
+      "trades_count": 45,
+      "gross_pnl": 486.67557833638955,
+      "total_friction": 9370.843233947786,
+      "net_pnl": -8884.167655611394,
+      "turnover": 13386918.731827544,
+      "net_expectancy_bps": -6.636454462436669,
+      "breakeven_friction_bps": 0.36354562844944527,
+      "win_rate": 0.4
+    },
+    "TCS": {
+      "trades_count": 24,
+      "gross_pnl": -3624.658678732577,
+      "total_friction": 9435.168051188906,
+      "net_pnl": -13059.826729921484,
+      "turnover": 13478812.796220116,
+      "net_expectancy_bps": -9.689152099199621,
+      "breakeven_friction_bps": -2.689152771488187,
+      "win_rate": 0.2916666666666667
+    }
+  },
+  "H24_V4_ATR_EXPANSION_ONLY": {
+    "AXISBANK": {
+      "trades_count": 89,
+      "gross_pnl": 3223.9783656858735,
+      "total_friction": 31541.121801218716,
+      "net_pnl": -28317.14343553285,
+      "turnover": 45058744.27889322,
+      "net_expectancy_bps": -6.2844945833959684,
+      "breakeven_friction_bps": 0.7155055954801819,
+      "win_rate": 0.38202247191011235
+    },
+    "BHARTIARTL": {
+      "trades_count": 50,
+      "gross_pnl": 1420.4759102904263,
+      "total_friction": 15576.555736299191,
+      "net_pnl": -14156.079826008772,
+      "turnover": 22252221.973115657,
+      "net_expectancy_bps": -6.361647768529203,
+      "breakeven_friction_bps": 0.6383523910585625,
+      "win_rate": 0.4
+    },
+    "HDFCBANK": {
+      "trades_count": 65,
+      "gross_pnl": 6546.403890957508,
+      "total_friction": 12804.585309019136,
+      "net_pnl": -6258.181418061633,
+      "turnover": 18292262.38916969,
+      "net_expectancy_bps": -3.4212178269249613,
+      "breakeven_friction_bps": 3.5787830677704697,
+      "win_rate": 0.4153846153846154
+    },
+    "ICICIBANK": {
+      "trades_count": 37,
+      "gross_pnl": 1986.9624873918247,
+      "total_friction": 11214.296415196271,
+      "net_pnl": -9227.333927804444,
+      "turnover": 16020422.740651717,
+      "net_expectancy_bps": -5.759731860502123,
+      "breakeven_friction_bps": 1.2402684495646425,
+      "win_rate": 0.4594594594594595
+    },
+    "INFY": {
+      "trades_count": 46,
+      "gross_pnl": -1502.9310469265156,
+      "total_friction": 13334.992715205924,
+      "net_pnl": -14837.923762132443,
+      "turnover": 19049990.129913073,
+      "net_expectancy_bps": -7.788940393640062,
+      "breakeven_friction_bps": -0.7889405908754523,
+      "win_rate": 0.43478260869565216
+    },
+    "ITC": {
+      "trades_count": 56,
+      "gross_pnl": -1808.2401770905185,
+      "total_friction": 8887.241621418792,
+      "net_pnl": -10695.481798509312,
+      "turnover": 12696060.10497027,
+      "net_expectancy_bps": -8.424252650097515,
+      "breakeven_friction_bps": -1.4242530061610423,
+      "win_rate": 0.32142857142857145
+    },
+    "LT": {
+      "trades_count": 36,
+      "gross_pnl": 1882.580167766926,
+      "total_friction": 12095.374009578696,
+      "net_pnl": -10212.793841811776,
+      "turnover": 17279105.055620126,
+      "net_expectancy_bps": -5.910487730086465,
+      "breakeven_friction_bps": 1.0895125422914227,
+      "win_rate": 0.5
+    },
+    "RELIANCE": {
+      "trades_count": 15,
+      "gross_pnl": 5451.931496184824,
+      "total_friction": 3796.2401229478955,
+      "net_pnl": 1655.6913732369287,
+      "turnover": 5423198.228521765,
+      "net_expectancy_bps": 3.052979632072624,
+      "breakeven_friction_bps": 10.052982145317767,
+      "win_rate": 0.4666666666666667
+    },
+    "SBIN": {
+      "trades_count": 33,
+      "gross_pnl": 4947.030460864556,
+      "total_friction": 7243.782338222661,
+      "net_pnl": -2296.7518773581055,
+      "turnover": 10348258.716378985,
+      "net_expectancy_bps": -2.2194573408981935,
+      "breakeven_friction_bps": 4.780543854237535,
+      "win_rate": 0.36363636363636365
+    },
+    "TCS": {
+      "trades_count": 24,
+      "gross_pnl": -864.2633100823004,
+      "total_friction": 8224.639362695178,
+      "net_pnl": -9088.902672777478,
+      "turnover": 11749485.112516183,
+      "net_expectancy_bps": -7.735575291801927,
+      "breakeven_friction_bps": -0.7355754756960717,
+      "win_rate": 0.375
+    }
+  },
+  "H24_V5_BETA_GE_1_0": {
+    "AXISBANK": {
+      "trades_count": 85,
+      "gross_pnl": 9850.199645275716,
+      "total_friction": 30662.524652685002,
+      "net_pnl": -20812.325007409272,
+      "turnover": 43803603.12876637,
+      "net_expectancy_bps": -4.751281520433089,
+      "breakeven_friction_bps": 2.2487190417463547,
+      "win_rate": 0.4117647058823529
+    },
+    "BHARTIARTL": {
+      "trades_count": 13,
+      "gross_pnl": 2621.269566583248,
+      "total_friction": 4384.443506789262,
+      "net_pnl": -1763.1739402060143,
+      "turnover": 6263489.787817226,
+      "net_expectancy_bps": -2.815002498504058,
+      "breakeven_friction_bps": 4.18499854774528,
+      "win_rate": 0.38461538461538464
+    },
+    "HDFCBANK": {
+      "trades_count": 50,
+      "gross_pnl": 15697.300808086447,
+      "total_friction": 13572.527748675919,
+      "net_pnl": 2124.7730594105287,
+      "turnover": 19389319.749073487,
+      "net_expectancy_bps": 1.095847140027726,
+      "breakeven_friction_bps": 8.095849163989643,
+      "win_rate": 0.6
+    },
+    "ICICIBANK": {
+      "trades_count": 9,
+      "gross_pnl": -4388.023260663212,
+      "total_friction": 2952.9445211398033,
+      "net_pnl": -7340.967781803015,
+      "turnover": 4218493.740208239,
+      "net_expectancy_bps": -17.40186956266679,
+      "breakeven_friction_bps": -10.401872163135184,
+      "win_rate": 0.1111111111111111
+    },
+    "INFY": {
+      "trades_count": 15,
+      "gross_pnl": 1481.200497309043,
+      "total_friction": 5386.150055392485,
+      "net_pnl": -3904.9495580834405,
+      "turnover": 7694499.550132259,
+      "net_expectancy_bps": -5.074988350628105,
+      "breakeven_friction_bps": 1.9250121306246395,
+      "win_rate": 0.4666666666666667
+    },
+    "ITC": {
+      "trades_count": 4,
+      "gross_pnl": -3334.4793231759268,
+      "total_friction": 1924.0531815079244,
+      "net_pnl": -5258.532504683851,
+      "turnover": 2748648.59303974,
+      "net_expectancy_bps": -19.131337916384652,
+      "breakeven_friction_bps": -12.131340949220121,
+      "win_rate": 0.0
+    },
+    "LT": {
+      "trades_count": 60,
+      "gross_pnl": 8362.87400597644,
+      "total_friction": 21643.955652566936,
+      "net_pnl": -13281.081646590497,
+      "turnover": 30919933.65978459,
+      "net_expectancy_bps": -4.29531375866575,
+      "breakeven_friction_bps": 2.704686917505729,
+      "win_rate": 0.43333333333333335
+    },
+    "RELIANCE": {
+      "trades_count": 34,
+      "gross_pnl": -5391.981091047474,
+      "total_friction": 7168.739595201478,
+      "net_pnl": -12560.720686248953,
+      "turnover": 10241058.490281444,
+      "net_expectancy_bps": -12.265060977992482,
+      "breakeven_friction_bps": -5.265062294258308,
+      "win_rate": 0.20588235294117646
+    },
+    "SBIN": {
+      "trades_count": 36,
+      "gross_pnl": -2902.7140736773217,
+      "total_friction": 8804.998040023358,
+      "net_pnl": -11707.71211370068,
+      "turnover": 12578569.665288886,
+      "net_expectancy_bps": -9.307665676812702,
+      "breakeven_friction_bps": -2.3076662537295385,
+      "win_rate": 0.3333333333333333
+    },
+    "TCS": {
+      "trades_count": 11,
+      "gross_pnl": 2627.4673098254957,
+      "total_friction": 4160.3149462809215,
+      "net_pnl": -1532.847636455427,
+      "turnover": 5943306.127734736,
+      "net_expectancy_bps": -2.5791160736316723,
+      "breakeven_friction_bps": 4.420885031589216,
+      "win_rate": 0.5454545454545454
+    }
+  }
+}

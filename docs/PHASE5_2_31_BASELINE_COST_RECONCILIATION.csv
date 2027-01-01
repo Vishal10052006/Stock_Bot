@@ -1,0 +1,8 @@
+leg_or_aggregate_scope,symbol,side,shares,price_inr,notional_inr,stt_inr,stamp_duty_inr,nse_charges_inr,ipft_inr,sebi_fee_inr,brokerage_inr,dp_charges_inr,gst_inr,slippage_4_85bps_inr,leg_total_friction_inr,rounding_method
+NO_BUY_SBIN,SBIN,BUY,5127,975.1,4999337.7,4999.34,749.9,153.47,0.005,5.0,0.0,0.0,28.53,2424.68,8360.92,Half-up to 2 decimals per leg
+NO_BUY_AXIS,AXISBANK,BUY,4059,1231.7,4999470.3,4999.47,749.92,153.48,0.005,5.0,0.0,0.0,28.53,2424.74,8361.15,Half-up to 2 decimals per leg
+NO_SELL_SBIN,SBIN,SELL,5127,1061.2,5440772.4,5440.77,0.0,167.03,0.0054,5.44,0.0,13.5,33.48,2638.77,8298.99,Half-up to 2 decimals per leg
+NO_SELL_AXIS,AXISBANK,SELL,4059,1336.4,5424447.6,5424.45,0.0,166.53,0.0054,5.42,0.0,13.5,33.38,2630.86,8274.15,Half-up to 2 decimals per leg
+SUM_OF_4_LEGS,PORTFOLIO_ROUNDTRIP,ROUNDTRIP,18372,,20864028.0,20864.03,1499.82,640.51,0.0208,20.86,0.0,27.0,123.92,10119.05,33295.21,Sum of 4 discrete rounded legs
+CONTINUOUS_AGGREGATE_TURNOVER,PORTFOLIO_CONTINUOUS,ROUNDTRIP,18372,,20864028.0,20864.03,1499.82,640.5,0.02,20.86,0.0,27.0,123.91,10119.05,33295.19,Continuous calculation on total turnover
+DISCREPANCY_ANALYSIS,VARIANCE_PROOF,DIFFERENCE,0,,0.0,0.0,0.0,0.01,0.0,0.0,0.0,0.0,0.01,0.0,0.02,"Discrete legs (Rs 33,295.21) vs Continuous (Rs 33,295.19): Delta = +Rs 0.01 NSE + Rs 0.01 GST = +Rs 0.02."

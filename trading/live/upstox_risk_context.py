@@ -10,8 +10,10 @@ import json
 import math
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.error import HTTPError, URLError
@@ -103,6 +105,432 @@ class LiveDayRiskStateStore:
             ) from exc
 
 
+DEFAULT_UPSTOX_USER_AGENT = "Stock-Bot/1.0"
+
+
+class UpstoxConnectivityStatus(str, Enum):
+    """Standardized Upstox API connectivity and authentication status classifications."""
+
+    HTTP_200_OK = "HTTP_200_OK"
+    HTTP_401_UDAPI1221_STATIC_IP = "HTTP_401_UDAPI1221_STATIC_IP"
+    HTTP_401_AUTH_EXPIRED = "HTTP_401_AUTH_EXPIRED"
+    HTTP_403_CLOUDFLARE_WAF = "HTTP_403_CLOUDFLARE_WAF"
+    HTTP_429_RATE_LIMITED = "HTTP_429_RATE_LIMITED"
+    HTTP_5XX_SERVICE_OUTAGE = "HTTP_5XX_SERVICE_OUTAGE"
+    NETWORK_OR_DNS_TIMEOUT = "NETWORK_OR_DNS_TIMEOUT"
+    HTTP_OTHER_ERROR = "HTTP_OTHER_ERROR"
+
+
+class UpstoxAuthorizationTier(str, Enum):
+    """Authoritative authorization tiers distinguishing market data from account operations."""
+
+    MARKET_DATA_READY = "MARKET_DATA_READY"
+    ACCOUNT_API_READY = "ACCOUNT_API_READY"
+    ALL_AUTHORIZATIONS_READY = "ALL_AUTHORIZATIONS_READY"
+    FAILED = "FAILED"
+
+
+@dataclass(frozen=True, slots=True)
+class DualTierUpstoxReport:
+    """Distinct dual-tier authorization audit for Upstox API services."""
+
+    market_data_status: UpstoxConnectivityReport
+    account_api_status: UpstoxConnectivityReport
+    market_data_ready: bool
+    account_api_ready: bool
+    observation_eligible: bool
+    trading_eligible: bool
+    outbound_ip: str | None
+    timestamp: str
+
+    def to_dict(self) -> dict[str, Any]:
+        tier = (
+            UpstoxAuthorizationTier.ALL_AUTHORIZATIONS_READY.value
+            if (self.market_data_ready and self.account_api_ready)
+            else (
+                UpstoxAuthorizationTier.MARKET_DATA_READY.value
+                if self.market_data_ready
+                else (
+                    UpstoxAuthorizationTier.ACCOUNT_API_READY.value
+                    if self.account_api_ready
+                    else UpstoxAuthorizationTier.FAILED.value
+                )
+            )
+        )
+        return {
+            "tier": tier,
+            "market_data_status": self.market_data_status.to_dict(),
+            "account_api_status": self.account_api_status.to_dict(),
+            "market_data_ready": self.market_data_ready,
+            "account_api_ready": self.account_api_ready,
+            "observation_eligible": self.observation_eligible,
+            "trading_eligible": self.trading_eligible,
+            "outbound_ip": self.outbound_ip,
+            "timestamp": self.timestamp,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class UpstoxConnectivityReport:
+    """Safe, non-sensitive diagnostic report for Upstox API endpoint connectivity."""
+
+    classification: UpstoxConnectivityStatus
+    http_code: int | None
+    endpoint: str
+    error_code: str | None
+    message: str
+    timestamp: str
+    outbound_ip: str | None = None
+    account_accessible: bool = False
+    developer_portal_url: str = "https://account.upstox.com/developer/apps"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "classification": self.classification.value,
+            "status": "PASS" if self.account_accessible else "FAIL",
+            "http_code": self.http_code,
+            "endpoint": self.endpoint,
+            "error_code": self.error_code,
+            "message": self.message,
+            "timestamp": self.timestamp,
+            "outbound_ip": self.outbound_ip,
+            "account_accessible": self.account_accessible,
+            "developer_portal_url": self.developer_portal_url,
+        }
+
+
+def _extract_http_error_body(exc: HTTPError) -> str:
+    """Safely read and preserve the HTTP error response body."""
+    raw_body = ""
+    try:
+        if hasattr(exc, "read"):
+            raw_body = exc.read().decode("utf-8", errors="replace")
+            if hasattr(exc, "fp") and hasattr(exc.fp, "seek"):
+                try:
+                    exc.fp.seek(0)
+                except Exception:
+                    pass
+    except Exception:
+        raw_body = ""
+    return raw_body
+
+
+def classify_upstox_error(exc: Exception) -> tuple[UpstoxConnectivityStatus, int | None, str | None, str]:
+    """Classify API exceptions into standardized Upstox connectivity categories with redaction."""
+    if isinstance(exc, LiveRiskContextUnavailable):
+        if exc.__cause__ and isinstance(exc.__cause__, Exception):
+            return classify_upstox_error(exc.__cause__)
+        msg = str(exc)
+        if "UDAPI1221" in msg:
+            return (
+                UpstoxConnectivityStatus.HTTP_401_UDAPI1221_STATIC_IP,
+                401,
+                "UDAPI1221",
+                "The API you are trying to access is permitted only when requested from the static IP configured in your account.",
+            )
+        if "Cloudflare WAF" in msg or "403" in msg:
+            return (
+                UpstoxConnectivityStatus.HTTP_403_CLOUDFLARE_WAF,
+                403,
+                "CLOUDFLARE_WAF",
+                msg,
+            )
+        if "429" in msg or "rate limit" in msg.lower():
+            return (
+                UpstoxConnectivityStatus.HTTP_429_RATE_LIMITED,
+                429,
+                "RATE_LIMITED",
+                msg,
+            )
+        if "401" in msg or "expired" in msg.lower() or "token" in msg.lower():
+            return (
+                UpstoxConnectivityStatus.HTTP_401_AUTH_EXPIRED,
+                401,
+                "AUTH_EXPIRED",
+                msg,
+            )
+        if any(code in msg for code in ("500", "502", "503", "504")) or "service outage" in msg.lower() or "bad gateway" in msg.lower() or "service unavailable" in msg.lower():
+            return (
+                UpstoxConnectivityStatus.HTTP_5XX_SERVICE_OUTAGE,
+                503,
+                "SERVICE_OUTAGE",
+                msg,
+            )
+        if "transport failure" in msg.lower() or "timeout" in msg.lower() or "connection" in msg.lower():
+            return (
+                UpstoxConnectivityStatus.NETWORK_OR_DNS_TIMEOUT,
+                None,
+                "TRANSPORT_FAILURE",
+                msg,
+            )
+        return UpstoxConnectivityStatus.HTTP_OTHER_ERROR, None, "UNKNOWN", msg
+
+    if isinstance(exc, HTTPError):
+        raw_body = _extract_http_error_body(exc)
+        err_code: str | None = None
+        err_msg: str | None = None
+
+        if raw_body:
+            try:
+                data = json.loads(raw_body)
+                if isinstance(data, Mapping):
+                    if data.get("cloudflare_error") or data.get("error_name") == "browser_signature_banned":
+                        err_code = str(data.get("error_code") or "1010")
+                        err_msg = str(data.get("detail") or data.get("what_you_should_do") or data.get("error_name"))
+                    errors = data.get("errors")
+                    if isinstance(errors, list) and errors and isinstance(errors[0], Mapping):
+                        err0 = errors[0]
+                        err_code = err_code or err0.get("errorCode") or err0.get("error_code")
+                        err_msg = err_msg or err0.get("message")
+                    if not err_msg and data.get("message"):
+                        err_msg = str(data.get("message"))
+            except Exception:
+                pass
+
+        if not err_msg:
+            err_msg = raw_body[:150].replace("\n", " ").strip() if raw_body else f"HTTP {exc.code}"
+
+        if exc.code == 401:
+            if err_code == "UDAPI1221" or "static IP" in err_msg:
+                return (
+                    UpstoxConnectivityStatus.HTTP_401_UDAPI1221_STATIC_IP,
+                    401,
+                    "UDAPI1221",
+                    err_msg,
+                )
+            return (
+                UpstoxConnectivityStatus.HTTP_401_AUTH_EXPIRED,
+                401,
+                err_code or "AUTH_EXPIRED",
+                err_msg,
+            )
+        if exc.code == 403:
+            return (
+                UpstoxConnectivityStatus.HTTP_403_CLOUDFLARE_WAF,
+                403,
+                err_code or "CLOUDFLARE_WAF",
+                err_msg,
+            )
+        if exc.code == 429:
+            return (
+                UpstoxConnectivityStatus.HTTP_429_RATE_LIMITED,
+                429,
+                err_code or "RATE_LIMITED",
+                err_msg,
+            )
+        if 500 <= exc.code < 600:
+            return (
+                UpstoxConnectivityStatus.HTTP_5XX_SERVICE_OUTAGE,
+                exc.code,
+                err_code or f"HTTP_{exc.code}",
+                f"Upstox service outage (HTTP {exc.code}): {err_msg}",
+            )
+        return (
+            UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
+            exc.code,
+            err_code or f"HTTP_{exc.code}",
+            err_msg,
+        )
+
+    if isinstance(exc, (URLError, TimeoutError, OSError)):
+        reason = getattr(exc, "reason", str(exc))
+        return (
+            UpstoxConnectivityStatus.NETWORK_OR_DNS_TIMEOUT,
+            None,
+            "NETWORK_ERROR",
+            f"Network or DNS transport failure: {reason}",
+        )
+
+    return (
+        UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
+        None,
+        "EXCEPTION",
+        str(exc),
+    )
+
+
+def _safe_redact_http_error(exc: HTTPError) -> str:
+    """Extract diagnostic details from HTTPError response body with credentials redacted."""
+    cls_status, code, err_code, msg = classify_upstox_error(exc)
+    if cls_status == UpstoxConnectivityStatus.HTTP_403_CLOUDFLARE_WAF:
+        return f"Cloudflare WAF HTTP {code}: {msg}"
+    if err_code and code == 401:
+        return f"Upstox API HTTP {code} [{err_code}]: {msg}"
+    if err_code and code:
+        return f"Upstox API HTTP {code} [{err_code}]: {msg}"
+    return f"HTTP {code}: {msg}"
+
+
+def discover_outbound_ip(timeout_seconds: float = 2.0) -> str:
+    """Safely discover host outbound public IP, or return diagnostic fallback if offline."""
+    env_override = os.getenv("HOST_PUBLIC_IP", "").strip()
+    if env_override:
+        return env_override
+
+    endpoints = [
+        "https://api.ipify.org",
+        "https://ifconfig.me/ip",
+        "https://icanhazip.com",
+    ]
+    for url in endpoints:
+        try:
+            req = Request(url, headers={"User-Agent": DEFAULT_UPSTOX_USER_AGENT})
+            with urlopen(req, timeout=timeout_seconds) as resp:
+                ip = resp.read().decode("utf-8").strip()
+                if ip and len(ip) <= 45 and ("." in ip or ":" in ip):
+                    return ip
+        except Exception:
+            continue
+    return "UNAVAILABLE (NO NETWORK / SANDBOX)"
+
+
+def probe_upstox_connectivity(
+    access_token: str,
+    *,
+    api_base_url: str = "https://api.upstox.com",
+    timeout_seconds: float = 5.0,
+    user_agent: str = DEFAULT_UPSTOX_USER_AGENT,
+    outbound_ip: str | None = None,
+    endpoint: str = "/v3/user/get-funds-and-margin",
+    max_retries: int = 3,
+    retry_delay_seconds: float = 1.0,
+) -> UpstoxConnectivityReport:
+    """Perform a safe, read-only connectivity diagnostic against Upstox account API."""
+    timestamp = datetime.now(timezone.utc).isoformat()
+    if not access_token or not access_token.strip():
+        return UpstoxConnectivityReport(
+            classification=UpstoxConnectivityStatus.HTTP_401_AUTH_EXPIRED,
+            http_code=None,
+            endpoint=endpoint,
+            error_code="MISSING_TOKEN",
+            message="Upstox access token is not configured or empty",
+            timestamp=timestamp,
+            outbound_ip=outbound_ip,
+            account_accessible=False,
+        )
+
+    clean_token = access_token.strip()
+    clean_url = api_base_url.rstrip("/")
+    if not endpoint.startswith("/"):
+        endpoint = "/" + endpoint
+
+    req = Request(
+        clean_url + endpoint,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {clean_token}",
+            "User-Agent": user_agent,
+            "Api-Version": "3.0",
+        },
+        method="GET",
+    )
+
+    last_report: UpstoxConnectivityReport | None = None
+    for attempt in range(1, max(1, max_retries) + 1):
+        try:
+            with urlopen(req, timeout=timeout_seconds) as response:
+                raw = response.read().decode("utf-8")
+                data = json.loads(raw) if raw else {}
+                if isinstance(data, Mapping) and data.get("status") in ("success", None):
+                    return UpstoxConnectivityReport(
+                        classification=UpstoxConnectivityStatus.HTTP_200_OK,
+                        http_code=200,
+                        endpoint=endpoint,
+                        error_code=None,
+                        message="Upstox read-only API access verified successfully",
+                        timestamp=timestamp,
+                        outbound_ip=outbound_ip,
+                        account_accessible=True,
+                    )
+                msg = data.get("message") if isinstance(data, Mapping) else "Unknown status"
+                return UpstoxConnectivityReport(
+                    classification=UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
+                    http_code=200,
+                    endpoint=endpoint,
+                    error_code="UNEXPECTED_STATUS",
+                    message=f"Upstox API returned non-success status: {msg}",
+                    timestamp=timestamp,
+                    outbound_ip=outbound_ip,
+                    account_accessible=False,
+                )
+        except Exception as exc:
+            cls_status, code, err_code, msg = classify_upstox_error(exc)
+            last_report = UpstoxConnectivityReport(
+                classification=cls_status,
+                http_code=code,
+                endpoint=endpoint,
+                error_code=err_code,
+                message=msg,
+                timestamp=timestamp,
+                outbound_ip=outbound_ip,
+                account_accessible=False,
+            )
+            # If permanent auth error (e.g. UDAPI1221 or HTTP 401/403), do not retry
+            if code in (401, 403) or cls_status == UpstoxConnectivityStatus.HTTP_401_UDAPI1221_STATIC_IP:
+                return last_report
+            if attempt < max_retries:
+                time.sleep(retry_delay_seconds * (2 ** (attempt - 1)))
+
+    return last_report or UpstoxConnectivityReport(
+        classification=UpstoxConnectivityStatus.HTTP_OTHER_ERROR,
+        http_code=None,
+        endpoint=endpoint,
+        error_code="MAX_RETRIES_EXCEEDED",
+        message="Maximum preflight connection retries exceeded",
+        timestamp=timestamp,
+        outbound_ip=outbound_ip,
+        account_accessible=False,
+    )
+
+
+def probe_upstox_dual_tier_connectivity(
+    access_token: str,
+    *,
+    api_base_url: str = "https://api.upstox.com",
+    timeout_seconds: float = 5.0,
+    user_agent: str = DEFAULT_UPSTOX_USER_AGENT,
+    outbound_ip: str | None = None,
+) -> DualTierUpstoxReport:
+    """Independently probe market-data authorization and account-level API readiness."""
+    ts = datetime.now(timezone.utc).isoformat()
+
+    # 1. Probe read-only Market Data Feed V3 authorization
+    md_report = probe_upstox_connectivity(
+        access_token,
+        api_base_url=api_base_url,
+        timeout_seconds=timeout_seconds,
+        user_agent=user_agent,
+        outbound_ip=outbound_ip,
+        endpoint="/v3/feed/market-data-feed/authorize",
+    )
+
+    # 2. Probe account-level funds & margin API
+    acc_report = probe_upstox_connectivity(
+        access_token,
+        api_base_url=api_base_url,
+        timeout_seconds=timeout_seconds,
+        user_agent=user_agent,
+        outbound_ip=outbound_ip,
+        endpoint="/v3/user/get-funds-and-margin",
+    )
+
+    md_ready = md_report.account_accessible
+    acc_ready = acc_report.account_accessible
+    obs_eligible = md_ready
+    trading_eligible = md_ready and acc_ready
+
+    return DualTierUpstoxReport(
+        market_data_status=md_report,
+        account_api_status=acc_report,
+        market_data_ready=md_ready,
+        account_api_ready=acc_ready,
+        observation_eligible=obs_eligible,
+        trading_eligible=trading_eligible,
+        outbound_ip=outbound_ip,
+        timestamp=ts,
+    )
+
+
 class UpstoxReadOnlyAccountClient:
     """GET-only transport for the Upstox account/portfolio APIs used by Risk."""
 
@@ -112,6 +540,7 @@ class UpstoxReadOnlyAccountClient:
         *,
         api_base_url: str,
         timeout_seconds: float,
+        user_agent: str = DEFAULT_UPSTOX_USER_AGENT,
     ) -> None:
         if not access_token.strip():
             raise ValueError("access_token must not be empty")
@@ -122,6 +551,7 @@ class UpstoxReadOnlyAccountClient:
         self._access_token = access_token
         self._api_base_url = api_base_url.rstrip("/")
         self._timeout_seconds = float(timeout_seconds)
+        self._user_agent = user_agent.strip() or DEFAULT_UPSTOX_USER_AGENT
 
     def get(self, path: str, *, headers: Mapping[str, str] | None = None) -> Mapping[str, Any]:
         if not path.startswith("/"):
@@ -129,6 +559,7 @@ class UpstoxReadOnlyAccountClient:
         request_headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {self._access_token}",
+            "User-Agent": self._user_agent,
         }
         if headers:
             request_headers.update(headers)
@@ -142,8 +573,9 @@ class UpstoxReadOnlyAccountClient:
             with urlopen(request, timeout=self._timeout_seconds) as response:
                 raw = response.read().decode("utf-8")
         except HTTPError as exc:
+            diag = _safe_redact_http_error(exc)
             raise LiveRiskContextUnavailable(
-                f"Upstox read-only API HTTP {exc.code}"
+                f"Upstox read-only API {diag}"
             ) from exc
         except URLError as exc:
             raise LiveRiskContextUnavailable(

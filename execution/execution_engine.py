@@ -1,23 +1,23 @@
-"""Execution boundary for worker-level analysis.
+"""DEPRECATED worker-stub for analysis worker orchestration (NOT broker execution).
 
-This module is intentionally NOT the broker execution layer.
-
-Its responsibility is limited to invoking a registered analysis worker
-and recording the worker invocation. Financial order execution belongs
-to the future trading execution boundary and must require a validated
-risk-approved trading decision.
+.. deprecated:: Phase 6
+    This module is intentionally NOT the broker execution layer.
+    Financial order execution belongs exclusively to :class:`execution.engine.ExecutionEngine`
+    (the authoritative 7-state OMS) and must require a validated risk-approved trading decision;
+    no broker orders are ever placed here.
 """
 
 from __future__ import annotations
 
 from typing import Any
+import warnings
 
 from workers.worker_loader import WorkerLoader
 from workers.worker_registry import WorkerRegistry
 
 
 class ExecutionEngine:
-    """Execute registered analysis workers safely.
+    """DEPRECATED analysis worker adapter (NOT the OMS or broker executor).
 
     This legacy-compatible adapter does not:
         - plan generic commands
@@ -30,6 +30,11 @@ class ExecutionEngine:
     """
 
     def __init__(self) -> None:
+        warnings.warn(
+            "execution.execution_engine.ExecutionEngine is deprecated; use execution.engine.ExecutionEngine for OMS execution.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.registry = WorkerRegistry()
         WorkerLoader(self.registry).load_workers()
 

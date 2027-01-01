@@ -1,0 +1,79 @@
+{
+  "specification_title": "STOCK_BOT Cross-Regime Multi-Month Historical Dataset Acquisition Specification",
+  "version": "1.0.0",
+  "date": "2026-10-24",
+  "status": "REQUIRED_BEFORE_H13_QUALIFICATION",
+  "target_universe": {
+    "primary_index": "NIFTY 50",
+    "liquid_equities_roster": [
+      "AXISBANK",
+      "BHARTIARTL",
+      "HDFCBANK",
+      "ICICIBANK",
+      "INFY",
+      "ITC",
+      "LT",
+      "RELIANCE",
+      "SBIN",
+      "TCS"
+    ],
+    "eligibility_criteria": "Top 10 highest average daily turnover on NSE cash segment, ADV > \u20b9500 Cr"
+  },
+  "target_temporal_span": {
+    "minimum_calendar_span": "6 months (minimum 120 trading sessions; recommend 12 months, 250 trading sessions)",
+    "recommended_window": "2025-10-01 to 2026-09-30",
+    "required_market_regimes": [
+      {
+        "regime": "BULL_MARKET (Sustained trend up)",
+        "criterion": "NIFTY 50 gain > +5.0% over 4+ weeks with positive market breadth",
+        "evaluation_goal": "Validate whether long entries generate alpha and measure opportunity loss if longs are suppressed"
+      },
+      {
+        "regime": "BEAR_MARKET (Sustained trend down)",
+        "criterion": "NIFTY 50 decline > -5.0% over 4+ weeks",
+        "evaluation_goal": "Verify short alpha engine robustness across independent bear cycles"
+      },
+      {
+        "regime": "SIDEWAYS_RANGE (Mean-reverting consolidation)",
+        "criterion": "NIFTY 50 trading within +/- 2.5% band for 3+ weeks with alternating day returns",
+        "evaluation_goal": "Quantify churn, false breakouts, and turnover friction under chop"
+      },
+      {
+        "regime": "HIGH_VOLATILITY (Macro event shock)",
+        "criterion": "Daily NIFTY annualized volatility > 25% or intraday range > 2.0%",
+        "evaluation_goal": "Stress test stop-loss slippage, circuit breaker trips, and 75% gross exposure cap"
+      }
+    ]
+  },
+  "candle_specifications": {
+    "frequency": "5-minute OHLCV candles (09:15 to 15:30 IST)",
+    "bars_per_session": 75,
+    "fields_required": [
+      "timestamp (ISO 8601 UTC / Asia/Kolkata aware)",
+      "symbol (NSE ticker symbol)",
+      "open (float64, INR)",
+      "high (float64, INR)",
+      "low (float64, INR)",
+      "close (float64, INR)",
+      "volume (int64, shares traded)",
+      "vwap (float64, cumulative session volume-weighted average price)"
+    ],
+    "corporate_actions_handling": "Split-adjusted and bonus-adjusted prices strictly enforced; cash dividends tracked in separate corporate actions ledger",
+    "timestamp_convention": "Timestamp strictly marks candle close or candle open (pre-declared and uniform across universe and benchmark)"
+  },
+  "benchmark_synchronization": {
+    "series": "NIFTY 50 Index (NSE cash index or frontline futures continuous)",
+    "alignment": "Strict 1-to-1 point-in-time timestamp match with 0 missing candles during market hours",
+    "derived_fields": [
+      "session_twap (expanding session mean of close)",
+      "day_open_return ((close - day_open) / day_open)",
+      "regime_classification (Phase 6 3-day / 12-day / 20-day volatility classifier)"
+    ]
+  },
+  "data_integrity_and_governance_gates": [
+    "Cryptographic SHA-256 fingerprint binding and manifest generation upon ingest",
+    "Zero lookahead check: verify indicator point-in-time causality across all 75 intraday bars",
+    "Zero missing session bars: 100.0% candle alignment across all 10 equities and benchmark",
+    "Storage format: Parquet format with snappy compression, immutable read-only permissions"
+  ]
+}

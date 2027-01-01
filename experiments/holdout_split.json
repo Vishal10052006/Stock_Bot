@@ -1,0 +1,11 @@
+{
+  "dataset": "data/paper/ohlcv_5m_20220101_20261208.parquet",
+  "total_days": 489,
+  "dev_days": 391,
+  "holdout_days": 98,
+  "dev_start": "2024-12-18",
+  "dev_end": "2026-07-17",
+  "holdout_start": "2026-07-20",
+  "holdout_end": "2026-12-08",
+  "locked": true
+}

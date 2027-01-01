@@ -4,7 +4,43 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from dataclasses import dataclass
+
+from core.environment import load_environment
+
+
+CANONICAL_BENCHMARK_INSTRUMENT_KEY: str = "NSE_INDEX|Nifty 50"
+CANONICAL_BENCHMARK_SYMBOL: str = "NIFTY50"
+
+SUPPORTED_BENCHMARK_ALIASES: frozenset[str] = frozenset({
+    "NIFTY 50",
+    "NIFTY50",
+    "NIFTY",
+    "NIFTY_50",
+    "NIFTY-50",
+    "^NSEI",
+    "NSE_INDEX|NIFTY 50",
+    "NSE_INDEX|NIFTY50",
+})
+
+
+def is_benchmark_symbol(symbol: str) -> bool:
+    """Determine whether a symbol string refers to the Nifty 50 benchmark."""
+    if not isinstance(symbol, str):
+        return False
+    cleaned = symbol.strip().upper()
+    if not cleaned:
+        return False
+    if cleaned in SUPPORTED_BENCHMARK_ALIASES:
+        return True
+    squashed = " ".join(cleaned.split())
+    if squashed in SUPPORTED_BENCHMARK_ALIASES:
+        return True
+    collapsed = cleaned.replace(" ", "").replace("_", "").replace("-", "")
+    if collapsed in ("NIFTY50", "NIFTY", "^NSEI", "NSEINDEX|NIFTY50"):
+        return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +102,7 @@ class UpstoxInstrumentMapper:
     def from_env(
         cls,
         env_var: str = "UPSTOX_INSTRUMENT_MAP",
+        env_file: Path | str | None = None,
     ) -> "UpstoxInstrumentMapper":
         """Build an instrument mapper from a JSON environment variable.
 
@@ -75,6 +112,8 @@ class UpstoxInstrumentMapper:
         Provider-specific identifiers stay in runtime configuration rather
         than being hard-coded into the trading core.
         """
+        if env_file is not None:
+            load_environment(env_file)
         if not isinstance(env_var, str) or not env_var.strip():
             raise ValueError("env_var must be a non-empty string")
 
@@ -98,11 +137,30 @@ class UpstoxInstrumentMapper:
 
     def instrument_key(self, symbol: str) -> str:
         """Return the Upstox instrument key for an internal symbol."""
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise KeyError(f"No Upstox instrument key for symbol: {symbol}")
+
         normalized_symbol = symbol.strip().upper()
-        try:
+
+        # 1. Direct match in configured mapping
+        if normalized_symbol in self._mapping:
             return self._mapping[normalized_symbol]
-        except KeyError as exc:
-            raise KeyError(f"No Upstox instrument key for symbol: {symbol}") from exc
+
+        # 2. Whitespace-normalized match in configured mapping
+        squashed_symbol = " ".join(normalized_symbol.split())
+        if squashed_symbol in self._mapping:
+            return self._mapping[squashed_symbol]
+
+        # 3. Benchmark alias resolution
+        if is_benchmark_symbol(normalized_symbol):
+            # If any benchmark alias is explicitly configured, use its key
+            for configured_symbol, key in self._mapping.items():
+                if is_benchmark_symbol(configured_symbol):
+                    return key
+            # Otherwise return the canonical repository benchmark instrument key
+            return CANONICAL_BENCHMARK_INSTRUMENT_KEY
+
+        raise KeyError(f"No Upstox instrument key for symbol: {symbol}")
 
     def as_dict(self) -> dict[str, str]:
         """Return a defensive copy of the configured symbol mapping."""
@@ -120,10 +178,10 @@ class UpstoxInstrumentMapper:
 
         parts = instrument_key.split("|", 1)
 
-        if len(parts) != 2 or parts[0] != "NSE_EQ" or not parts[1].strip():
+        if len(parts) != 2 or parts[0] not in ("NSE_EQ", "NSE_INDEX") or not parts[1].strip():
             raise ValueError(
                 "NSE equity instrument key must have the format "
-                "NSE_EQ|<ISIN>"
+                "NSE_EQ|<ISIN> or NSE_INDEX|<INDEX_NAME>"
             )
 
         return UpstoxInstrumentIdentity(

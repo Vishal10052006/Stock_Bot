@@ -60,6 +60,26 @@ class AutomationOrchestrator:
         self.state_store = state_store or RunStateStore()
         self.event_bus = event_bus or EventBus()
 
+    @staticmethod
+    def startup_edge_gate(
+        *,
+        strategy_id: str = "TrendBreakoutStrategy",
+        policy_version: str = "structure_atr_v1.1",
+        dataset_path: str | None = None,
+        store_dir: str | None = None,
+    ) -> Any:
+        """Non-blocking startup hook: load cached EdgeStatus and spawn background validation."""
+        from edge_validation.startup import startup_edge_validation
+        from edge_validation.store import EdgeValidationStore
+
+        store = EdgeValidationStore(store_dir) if store_dir else EdgeValidationStore()
+        return startup_edge_validation(
+            strategy_id=strategy_id,
+            policy_version=policy_version,
+            dataset_path=dataset_path,
+            store=store,
+        )
+
     def _emit(
         self,
         run: RunContext,

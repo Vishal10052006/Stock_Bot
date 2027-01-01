@@ -1,0 +1,24 @@
+[Unit]
+Description=STOCK_BOT Autonomous Backtesting, Internet Learning & Log Maintenance Daemon
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot
+ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python /home/vishal-rajbans/STOCK_MODEL/Stock_Bot/scripts/run_autonomous_learning_daemon.py --interval 900
+Restart=always
+RestartSec=15s
+TimeoutStopSec=30s
+KillMode=process
+
+# Safety locks & timezone
+Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Kolkata
+
+StandardOutput=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/autonomous_learning_daemon.log
+StandardError=append:/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.stock_bot_runtime/logs/autonomous_learning_daemon.log
+
+[Install]
+WantedBy=default.target

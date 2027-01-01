@@ -1,0 +1,16 @@
+{
+  "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+  "start_date": "2026-09-16",
+  "end_date": "2026-10-24",
+  "sessions_count": 26,
+  "candles_per_instrument": 1950,
+  "total_holdout_candles": 19500,
+  "stewardship_state": "SEALED_PRISTINE",
+  "leakage_controls_verified": [
+    "HoldoutGuard.verify_partition_sealed(SEALED_HOLDOUT_PARTITION_ID) -> True",
+    "HoldoutGuard.assert_access_permitted(SEALED_HOLDOUT_START, DISCOVERY) -> FAILS_CLOSED (HoldoutViolationError)",
+    "Zero P4 trades generated, inspected, optimized, or fitted in H21 through H24",
+    "Data parquet files remain pristine on disk with unchanged SHA-256 digests"
+  ],
+  "certification_verdict": "CERTIFIED_PRISTINE_NO_DATA_LEAKAGE"
+}

@@ -1,0 +1,6 @@
+maturity_status,block_count,trading_sessions_count,block_ids,description
+MATURED_AND_SETTLED,2,10,BLOCK_01;BLOCK_02,Holding period elapsed and authentic market data verified and settled.
+MATURED_BUT_DATA_BLOCKED,1,5,BLOCK_03,"Holding period elapsed (Nov 05-11), but market data not yet ingested in repository. Cannot settle."
+AWAITING_FUTURE_SESSIONS,37,185,BLOCK_04_to_BLOCK_40,"Holding period has not yet elapsed as of November 16, 2026. Awaiting future market sessions."
+INTEGRITY_FAILURE,0,0,NONE,Cryptographic or ledger integrity failure. Zero occurrences.
+TOTAL_EVALUATION_CALENDAR,40,200,BLOCK_01_to_BLOCK_40,Full 40 non-overlapping temporal block program.

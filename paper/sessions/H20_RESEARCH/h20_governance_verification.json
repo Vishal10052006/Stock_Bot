@@ -1,0 +1,43 @@
+{
+  "verification_timestamp": "2026-10-24T13:06:52.757897+05:30",
+  "broker_lock_verified": true,
+  "operational_mode": "OBSERVATION_ONLY",
+  "production_baseline": {
+    "allow_resize": false,
+    "max_gross_exposure": 0.75,
+    "status": "FROZEN_BASELINE"
+  },
+  "holdout_stewardship": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "sealed_range": "2026-09-16 to 2026-10-24",
+    "cached_parquet_max_timestamp": "2026-09-15 09:55:00+00:00",
+    "strictly_prior_to_holdout": true,
+    "p4_trades_executed": 0,
+    "holdout_seal_status": "SEALED_PRISTINE"
+  },
+  "partition_designations": {
+    "P1": "IN_SAMPLE_DISCOVERY",
+    "P2": "OUT_OF_SAMPLE_INTERMEDIATE",
+    "P3": "PREVIOUSLY_OBSERVED_HISTORICAL_COMPARATOR",
+    "P4": "SEALED_OUT_OF_SAMPLE_HOLDOUT"
+  },
+  "candidate_decisions_reaffirmed": {
+    "RULE_2_DAY_RETURN": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "evidence": "-\u20b9164,343.67 net in P1+P2 (intraday noise whipsaw)."
+    },
+    "RULE_4_MACRO_SHORTS_ONLY": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "evidence": "-\u20b986,142.85 net in P1+P2 (severe directional overfit to crash)."
+    },
+    "RESIZED_CONTROL": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "evidence": "Breakeven 0.91 bps RT < statutory floor 2.47 bps RT (-\u20b9150,281.76 net)."
+    },
+    "FROZEN_BASELINE": {
+      "decision": "PRESERVE_FROZEN",
+      "evidence": "Risk contained (MaxDD 1.55%); NOT profitable (-\u20b94,474.20 net in P1+P2)."
+    }
+  },
+  "baseline_profitability_caveat": "Frozen baseline is NOT claimed to be profitable. Net P&L was -\u20b94,474.20 in P1+P2 and -\u20b97,463.42 across P1..P3. Preservation is justified strictly by risk containment, not edge."
+}

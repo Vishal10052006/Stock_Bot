@@ -1,0 +1,67 @@
+{
+  "benchmark_symbol": "NIFTY 50",
+  "total_benchmark_bars": 18525,
+  "overall_alignment_pct": 100.0,
+  "alignment_by_symbol": {
+    "AXISBANK": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "BHARTIARTL": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "HDFCBANK": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "ICICIBANK": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "INFY": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "ITC": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "LT": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "RELIANCE": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "SBIN": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    },
+    "TCS": {
+      "total_equity_bars": 18525,
+      "matched_benchmark_bars": 18525,
+      "match_pct": 100.0,
+      "missing_in_equity_bars": 0
+    }
+  }
+}

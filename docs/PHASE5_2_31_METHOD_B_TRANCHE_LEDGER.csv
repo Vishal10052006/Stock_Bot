@@ -1,0 +1,7 @@
+tranche_id,tranche_role,opening_equity_inr,scaled_share_of_parent_fund_pct,scaled_entry_notional_inr,scaled_exit_notional_inr,gross_modeled_pnl_inr,scaled_stt_buy_inr,scaled_stt_sell_inr,scaled_stamp_duty_inr,scaled_nse_charges_inr,scaled_ipft_inr,scaled_sebi_fee_inr,scaled_brokerage_inr,scaled_dp_charges_inr,scaled_gst_inr,scaled_slippage_inr,total_friction_inr,net_modeled_pnl_inr,closing_equity_inr,unexplained_residual_inr
+TRANCHE_0,Pro-Rata Scaled Active Tranche (20% share),2126688.28,20.0,1999761.6,2173044.0,173282.4,1999.76,2173.04,299.96,128.1,0.0,4.17,16.0,8.0,28.13,2086.4,6743.58,166538.82,2293227.1,0.0
+TRANCHE_1,Idle Cash Tranche,2000039.09,20.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2000039.09,0.0
+TRANCHE_2,Idle Cash Tranche,2000039.09,20.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2000039.09,0.0
+TRANCHE_3,Idle Cash Tranche,2000039.09,20.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2000039.09,0.0
+TRANCHE_4,Idle Cash Tranche,2000039.09,20.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2000039.09,0.0
+PORTFOLIO_COMBINED_TOTAL,Consolidated 5-Tranche Fund (Method B),10126844.64,100.0,1999761.6,2173044.0,173282.4,1999.76,2173.04,299.96,128.1,0.0,4.17,16.0,8.0,28.13,2086.4,6743.58,166538.82,10293383.46,0.0

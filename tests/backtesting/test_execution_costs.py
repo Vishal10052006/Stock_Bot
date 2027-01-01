@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from backtesting.engine import HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 from paper.runtime import PaperTradingConfig, PaperTradingRuntime
 
 
@@ -37,7 +37,14 @@ def test_backtest_applies_entry_and_exit_costs() -> None:
         )
     )
 
-    result = HistoricalBacktestEngine(runtime=runtime).run(
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        ),
+        runtime=runtime,
+    ).run(
         pd.DataFrame(
             [
                 _row("2026-01-01 09:15:00+05:30", close=100.0),
@@ -72,7 +79,14 @@ def test_zero_cost_backtest_matches_market_move() -> None:
         )
     )
 
-    result = HistoricalBacktestEngine(runtime=runtime).run(
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        ),
+        runtime=runtime,
+    ).run(
         pd.DataFrame(
             [
                 _row("2026-01-01 09:15:00+05:30", close=100.0),

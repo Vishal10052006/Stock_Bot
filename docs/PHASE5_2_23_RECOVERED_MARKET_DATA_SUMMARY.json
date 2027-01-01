@@ -1,0 +1,728 @@
+{
+  "NIFTY 50": {
+    "file": "NIFTY_50_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "3a9842ef4826fbb36855347260be3f5af952bde2346252af3f27cc1834d14e7e",
+    "days": {
+      "2026-11-04": {
+        "open": 23742.25,
+        "high": 23960.6,
+        "low": 23696.15,
+        "close": 23960.6,
+        "volume": 0,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 24378.05,
+        "high": 24579.9,
+        "low": 24296.3,
+        "close": 24536.6,
+        "volume": 0,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 24538.2,
+        "high": 25030.35,
+        "low": 24388.05,
+        "close": 25030.35,
+        "volume": 0,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 25070.45,
+        "high": 25131.85,
+        "low": 24985.3,
+        "close": 24986.4,
+        "volume": 0,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 25076.4,
+        "high": 25084.05,
+        "low": 24838.75,
+        "close": 25044.65,
+        "volume": 0,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 25337.8,
+        "high": 25424.35,
+        "low": 25095.35,
+        "close": 25255.05,
+        "volume": 0,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "AXISBANK": {
+    "file": "AXISBANK_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "5da40a943139494a5bb6ba7d2decbd0607f56b55626ece5764274cdbdb90513e",
+    "days": {
+      "2026-11-04": {
+        "open": 1231.7,
+        "high": 1239.9,
+        "low": 1220.3,
+        "close": 1232.0,
+        "volume": 4151503,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 1255.0,
+        "high": 1287.2,
+        "low": 1242.0,
+        "close": 1280.0,
+        "volume": 7371952,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 1288.5,
+        "high": 1324.5,
+        "low": 1272.1,
+        "close": 1322.9,
+        "volume": 9103097,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 1322.9,
+        "high": 1324.4,
+        "low": 1313.3,
+        "close": 1314.7,
+        "volume": 562398,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 1315.0,
+        "high": 1324.4,
+        "low": 1295.2,
+        "close": 1310.7,
+        "volume": 4806256,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 1329.9,
+        "high": 1360.4,
+        "low": 1322.2,
+        "close": 1336.4,
+        "volume": 12261774,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "BHARTIARTL": {
+    "file": "BHARTIARTL_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "058895cf9947544d6c3b9c88c6032ab081f18a08d5510c68f2e8d3a1493685b1",
+    "days": {
+      "2026-11-04": {
+        "open": 2060.3,
+        "high": 2068.6,
+        "low": 2043.0,
+        "close": 2067.6,
+        "volume": 11270697,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 2084.0,
+        "high": 2084.0,
+        "low": 2048.0,
+        "close": 2056.9,
+        "volume": 9770815,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 2120.0,
+        "high": 2120.0,
+        "low": 2056.2,
+        "close": 2107.2,
+        "volume": 17094431,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 2097.0,
+        "high": 2104.0,
+        "low": 2085.2,
+        "close": 2085.5,
+        "volume": 467757,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 2086.0,
+        "high": 2089.0,
+        "low": 2040.4,
+        "close": 2072.1,
+        "volume": 6063657,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 2103.0,
+        "high": 2116.3,
+        "low": 2079.2,
+        "close": 2109.0,
+        "volume": 8951037,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "HDFCBANK": {
+    "file": "HDFCBANK_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "acca55396b29757fed0f7e86d97bf168fa5f5bedabd662ec6d1d0690b2b2a455",
+    "days": {
+      "2026-11-04": {
+        "open": 722.8,
+        "high": 741.3,
+        "low": 719.25,
+        "close": 736.7,
+        "volume": 50671579,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 760.0,
+        "high": 762.7,
+        "low": 749.1,
+        "close": 760.0,
+        "volume": 65386316,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 764.4,
+        "high": 788.25,
+        "low": 754.05,
+        "close": 788.25,
+        "volume": 73457856,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 788.9,
+        "high": 795.0,
+        "low": 782.55,
+        "close": 784.1,
+        "volume": 7193259,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 797.0,
+        "high": 801.9,
+        "low": 785.95,
+        "close": 798.15,
+        "volume": 64825158,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 810.1,
+        "high": 817.85,
+        "low": 800.55,
+        "close": 806.6,
+        "volume": 56387011,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "ICICIBANK": {
+    "file": "ICICIBANK_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "c35925bc3770901767e9757c4fe6cae98a3784ffa86107bc81094c2e48842e6c",
+    "days": {
+      "2026-11-04": {
+        "open": 1424.0,
+        "high": 1438.2,
+        "low": 1412.1,
+        "close": 1424.1,
+        "volume": 10598803,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 1458.0,
+        "high": 1501.4,
+        "low": 1445.9,
+        "close": 1500.0,
+        "volume": 38319694,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 1521.5,
+        "high": 1571.2,
+        "low": 1504.6,
+        "close": 1571.2,
+        "volume": 40377834,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 1572.0,
+        "high": 1577.8,
+        "low": 1564.0,
+        "close": 1565.0,
+        "volume": 1998869,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 1577.0,
+        "high": 1592.0,
+        "low": 1572.2,
+        "close": 1589.0,
+        "volume": 27470436,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 1616.0,
+        "high": 1616.0,
+        "low": 1563.1,
+        "close": 1571.6,
+        "volume": 29186954,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "INFY": {
+    "file": "INFY_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "60271543a34b953a656aa6dd9a082f806b29491f10ccc5f8ce1b816c548a7296",
+    "days": {
+      "2026-11-04": {
+        "open": 1140.1,
+        "high": 1145.9,
+        "low": 1113.1,
+        "close": 1128.2,
+        "volume": 9324799,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 1150.0,
+        "high": 1172.5,
+        "low": 1144.4,
+        "close": 1167.4,
+        "volume": 10172434,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 1182.8,
+        "high": 1198.8,
+        "low": 1163.0,
+        "close": 1181.4,
+        "volume": 15299630,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 1176.0,
+        "high": 1180.5,
+        "low": 1171.6,
+        "close": 1171.6,
+        "volume": 1002399,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 1167.9,
+        "high": 1168.0,
+        "low": 1139.0,
+        "close": 1154.1,
+        "volume": 10098637,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 1160.0,
+        "high": 1170.6,
+        "low": 1143.9,
+        "close": 1155.0,
+        "volume": 9143739,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "ITC": {
+    "file": "ITC_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "93bc1fc7da6209e6d74afd82aabc8cac2dcd17a8c5e514dc4bf0206eb3656e7a",
+    "days": {
+      "2026-11-04": {
+        "open": 272.9,
+        "high": 283.5,
+        "low": 272.1,
+        "close": 280.0,
+        "volume": 42446833,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 283.1,
+        "high": 283.9,
+        "low": 277.25,
+        "close": 278.85,
+        "volume": 23242713,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 277.0,
+        "high": 283.15,
+        "low": 275.85,
+        "close": 283.15,
+        "volume": 17141370,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 283.55,
+        "high": 284.25,
+        "low": 282.7,
+        "close": 283.45,
+        "volume": 2938416,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 283.45,
+        "high": 283.45,
+        "low": 277.9,
+        "close": 278.8,
+        "volume": 18568003,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 282.45,
+        "high": 286.1,
+        "low": 280.65,
+        "close": 285.0,
+        "volume": 23468947,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "LT": {
+    "file": "LT_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "6a3a74add36fcafcaab9a59aa6cdf04deb5494f50746165691c31e638f0dbc1f",
+    "days": {
+      "2026-11-04": {
+        "open": 3939.6,
+        "high": 3987.7,
+        "low": 3923.8,
+        "close": 3944.4,
+        "volume": 2493326,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 4010.0,
+        "high": 4071.6,
+        "low": 4005.1,
+        "close": 4050.0,
+        "volume": 3837731,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 4024.0,
+        "high": 4117.7,
+        "low": 3996.1,
+        "close": 4117.7,
+        "volume": 3395931,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 4119.0,
+        "high": 4130.0,
+        "low": 4096.1,
+        "close": 4110.0,
+        "volume": 310961,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 4145.0,
+        "high": 4194.1,
+        "low": 4097.4,
+        "close": 4185.0,
+        "volume": 3250136,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 4229.0,
+        "high": 4259.0,
+        "low": 4187.4,
+        "close": 4212.0,
+        "volume": 2832332,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "RELIANCE": {
+    "file": "RELIANCE_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "ea41828b9890fee6dd116b61faab052daa4b86eb7e18f30dd1426717b39dcba0",
+    "days": {
+      "2026-11-04": {
+        "open": 1301.9,
+        "high": 1318.9,
+        "low": 1296.0,
+        "close": 1311.0,
+        "volume": 19444018,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 1324.0,
+        "high": 1325.0,
+        "low": 1303.7,
+        "close": 1313.4,
+        "volume": 19476075,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 1295.0,
+        "high": 1320.0,
+        "low": 1295.0,
+        "close": 1320.0,
+        "volume": 22766798,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 1322.1,
+        "high": 1324.9,
+        "low": 1314.7,
+        "close": 1324.0,
+        "volume": 4171663,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 1317.0,
+        "high": 1330.2,
+        "low": 1305.5,
+        "close": 1324.4,
+        "volume": 19730765,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 1333.5,
+        "high": 1349.4,
+        "low": 1327.0,
+        "close": 1335.4,
+        "volume": 17550840,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "SBIN": {
+    "file": "SBIN_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "e1e6285c676b538fe08036e019d7c0602a530b39e3b7eddfaa23c914da1ae406",
+    "days": {
+      "2026-11-04": {
+        "open": 975.1,
+        "high": 988.0,
+        "low": 968.35,
+        "close": 979.0,
+        "volume": 14878664,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 990.0,
+        "high": 1009.6,
+        "low": 987.2,
+        "close": 1006.4,
+        "volume": 25271137,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 996.0,
+        "high": 1020.0,
+        "low": 990.5,
+        "close": 1018.5,
+        "volume": 15797260,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 1023.2,
+        "high": 1025.0,
+        "low": 1015.1,
+        "close": 1016.0,
+        "volume": 1948247,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 1030.0,
+        "high": 1048.6,
+        "low": 1022.3,
+        "close": 1042.0,
+        "volume": 24062689,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 1056.0,
+        "high": 1077.95,
+        "low": 1052.85,
+        "close": 1061.2,
+        "volume": 24838887,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  },
+  "TCS": {
+    "file": "TCS_chunk_17_2026-11-04_2026-11-11.json",
+    "sha256": "4f2c7dfef8535f1dcdf3b5912ec667ef2b8f3a37baadc1dde9e1c8610939d4a5",
+    "days": {
+      "2026-11-04": {
+        "open": 2481.4,
+        "high": 2493.8,
+        "low": 2420.0,
+        "close": 2436.0,
+        "volume": 3140927,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-04T09:15:00+05:30",
+        "last_timestamp": "2026-11-04T15:25:00+05:30"
+      },
+      "2026-11-05": {
+        "open": 2479.0,
+        "high": 2521.8,
+        "low": 2475.0,
+        "close": 2495.7,
+        "volume": 6767880,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-05T09:15:00+05:30",
+        "last_timestamp": "2026-11-05T15:25:00+05:30"
+      },
+      "2026-11-06": {
+        "open": 2533.6,
+        "high": 2565.0,
+        "low": 2489.6,
+        "close": 2498.5,
+        "volume": 4921487,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-06T09:15:00+05:30",
+        "last_timestamp": "2026-11-06T15:25:00+05:30"
+      },
+      "2026-11-08": {
+        "open": 2503.9,
+        "high": 2513.9,
+        "low": 2492.0,
+        "close": 2498.8,
+        "volume": 301518,
+        "candle_count": 14,
+        "first_timestamp": "2026-11-08T14:20:00+05:30",
+        "last_timestamp": "2026-11-08T15:25:00+05:30"
+      },
+      "2026-11-09": {
+        "open": 2489.0,
+        "high": 2499.9,
+        "low": 2449.6,
+        "close": 2475.4,
+        "volume": 2894460,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-09T09:15:00+05:30",
+        "last_timestamp": "2026-11-09T15:25:00+05:30"
+      },
+      "2026-11-11": {
+        "open": 2500.0,
+        "high": 2506.0,
+        "low": 2442.0,
+        "close": 2472.1,
+        "volume": 4011617,
+        "candle_count": 75,
+        "first_timestamp": "2026-11-11T09:15:00+05:30",
+        "last_timestamp": "2026-11-11T15:25:00+05:30"
+      }
+    }
+  }
+}

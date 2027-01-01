@@ -85,3 +85,97 @@ def test_mapper_loads_context_instrument_map_from_separate_environment(
 
     assert mapper.symbols() == ("NIFTY50",)
     assert mapper.instrument_key("NIFTY50") == "NSE_INDEX|Nifty 50"
+
+
+def test_mapper_resolves_nifty_50_benchmark_aliases():
+    """Supported benchmark aliases and whitespace/case variations must resolve."""
+    mapper = UpstoxInstrumentMapper(
+        {
+            "RELIANCE": "NSE_EQ|INE002A01018",
+            "ITC": "NSE_EQ|INE154A01025",
+            "NIFTY50": "NSE_INDEX|Nifty 50",
+        }
+    )
+
+    # NIFTY 50 exact alias and case/whitespace variations
+    assert mapper.instrument_key("NIFTY 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("  NIFTY   50  ") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("Nifty 50") == "NSE_INDEX|Nifty 50"
+
+    # Other common aliases
+    assert mapper.instrument_key("NIFTY50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NIFTY") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NIFTY_50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty_50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NIFTY-50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("^NSEI") == "NSE_INDEX|Nifty 50"
+
+    # Canonical instrument key variations
+    assert mapper.instrument_key("NSE_INDEX|Nifty 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nse_index|nifty 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("  NSE_INDEX|Nifty 50  ") == "NSE_INDEX|Nifty 50"
+
+    # Preserved equity symbols
+    assert mapper.instrument_key("RELIANCE") == "NSE_EQ|INE002A01018"
+    assert mapper.instrument_key(" reliance ") == "NSE_EQ|INE002A01018"
+    assert mapper.instrument_key("ITC") == "NSE_EQ|INE154A01025"
+    assert mapper.instrument_key(" itc ") == "NSE_EQ|INE154A01025"
+
+
+def test_mapper_resolves_benchmark_when_configured_with_spaced_key():
+    """Mapper must resolve benchmark whether configured with NIFTY 50 or NIFTY50."""
+    mapper = UpstoxInstrumentMapper(
+        {
+            "RELIANCE": "NSE_EQ|INE002A01018",
+            "NIFTY 50": "NSE_INDEX|Nifty 50",
+        }
+    )
+
+    assert mapper.instrument_key("NIFTY 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NIFTY50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty 50") == "NSE_INDEX|Nifty 50"
+
+
+def test_mapper_falls_back_to_canonical_benchmark_when_unconfigured():
+    """Benchmark aliases must resolve to canonical key even if unmapped in dictionary."""
+    mapper = UpstoxInstrumentMapper(
+        {
+            "RELIANCE": "NSE_EQ|INE002A01018",
+        }
+    )
+
+    assert mapper.instrument_key("NIFTY 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NIFTY50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("nifty 50") == "NSE_INDEX|Nifty 50"
+    assert mapper.instrument_key("NSE_INDEX|Nifty 50") == "NSE_INDEX|Nifty 50"
+
+
+def test_mapper_rejects_unknown_symbols_and_invalid_inputs():
+    """Non-benchmark unknown symbols and malformed queries must fail explicitly."""
+    mapper = UpstoxInstrumentMapper(
+        {
+            "RELIANCE": "NSE_EQ|INE002A01018",
+            "ITC": "NSE_EQ|INE154A01025",
+        }
+    )
+
+    with pytest.raises(KeyError, match="No Upstox instrument key for symbol: INFY"):
+        mapper.instrument_key("INFY")
+
+    with pytest.raises(KeyError, match="No Upstox instrument key for symbol: UNKNOWN"):
+        mapper.instrument_key("UNKNOWN")
+
+    with pytest.raises(KeyError, match="No Upstox instrument key for symbol: NIFTY_AUTO"):
+        mapper.instrument_key("NIFTY_AUTO")
+
+    with pytest.raises(KeyError, match="No Upstox instrument key for symbol: NIFTY_BANK"):
+        mapper.instrument_key("NIFTY_BANK")
+
+    with pytest.raises(KeyError, match="No Upstox instrument key"):
+        mapper.instrument_key("")
+
+    with pytest.raises(KeyError, match="No Upstox instrument key"):
+        mapper.instrument_key("   ")

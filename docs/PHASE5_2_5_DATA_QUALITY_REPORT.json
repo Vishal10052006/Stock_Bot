@@ -1,0 +1,77 @@
+{
+  "session_date": "2026-10-16",
+  "day_of_week": "Friday",
+  "is_nse_trading_session": true,
+  "historical_cutoff": "2026-10-15",
+  "post_cutoff_compliance": true,
+  "source_feed": ".stock_bot_runtime/sessions/V1_11_3_FULL_DAY_SHADOW_20261016/cycles.jsonl",
+  "total_ticks_processed": 12675,
+  "symbols_evaluated": [
+    "EICHERMOT",
+    "HDFCBANK",
+    "ITC",
+    "RELIANCE",
+    "TCS"
+  ],
+  "valid_symbols": [
+    "HDFCBANK",
+    "ITC",
+    "RELIANCE",
+    "TCS"
+  ],
+  "rejected_symbols": {
+    "EICHERMOT": [
+      "Symbol EICHERMOT is not in the certified universe."
+    ],
+    "AXISBANK": [
+      "Universe symbol AXISBANK missing from session 2026-10-16 market data."
+    ],
+    "BHARTIARTL": [
+      "Universe symbol BHARTIARTL missing from session 2026-10-16 market data."
+    ],
+    "ICICIBANK": [
+      "Universe symbol ICICIBANK missing from session 2026-10-16 market data."
+    ],
+    "INFY": [
+      "Universe symbol INFY missing from session 2026-10-16 market data."
+    ],
+    "LT": [
+      "Universe symbol LT missing from session 2026-10-16 market data."
+    ],
+    "SBIN": [
+      "Universe symbol SBIN missing from session 2026-10-16 market data."
+    ]
+  },
+  "market_data_status": "DEGRADED",
+  "geometric_ohlcv_verification": {
+    "HDFCBANK": {
+      "open": 731.7,
+      "high": 732.05,
+      "low": 724.45,
+      "close": 728.85,
+      "passed": true
+    },
+    "ITC": {
+      "open": 262.1,
+      "high": 263.5,
+      "low": 261.65,
+      "close": 263.5,
+      "passed": true
+    },
+    "RELIANCE": {
+      "open": 1208.8,
+      "high": 1215.2,
+      "low": 1205.3,
+      "close": 1211.2,
+      "passed": true
+    },
+    "TCS": {
+      "open": 2435.2,
+      "high": 2480.8,
+      "low": 2419.8,
+      "close": 2465.0,
+      "passed": true
+    }
+  },
+  "fail_closed_guarantee": "ENFORCED: Non-universe and missing symbols safely quarantined without pipeline failure."
+}

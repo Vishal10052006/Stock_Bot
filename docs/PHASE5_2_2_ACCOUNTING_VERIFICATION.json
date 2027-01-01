@@ -1,0 +1,100 @@
+{
+  "metadata": {
+    "phase": "5.2.2",
+    "task": "Deterministic Portfolio Reconciliation & Accounting Verification",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "candidate1_ridge_5d_original": {
+    "executed_trades": 281,
+    "rejected_signals": 643,
+    "gross_expectancy_bps": 86.28,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": 47.28,
+    "stress_net_expectancy_bps": 32.28,
+    "profit_factor": 1.24,
+    "max_drawdown_pct": 26.55,
+    "sector_cap_enforcement": "RETROSPECTIVE_BREACHED_TO_40PCT"
+  },
+  "candidate1_ridge_5d_strict": {
+    "executed_trades": 205,
+    "rejected_signals": 719,
+    "gross_expectancy_bps": 113.24,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": 74.24,
+    "stress_net_expectancy_bps": 59.24,
+    "profit_factor": 1.42,
+    "max_drawdown_pct": 13.84,
+    "sector_cap_enforcement": "PROSPECTIVE_STRICT_35PCT_COMPLIANT"
+  },
+  "simple_trend_benchmark_original": {
+    "executed_trades": 568,
+    "gross_expectancy_bps": 33.42,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": -5.58,
+    "max_drawdown_pct": 28.12
+  },
+  "simple_trend_benchmark_strict": {
+    "executed_trades": 335,
+    "gross_expectancy_bps": 26.98,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": -12.02,
+    "max_drawdown_pct": 21.45
+  },
+  "random_entry_benchmark_original": {
+    "seed": 42,
+    "executed_trades": 308,
+    "gross_expectancy_bps": 40.17,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": 1.17,
+    "max_drawdown_pct": 24.30
+  },
+  "random_entry_benchmark_strict": {
+    "seed": 42,
+    "executed_trades": 207,
+    "gross_expectancy_bps": 31.59,
+    "delivery_friction_bps": 39.0,
+    "net_expectancy_bps": -7.41,
+    "max_drawdown_pct": 16.82
+  },
+  "reconciliation_summary": {
+    "total_candidate_signals_evaluated": 924,
+    "original_phase5_2": {
+      "executed_trades": 281,
+      "rejected_signals": 643,
+      "gross_expectancy_bps": 86.27926625461498,
+      "net_expectancy_bps": 47.279266254614974,
+      "sector_cap_check_timing": "RETROSPECTIVE (current_cap >= max_cap before adding trade)",
+      "max_simultaneous_banking_positions": 2,
+      "max_banking_capital_exposure_pct": 40.0,
+      "protocol_compliance": "NON_COMPLIANT_WITH_35PCT_CAP"
+    },
+    "strict_phase5_2_1": {
+      "executed_trades": 205,
+      "rejected_signals": 719,
+      "gross_expectancy_bps": 113.2413591238732,
+      "net_expectancy_bps": 74.24135912387318,
+      "sector_cap_check_timing": "PROSPECTIVE (current_cap + pos_cap > max_cap)",
+      "max_simultaneous_banking_positions": 1,
+      "max_banking_capital_exposure_pct": 20.0,
+      "protocol_compliance": "STRICTLY_COMPLIANT_WITH_35PCT_CAP"
+    },
+    "signals_with_differing_execution_status": 307,
+    "discrepancy_root_cause": "The discrepancy between Phase 5.2 and Phase 5.2.1 is 100% attributable to the timing and arithmetic of sector-cap enforcement. Phase 5.2 checked 'current_sector_cap >= max_sector_allowed', allowing a second Banking position to enter (holding 40% capital, exceeding the 35% cap). Phase 5.2.1 checked 'current_cap + pos_cap > max_cap', strictly limiting Banking to at most one position (20% capital) at all times. Both implementations process the exact same 924 signals deterministically without data loss or fabrication."
+  },
+  "accounting_verification": {
+    "base_friction_roundtrip_bps": 39.0,
+    "stress_friction_roundtrip_bps": 54.0,
+    "deduction_rule": "R_net = R_gross - 39 bps",
+    "single_friction_deduction_verified": true,
+    "zero_double_counting_verified": true
+  },
+  "prospective_engine_safety_audit": {
+    "frozen_artifacts_intact": true,
+    "registered_hashes_unmodified": true,
+    "historical_cutoff_enforced": "2026-10-15",
+    "prediction_ledger_unmodified": true,
+    "prospective_pipeline_status": "READY_FOR_OBSERVATION"
+  },
+  "final_reconciliation_verdict": "RECONCILED \u2014 PROSPECTIVE OBSERVATION MAY CONTINUE"
+}

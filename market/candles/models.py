@@ -9,7 +9,7 @@ Reference:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import isfinite
 
 
@@ -75,3 +75,8 @@ class Candle:
             raise ValueError(
                 "volume must be finite and non-negative"
             )
+
+    @property
+    def end_timestamp(self) -> datetime:
+        """Return the exclusive end timestamp for this candle bucket."""
+        return self.timestamp + timedelta(minutes=self.timeframe_minutes)

@@ -23,8 +23,15 @@ import os
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import pandas as pd
+
+from core.environment import load_environment
 
 from execution.readiness import LiveReadinessGate, LiveReadinessInput
 from execution.safety import IndependentSafetyGate, SafetyState
@@ -622,6 +629,7 @@ def dispatch(config: RuntimeConfig) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and execute one runtime mode."""
+    load_environment()
     args = build_parser().parse_args(argv)
     return dispatch(_config_from_args(args))
 

@@ -1,0 +1,355 @@
+{
+  "RULE_2_DAY_RETURN": {
+    "full_trade_count": 34,
+    "window_trade_count": 34,
+    "full_net_pnl": 1040.2479975084098,
+    "window_net_pnl": 1234.1651579355191,
+    "delta": 193.91716042710937,
+    "common_trade_count": 20,
+    "only_in_full": [
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-01T08:05:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.9334103700000598
+      },
+      {
+        "symbol": "HDFCBANK",
+        "entry_time": "2026-09-09T09:35:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.498265768730372
+      },
+      {
+        "symbol": "HDFCBANK",
+        "entry_time": "2026-09-15T08:45:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": -2.752669107282677
+      },
+      {
+        "symbol": "ITC",
+        "entry_time": "2026-09-15T05:20:00+00:00",
+        "direction": "SHORT",
+        "quantity": 2.0,
+        "net_pnl": -1.0308700300000482
+      },
+      {
+        "symbol": "ITC",
+        "entry_time": "2026-09-15T08:55:00+00:00",
+        "direction": "SHORT",
+        "quantity": 2.0,
+        "net_pnl": 2.875080360000095
+      },
+      {
+        "symbol": "SBIN",
+        "entry_time": "2026-09-01T07:40:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 6.3525407799999245
+      }
+    ],
+    "only_in_windows": [
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-01T08:10:00+00:00",
+        "direction": "SHORT",
+        "quantity": 147.0,
+        "net_pnl": 181.2187041000207
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-09-01T08:20:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": -1.3989199399999066
+      },
+      {
+        "window": "W2_LATE_AUG",
+        "symbol": "ITC",
+        "entry_time": "2026-08-25T09:15:00+00:00",
+        "direction": "LONG",
+        "quantity": 2.0,
+        "net_pnl": 1.9419702699999624
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "ITC",
+        "entry_time": "2026-09-15T08:45:00+00:00",
+        "direction": "SHORT",
+        "quantity": 2.0,
+        "net_pnl": -0.426949969999998
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "SBIN",
+        "entry_time": "2026-09-01T07:45:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.837375843208694
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "SBIN",
+        "entry_time": "2026-09-09T09:30:00+00:00",
+        "direction": "SHORT",
+        "quantity": 3.0,
+        "net_pnl": 0.894330510000283
+      }
+    ],
+    "common_trade_differences_count": 11,
+    "common_trade_differences": [
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-08-17T07:30:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": 166.48636311999203,
+        "full_quantity": 154.0,
+        "window_net_pnl": 165.40528283999214,
+        "window_quantity": 153.0,
+        "delta": -1.0810802799998953
+      },
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-02T04:50:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": -1916.3003132378565,
+        "full_quantity": 297.0,
+        "window_net_pnl": -1909.848123630995,
+        "window_quantity": 296.0,
+        "delta": 6.452189606861566
+      },
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-15T08:40:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": 181.10155437003218,
+        "full_quantity": 153.0,
+        "window_net_pnl": 179.9178840800319,
+        "window_quantity": 152.0,
+        "delta": -1.183670290000265
+      },
+      {
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-08-25T09:10:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": -103.91551743996692,
+        "full_quantity": 266.0,
+        "window_net_pnl": -103.13419775996721,
+        "window_quantity": 264.0,
+        "delta": 0.7813196799997115
+      },
+      {
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-08-26T03:50:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": -1821.693224214836,
+        "full_quantity": 262.0,
+        "window_net_pnl": -1807.787169068158,
+        "window_quantity": 260.0,
+        "delta": 13.906055146678
+      },
+      {
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-08-28T06:25:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": -420.85822944001325,
+        "full_quantity": 264.0,
+        "window_net_pnl": -419.26406948001323,
+        "window_quantity": 263.0,
+        "delta": 1.5941599600000131
+      },
+      {
+        "symbol": "INFY",
+        "entry_time": "2026-08-17T05:10:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": 1151.6876977899728,
+        "full_quantity": 329.0,
+        "window_net_pnl": 1144.6865567699733,
+        "window_quantity": 327.0,
+        "delta": -7.0011410199995225
+      },
+      {
+        "symbol": "INFY",
+        "entry_time": "2026-09-01T09:10:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": -1795.2327233063988,
+        "full_quantity": 331.0,
+        "window_net_pnl": -1778.9617318564922,
+        "window_quantity": 328.0,
+        "delta": 16.27099144990666
+      },
+      {
+        "symbol": "ITC",
+        "entry_time": "2026-08-26T03:50:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": 0.7972392397917332,
+        "full_quantity": 1.0,
+        "window_net_pnl": -0.49060068775499993,
+        "window_quantity": 2.0,
+        "delta": -1.2878399275467332
+      },
+      {
+        "symbol": "LT",
+        "entry_time": "2026-09-09T09:30:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": 335.98134000000726,
+        "full_quantity": 48.0,
+        "window_net_pnl": 328.98172875000716,
+        "window_quantity": 47.0,
+        "delta": -6.9996112500001
+      },
+      {
+        "symbol": "SBIN",
+        "entry_time": "2026-09-15T04:55:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": -295.1713770799999,
+        "full_quantity": 382.0,
+        "window_net_pnl": -294.3986771399999,
+        "window_quantity": 381.0,
+        "delta": 0.7726999399999954
+      }
+    ],
+    "causal_explanation": "Differences arise strictly from portfolio state carryover across chronological boundaries. In continuous full replay, open positions carried over from prior sessions consume capital under the 75% gross exposure cap, severely constraining new signal sizing (e.g. 2026-09-01 AXISBANK allocated 1 share, +\u20b91.93 net). In independent window replays, each window starts cold with 100% free cash capacity, allowing full sizing (e.g. AXISBANK allocated 147 shares, +\u20b9181.22 net). No trade identity defects exist; all signals, prices, and arithmetic are 100% reproducible."
+  },
+  "RULE_4_MACRO_TREND_SHORTS_ONLY": {
+    "full_trade_count": 27,
+    "window_trade_count": 28,
+    "full_net_pnl": 4300.948022407216,
+    "window_net_pnl": 4474.498618379711,
+    "delta": 173.5505959724951,
+    "common_trade_count": 17,
+    "only_in_full": [
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-01T08:05:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.9334103700000598
+      },
+      {
+        "symbol": "SBIN",
+        "entry_time": "2026-09-01T07:40:00+00:00",
+        "direction": "SHORT",
+        "quantity": 2.0,
+        "net_pnl": 12.705081559999849
+      },
+      {
+        "symbol": "SBIN",
+        "entry_time": "2026-09-09T09:30:00+00:00",
+        "direction": "SHORT",
+        "quantity": 3.0,
+        "net_pnl": 0.894330510000283
+      }
+    ],
+    "only_in_windows": [
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-01T08:10:00+00:00",
+        "direction": "SHORT",
+        "quantity": 147.0,
+        "net_pnl": 181.2187041000207
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "HDFCBANK",
+        "entry_time": "2026-09-09T09:35:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.498265768730372
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-09-01T08:20:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": -1.3989199399999066
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "ITC",
+        "entry_time": "2026-09-15T05:20:00+00:00",
+        "direction": "SHORT",
+        "quantity": 2.0,
+        "net_pnl": -1.0308700300000482
+      },
+      {
+        "window": "W3_SEP_OOS",
+        "symbol": "SBIN",
+        "entry_time": "2026-09-01T07:45:00+00:00",
+        "direction": "SHORT",
+        "quantity": 1.0,
+        "net_pnl": 1.837375843208694
+      }
+    ],
+    "common_trade_differences_count": 6,
+    "common_trade_differences": [
+      {
+        "symbol": "AXISBANK",
+        "entry_time": "2026-09-15T08:40:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": 182.28522466003238,
+        "full_quantity": 154.0,
+        "window_net_pnl": 181.10155437003218,
+        "window_quantity": 153.0,
+        "delta": -1.183670290000208
+      },
+      {
+        "symbol": "ICICIBANK",
+        "entry_time": "2026-08-28T06:25:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": -422.4523894000133,
+        "full_quantity": 265.0,
+        "window_net_pnl": -419.26406948001323,
+        "window_quantity": 263.0,
+        "delta": 3.188319920000083
+      },
+      {
+        "symbol": "INFY",
+        "entry_time": "2026-08-17T05:10:00+00:00",
+        "window": "W2_LATE_AUG",
+        "full_net_pnl": 1151.6876977899728,
+        "full_quantity": 329.0,
+        "window_net_pnl": 1144.6865567699733,
+        "window_quantity": 327.0,
+        "delta": -7.0011410199995225
+      },
+      {
+        "symbol": "INFY",
+        "entry_time": "2026-09-01T09:10:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": -1795.2327233063988,
+        "full_quantity": 331.0,
+        "window_net_pnl": -1778.9617318564922,
+        "window_quantity": 328.0,
+        "delta": 16.27099144990666
+      },
+      {
+        "symbol": "ITC",
+        "entry_time": "2026-09-15T08:55:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": 2.875080360000095,
+        "full_quantity": 2.0,
+        "window_net_pnl": 1.4375401800000476,
+        "window_quantity": 1.0,
+        "delta": -1.4375401800000476
+      },
+      {
+        "symbol": "SBIN",
+        "entry_time": "2026-09-15T04:55:00+00:00",
+        "window": "W3_SEP_OOS",
+        "full_net_pnl": -297.4894768999999,
+        "full_quantity": 385.0,
+        "window_net_pnl": -295.1713770799999,
+        "window_quantity": 382.0,
+        "delta": 2.3180998199999863
+      }
+    ],
+    "causal_explanation": "Differences arise strictly from portfolio state carryover across chronological boundaries. In continuous full replay, open positions carried over from prior sessions consume capital under the 75% gross exposure cap, severely constraining new signal sizing (e.g. 2026-09-01 AXISBANK allocated 1 share, +\u20b91.93 net). In independent window replays, each window starts cold with 100% free cash capacity, allowing full sizing (e.g. AXISBANK allocated 147 shares, +\u20b9181.22 net). No trade identity defects exist; all signals, prices, and arithmetic are 100% reproducible."
+  }
+}

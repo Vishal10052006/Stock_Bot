@@ -1,0 +1,7 @@
+metric_scope,turnover_inr,published_rate_description,published_rate_multiplier,exact_charge_inr,rounded_paisa_inr,phase5_2_30_reported_inr,discrepancy_explanation
+PER_LEG_BUY_SBIN,4999337.7,Rs 0.01 per crore (1 paisa / Cr) per side,1e-09,0.0049993377,0.005,0.005,Exact 0.004999 INR rounded half-up to half-paisa (0.005 INR).
+PER_LEG_BUY_AXIS,4999470.3,Rs 0.01 per crore (1 paisa / Cr) per side,1e-09,0.0049994703,0.005,0.005,Exact 0.004999 INR rounded half-up to half-paisa (0.005 INR).
+PER_LEG_SELL_SBIN,5440772.4,Rs 0.01 per crore (1 paisa / Cr) per side,1e-09,0.005440772400000001,0.0054,0.0054,Exact 0.005441 INR rounded to 4 decimals (0.0054 INR).
+PER_LEG_SELL_AXIS,5424447.600000001,Rs 0.01 per crore (1 paisa / Cr) per side,1e-09,0.005424447600000001,0.0054,0.0054,Exact 0.005424 INR rounded to 4 decimals (0.0054 INR).
+SUM_OF_4_LEGS,20864028.0,Rs 0.01 per crore per side,1e-09,0.0208,0.02,0.02,"Leg-level sum is 0.0208 INR, which rounds to exactly Rs 0.02."
+CONTINUOUS_AGGREGATE_TURNOVER,20864028.0,"Rs 0.01 per crore on Rs 20,864,028 total turnover",1e-09,0.020864028,0.02,2.08,ERROR IN PHASE 5.2.30 TEXT TABLE: Reported Rs 2.08 due to 100x decimal scaling error (dividing by 10^7 without multiplying by 0.01). Authentic IPFT charge is Rs 0.02.

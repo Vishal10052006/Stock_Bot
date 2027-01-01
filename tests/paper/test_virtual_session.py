@@ -333,9 +333,21 @@ def test_finalize_replaces_pre_close_mark_with_final_closed_account(tmp_path):
     assert '"open_positions": 0' in summary
 
 
-def test_run_stops_live_feed_at_session_close_and_finalizes(tmp_path):
+def test_run_stops_live_feed_at_session_close_and_finalizes(tmp_path, monkeypatch):
     """The session watchdog must stop a blocked live feed at session close."""
+    from datetime import datetime
     from threading import Event
+    from zoneinfo import ZoneInfo
+
+    # Pin datetime.now to noon so session_close="00:01" is always in the past
+    fixed_now = datetime(2026, 1, 15, 12, 0, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+
+    class MockDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz is not None else fixed_now.replace(tzinfo=None)
+
+    monkeypatch.setattr("paper.virtual_session.datetime", MockDatetime)
 
     class BlockingMarketData:
         def __init__(self):

@@ -25,6 +25,8 @@ from .read_models import (
     build_risk_panel,
     build_screen_panel,
     build_stock_scanner,
+    compute_scanner_summary,
+    compute_scanner_operational_status,
     build_timeline,
     start_replay,
 )
@@ -38,5 +40,5 @@ __all__ = [
     "ModelTelemetryState", "RiskPanelState", "PaperAccountState", "ReplayState", "StockScannerPanelState",
     "build_market_dashboard", "build_prediction_panel", "build_explanation",
     "build_research_panel", "build_screen_panel", "build_timeline",
-    "build_model_telemetry", "build_risk_panel", "build_stock_scanner", "build_paper_account", "start_replay",
+    "build_model_telemetry", "build_risk_panel", "build_stock_scanner", "compute_scanner_summary", "compute_scanner_operational_status", "build_paper_account", "start_replay",
 ]

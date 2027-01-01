@@ -1,0 +1,27 @@
+{
+  "audit_timestamp_utc": "2026-11-15T06:06:44Z",
+  "status": "VALID",
+  "all_models_verified": true,
+  "verified_candidates": [
+    "Candidate_1_Ridge_5d",
+    "Candidate_2_Logistic_5d",
+    "Candidate_3_HistGBM_5d",
+    "Candidate_4_Family_E_Rel_Strength",
+    "Candidate_5_Downside_Risk_Logistic"
+  ],
+  "candidate_hashes": {
+    "Candidate_1_Ridge_5d": "dfeb3c90bf1e84ef8a06b3a10ef8db19b84774166d3176c9f3d656b104317538",
+    "Candidate_2_Logistic_5d": "bed57843a7178de9251e9946aef5d55b7f294f04e660ee011897ef66281f33d3",
+    "Candidate_3_HistGBM_5d": "2206017170bf43e0c844d047d8a91130682cc2cfc7d002646c81b18f96bebe76",
+    "Candidate_4_Family_E_Rel_Strength": "5a35b7d5b9c1608bacd8613e1eab4bb7215369ce593852127229887a300b9bd3",
+    "Candidate_5_Downside_Risk_Logistic": "7c94ef47c948050fa45650ca47d7e7ce9ccb340f35cb0f46d522ce7bcf1bbfac"
+  },
+  "pilot_dataset_verified": true,
+  "pilot_dataset_hash": "dbadfe99769557e7d600dbcc532fdf5b0ad5bd217d7d0acab128d317b899df1a",
+  "historical_cutoff": "2026-10-15",
+  "governance": {
+    "live_broker_enabled": false,
+    "execution_authority": "OBSERVATION_ONLY",
+    "real_capital": "INR 0.00"
+  }
+}

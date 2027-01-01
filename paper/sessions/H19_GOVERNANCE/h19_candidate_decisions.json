@@ -1,0 +1,31 @@
+{
+  "decision_timestamp": "2026-10-24T12:38:41.010544+05:30",
+  "governance_status": "GOVERNANCE_APPROVED_CANDIDATES_REJECTED",
+  "decisions": {
+    "RULE_2_DAY_RETURN": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "rationale": "Severe economic degradation across non-bearish regimes (-\u20b9164,343.67 net in P1+P2) due to intraday noise churn and transaction friction.",
+      "research_status": "CLOSED_WITHOUT_PROMOTION"
+    },
+    "RULE_4_MACRO_SHORTS_ONLY": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "rationale": "Severe regime-specific directional over-fitting (-\u20b986,142.85 net in P1+P2), missing bull market alpha and bleeding capital in sideways regimes.",
+      "research_status": "CLOSED_WITHOUT_PROMOTION"
+    },
+    "RESIZED_CONTROL": {
+      "decision": "REJECTED_FOR_PRODUCTION",
+      "rationale": "Gross alpha (+\u20b910,459.30) is completely destroyed by 14.0 bps transaction friction (-\u20b9150,281.76 net loss, breakeven friction is an unachievable 0.91 bps RT).",
+      "research_status": "CLOSED_WITHOUT_PROMOTION"
+    },
+    "FROZEN_BASELINE": {
+      "decision": "PRESERVE_FROZEN",
+      "rationale": "Baseline RiskConfig(allow_resize=False) successfully preserves capital and limits drawdown to 1.55%. Preserved frozen as production standard.",
+      "production_status": "FROZEN_BASELINE"
+    },
+    "PARTITION_4_HOLDOUT": {
+      "status": "SEALED_PRISTINE",
+      "rationale": "Partition 4 (2026-09-16 to 2026-10-23) remained strictly uninspected and protected by HoldoutGuard.",
+      "leakage_detected": false
+    }
+  }
+}

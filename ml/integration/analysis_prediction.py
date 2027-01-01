@@ -31,6 +31,8 @@ class PredictionContext:
     analysis_version: str
     target_version: str | None = None
     calibration_version: str | None = None
+    expected_return: float | None = None
+    uncertainty: float | None = None
 
     def __post_init__(self) -> None:
         if pd.Timestamp(self.timestamp).tzinfo is None:
@@ -61,10 +63,18 @@ def predict_from_analysis(
     target_version: str | None = None,
     calibration_version: str | None = None,
     monitoring: Any | None = None,
+    available_history_bars: int | None = None,
 ) -> PredictionContext:
     """Generate Phase 9 probabilities from one validated AnalysisContext."""
     if not isinstance(context, AnalysisContext):
         raise TypeError("context must be an AnalysisContext")
+
+    if available_history_bars is not None:
+        from market.data.model_requirements import MODEL_DATA_REGISTRY, ModelReadinessStatus
+        readiness = MODEL_DATA_REGISTRY.validate_readiness("prediction_engine", available_bars=available_history_bars)
+        if readiness.status == ModelReadinessStatus.INSUFFICIENT_HISTORY:
+            raise ValueError(f"INSUFFICIENT_HISTORY: {readiness.message}")
+
     if not isinstance(model, LogisticOutcomeModel):
         raise TypeError("model must be a LogisticOutcomeModel")
     if not model.is_fitted:

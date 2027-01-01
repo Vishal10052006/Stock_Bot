@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from backtesting.engine import HistoricalBacktestEngine
+from backtesting.engine import BacktestConfig, FillTimingMode, HistoricalBacktestEngine
 from backtesting.reports import build_report
 
 
@@ -31,7 +31,13 @@ def _row(timestamp: str, close: float) -> dict:
 
 
 def test_report_is_json_safe() -> None:
-    result = HistoricalBacktestEngine().run(
+    result = HistoricalBacktestEngine(
+        config=BacktestConfig(
+            fill_timing_mode=FillTimingMode.SAME_BAR_CLOSE,
+            cost_mode="legacy_bps",
+            slippage_mode="legacy_fixed",
+        )
+    ).run(
         pd.DataFrame(
             [
                 _row("2026-01-01 09:15:00+05:30", 100.0),

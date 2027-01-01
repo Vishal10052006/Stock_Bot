@@ -1,0 +1,123 @@
+{
+  "alert_summary": {
+    "by_code": {},
+    "by_severity": {},
+    "total": 0
+  },
+  "alerts": [],
+  "authority": "OBSERVATION_ONLY",
+  "events": [],
+  "execution": {
+    "automated_execution": false,
+    "broker_orders": 0,
+    "mode": "REAL_MONEY_MANUAL_REVIEW"
+  },
+  "fingerprint": "c6209d90b9d5d5bae7e3320770c41fa1e2d2bafaddd1ef34d6426414635dc78b",
+  "health": [
+    {
+      "component": "DATA",
+      "message": "Observed from canonical real-market candle.",
+      "status": "WAITING_FOR_MARKET"
+    },
+    {
+      "component": "FEATURES",
+      "message": "Decision-time feature path observed.",
+      "status": "WAITING_FOR_MARKET"
+    },
+    {
+      "component": "CAUSALITY",
+      "message": "Canonical causal boundary enforced.",
+      "status": "ENFORCED"
+    },
+    {
+      "component": "RISK",
+      "message": "Risk result observed; no dashboard authority.",
+      "status": "WAITING_FOR_MARKET"
+    },
+    {
+      "component": "EXECUTION",
+      "message": "Manual BUY/SELL only; broker automation remains disabled.",
+      "status": "LOCKED"
+    },
+    {
+      "component": "MODEL",
+      "message": "Prediction output observed.",
+      "status": "WAITING_FOR_MARKET"
+    }
+  ],
+  "market": {
+    "benchmark_symbol": "NIFTY 50",
+    "decision_time": null,
+    "price": null,
+    "status": "WAITING_FOR_MARKET",
+    "symbol": "RELIANCE"
+  },
+  "metrics": {
+    "execution.fill_count": 0,
+    "model.prediction_count": 0,
+    "strategy.signal_count": 0
+  },
+  "mode": "live_market_manual_review",
+  "performance": {
+    "equity": 100000.0,
+    "initial_equity": 100000.0,
+    "status": "PAPER_ACCOUNT_CONFIGURED",
+    "total_return": 0.0
+  },
+  "pipeline": {
+    "analysis": {
+      "authority": "OBSERVATION",
+      "status": "WAITING"
+    },
+    "execution": {
+      "authority": "HUMAN_REVIEW",
+      "status": "MANUAL_REAL_MONEY"
+    },
+    "market": {
+      "authority": "OBSERVATION",
+      "status": "WAITING"
+    },
+    "prediction": {
+      "authority": "OBSERVATION",
+      "status": "WAITING"
+    },
+    "research": {
+      "authority": "OBSERVATION",
+      "status": "WAITING"
+    },
+    "risk": {
+      "authority": "GATE",
+      "status": "WAITING"
+    },
+    "strategy": {
+      "authority": "OBSERVATION",
+      "status": "WAITING"
+    }
+  },
+  "prediction": {
+    "status": "WAITING"
+  },
+  "risk": {
+    "status": "STANDBY"
+  },
+  "session": {
+    "benchmark_symbol": "NIFTY 50",
+    "calibration_version": "isotonic-v1",
+    "data_version": "upstox-live-v1",
+    "feature_version": "v1.0",
+    "model_version": "phase9-logistic-v1",
+    "symbol": "RELIANCE"
+  },
+  "strategy": {
+    "status": "WAITING"
+  },
+  "timestamp": null,
+  "views": {
+    "scanner": {
+      "authority": "OBSERVATION_ONLY",
+      "rows": [],
+      "status": "NO_DATA",
+      "timestamp": null
+    }
+  }
+}

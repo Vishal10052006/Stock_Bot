@@ -10,14 +10,22 @@ from .error_analysis import (
     TradeErrorAnalyzer,
     TradeFinding,
 )
+from .outcome_diagnostics import (
+    DiagnosticClassification,
+    TradeDiagnosisResult,
+    TradeLossDiagnoser,
+)
 
 __all__ = [
+    "DiagnosticClassification",
     "ErrorAnalysisConfig",
     "ErrorAnalysisReport",
     "FindingType",
     "PatternFinding",
     "PatternType",
     "SymbolAnalysis",
+    "TradeDiagnosisResult",
     "TradeErrorAnalyzer",
     "TradeFinding",
+    "TradeLossDiagnoser",
 ]

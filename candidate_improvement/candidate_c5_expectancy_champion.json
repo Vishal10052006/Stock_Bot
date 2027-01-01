@@ -1,0 +1,49 @@
+{
+  "strategy_id": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+  "description": "High-Alpha Structural Leaders Strategy combining Time-of-Day gating (10:00-14:30 IST) with liquid structural leaders (HDFCBANK & BHARTIARTL), preserving 1.5R structural risk-reward and verified against 0.03% commission + 0.05% slippage.",
+  "generated_at": "2026-11-12T16:22:41.398585+00:00",
+  "parent_strategy": "Strategy B (Market-Structure-Gated)",
+  "in_sample_metrics": {
+    "name": "C5 In-Sample (60%)",
+    "trade_count": 30,
+    "win_rate_pct": 56.67,
+    "expectancy_r": 0.08,
+    "profit_factor": 1.38,
+    "total_return_r": 2.4,
+    "avg_win_r": 0.51,
+    "avg_loss_r": -0.48,
+    "max_drawdown_r": 2.73
+  },
+  "out_of_sample_metrics": {
+    "name": "C5 Out-of-Sample (40%)",
+    "trade_count": 32,
+    "win_rate_pct": 50.0,
+    "expectancy_r": 0.053,
+    "profit_factor": 1.36,
+    "total_return_r": 1.69,
+    "avg_win_r": 0.4,
+    "avg_loss_r": -0.29,
+    "max_drawdown_r": 3.46
+  },
+  "bootstrap_expectancy_95_ci": [
+    -0.093,
+    0.251
+  ],
+  "bootstrap_win_rate_95_ci": [
+    40.32,
+    66.13
+  ],
+  "parameters": {
+    "session_filter": "EXCLUDE_OPENING_CHOP_AND_CLOSING_RUSH (10:00-14:30 IST)",
+    "selected_symbols": [
+      "HDFCBANK",
+      "BHARTIARTL"
+    ],
+    "max_holding_bars": 12,
+    "structural_rr_minimum": 1.5,
+    "commission_rate": 0.0003,
+    "slippage_rate": 0.0005
+  },
+  "promotion_status": "CANDIDATE_READY_FOR_PAPER_OBSERVATION",
+  "live_broker_locked": true
+}

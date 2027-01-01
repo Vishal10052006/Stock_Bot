@@ -1,0 +1,41 @@
+block_id,signal_date,entry_timestamp,exit_timestamp,holding_sessions_list,session_count,block_status,candidate_1_return_pct,benchmark_nifty_return_pct,lineage_verification_notes
+BLOCK_01,2026-10-20,2026-10-21 09:15:00,2026-10-27 15:30:00,2026-10-21; 2026-10-22; 2026-10-23; 2026-10-26; 2026-10-27,5,SETTLED,+1.2155%,-0.4500%,Authoritative Block 1 settled in Phase 5.2.21; immutable raw data verified.
+BLOCK_02,2026-10-27,2026-10-28 09:15:00,2026-11-03 15:30:00,2026-10-28; 2026-10-29; 2026-10-30; 2026-11-02; 2026-11-03,5,SETTLED,+4.3394%,+1.1200%,Authoritative Block 2 settled in Phase 5.2.21; immutable raw data verified.
+BLOCK_03,2026-11-03,2026-11-04 09:15:00,2026-11-11 15:30:00,2026-11-04; 2026-11-05; 2026-11-06; 2026-11-09; 2026-11-11,5,SETTLED,+8.3269%,+2.0400%,"CORRECTED LINEAGE: Historical window was strictly Nov 04-11, 2026 (Nov 08 Muhurat excluded; Nov 10 Gurunanak Jayanti holiday). Narrative text in Phase 5.2.32 inadvertently cited 'Nov 09-Nov 17' due to date conflation with simulation runtime. Re-certified as Nov 04-11."
+BLOCK_04,2026-11-11,2026-11-12 09:15:00,2026-11-18 15:30:00,2026-11-12; 2026-11-13; 2026-11-16; 2026-11-17; 2026-11-18,5,IN_PROGRESS,PENDING_MATURITY,PENDING_MATURITY,"ACTIVE EVALUATION: As of Nov 17, 2026, Session 4 is in progress; Session 5 (Nov 18) pending. Premature settlement is strictly blocked. Data chunk_18 will be ingested only post-close on Nov 18."
+BLOCK_05,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_06,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_07,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_08,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_09,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_10,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_11,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_12,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_13,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_14,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_15,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_16,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_17,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_18,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_19,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_20,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_21,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_22,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_23,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_24,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_25,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_26,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_27,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_28,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_29,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_30,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_31,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_32,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_33,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_34,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_35,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_36,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_37,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_38,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_39,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.
+BLOCK_40,FUTURE,FUTURE,FUTURE,FUTURE_UNELAPSED,5,AWAITING_FUTURE_SESSIONS,UNELAPSED,UNELAPSED,Mandatory 40-block prospective evaluation protocol. Unelapsed future window.

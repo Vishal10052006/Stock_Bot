@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "phase": "5.2.3",
+    "task": "Random Benchmark Statistical Qualification",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15",
+    "simulation_count": 1000,
+    "protocol_mode": "STRICT_35PCT_SECTOR_CAP"
+  },
+  "distribution_statistics": {
+    "mean_net_expectancy_bps": 32.57,
+    "median_net_expectancy_bps": 32.5,
+    "std_net_expectancy_bps": 21.16,
+    "empirical_95pct_interval_bps": [
+      -7.16,
+      73.5
+    ],
+    "min_net_expectancy_bps": -31.85,
+    "max_net_expectancy_bps": 98.42,
+    "trade_count_mean": 209.9,
+    "trade_count_min": 201,
+    "trade_count_max": 221
+  },
+  "candidate1_ridge_comparison": {
+    "ridge_net_expectancy_bps": 74.24,
+    "ridge_percentile_in_random_distribution": 97.6,
+    "empirical_p_value_p_random_gte_ridge": 0.024,
+    "descriptive_difference_vs_seed_42_bps": 81.65,
+    "descriptive_difference_vs_distribution_mean_bps": 41.67,
+    "seed_42_percentile_in_distribution": 2.4,
+    "seed_42_net_expectancy_bps": -7.41,
+    "seed_42_diagnostic": "Seed 42 was an extreme lower-tail outlier (2.4th percentile), inflating the apparent Ridge advantage from +41.67 bps (vs empirical mean) to +81.65 bps (vs seed 42)."
+  },
+  "inferential_qualification": {
+    "is_statistically_established_alpha": false,
+    "justification": "While Ridge exceeds 97.6% of random simulations (p = 0.024), this reflects an unadjusted empirical comparison on consumed development history (2019-2025). When adjusted for candidate screening, data reuse, and multiple testing across feature families, this descriptive expectancy difference cannot be certified as statistically significant forward alpha. Prospective observation on untouched data remains mandatory.",
+    "appropriate_statistical_label": "Descriptive Expectancy Difference over Random Entry"
+  }
+}

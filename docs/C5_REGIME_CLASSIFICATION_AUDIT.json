@@ -1,0 +1,1437 @@
+{
+  "metadata": {
+    "title": "Point-in-Time NIFTY 50 Regime Classification Audit",
+    "classifier_version": "v1.0.0",
+    "classifier_config_fingerprint": "49f1ffad0ac314f0b55172b3108b7883d80854c8762fd7ddc6273ef36f659d22",
+    "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+    "nifty_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+    "total_orders_audited": 62,
+    "generated_at": "2026-11-12T17:24:23.837711+00:00"
+  },
+  "audit_records": [
+    {
+      "order_id": "ORD-C5-FWD-0001",
+      "session_date": "2026-08-04",
+      "ist_time": "10:20",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "VOLATILE_CHOP",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6978393087731131,
+      "pit_features": {
+        "session_return_pct": -0.4456786175462262,
+        "session_range_pct": 0.4636919676650363,
+        "ma_spread_pct": 0.0017996020249386848,
+        "rolling_vol_pct": 0.067382426366632,
+        "range_position": 0.0388476647752127,
+        "session_candles_count": 14.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.45%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0002",
+      "session_date": "2026-08-04",
+      "ist_time": "10:25",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "VOLATILE_CHOP",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6998632806965746,
+      "pit_features": {
+        "session_return_pct": -0.4497265613931492,
+        "session_range_pct": 0.4679423087043025,
+        "ma_spread_pct": -0.0037337876869811388,
+        "rolling_vol_pct": 0.06296798158775394,
+        "range_position": 0.03892733564013767,
+        "session_candles_count": 15.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.45%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0003",
+      "session_date": "2026-08-04",
+      "ist_time": "10:30",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "VOLATILE_CHOP",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7199006027388388,
+      "pit_features": {
+        "session_return_pct": -0.48980120547767764,
+        "session_range_pct": 0.4978970931715235,
+        "ma_spread_pct": -0.011728454983714469,
+        "rolling_vol_pct": 0.06195250132207752,
+        "range_position": 0.016260162601626018,
+        "session_candles_count": 16.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.49%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0004",
+      "session_date": "2026-08-06",
+      "ist_time": "11:45",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7534596810194465,
+      "pit_features": {
+        "session_return_pct": -0.021711781177706037,
+        "session_range_pct": 0.2958483827766642,
+        "ma_spread_pct": 0.012902626692082492,
+        "rolling_vol_pct": 0.060148631136980456,
+        "range_position": 0.43209876543211173,
+        "session_candles_count": 31.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.30%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.02%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0005",
+      "session_date": "2026-08-07",
+      "ist_time": "11:30",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6563279799284648,
+      "pit_features": {
+        "session_return_pct": 0.1617839430455199,
+        "session_range_pct": 0.4124064240858422,
+        "ma_spread_pct": -0.017747366516860718,
+        "rolling_vol_pct": 0.05651427203858359,
+        "range_position": 0.4881422924900935,
+        "session_candles_count": 28.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.41%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.16%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0006",
+      "session_date": "2026-08-07",
+      "ist_time": "13:20",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6563279799284648,
+      "pit_features": {
+        "session_return_pct": 0.1055467033974539,
+        "session_range_pct": 0.4124064240858422,
+        "ma_spread_pct": -0.01029687680762272,
+        "rolling_vol_pct": 0.05596290641708787,
+        "range_position": 0.3517786561264653,
+        "session_candles_count": 50.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.41%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.11%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0007",
+      "session_date": "2026-08-07",
+      "ist_time": "13:25",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6563279799284648,
+      "pit_features": {
+        "session_return_pct": 0.11023314003479892,
+        "session_range_pct": 0.4124064240858422,
+        "ma_spread_pct": -0.004876852869317013,
+        "rolling_vol_pct": 0.05185061511720888,
+        "range_position": 0.363142292490116,
+        "session_candles_count": 51.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.41%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.11%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0008",
+      "session_date": "2026-08-10",
+      "ist_time": "10:20",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6275955589456659,
+      "pit_features": {
+        "session_return_pct": 0.045969997457408686,
+        "session_range_pct": 0.44688532926520086,
+        "ma_spread_pct": -0.005890162637391787,
+        "rolling_vol_pct": 0.0890418574009732,
+        "range_position": 0.7414656349567511,
+        "session_candles_count": 14.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.45%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.05%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0009",
+      "session_date": "2026-08-14",
+      "ist_time": "14:05",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6292024294766232,
+      "pit_features": {
+        "session_return_pct": 0.11513880280273406,
+        "session_range_pct": 0.4449570846280522,
+        "ma_spread_pct": 0.060609091672770274,
+        "rolling_vol_pct": 0.05446296904846438,
+        "range_position": 0.8593173431734337,
+        "session_candles_count": 59.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.44%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.12%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0010",
+      "session_date": "2026-08-14",
+      "ist_time": "10:30",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7667122296153668,
+      "pit_features": {
+        "session_return_pct": -0.21611614857626643,
+        "session_range_pct": 0.2799453244615598,
+        "ma_spread_pct": -0.001012780079110919,
+        "rolling_vol_pct": 0.06661578873790729,
+        "range_position": 0.18255131964810256,
+        "session_candles_count": 16.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.28%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.22%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0011",
+      "session_date": "2026-08-14",
+      "ist_time": "10:35",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7667122296153668,
+      "pit_features": {
+        "session_return_pct": -0.1648065216588257,
+        "session_range_pct": 0.2799453244615598,
+        "ma_spread_pct": -0.003997433585023381,
+        "rolling_vol_pct": 0.06523228881597322,
+        "range_position": 0.3658357771261065,
+        "session_candles_count": 17.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.28%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.16%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0012",
+      "session_date": "2026-08-14",
+      "ist_time": "10:40",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7667122296153668,
+      "pit_features": {
+        "session_return_pct": -0.15269744970630666,
+        "session_range_pct": 0.2799453244615598,
+        "ma_spread_pct": -0.005220016330475094,
+        "rolling_vol_pct": 0.0640188383632407,
+        "range_position": 0.40909090909092605,
+        "session_candles_count": 18.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.28%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.15%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0013",
+      "session_date": "2026-08-14",
+      "ist_time": "10:45",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7667122296153668,
+      "pit_features": {
+        "session_return_pct": -0.11534404131041578,
+        "session_range_pct": 0.2799453244615598,
+        "ma_spread_pct": -0.0023950107263096803,
+        "rolling_vol_pct": 0.06270151723874,
+        "range_position": 0.5425219941348915,
+        "session_candles_count": 19.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.28%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.12%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0014",
+      "session_date": "2026-08-14",
+      "ist_time": "10:50",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7667122296153668,
+      "pit_features": {
+        "session_return_pct": -0.10344020786556354,
+        "session_range_pct": 0.2799453244615598,
+        "ma_spread_pct": 0.0011384915871758584,
+        "rolling_vol_pct": 0.058080431752792205,
+        "range_position": 0.5850439882698099,
+        "session_candles_count": 20.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.28%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.10%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0015",
+      "session_date": "2026-08-17",
+      "ist_time": "12:45",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.5527544370251621,
+      "pit_features": {
+        "session_return_pct": -0.09078417397699251,
+        "session_range_pct": 0.5366946755698054,
+        "ma_spread_pct": 0.06007185570379591,
+        "rolling_vol_pct": 0.05877692780246446,
+        "range_position": 0.7225411404515836,
+        "session_candles_count": 43.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.54%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.09%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0016",
+      "session_date": "2026-08-17",
+      "ist_time": "12:50",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.5527544370251621,
+      "pit_features": {
+        "session_return_pct": -0.06141282357266832,
+        "session_range_pct": 0.5366946755698054,
+        "ma_spread_pct": 0.06963930142231524,
+        "rolling_vol_pct": 0.0571477609337121,
+        "range_position": 0.7772675086107996,
+        "session_candles_count": 44.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.54%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.06%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0017",
+      "session_date": "2026-08-17",
+      "ist_time": "12:55",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.5527544370251621,
+      "pit_features": {
+        "session_return_pct": -0.03881947710780816,
+        "session_range_pct": 0.5366946755698054,
+        "ma_spread_pct": 0.07760371856986377,
+        "rolling_vol_pct": 0.05766734903892041,
+        "range_position": 0.819364714887111,
+        "session_candles_count": 45.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.54%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.04%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0018",
+      "session_date": "2026-08-17",
+      "ist_time": "13:00",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.5527544370251621,
+      "pit_features": {
+        "session_return_pct": 0.00205394058771456,
+        "session_range_pct": 0.5366946755698054,
+        "ma_spread_pct": 0.08617316660105315,
+        "rolling_vol_pct": 0.061081502775433366,
+        "range_position": 0.8955223880597164,
+        "session_candles_count": 46.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.54%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.00%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0019",
+      "session_date": "2026-08-19",
+      "ist_time": "11:55",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6276785510960767,
+      "pit_features": {
+        "session_return_pct": -0.30535710219215345,
+        "session_range_pct": 0.6001560944101934,
+        "ma_spread_pct": -0.0033549654967280017,
+        "rolling_vol_pct": 0.05298412102828542,
+        "range_position": 0.34770610555363113,
+        "session_candles_count": 33.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.31%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0020",
+      "session_date": "2026-08-25",
+      "ist_time": "14:30",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6637470743754958,
+      "pit_features": {
+        "session_return_pct": 0.08645026524513802,
+        "session_range_pct": 0.40350351074940494,
+        "ma_spread_pct": 0.03612878068607389,
+        "rolling_vol_pct": 0.08156569402985181,
+        "range_position": 0.8323936442849957,
+        "session_candles_count": 64.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.40%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.09%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0021",
+      "session_date": "2026-08-26",
+      "ist_time": "11:30",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.703700812794376,
+      "pit_features": {
+        "session_return_pct": -0.1672010664716702,
+        "session_range_pct": 0.35555902464674877,
+        "ma_spread_pct": -0.030647714039715102,
+        "rolling_vol_pct": 0.05580365778574874,
+        "range_position": 0.10629693818602894,
+        "session_candles_count": 28.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.36%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.17%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0022",
+      "session_date": "2026-08-26",
+      "ist_time": "11:35",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.703700812794376,
+      "pit_features": {
+        "session_return_pct": -0.13248733154081738,
+        "session_range_pct": 0.35555902464674877,
+        "ma_spread_pct": -0.02868731490933269,
+        "rolling_vol_pct": 0.05791421724001423,
+        "range_position": 0.20392836510689316,
+        "session_candles_count": 29.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.36%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.13%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0023",
+      "session_date": "2026-08-26",
+      "ist_time": "12:20",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6160606141523932,
+      "pit_features": {
+        "session_return_pct": -0.2119797304653168,
+        "session_range_pct": 0.46072726301712813,
+        "ma_spread_pct": -0.04260440684898509,
+        "rolling_vol_pct": 0.05367033046678005,
+        "range_position": 0.21310744538562892,
+        "session_candles_count": 38.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.21%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0024",
+      "session_date": "2026-08-26",
+      "ist_time": "10:30",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7112323923651742,
+      "pit_features": {
+        "session_return_pct": -0.09818441004110785,
+        "session_range_pct": 0.34652112916179084,
+        "ma_spread_pct": -0.01967180201682226,
+        "rolling_vol_pct": 0.07139135273227144,
+        "range_position": 0.28215767634854394,
+        "session_candles_count": 16.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.35%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.10%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0025",
+      "session_date": "2026-08-27",
+      "ist_time": "11:25",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7500477806702459,
+      "pit_features": {
+        "session_return_pct": -0.550095561340492,
+        "session_range_pct": 0.6602794345404788,
+        "ma_spread_pct": -0.07154144086099415,
+        "rolling_vol_pct": 0.051341782483443295,
+        "range_position": 0.043044291952575475,
+        "session_candles_count": 27.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.55%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0026",
+      "session_date": "2026-08-27",
+      "ist_time": "11:35",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7267752990410914,
+      "pit_features": {
+        "session_return_pct": -0.5035505980821827,
+        "session_range_pct": 0.6602794345404788,
+        "ma_spread_pct": -0.05894569652580969,
+        "rolling_vol_pct": 0.051922782839666635,
+        "range_position": 0.1135371179039125,
+        "session_candles_count": 29.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.50%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0027",
+      "session_date": "2026-08-27",
+      "ist_time": "11:40",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7346014433057618,
+      "pit_features": {
+        "session_return_pct": -0.5192028866115237,
+        "session_range_pct": 0.6602794345404788,
+        "ma_spread_pct": -0.055316782667029996,
+        "rolling_vol_pct": 0.050050622469143886,
+        "range_position": 0.08983156581408536,
+        "session_candles_count": 30.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.52%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0028",
+      "session_date": "2026-08-27",
+      "ist_time": "12:00",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7301734932612733,
+      "pit_features": {
+        "session_return_pct": -0.5103469865225468,
+        "session_range_pct": 0.6602794345404788,
+        "ma_spread_pct": -0.038008803790348974,
+        "rolling_vol_pct": 0.047888357610952316,
+        "range_position": 0.10324391765439393,
+        "session_candles_count": 34.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.51%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0029",
+      "session_date": "2026-08-27",
+      "ist_time": "12:05",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7540638283850134,
+      "pit_features": {
+        "session_return_pct": -0.5581276567700267,
+        "session_range_pct": 0.6742841137509504,
+        "ma_spread_pct": -0.03976248908463108,
+        "rolling_vol_pct": 0.0521507970792044,
+        "range_position": 0.05100794135613016,
+        "session_candles_count": 35.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.56%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0030",
+      "session_date": "2026-08-27",
+      "ist_time": "13:10",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6469692226579233,
+      "pit_features": {
+        "session_return_pct": -0.3439384453158467,
+        "session_range_pct": 0.6742841137509504,
+        "ma_spread_pct": 0.029651999241487925,
+        "rolling_vol_pct": 0.05993090885381112,
+        "range_position": 0.3686621869272955,
+        "session_candles_count": 48.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.34%<=-0.25%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0031",
+      "session_date": "2026-08-27",
+      "ist_time": "14:00",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7808374798167859,
+      "pit_features": {
+        "session_return_pct": -0.6116749596335718,
+        "session_range_pct": 0.7008518140178661,
+        "ma_spread_pct": -0.040313464459948226,
+        "rolling_vol_pct": 0.06304935897934094,
+        "range_position": 0.010578900969728222,
+        "session_candles_count": 58.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.61%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0032",
+      "session_date": "2026-08-27",
+      "ist_time": "13:15",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6630334135169853,
+      "pit_features": {
+        "session_return_pct": -0.3760668270339707,
+        "session_range_pct": 0.6742841137509504,
+        "ma_spread_pct": 0.030123831982318265,
+        "rolling_vol_pct": 0.061024151592072924,
+        "range_position": 0.32101405009162515,
+        "session_candles_count": 49.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.38%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0033",
+      "session_date": "2026-08-27",
+      "ist_time": "13:20",
+      "symbol": "BHARTIARTL",
+      "direction": "SHORT",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.649234685471378,
+      "pit_features": {
+        "session_return_pct": -0.34846937094275604,
+        "session_range_pct": 0.6742841137509504,
+        "ma_spread_pct": 0.032793899005634265,
+        "rolling_vol_pct": 0.06291455869580413,
+        "range_position": 0.3619425778863759,
+        "session_candles_count": 50.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.35%<=-0.25%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0034",
+      "session_date": "2026-08-28",
+      "ist_time": "14:05",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6149876049845349,
+      "pit_features": {
+        "session_return_pct": -0.07855703779856686,
+        "session_range_pct": 0.46201487401855823,
+        "ma_spread_pct": -0.0016710072788565541,
+        "rolling_vol_pct": 0.04842950916554631,
+        "range_position": 0.24046657694035653,
+        "session_candles_count": 59.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.08%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0035",
+      "session_date": "2026-08-28",
+      "ist_time": "14:15",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6149876049845349,
+      "pit_features": {
+        "session_return_pct": -0.052854999046537274,
+        "session_range_pct": 0.46201487401855823,
+        "ma_spread_pct": 0.0021810505570014137,
+        "rolling_vol_pct": 0.04943090592169935,
+        "range_position": 0.29609690444145165,
+        "session_candles_count": 61.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.05%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0036",
+      "session_date": "2026-08-28",
+      "ist_time": "14:20",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6149876049845349,
+      "pit_features": {
+        "session_return_pct": -0.02777478381267811,
+        "session_range_pct": 0.46201487401855823,
+        "ma_spread_pct": 0.005759339737619974,
+        "rolling_vol_pct": 0.04867037067490033,
+        "range_position": 0.3503813369224105,
+        "session_candles_count": 62.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.03%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0037",
+      "session_date": "2026-08-28",
+      "ist_time": "13:15",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6149876049845349,
+      "pit_features": {
+        "session_return_pct": -0.06238962632551746,
+        "session_range_pct": 0.46201487401855823,
+        "ma_spread_pct": -0.012992585904927535,
+        "rolling_vol_pct": 0.03898809639985762,
+        "range_position": 0.2754598474652358,
+        "session_candles_count": 49.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.06%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0038",
+      "session_date": "2026-08-28",
+      "ist_time": "13:20",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6149876049845349,
+      "pit_features": {
+        "session_return_pct": -0.058036861698158575,
+        "session_range_pct": 0.46201487401855823,
+        "ma_spread_pct": -0.008937998131989186,
+        "rolling_vol_pct": 0.03803441374455064,
+        "range_position": 0.28488111260654814,
+        "session_candles_count": 50.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.06%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0039",
+      "session_date": "2026-08-31",
+      "ist_time": "14:05",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6529824235877992,
+      "pit_features": {
+        "session_return_pct": -0.35596484717559845,
+        "session_range_pct": 0.5601729860620261,
+        "ma_spread_pct": -0.019784987466211452,
+        "rolling_vol_pct": 0.05723419249086744,
+        "range_position": 0.2820133234641123,
+        "session_candles_count": 59.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.36%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0040",
+      "session_date": "2026-08-31",
+      "ist_time": "14:10",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6532934004490506,
+      "pit_features": {
+        "session_return_pct": -0.3565868008981012,
+        "session_range_pct": 0.5601729860620261,
+        "ma_spread_pct": -0.02591096769413058,
+        "rolling_vol_pct": 0.05403474774649267,
+        "range_position": 0.280903034789046,
+        "session_candles_count": 60.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.36%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0041",
+      "session_date": "2026-08-31",
+      "ist_time": "14:15",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6470738632240837,
+      "pit_features": {
+        "session_return_pct": -0.3441477264481674,
+        "session_range_pct": 0.5601729860620261,
+        "ma_spread_pct": -0.02854551784086019,
+        "rolling_vol_pct": 0.0547351100838565,
+        "range_position": 0.3031088082901559,
+        "session_candles_count": 61.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.34%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0042",
+      "session_date": "2026-08-31",
+      "ist_time": "14:20",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.667391018158974,
+      "pit_features": {
+        "session_return_pct": -0.38478203631794805,
+        "session_range_pct": 0.5601729860620261,
+        "ma_spread_pct": -0.03417964247648008,
+        "rolling_vol_pct": 0.05751198668305785,
+        "range_position": 0.23056994818653553,
+        "session_candles_count": 62.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.38%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0043",
+      "session_date": "2026-08-31",
+      "ist_time": "14:25",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6726776248001943,
+      "pit_features": {
+        "session_return_pct": -0.3953552496003887,
+        "session_range_pct": 0.5601729860620261,
+        "ma_spread_pct": -0.03871936676886222,
+        "rolling_vol_pct": 0.05725936678158358,
+        "range_position": 0.2116950407105975,
+        "session_candles_count": 63.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.40%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0044",
+      "session_date": "2026-09-02",
+      "ist_time": "12:40",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.618401933663062,
+      "pit_features": {
+        "session_return_pct": 0.012364825215863557,
+        "session_range_pct": 0.45791767960432556,
+        "ma_spread_pct": 0.02058222971168075,
+        "rolling_vol_pct": 0.06722150008121112,
+        "range_position": 0.6787185354691209,
+        "session_candles_count": 42.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.46%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.01%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0045",
+      "session_date": "2026-09-03",
+      "ist_time": "14:25",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6335552099241856,
+      "pit_features": {
+        "session_return_pct": -0.31711041984837113,
+        "session_range_pct": 0.5517137922197581,
+        "ma_spread_pct": -0.011043086651402106,
+        "rolling_vol_pct": 0.0747594931608979,
+        "range_position": 0.21790030211479025,
+        "session_candles_count": 63.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.32%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0046",
+      "session_date": "2026-09-04",
+      "ist_time": "11:05",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.6020341141487773,
+      "pit_features": {
+        "session_return_pct": 0.25406822829755465,
+        "session_range_pct": 0.33060236126621295,
+        "ma_spread_pct": 0.041322627723732644,
+        "rolling_vol_pct": 0.04927312319945845,
+        "range_position": 0.9588867805186606,
+        "session_candles_count": 23.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.25%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0047",
+      "session_date": "2026-09-04",
+      "ist_time": "11:20",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.6192856605146606,
+      "pit_features": {
+        "session_return_pct": 0.2885713210293213,
+        "session_range_pct": 0.38727107720747517,
+        "ma_spread_pct": 0.04340506634808379,
+        "rolling_vol_pct": 0.05104791471910142,
+        "range_position": 0.9076673866090813,
+        "session_candles_count": 26.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.29%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0048",
+      "session_date": "2026-09-07",
+      "ist_time": "13:45",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.7203612693468003,
+      "pit_features": {
+        "session_return_pct": -0.4907225386936008,
+        "session_range_pct": 0.6335010247810664,
+        "ma_spread_pct": -0.00853032806803768,
+        "rolling_vol_pct": 0.03839692272671009,
+        "range_position": 0.1801057501652355,
+        "session_candles_count": 55.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.49%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0049",
+      "session_date": "2026-09-07",
+      "ist_time": "14:00",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "BEAR_TREND",
+      "pit_regime": "BEAR_TREND",
+      "pit_confidence": 0.6906331974634836,
+      "pit_features": {
+        "session_return_pct": -0.4312663949269673,
+        "session_range_pct": 0.6335010247810664,
+        "ma_spread_pct": 0.01218272512103115,
+        "rolling_vol_pct": 0.038981633213580016,
+        "range_position": 0.2739590218109777,
+        "session_candles_count": 58.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_BELOW_BEAR_THRESHOLD_-0.43%<=-0.25%",
+        "CLOSE_NEAR_SESSION_LOW"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0050",
+      "session_date": "2026-09-09",
+      "ist_time": "10:00",
+      "symbol": "HDFCBANK",
+      "direction": "SHORT",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.7589141535991433,
+      "pit_features": {
+        "session_return_pct": -0.1796186982001994,
+        "session_range_pct": 0.2893030156810281,
+        "ma_spread_pct": -0.0027250815749796102,
+        "rolling_vol_pct": 0.09501270486688404,
+        "range_position": 0.16678912564289003,
+        "session_candles_count": 10.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.29%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.18%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0051",
+      "session_date": "2026-09-10",
+      "ist_time": "11:45",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.06482816271867602,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": -0.008768242262354224,
+        "rolling_vol_pct": 0.062169470756999495,
+        "range_position": 0.30848748639827783,
+        "session_candles_count": 31.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.06%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0052",
+      "session_date": "2026-09-10",
+      "ist_time": "11:55",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.030708077077261055,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": 0.0016519217194984686,
+        "rolling_vol_pct": 0.062271100891730664,
+        "range_position": 0.3955386289445224,
+        "session_candles_count": 33.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.03%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0053",
+      "session_date": "2026-09-10",
+      "ist_time": "12:15",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": 0.06610766593024149,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": 0.029297042682303865,
+        "rolling_vol_pct": 0.06123774612283942,
+        "range_position": 0.6425462459194596,
+        "session_candles_count": 37.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_0.07%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0054",
+      "session_date": "2026-09-10",
+      "ist_time": "11:25",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.0848737130330104,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": -0.0060659854620598,
+        "rolling_vol_pct": 0.06124586125651634,
+        "range_position": 0.25734494015235126,
+        "session_candles_count": 27.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.08%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0055",
+      "session_date": "2026-09-10",
+      "ist_time": "13:30",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.07677019269318366,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": -0.009542904853332965,
+        "rolling_vol_pct": 0.06278426333323124,
+        "range_position": 0.2780195865070606,
+        "session_candles_count": 52.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.08%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0056",
+      "session_date": "2026-09-10",
+      "ist_time": "13:35",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.030921327612532308,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": -0.008088334573280244,
+        "rolling_vol_pct": 0.06280650436525818,
+        "range_position": 0.3949945593035767,
+        "session_candles_count": 53.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.03%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0057",
+      "session_date": "2026-09-10",
+      "ist_time": "13:40",
+      "symbol": "BHARTIARTL",
+      "direction": "LONG",
+      "eod_reported_regime": "COMPRESSED_RANGE",
+      "pit_regime": "COMPRESSED_RANGE",
+      "pit_confidence": 0.6733712634951996,
+      "pit_features": {
+        "session_return_pct": -0.028149070654161137,
+        "session_range_pct": 0.39195448380576053,
+        "ma_spread_pct": -0.0065909125726913535,
+        "rolling_vol_pct": 0.05969744790111636,
+        "range_position": 0.4020674646354749,
+        "session_candles_count": 54.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RANGE_BELOW_EXPANSION_THRESHOLD_0.39%<0.6%",
+        "RETURN_WITHIN_NEUTRAL_BAND_-0.03%"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0058",
+      "session_date": "2026-09-11",
+      "ist_time": "13:25",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.6520497157320736,
+      "pit_features": {
+        "session_return_pct": 0.35409943146414724,
+        "session_range_pct": 0.5573628187002191,
+        "ma_spread_pct": 0.011805970890211733,
+        "rolling_vol_pct": 0.06570647042420925,
+        "range_position": 0.9352351580570701,
+        "session_candles_count": 51.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.35%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0059",
+      "session_date": "2026-09-11",
+      "ist_time": "13:45",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.6222907525902099,
+      "pit_features": {
+        "session_return_pct": 0.29458150518042,
+        "session_range_pct": 0.5573628187002191,
+        "ma_spread_pct": 0.006327541958823268,
+        "rolling_vol_pct": 0.07352838741172223,
+        "range_position": 0.8284502698535042,
+        "session_candles_count": 55.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.29%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0060",
+      "session_date": "2026-09-11",
+      "ist_time": "13:50",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.6445294001366579,
+      "pit_features": {
+        "session_return_pct": 0.339058800273316,
+        "session_range_pct": 0.641160621049136,
+        "ma_spread_pct": 0.00987967569149237,
+        "rolling_vol_pct": 0.08366930090408166,
+        "range_position": 0.7895442359249435,
+        "session_candles_count": 56.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.34%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0061",
+      "session_date": "2026-09-11",
+      "ist_time": "13:55",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.7239224462082615,
+      "pit_features": {
+        "session_return_pct": 0.49784489241652313,
+        "session_range_pct": 0.683274388383476,
+        "ma_spread_pct": 0.02884268910150159,
+        "rolling_vol_pct": 0.0947851167219839,
+        "range_position": 0.9732704402515723,
+        "session_candles_count": 57.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.50%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    },
+    {
+      "order_id": "ORD-C5-FWD-0062",
+      "session_date": "2026-09-11",
+      "ist_time": "14:00",
+      "symbol": "HDFCBANK",
+      "direction": "LONG",
+      "eod_reported_regime": "BULL_TREND",
+      "pit_regime": "BULL_TREND",
+      "pit_confidence": 0.8323224238621747,
+      "pit_features": {
+        "session_return_pct": 0.7146448477243493,
+        "session_range_pct": 0.9312299368723097,
+        "ma_spread_pct": 0.06463657463076157,
+        "rolling_vol_pct": 0.10931258110542907,
+        "range_position": 0.9469312413474843,
+        "session_candles_count": 58.0,
+        "lag_seconds": 0.0
+      },
+      "pit_reason_codes": [
+        "RETURN_ABOVE_BULL_THRESHOLD_0.71%>=0.25%",
+        "CLOSE_NEAR_SESSION_HIGH"
+      ]
+    }
+  ]
+}

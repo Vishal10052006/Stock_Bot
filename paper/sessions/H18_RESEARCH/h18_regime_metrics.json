@@ -1,0 +1,626 @@
+{
+  "BULL": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 19,
+        "gross_pnl": -5052.006688063948,
+        "total_friction": 5696.895542809361,
+        "net_pnl": -10748.90223087331,
+        "win_rate": 0.10526315789473684,
+        "profit_factor": 0.25571776947341807
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 18,
+        "gross_pnl": -2411.773877580076,
+        "total_friction": 4704.592282891536,
+        "net_pnl": -7116.366160471612,
+        "win_rate": 0.2777777777777778,
+        "profit_factor": 0.4798987602550919
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 32,
+        "gross_pnl": 2046.3331370589417,
+        "total_friction": 7660.03121427472,
+        "net_pnl": -5613.6980772157785,
+        "win_rate": 0.4375,
+        "profit_factor": 1.3287995167156286
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 4,
+        "gross_pnl": 1167.9928190860048,
+        "total_friction": 1002.3501882273008,
+        "net_pnl": 165.64263085870414,
+        "win_rate": 0.5,
+        "profit_factor": 1.9458963549449344
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 5,
+        "gross_pnl": 1165.3379031621982,
+        "total_friction": 1011.7839869339384,
+        "net_pnl": 153.55391622825977,
+        "win_rate": 0.4,
+        "profit_factor": 1.9355635060711291
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 5,
+        "gross_pnl": 1137.5526509336178,
+        "total_friction": 985.2461393890252,
+        "net_pnl": 152.3065115445925,
+        "win_rate": 0.4,
+        "profit_factor": 1.9369513639186375
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    }
+  },
+  "BEAR": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 1,
+        "gross_pnl": 884.7999999999856,
+        "total_friction": 449.5225515199918,
+        "net_pnl": 435.27744847999384,
+        "win_rate": 1.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 93,
+        "gross_pnl": -1437.8493251559166,
+        "total_friction": 22279.97331771371,
+        "net_pnl": -23717.82264286963,
+        "win_rate": 0.40860215053763443,
+        "profit_factor": 0.9451729511924903
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 66,
+        "gross_pnl": 7075.850343109181,
+        "total_friction": 16252.083917174245,
+        "net_pnl": -9176.233574065063,
+        "win_rate": 0.42424242424242425,
+        "profit_factor": 1.5124152788042382
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 108,
+        "gross_pnl": 12720.924246555249,
+        "total_friction": 24774.570467919653,
+        "net_pnl": -12053.646221364404,
+        "win_rate": 0.4537037037037037,
+        "profit_factor": 1.5335953102775397
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    }
+  },
+  "SIDEWAYS": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 5,
+        "gross_pnl": -3387.78649627836,
+        "total_friction": 2333.635078231159,
+        "net_pnl": -5721.421574509518,
+        "win_rate": 0.2,
+        "profit_factor": 0.407728235288215
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 166,
+        "gross_pnl": -5871.7118529159525,
+        "total_friction": 45622.638223716116,
+        "net_pnl": -51494.350076632065,
+        "win_rate": 0.37349397590361444,
+        "profit_factor": 0.8575677870019406
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 109,
+        "gross_pnl": 187.52318484136077,
+        "total_friction": 30573.704105017223,
+        "net_pnl": -30386.180920175862,
+        "win_rate": 0.3853211009174312,
+        "profit_factor": 1.007044338326208
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 187,
+        "gross_pnl": 3040.2376297636456,
+        "total_friction": 53557.14159947118,
+        "net_pnl": -50516.903969707535,
+        "win_rate": 0.40106951871657753,
+        "profit_factor": 1.0693540447506515
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 1,
+        "gross_pnl": -1598.0000000000155,
+        "total_friction": 521.6723597999411,
+        "net_pnl": -2119.672359799956,
+        "win_rate": 0.0,
+        "profit_factor": 0.0
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 61,
+        "gross_pnl": -8822.299898156572,
+        "total_friction": 19589.723272971463,
+        "net_pnl": -28412.023171128036,
+        "win_rate": 0.36065573770491804,
+        "profit_factor": 0.5872446338288416
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 38,
+        "gross_pnl": -2163.984825492945,
+        "total_friction": 11931.400035775772,
+        "net_pnl": -14095.384861268718,
+        "win_rate": 0.3684210526315789,
+        "profit_factor": 0.7774637728608595
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 64,
+        "gross_pnl": -7261.031838712656,
+        "total_friction": 23089.36869772395,
+        "net_pnl": -30350.400536436606,
+        "win_rate": 0.375,
+        "profit_factor": 0.7002663287444046
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 1,
+        "gross_pnl": -2488.196527564341,
+        "total_friction": 501.0207663889424,
+        "net_pnl": -2989.2172939532834,
+        "win_rate": 0.0,
+        "profit_factor": 0.0
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 22,
+        "gross_pnl": 7894.726471715221,
+        "total_friction": 6589.165024860563,
+        "net_pnl": 1305.5614468546578,
+        "win_rate": 0.6363636363636364,
+        "profit_factor": 3.1379111059601468
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 12,
+        "gross_pnl": 7475.495828631798,
+        "total_friction": 3939.723855370292,
+        "net_pnl": 3535.771973261506,
+        "win_rate": 0.6666666666666666,
+        "profit_factor": 8.47872372495718
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 27,
+        "gross_pnl": 6774.540600789394,
+        "total_friction": 8128.397354288864,
+        "net_pnl": -1353.85675349947,
+        "win_rate": 0.5555555555555556,
+        "profit_factor": 2.27174658410934
+      }
+    }
+  },
+  "TRANSITIONAL": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 7,
+        "gross_pnl": 5220.8785838864915,
+        "total_friction": 2289.2676970272355,
+        "net_pnl": 2931.610886859256,
+        "win_rate": 0.7142857142857143,
+        "profit_factor": 2.33722080207865
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 84,
+        "gross_pnl": 8778.598842223744,
+        "total_friction": 19720.963871801785,
+        "net_pnl": -10942.36502957804,
+        "win_rate": 0.4523809523809524,
+        "profit_factor": 1.5074489894166458
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 71,
+        "gross_pnl": 11840.140342098352,
+        "total_friction": 16408.212567745704,
+        "net_pnl": -4568.072225647351,
+        "win_rate": 0.5352112676056338,
+        "profit_factor": 1.980825863249154
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 98,
+        "gross_pnl": 11800.118145952894,
+        "total_friction": 22074.378241451315,
+        "net_pnl": -10274.260095498421,
+        "win_rate": 0.5,
+        "profit_factor": 1.5953273143372904
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 24,
+        "gross_pnl": -5977.1690645725,
+        "total_friction": 8435.537426659575,
+        "net_pnl": -14412.706491232077,
+        "win_rate": 0.3333333333333333,
+        "profit_factor": 0.5278598971727771
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 14,
+        "gross_pnl": -6196.635818705667,
+        "total_friction": 4621.713264736471,
+        "net_pnl": -10818.349083442137,
+        "win_rate": 0.14285714285714285,
+        "profit_factor": 0.1316538843805812
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 30,
+        "gross_pnl": -11733.563175474354,
+        "total_friction": 9895.515520152974,
+        "net_pnl": -21629.07869562733,
+        "win_rate": 0.2,
+        "profit_factor": 0.35546543429618344
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 15,
+        "gross_pnl": 3399.8908691967627,
+        "total_friction": 2634.126896402338,
+        "net_pnl": 765.7639727944246,
+        "win_rate": 0.7333333333333333,
+        "profit_factor": 3.6861510769010097
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 15,
+        "gross_pnl": 3407.70664280721,
+        "total_friction": 2641.7897845792327,
+        "net_pnl": 765.9168582279768,
+        "win_rate": 0.8,
+        "profit_factor": 3.6889269288268505
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 17,
+        "gross_pnl": 2968.119617074732,
+        "total_friction": 3395.2462987079825,
+        "net_pnl": -427.1266816332504,
+        "win_rate": 0.5882352941176471,
+        "profit_factor": 2.4194421312455545
+      }
+    }
+  },
+  "HIGH_VOLATILITY": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    }
+  },
+  "WARMUP": {
+    "P1_IN_SAMPLE_DISCOVERY": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 57,
+        "gross_pnl": -7184.51624547204,
+        "total_friction": 17596.61574436357,
+        "net_pnl": -24781.131989835612,
+        "win_rate": 0.21052631578947367,
+        "profit_factor": 0.5248379963299185
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 38,
+        "gross_pnl": 773.5287913987606,
+        "total_friction": 10909.351642492773,
+        "net_pnl": -10135.822851094013,
+        "win_rate": 0.2631578947368421,
+        "profit_factor": 1.1097223201915103
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 56,
+        "gross_pnl": -1291.2704884642528,
+        "total_friction": 18704.808878289838,
+        "net_pnl": -19996.079366754093,
+        "win_rate": 0.2857142857142857,
+        "profit_factor": 0.9127150164051357
+      }
+    },
+    "P2_WALK_FORWARD_INTERMEDIATE": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    },
+    "P3_PREVIOUSLY_OBSERVED_BEAR": {
+      "FROZEN_BASELINE": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_2_DAY_RETURN": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RULE_4_MACRO_SHORTS_ONLY": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      },
+      "RESIZED_CONTROL": {
+        "trade_count": 0,
+        "gross_pnl": 0.0,
+        "total_friction": 0.0,
+        "net_pnl": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": null
+      }
+    }
+  }
+}

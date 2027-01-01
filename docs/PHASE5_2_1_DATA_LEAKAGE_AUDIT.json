@@ -1,0 +1,41 @@
+{
+  "metadata": {
+    "audit_phase": "5.2.1",
+    "task": "Historical Data Leakage & Lineage Audit",
+    "authority": "OBSERVATION_ONLY",
+    "date": "2026-11-15"
+  },
+  "lineage_breakdown": {
+    "training_dates": "<= 2018-12-31 (Strict historical fit)",
+    "validation_dates": "None (No independent hyperparameter validation split)",
+    "calibration_dates": "None (Uncalibrated raw probabilities/predictions)",
+    "feature_selection_dates": "2017-01-01 to 2025-12-31 (Conducted in Phase 5 across multi-year history)",
+    "hyperparameter_selection_dates": "2019-01-10 to 2025-12-31 (Ridge alpha=50, HistGBM min_leaf=30 selected based on Phase 5 suite)",
+    "strategy_selection_dates": "2019-01-10 to 2025-12-31 (Candidate models chosen based on Phase 5 rankings)",
+    "historical_paper_evaluation_dates": "2019-01-10 to 2025-12-31"
+  },
+  "candidate_classifications": {
+    "candidate1_ridge_5d": {
+      "classification": "PARTIALLY CONTAMINATED",
+      "justification": "Model coefficients were fitted <= 2018, but feature inclusion, alpha=50, and model selection were conditioned on the 2019-2025 test window."
+    },
+    "candidate2_logistic_5d": {
+      "classification": "PARTIALLY CONTAMINATED",
+      "justification": "Model was selected based on its Phase 5 test performance over 2019-2025."
+    },
+    "candidate3_histgbm_5d": {
+      "classification": "PARTIALLY CONTAMINATED",
+      "justification": "Selected based on Phase 5 test AUC and profit factor over 2019-2025."
+    },
+    "candidate4_family_e_rel_strength": {
+      "classification": "PARTIALLY CONTAMINATED",
+      "justification": "Cross-sectional ranking rule was formulated and evaluated on 2017-2025 data."
+    },
+    "candidate5_downside_risk_logistic": {
+      "classification": "PARTIALLY CONTAMINATED",
+      "justification": "-1.5% MAE threshold and feature scaling were conditioned on historical excursion data."
+    }
+  },
+  "historical_simulation_verdict": "HISTORICAL RESEARCH ONLY",
+  "finding": "The 2019-2025 paper portfolio simulation reuses market data that directly informed feature selection, regularizer tuning, and model promotion during Phase 5. Consequently, the 2019-2025 backtest CANNOT be characterized as prospective evidence. True prospective evidence requires unobserved market observations post-2026-10-15."
+}

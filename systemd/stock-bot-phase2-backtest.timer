@@ -1,0 +1,10 @@
+[Unit]
+Description=Run STOCK_BOT Phase 2 Automated Backtest & CPCV Validation Post-Market (16:05 IST Weekdays)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:05:00 Asia/Kolkata
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

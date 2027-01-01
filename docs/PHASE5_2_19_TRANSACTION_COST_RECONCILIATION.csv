@@ -1,0 +1,10 @@
+cost_component,statutory_classification,rate_basis,total_inr,effective_bps,gst_treatment,item_count,reconciliation_check
+Securities Transaction Tax (STT),Statutory Levy (Non-Taxable),0.10% on Buy + 0.10% on Sell (20.0 bps round-trip),24048.622786332482,20.0,Exempt from GST,12,EXACT_RECONCILED
+Stamp Duty,Statutory Levy (Non-Taxable),0.015% on Buy (1.5 bps round-trip),1803.6467089749362,1.5000000000000002,Exempt from GST,12,EXACT_RECONCILED
+NSE Exchange Transaction Charges (incl IPFT),Exchange Service Fee (Taxable),0.00307% per side (0.614 bps round-trip),738.2927195404072,0.614,Subject to 18% GST,12,EXACT_RECONCILED
+SEBI Turnover Regulatory Fee,Regulatory Fee (Taxable),₹10 per crore per side (0.020 bps round-trip),24.04862278633248,0.02,Subject to 18% GST,12,EXACT_RECONCILED
+Brokerage,Commercial Broker Fee (Taxable),₹0.00 (Zero-Brokerage Discount Tariff),0.0,0.0,Subject to 18% GST,24,EXACT_RECONCILED
+Depository Participant (DP) Charges,Depository Service Tariff (GST-Inclusive),₹15.93 per ISIN debit (₹13.50 base + ₹2.43 GST),191.16000000000003,0.15897791877599055,GST Included in Retail Tariff (₹2.43/debit),12,EXACT_RECONCILED_12_ISIN_DEBITS
+Goods & Services Tax (GST @ 18%),Indirect Tax on Services,18.0% on Taxable Services (NSE + SEBI Fees),137.22144161881315,0.11412,Strictly on Taxable Base (₹762.34),12,EXACT_RECONCILED_NO_DOUBLE_COUNT
+Execution Slippage,Microstructure Execution Friction,9.7 bps round-trip (4.85 bps each side),11663.582051371252,9.699999999999998,Non-taxable market friction,12,EXACT_RECONCILED
+TOTAL ALL-IN TRANSACTION FRICTION,Aggregated Portfolio Friction,Sum of all 8 itemized cost components,38606.57433062422,32.10709791877599,Fully Reconciled,12,ZERO_UNEXPLAINED_RESIDUAL

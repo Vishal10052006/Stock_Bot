@@ -1,0 +1,724 @@
+{
+  "generated_at": "2026-11-12T16:22:41.408309+00:00",
+  "baseline_strategy_b": {
+    "name": "Strategy B (Baseline Market-Structure-Gated)",
+    "trade_count": 575,
+    "win_rate_pct": 30.43,
+    "expectancy_r": -0.205,
+    "profit_factor": 0.38,
+    "total_return_r": -117.85,
+    "avg_win_r": 0.41,
+    "avg_loss_r": -0.47,
+    "max_drawdown_r": 118.38
+  },
+  "phase2_trade_segmentation": {
+    "by_direction": {
+      "LONG": {
+        "name": "LONG",
+        "trade_count": 442,
+        "win_rate_pct": 29.41,
+        "expectancy_r": -0.203,
+        "profit_factor": 0.37,
+        "total_return_r": -89.77,
+        "avg_win_r": 0.41,
+        "avg_loss_r": -0.46,
+        "max_drawdown_r": 89.66
+      },
+      "SHORT": {
+        "name": "SHORT",
+        "trade_count": 133,
+        "win_rate_pct": 33.83,
+        "expectancy_r": -0.211,
+        "profit_factor": 0.39,
+        "total_return_r": -28.08,
+        "avg_win_r": 0.4,
+        "avg_loss_r": -0.53,
+        "max_drawdown_r": 28.45
+      }
+    },
+    "by_symbol": {
+      "AXISBANK": {
+        "name": "AXISBANK",
+        "trade_count": 62,
+        "win_rate_pct": 20.97,
+        "expectancy_r": -0.26,
+        "profit_factor": 0.24,
+        "total_return_r": -16.12,
+        "avg_win_r": 0.4,
+        "avg_loss_r": -0.43,
+        "max_drawdown_r": 16.01
+      },
+      "BHARTIARTL": {
+        "name": "BHARTIARTL",
+        "trade_count": 36,
+        "win_rate_pct": 36.11,
+        "expectancy_r": -0.005,
+        "profit_factor": 0.99,
+        "total_return_r": -0.17,
+        "avg_win_r": 0.91,
+        "avg_loss_r": -0.52,
+        "max_drawdown_r": 8.01
+      },
+      "HDFCBANK": {
+        "name": "HDFCBANK",
+        "trade_count": 59,
+        "win_rate_pct": 50.85,
+        "expectancy_r": -0.045,
+        "profit_factor": 0.79,
+        "total_return_r": -2.67,
+        "avg_win_r": 0.34,
+        "avg_loss_r": -0.45,
+        "max_drawdown_r": 8.88
+      },
+      "ICICIBANK": {
+        "name": "ICICIBANK",
+        "trade_count": 46,
+        "win_rate_pct": 34.78,
+        "expectancy_r": -0.201,
+        "profit_factor": 0.42,
+        "total_return_r": -9.23,
+        "avg_win_r": 0.42,
+        "avg_loss_r": -0.53,
+        "max_drawdown_r": 10.57
+      },
+      "INFY": {
+        "name": "INFY",
+        "trade_count": 64,
+        "win_rate_pct": 20.31,
+        "expectancy_r": -0.271,
+        "profit_factor": 0.23,
+        "total_return_r": -17.35,
+        "avg_win_r": 0.4,
+        "avg_loss_r": -0.44,
+        "max_drawdown_r": 17.21
+      },
+      "ITC": {
+        "name": "ITC",
+        "trade_count": 49,
+        "win_rate_pct": 24.49,
+        "expectancy_r": -0.31,
+        "profit_factor": 0.2,
+        "total_return_r": -15.19,
+        "avg_win_r": 0.32,
+        "avg_loss_r": -0.51,
+        "max_drawdown_r": 14.15
+      },
+      "LT": {
+        "name": "LT",
+        "trade_count": 68,
+        "win_rate_pct": 25.0,
+        "expectancy_r": -0.307,
+        "profit_factor": 0.11,
+        "total_return_r": -20.86,
+        "avg_win_r": 0.15,
+        "avg_loss_r": -0.46,
+        "max_drawdown_r": 21.83
+      },
+      "RELIANCE": {
+        "name": "RELIANCE",
+        "trade_count": 64,
+        "win_rate_pct": 29.69,
+        "expectancy_r": -0.218,
+        "profit_factor": 0.33,
+        "total_return_r": -13.98,
+        "avg_win_r": 0.37,
+        "avg_loss_r": -0.47,
+        "max_drawdown_r": 16.4
+      },
+      "SBIN": {
+        "name": "SBIN",
+        "trade_count": 55,
+        "win_rate_pct": 40.0,
+        "expectancy_r": -0.034,
+        "profit_factor": 0.84,
+        "total_return_r": -1.86,
+        "avg_win_r": 0.45,
+        "avg_loss_r": -0.36,
+        "max_drawdown_r": 5.29
+      },
+      "TCS": {
+        "name": "TCS",
+        "trade_count": 72,
+        "win_rate_pct": 27.78,
+        "expectancy_r": -0.284,
+        "profit_factor": 0.31,
+        "total_return_r": -20.42,
+        "avg_win_r": 0.46,
+        "avg_loss_r": -0.57,
+        "max_drawdown_r": 20.83
+      }
+    },
+    "by_sector": {
+      "BANKING": {
+        "name": "BANKING",
+        "trade_count": 222,
+        "win_rate_pct": 36.49,
+        "expectancy_r": -0.135,
+        "profit_factor": 0.52,
+        "total_return_r": -29.88,
+        "avg_win_r": 0.4,
+        "avg_loss_r": -0.44,
+        "max_drawdown_r": 29.77
+      },
+      "ENERGY": {
+        "name": "ENERGY",
+        "trade_count": 64,
+        "win_rate_pct": 29.69,
+        "expectancy_r": -0.218,
+        "profit_factor": 0.33,
+        "total_return_r": -13.98,
+        "avg_win_r": 0.37,
+        "avg_loss_r": -0.47,
+        "max_drawdown_r": 16.4
+      },
+      "FMCG": {
+        "name": "FMCG",
+        "trade_count": 49,
+        "win_rate_pct": 24.49,
+        "expectancy_r": -0.31,
+        "profit_factor": 0.2,
+        "total_return_r": -15.19,
+        "avg_win_r": 0.32,
+        "avg_loss_r": -0.51,
+        "max_drawdown_r": 14.15
+      },
+      "INDUSTRIALS": {
+        "name": "INDUSTRIALS",
+        "trade_count": 68,
+        "win_rate_pct": 25.0,
+        "expectancy_r": -0.307,
+        "profit_factor": 0.11,
+        "total_return_r": -20.86,
+        "avg_win_r": 0.15,
+        "avg_loss_r": -0.46,
+        "max_drawdown_r": 21.83
+      },
+      "IT": {
+        "name": "IT",
+        "trade_count": 136,
+        "win_rate_pct": 24.26,
+        "expectancy_r": -0.278,
+        "profit_factor": 0.28,
+        "total_return_r": -37.77,
+        "avg_win_r": 0.43,
+        "avg_loss_r": -0.51,
+        "max_drawdown_r": 38.28
+      },
+      "TELECOM": {
+        "name": "TELECOM",
+        "trade_count": 36,
+        "win_rate_pct": 36.11,
+        "expectancy_r": -0.005,
+        "profit_factor": 0.99,
+        "total_return_r": -0.17,
+        "avg_win_r": 0.91,
+        "avg_loss_r": -0.52,
+        "max_drawdown_r": 8.01
+      }
+    },
+    "by_session_bucket": {
+      "AFTERNOON_EXPANSION (13:30-15:00)": {
+        "name": "AFTERNOON_EXPANSION (13:30-15:00)",
+        "trade_count": 102,
+        "win_rate_pct": 31.37,
+        "expectancy_r": -0.179,
+        "profit_factor": 0.45,
+        "total_return_r": -18.28,
+        "avg_win_r": 0.46,
+        "avg_loss_r": -0.47,
+        "max_drawdown_r": 21.09
+      },
+      "MIDDAY_LULL (11:30-13:30)": {
+        "name": "MIDDAY_LULL (11:30-13:30)",
+        "trade_count": 167,
+        "win_rate_pct": 32.34,
+        "expectancy_r": -0.13,
+        "profit_factor": 0.42,
+        "total_return_r": -21.72,
+        "avg_win_r": 0.29,
+        "avg_loss_r": -0.33,
+        "max_drawdown_r": 22.47
+      },
+      "MORNING_TREND (10:00-11:30)": {
+        "name": "MORNING_TREND (10:00-11:30)",
+        "trade_count": 76,
+        "win_rate_pct": 46.05,
+        "expectancy_r": 0.031,
+        "profit_factor": 1.15,
+        "total_return_r": 2.34,
+        "avg_win_r": 0.52,
+        "avg_loss_r": -0.39,
+        "max_drawdown_r": 6.41
+      },
+      "OPENING_CHOP (09:15-09:55)": {
+        "name": "OPENING_CHOP (09:15-09:55)",
+        "trade_count": 126,
+        "win_rate_pct": 26.98,
+        "expectancy_r": -0.231,
+        "profit_factor": 0.27,
+        "total_return_r": -29.08,
+        "avg_win_r": 0.32,
+        "avg_loss_r": -0.43,
+        "max_drawdown_r": 28.55
+      },
+      "SESSION_CLOSE (15:00-15:30)": {
+        "name": "SESSION_CLOSE (15:00-15:30)",
+        "trade_count": 104,
+        "win_rate_pct": 19.23,
+        "expectancy_r": -0.491,
+        "profit_factor": 0.19,
+        "total_return_r": -51.1,
+        "avg_win_r": 0.61,
+        "avg_loss_r": -0.75,
+        "max_drawdown_r": 50.57
+      }
+    },
+    "by_volatility_bucket": {
+      "HIGH_VOLATILITY": {
+        "name": "HIGH_VOLATILITY",
+        "trade_count": 7,
+        "win_rate_pct": 0.0,
+        "expectancy_r": -0.806,
+        "profit_factor": 0.0,
+        "total_return_r": -5.64,
+        "avg_win_r": 0.0,
+        "avg_loss_r": -0.81,
+        "max_drawdown_r": 4.82
+      },
+      "LOW_VOLATILITY": {
+        "name": "LOW_VOLATILITY",
+        "trade_count": 414,
+        "win_rate_pct": 32.61,
+        "expectancy_r": -0.191,
+        "profit_factor": 0.38,
+        "total_return_r": -79.03,
+        "avg_win_r": 0.36,
+        "avg_loss_r": -0.46,
+        "max_drawdown_r": 79.6
+      },
+      "NORMAL_VOLATILITY": {
+        "name": "NORMAL_VOLATILITY",
+        "trade_count": 154,
+        "win_rate_pct": 25.97,
+        "expectancy_r": -0.215,
+        "profit_factor": 0.4,
+        "total_return_r": -33.18,
+        "avg_win_r": 0.56,
+        "avg_loss_r": -0.49,
+        "max_drawdown_r": 36.51
+      }
+    },
+    "by_trend_strength": {
+      "MODERATE_TREND": {
+        "name": "MODERATE_TREND",
+        "trade_count": 232,
+        "win_rate_pct": 29.31,
+        "expectancy_r": -0.207,
+        "profit_factor": 0.36,
+        "total_return_r": -48.13,
+        "avg_win_r": 0.39,
+        "avg_loss_r": -0.46,
+        "max_drawdown_r": 48.67
+      },
+      "STRONG_TREND": {
+        "name": "STRONG_TREND",
+        "trade_count": 71,
+        "win_rate_pct": 33.8,
+        "expectancy_r": -0.183,
+        "profit_factor": 0.49,
+        "total_return_r": -12.97,
+        "avg_win_r": 0.53,
+        "avg_loss_r": -0.55,
+        "max_drawdown_r": 13.78
+      },
+      "WEAK_TREND": {
+        "name": "WEAK_TREND",
+        "trade_count": 272,
+        "win_rate_pct": 30.51,
+        "expectancy_r": -0.209,
+        "profit_factor": 0.36,
+        "total_return_r": -56.74,
+        "avg_win_r": 0.39,
+        "avg_loss_r": -0.47,
+        "max_drawdown_r": 56.78
+      }
+    },
+    "by_htf_alignment": {
+      "HTF_ALIGNED": {
+        "name": "HTF_ALIGNED",
+        "trade_count": 564,
+        "win_rate_pct": 30.14,
+        "expectancy_r": -0.208,
+        "profit_factor": 0.37,
+        "total_return_r": -117.39,
+        "avg_win_r": 0.41,
+        "avg_loss_r": -0.48,
+        "max_drawdown_r": 117.92
+      },
+      "HTF_MISALIGNED": {
+        "name": "HTF_MISALIGNED",
+        "trade_count": 11,
+        "win_rate_pct": 45.45,
+        "expectancy_r": -0.042,
+        "profit_factor": 0.76,
+        "total_return_r": -0.46,
+        "avg_win_r": 0.29,
+        "avg_loss_r": -0.32,
+        "max_drawdown_r": 1.69
+      }
+    },
+    "by_rvol_tier": {
+      "HIGH_RVOL (>=1.5)": {
+        "name": "HIGH_RVOL (>=1.5)",
+        "trade_count": 439,
+        "win_rate_pct": 28.02,
+        "expectancy_r": -0.229,
+        "profit_factor": 0.35,
+        "total_return_r": -100.68,
+        "avg_win_r": 0.44,
+        "avg_loss_r": -0.49,
+        "max_drawdown_r": 100.56
+      },
+      "LOW_RVOL (<1.1)": {
+        "name": "LOW_RVOL (<1.1)",
+        "trade_count": 12,
+        "win_rate_pct": 41.67,
+        "expectancy_r": 0.337,
+        "profit_factor": 3.64,
+        "total_return_r": 4.05,
+        "avg_win_r": 1.12,
+        "avg_loss_r": -0.22,
+        "max_drawdown_r": 1.28
+      },
+      "MEDIUM_RVOL (1.1-1.5)": {
+        "name": "MEDIUM_RVOL (1.1-1.5)",
+        "trade_count": 124,
+        "win_rate_pct": 37.9,
+        "expectancy_r": -0.171,
+        "profit_factor": 0.37,
+        "total_return_r": -21.22,
+        "avg_win_r": 0.26,
+        "avg_loss_r": -0.44,
+        "max_drawdown_r": 21.59
+      }
+    }
+  },
+  "phase3_failure_analysis": {
+    "total_losses": 400,
+    "loss_rate_pct": 69.6,
+    "failure_counts": {
+      "EARLY_FALSE_BREAKOUT_TRAP": 30,
+      "ROUND_TRIP_WINNER": 11,
+      "PREMATURE_EXPIRATION": 99,
+      "CHOP_WHIPSAW_DRIFT": 247,
+      "FRICTION_INFLICTED_LOSS": 13
+    },
+    "failure_percentage": {
+      "EARLY_FALSE_BREAKOUT_TRAP": 7.5,
+      "ROUND_TRIP_WINNER": 2.8,
+      "PREMATURE_EXPIRATION": 24.8,
+      "CHOP_WHIPSAW_DRIFT": 61.8,
+      "FRICTION_INFLICTED_LOSS": 3.2
+    }
+  },
+  "phase4_realized_expectancy": {
+    "mfe_reach_counts": {
+      ">=0.25R": 249,
+      ">=0.5R": 129,
+      ">=0.75R": 73,
+      ">=1.0R": 39,
+      ">=1.25R": 29,
+      ">=1.5R": 19,
+      ">=1.75R": 14,
+      ">=2.0R": 9
+    },
+    "mfe_reach_percentages": {
+      ">=0.25R": 43.3,
+      ">=0.5R": 22.4,
+      ">=0.75R": 12.7,
+      ">=1.0R": 6.8,
+      ">=1.25R": 5.0,
+      ">=1.5R": 3.3,
+      ">=1.75R": 2.4,
+      ">=2.0R": 1.6
+    },
+    "avg_bars_held_winners": 11.5,
+    "avg_bars_held_losers": 10.6,
+    "total_friction_drag_r": 19.16,
+    "avg_friction_per_trade_r": 0.033
+  },
+  "phase5_candidate_improvements": {
+    "C1_TimeOfDayFilter": {
+      "name": "C1: Time of Day (10:00-14:30 IST)",
+      "trade_count": 310,
+      "win_rate_pct": 36.13,
+      "expectancy_r": -0.088,
+      "profit_factor": 0.6,
+      "total_return_r": -27.42,
+      "avg_win_r": 0.37,
+      "avg_loss_r": -0.35,
+      "max_drawdown_r": 29.38
+    },
+    "C2_BreakevenAt075R": {
+      "name": "C2: Breakeven Stop at +0.75R MFE",
+      "trade_count": 575,
+      "win_rate_pct": 30.43,
+      "expectancy_r": -0.193,
+      "profit_factor": 0.39,
+      "total_return_r": -110.79,
+      "avg_win_r": 0.41,
+      "avg_loss_r": -0.46,
+      "max_drawdown_r": 111.32
+    },
+    "C3_SelectiveUniverse": {
+      "name": "C3: Selective Universe (HDFCBANK, SBIN, BHARTIARTL)",
+      "trade_count": 150,
+      "win_rate_pct": 43.33,
+      "expectancy_r": -0.031,
+      "profit_factor": 0.87,
+      "total_return_r": -4.7,
+      "avg_win_r": 0.49,
+      "avg_loss_r": -0.43,
+      "max_drawdown_r": 15.92
+    },
+    "C4_TimeAnd3StockUniverse": {
+      "name": "C4: Time-of-Day + 3-Stock Universe (HDFC, SBIN, BHARTI)",
+      "trade_count": 94,
+      "win_rate_pct": 45.74,
+      "expectancy_r": 0.018,
+      "profit_factor": 1.09,
+      "total_return_r": 1.74,
+      "avg_win_r": 0.48,
+      "avg_loss_r": -0.37,
+      "max_drawdown_r": 6.38
+    },
+    "C5_CompositeHighAlphaLeaders": {
+      "name": "C5: High-Alpha Leaders (HDFCBANK & BHARTIARTL)",
+      "trade_count": 62,
+      "win_rate_pct": 53.23,
+      "expectancy_r": 0.066,
+      "profit_factor": 1.37,
+      "total_return_r": 4.09,
+      "avg_win_r": 0.46,
+      "avg_loss_r": -0.38,
+      "max_drawdown_r": 6.38
+    }
+  },
+  "phase6_controlled_experiments": {
+    "in_sample_baseline": {
+      "name": "Baseline IS (60%)",
+      "trade_count": 345,
+      "win_rate_pct": 29.86,
+      "expectancy_r": -0.18,
+      "profit_factor": 0.43,
+      "total_return_r": -62.23,
+      "avg_win_r": 0.46,
+      "avg_loss_r": -0.45,
+      "max_drawdown_r": 62.88
+    },
+    "out_of_sample_baseline": {
+      "name": "Baseline OOS (40%)",
+      "trade_count": 230,
+      "win_rate_pct": 31.3,
+      "expectancy_r": -0.242,
+      "profit_factor": 0.31,
+      "total_return_r": -55.62,
+      "avg_win_r": 0.34,
+      "avg_loss_r": -0.51,
+      "max_drawdown_r": 56.54
+    },
+    "in_sample_c4": {
+      "name": "C4 In-Sample (60%)",
+      "trade_count": 46,
+      "win_rate_pct": 50.0,
+      "expectancy_r": 0.029,
+      "profit_factor": 1.12,
+      "total_return_r": 1.33,
+      "avg_win_r": 0.52,
+      "avg_loss_r": -0.46,
+      "max_drawdown_r": 4.62
+    },
+    "out_of_sample_c4": {
+      "name": "C4 Out-of-Sample (40%)",
+      "trade_count": 48,
+      "win_rate_pct": 41.67,
+      "expectancy_r": 0.009,
+      "profit_factor": 1.05,
+      "total_return_r": 0.41,
+      "avg_win_r": 0.44,
+      "avg_loss_r": -0.3,
+      "max_drawdown_r": 4.16
+    },
+    "in_sample_c5": {
+      "name": "C5 In-Sample (60%)",
+      "trade_count": 30,
+      "win_rate_pct": 56.67,
+      "expectancy_r": 0.08,
+      "profit_factor": 1.38,
+      "total_return_r": 2.4,
+      "avg_win_r": 0.51,
+      "avg_loss_r": -0.48,
+      "max_drawdown_r": 2.73
+    },
+    "out_of_sample_c5": {
+      "name": "C5 Out-of-Sample (40%)",
+      "trade_count": 32,
+      "win_rate_pct": 50.0,
+      "expectancy_r": 0.053,
+      "profit_factor": 1.36,
+      "total_return_r": 1.69,
+      "avg_win_r": 0.4,
+      "avg_loss_r": -0.29,
+      "max_drawdown_r": 3.46
+    },
+    "walk_forward_folds": [
+      {
+        "fold": 1,
+        "period_start": "2026-08-03 06:15:00+00:00",
+        "period_end": "2026-08-14 05:35:00+00:00",
+        "baseline": {
+          "name": "Fold 1 Baseline",
+          "trade_count": 191,
+          "win_rate_pct": 25.65,
+          "expectancy_r": -0.204,
+          "profit_factor": 0.42,
+          "total_return_r": -39.02,
+          "avg_win_r": 0.58,
+          "avg_loss_r": -0.48,
+          "max_drawdown_r": 45.38
+        },
+        "c4": {
+          "name": "Fold 1 C4",
+          "trade_count": 23,
+          "win_rate_pct": 60.87,
+          "expectancy_r": 0.248,
+          "profit_factor": 2.29,
+          "total_return_r": 5.71,
+          "avg_win_r": 0.72,
+          "avg_loss_r": -0.49,
+          "max_drawdown_r": 3.14
+        },
+        "c5": {
+          "name": "Fold 1 C5",
+          "trade_count": 13,
+          "win_rate_pct": 69.23,
+          "expectancy_r": 0.394,
+          "profit_factor": 3.72,
+          "total_return_r": 5.12,
+          "avg_win_r": 0.78,
+          "avg_loss_r": -0.47,
+          "max_drawdown_r": 1.87
+        }
+      },
+      {
+        "fold": 2,
+        "period_start": "2026-08-14 06:25:00+00:00",
+        "period_end": "2026-08-31 07:40:00+00:00",
+        "baseline": {
+          "name": "Fold 2 Baseline",
+          "trade_count": 191,
+          "win_rate_pct": 37.7,
+          "expectancy_r": -0.144,
+          "profit_factor": 0.45,
+          "total_return_r": -27.43,
+          "avg_win_r": 0.31,
+          "avg_loss_r": -0.42,
+          "max_drawdown_r": 30.57
+        },
+        "c4": {
+          "name": "Fold 2 C4",
+          "trade_count": 33,
+          "win_rate_pct": 42.42,
+          "expectancy_r": -0.154,
+          "profit_factor": 0.31,
+          "total_return_r": -5.08,
+          "avg_win_r": 0.16,
+          "avg_loss_r": -0.39,
+          "max_drawdown_r": 5.37
+        },
+        "c5": {
+          "name": "Fold 2 C5",
+          "trade_count": 25,
+          "win_rate_pct": 52.0,
+          "expectancy_r": -0.127,
+          "profit_factor": 0.39,
+          "total_return_r": -3.16,
+          "avg_win_r": 0.15,
+          "avg_loss_r": -0.43,
+          "max_drawdown_r": 3.45
+        }
+      },
+      {
+        "fold": 3,
+        "period_start": "2026-08-31 08:35:00+00:00",
+        "period_end": "2026-09-15 07:45:00+00:00",
+        "baseline": {
+          "name": "Fold 3 Baseline",
+          "trade_count": 193,
+          "win_rate_pct": 27.98,
+          "expectancy_r": -0.266,
+          "profit_factor": 0.29,
+          "total_return_r": -51.4,
+          "avg_win_r": 0.39,
+          "avg_loss_r": -0.52,
+          "max_drawdown_r": 52.53
+        },
+        "c4": {
+          "name": "Fold 3 C4",
+          "trade_count": 38,
+          "win_rate_pct": 39.47,
+          "expectancy_r": 0.029,
+          "profit_factor": 1.15,
+          "total_return_r": 1.1,
+          "avg_win_r": 0.56,
+          "avg_loss_r": -0.31,
+          "max_drawdown_r": 3.89
+        },
+        "c5": {
+          "name": "Fold 3 C5",
+          "trade_count": 24,
+          "win_rate_pct": 45.83,
+          "expectancy_r": 0.089,
+          "profit_factor": 1.55,
+          "total_return_r": 2.13,
+          "avg_win_r": 0.55,
+          "avg_loss_r": -0.3,
+          "max_drawdown_r": 3.24
+        }
+      }
+    ],
+    "bootstrap_c4": {
+      "sample_size": 94,
+      "expectancy_mean": 0.018,
+      "expectancy_95_ci": [
+        -0.101,
+        0.144
+      ],
+      "win_rate_mean": 45.93,
+      "win_rate_95_ci": [
+        35.11,
+        55.32
+      ],
+      "p_value_positive_expectancy": 0.401
+    },
+    "bootstrap_c5": {
+      "sample_size": 62,
+      "expectancy_mean": 0.067,
+      "expectancy_95_ci": [
+        -0.093,
+        0.251
+      ],
+      "win_rate_mean": 53.31,
+      "win_rate_95_ci": [
+        40.32,
+        66.13
+      ],
+      "p_value_positive_expectancy": 0.222
+    }
+  },
+  "phase8_self_learning": {
+    "experiences_recorded": 100,
+    "memory_path": ".stock_bot_runtime/trade_intelligence/experience_memory_expectancy.jsonl",
+    "candidate_file": "candidate_improvement/candidate_c5_expectancy_champion.json"
+  }
+}

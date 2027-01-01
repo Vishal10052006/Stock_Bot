@@ -1,0 +1,1592 @@
+{
+  "total_sessions_registered": 31,
+  "historical_benchmark_sessions": 31,
+  "prospective_valid_sessions": 0,
+  "data_quality_healthy_count": 0,
+  "idempotency_verified": true,
+  "c6_milestone_prospective_count": 0,
+  "c9_milestone_prospective_count": 0,
+  "registry_records": [
+    {
+      "session_id": "SESS-NSE-20260803",
+      "exchange_date": "2026-08-03",
+      "observation_start_ts": "2026-08-03T03:45:00+00:00",
+      "session_completion_ts": "2026-08-03T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260804",
+      "exchange_date": "2026-08-04",
+      "observation_start_ts": "2026-08-04T03:45:00+00:00",
+      "session_completion_ts": "2026-08-04T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 3,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 3,
+          "rejected": 3
+        },
+        "C9": {
+          "generated": 3,
+          "rejected": 3
+        }
+      },
+      "trade_counts": {
+        "C5": 3,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0.5054,
+          "net_pnl_inr": 5054.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260805",
+      "exchange_date": "2026-08-05",
+      "observation_start_ts": "2026-08-05T03:45:00+00:00",
+      "session_completion_ts": "2026-08-05T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260806",
+      "exchange_date": "2026-08-06",
+      "observation_start_ts": "2026-08-06T03:45:00+00:00",
+      "session_completion_ts": "2026-08-06T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 1,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.7326,
+          "net_pnl_inr": -7326.0
+        },
+        "C6": {
+          "net_pnl_r": -0.7326,
+          "net_pnl_inr": -7326.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260807",
+      "exchange_date": "2026-08-07",
+      "observation_start_ts": "2026-08-07T03:45:00+00:00",
+      "session_completion_ts": "2026-08-07T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 3,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 3,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 3,
+          "rejected": 2
+        }
+      },
+      "trade_counts": {
+        "C5": 3,
+        "C6": 3,
+        "C9": 1
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.8678,
+          "net_pnl_inr": -8678.0
+        },
+        "C6": {
+          "net_pnl_r": -0.8678,
+          "net_pnl_inr": -8678.0
+        },
+        "C9": {
+          "net_pnl_r": 0.0146,
+          "net_pnl_inr": 146.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260810",
+      "exchange_date": "2026-08-10",
+      "observation_start_ts": "2026-08-10T03:45:00+00:00",
+      "session_completion_ts": "2026-08-10T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 1,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.2708,
+          "net_pnl_inr": -2708.0
+        },
+        "C6": {
+          "net_pnl_r": -0.2708,
+          "net_pnl_inr": -2708.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260811",
+      "exchange_date": "2026-08-11",
+      "observation_start_ts": "2026-08-11T03:45:00+00:00",
+      "session_completion_ts": "2026-08-11T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260812",
+      "exchange_date": "2026-08-12",
+      "observation_start_ts": "2026-08-12T03:45:00+00:00",
+      "session_completion_ts": "2026-08-12T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260813",
+      "exchange_date": "2026-08-13",
+      "observation_start_ts": "2026-08-13T03:45:00+00:00",
+      "session_completion_ts": "2026-08-13T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260814",
+      "exchange_date": "2026-08-14",
+      "observation_start_ts": "2026-08-14T03:45:00+00:00",
+      "session_completion_ts": "2026-08-14T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 6,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 6,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 6,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 6,
+        "C6": 6,
+        "C9": 5
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 6.0424,
+          "net_pnl_inr": 60424.0
+        },
+        "C6": {
+          "net_pnl_r": 6.0424,
+          "net_pnl_inr": 60424.0
+        },
+        "C9": {
+          "net_pnl_r": 6.4908,
+          "net_pnl_inr": 64908.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260817",
+      "exchange_date": "2026-08-17",
+      "observation_start_ts": "2026-08-17T03:45:00+00:00",
+      "session_completion_ts": "2026-08-17T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 4,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 4,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 4,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 4,
+        "C6": 4,
+        "C9": 3
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0.2793,
+          "net_pnl_inr": 2793.0
+        },
+        "C6": {
+          "net_pnl_r": 0.2793,
+          "net_pnl_inr": 2793.0
+        },
+        "C9": {
+          "net_pnl_r": 0.4257,
+          "net_pnl_inr": 4257.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260818",
+      "exchange_date": "2026-08-18",
+      "observation_start_ts": "2026-08-18T03:45:00+00:00",
+      "session_completion_ts": "2026-08-18T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260819",
+      "exchange_date": "2026-08-19",
+      "observation_start_ts": "2026-08-19T03:45:00+00:00",
+      "session_completion_ts": "2026-08-19T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 1
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0.135,
+          "net_pnl_inr": 1350.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260820",
+      "exchange_date": "2026-08-20",
+      "observation_start_ts": "2026-08-20T03:45:00+00:00",
+      "session_completion_ts": "2026-08-20T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260821",
+      "exchange_date": "2026-08-21",
+      "observation_start_ts": "2026-08-21T03:45:00+00:00",
+      "session_completion_ts": "2026-08-21T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260824",
+      "exchange_date": "2026-08-24",
+      "observation_start_ts": "2026-08-24T03:45:00+00:00",
+      "session_completion_ts": "2026-08-24T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260825",
+      "exchange_date": "2026-08-25",
+      "observation_start_ts": "2026-08-25T03:45:00+00:00",
+      "session_completion_ts": "2026-08-25T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 1,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.6102,
+          "net_pnl_inr": -6102.0
+        },
+        "C6": {
+          "net_pnl_r": -0.6102,
+          "net_pnl_inr": -6102.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260826",
+      "exchange_date": "2026-08-26",
+      "observation_start_ts": "2026-08-26T03:45:00+00:00",
+      "session_completion_ts": "2026-08-26T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 4,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 4,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 4,
+          "rejected": 3
+        }
+      },
+      "trade_counts": {
+        "C5": 4,
+        "C6": 4,
+        "C9": 1
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.2208,
+          "net_pnl_inr": -2208.0
+        },
+        "C6": {
+          "net_pnl_r": -0.2208,
+          "net_pnl_inr": -2208.0
+        },
+        "C9": {
+          "net_pnl_r": -0.0963,
+          "net_pnl_inr": -963.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260827",
+      "exchange_date": "2026-08-27",
+      "observation_start_ts": "2026-08-27T03:45:00+00:00",
+      "session_completion_ts": "2026-08-27T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 9,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 9,
+          "rejected": 9
+        },
+        "C9": {
+          "generated": 9,
+          "rejected": 9
+        }
+      },
+      "trade_counts": {
+        "C5": 9,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -2.5571,
+          "net_pnl_inr": -25571.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260828",
+      "exchange_date": "2026-08-28",
+      "observation_start_ts": "2026-08-28T03:45:00+00:00",
+      "session_completion_ts": "2026-08-28T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 5,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 5,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 5,
+          "rejected": 5
+        }
+      },
+      "trade_counts": {
+        "C5": 5,
+        "C6": 5,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0.2589,
+          "net_pnl_inr": 2589.0
+        },
+        "C6": {
+          "net_pnl_r": 0.2589,
+          "net_pnl_inr": 2589.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260831",
+      "exchange_date": "2026-08-31",
+      "observation_start_ts": "2026-08-31T03:45:00+00:00",
+      "session_completion_ts": "2026-08-31T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 5,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 5,
+          "rejected": 5
+        },
+        "C9": {
+          "generated": 5,
+          "rejected": 5
+        }
+      },
+      "trade_counts": {
+        "C5": 5,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.7207,
+          "net_pnl_inr": -7207.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260901",
+      "exchange_date": "2026-09-01",
+      "observation_start_ts": "2026-09-01T03:45:00+00:00",
+      "session_completion_ts": "2026-09-01T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260902",
+      "exchange_date": "2026-09-02",
+      "observation_start_ts": "2026-09-02T03:45:00+00:00",
+      "session_completion_ts": "2026-09-02T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 1,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.21,
+          "net_pnl_inr": -2100.0
+        },
+        "C6": {
+          "net_pnl_r": -0.21,
+          "net_pnl_inr": -2100.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260903",
+      "exchange_date": "2026-09-03",
+      "observation_start_ts": "2026-09-03T03:45:00+00:00",
+      "session_completion_ts": "2026-09-03T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 1
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 1
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.613,
+          "net_pnl_inr": -6130.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260904",
+      "exchange_date": "2026-09-04",
+      "observation_start_ts": "2026-09-04T03:45:00+00:00",
+      "session_completion_ts": "2026-09-04T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 2,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 2,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 2,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 2,
+        "C6": 2,
+        "C9": 2
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0.1545,
+          "net_pnl_inr": 1545.0
+        },
+        "C6": {
+          "net_pnl_r": 0.1545,
+          "net_pnl_inr": 1545.0
+        },
+        "C9": {
+          "net_pnl_r": 0.1545,
+          "net_pnl_inr": 1545.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260907",
+      "exchange_date": "2026-09-07",
+      "observation_start_ts": "2026-09-07T03:45:00+00:00",
+      "session_completion_ts": "2026-09-07T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 2,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 2,
+          "rejected": 2
+        },
+        "C9": {
+          "generated": 2,
+          "rejected": 2
+        }
+      },
+      "trade_counts": {
+        "C5": 2,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.2605,
+          "net_pnl_inr": -2605.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260908",
+      "exchange_date": "2026-09-08",
+      "observation_start_ts": "2026-09-08T03:45:00+00:00",
+      "session_completion_ts": "2026-09-08T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260909",
+      "exchange_date": "2026-09-09",
+      "observation_start_ts": "2026-09-09T03:45:00+00:00",
+      "session_completion_ts": "2026-09-09T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 1,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 1,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 1,
+        "C6": 1,
+        "C9": 1
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.6216,
+          "net_pnl_inr": -6216.0
+        },
+        "C6": {
+          "net_pnl_r": -0.6216,
+          "net_pnl_inr": -6216.0
+        },
+        "C9": {
+          "net_pnl_r": -0.6216,
+          "net_pnl_inr": -6216.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260910",
+      "exchange_date": "2026-09-10",
+      "observation_start_ts": "2026-09-10T03:45:00+00:00",
+      "session_completion_ts": "2026-09-10T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 7,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 7,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 7,
+          "rejected": 7
+        }
+      },
+      "trade_counts": {
+        "C5": 7,
+        "C6": 7,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": -0.7321,
+          "net_pnl_inr": -7321.0
+        },
+        "C6": {
+          "net_pnl_r": -0.7321,
+          "net_pnl_inr": -7321.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260911",
+      "exchange_date": "2026-09-11",
+      "observation_start_ts": "2026-09-11T03:45:00+00:00",
+      "session_completion_ts": "2026-09-11T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 5,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 5,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 5,
+          "rejected": 5
+        }
+      },
+      "trade_counts": {
+        "C5": 5,
+        "C6": 5,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 5.1304,
+          "net_pnl_inr": 51304.0
+        },
+        "C6": {
+          "net_pnl_r": 5.1304,
+          "net_pnl_inr": 51304.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    },
+    {
+      "session_id": "SESS-NSE-20260915",
+      "exchange_date": "2026-09-15",
+      "observation_start_ts": "2026-09-15T03:45:00+00:00",
+      "session_completion_ts": "2026-09-15T10:00:00+00:00",
+      "session_classification": "HISTORICAL_BENCHMARK_SESSION",
+      "data_source": "UPSTOX_NSE_EQ_5M_ARCHIVE",
+      "dataset_hash": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+      "data_quality_status": "OUT_OF_ORDER_TIMESTAMPS",
+      "quality_incidents": [
+        "Timestamps are not strictly non-decreasing (out-of-order sequence detected)."
+      ],
+      "processing_status": {
+        "C5": "COMPLETED",
+        "C6": "COMPLETED",
+        "C9": "COMPLETED"
+      },
+      "signal_counts": {
+        "C5": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C6": {
+          "generated": 0,
+          "rejected": 0
+        },
+        "C9": {
+          "generated": 0,
+          "rejected": 0
+        }
+      },
+      "trade_counts": {
+        "C5": 0,
+        "C6": 0,
+        "C9": 0
+      },
+      "session_net_returns": {
+        "C5": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C6": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        },
+        "C9": {
+          "net_pnl_r": 0,
+          "net_pnl_inr": 0.0
+        }
+      }
+    }
+  ]
+}

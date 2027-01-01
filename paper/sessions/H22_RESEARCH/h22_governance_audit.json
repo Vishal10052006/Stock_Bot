@@ -1,0 +1,24 @@
+{
+  "audit_timestamp": "2026-10-24T22:22:56.050513+05:30",
+  "milestone": "H22",
+  "broker_enabled": false,
+  "operational_mode": "OBSERVATION_ONLY",
+  "production_baseline_frozen": true,
+  "holdout_stewardship": {
+    "partition_id": "P4_FINAL_OUT_OF_SAMPLE_HOLDOUT",
+    "status": "SEALED_PRISTINE",
+    "p4_accessed": false
+  },
+  "formal_decision": {
+    "primary_hypothesis": "H-R2_DYNAMIC_VOLATILITY_TRAILING_STOP",
+    "primary_variant_verdict": "FALSIFIED",
+    "all_variant_verdicts": {
+      "H22_V1_TRAIL_2_5_ATR": "FALSIFIED",
+      "H22_V2_TRAIL_2_0_ATR": "FALSIFIED",
+      "H22_V3_TRAIL_3_0_ATR": "FALSIFIED",
+      "H22_V4_TRAIL_2_5_ATR_FIXED_60M": "FALSIFIED"
+    },
+    "advancement_permitted": false,
+    "next_permitted_milestone": "H23_REGIME_ADAPTIVE_DIRECTIONAL_GATING_RESEARCH"
+  }
+}

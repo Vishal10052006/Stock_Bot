@@ -1,0 +1,1389 @@
+{
+  "metadata": {
+    "milestone_target": 50,
+    "completed_verified_sessions": 31,
+    "scheduled_forward_sessions": 19,
+    "total_paper_trades": 62,
+    "total_net_pnl_r": 4.0887,
+    "total_net_pnl_inr": 40886.79,
+    "win_rate_pct": 53.23,
+    "net_expectancy_r": 0.0659
+  },
+  "sessions": [
+    {
+      "session_index": 1,
+      "date_str": "2026-08-03",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.82,
+      "nifty_range_pct": 1.055,
+      "nifty_regime": "BULL_TREND",
+      "eligible_signals": 0,
+      "rejected_signals": 60,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 2,
+      "date_str": "2026-08-04",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.36,
+      "nifty_range_pct": 1.117,
+      "nifty_regime": "VOLATILE_CHOP",
+      "eligible_signals": 3,
+      "rejected_signals": 107,
+      "paper_trades_count": 3,
+      "wins_count": 3,
+      "losses_count": 0,
+      "session_pnl_r": 0.5054,
+      "session_pnl_inr": 5054.44,
+      "turnover_inr": 4187592.06,
+      "brokerage_inr": 1256.27,
+      "slippage_inr": 2093.79,
+      "hdfc_summary": {
+        "signals": 3
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 3,
+      "date_str": "2026-08-05",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.181,
+      "nifty_range_pct": 0.728,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 110,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 4,
+      "date_str": "2026-08-06",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.02,
+      "nifty_range_pct": 0.296,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 1,
+      "rejected_signals": 106,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.7326,
+      "session_pnl_inr": -7325.87,
+      "turnover_inr": 1710994.08,
+      "brokerage_inr": 513.3,
+      "slippage_inr": 855.5,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 1
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 5,
+      "date_str": "2026-08-07",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.129,
+      "nifty_range_pct": 0.439,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 3,
+      "rejected_signals": 96,
+      "paper_trades_count": 3,
+      "wins_count": 1,
+      "losses_count": 2,
+      "session_pnl_r": -0.8678,
+      "session_pnl_inr": -8678.2,
+      "turnover_inr": 3856409.24,
+      "brokerage_inr": 1156.92,
+      "slippage_inr": 1928.2,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 3
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 6,
+      "date_str": "2026-08-10",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.01,
+      "nifty_range_pct": 0.447,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 1,
+      "rejected_signals": 94,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.2708,
+      "session_pnl_inr": -2708.2,
+      "turnover_inr": 666956.31,
+      "brokerage_inr": 200.09,
+      "slippage_inr": 333.48,
+      "hdfc_summary": {
+        "signals": 1
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 7,
+      "date_str": "2026-08-11",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.421,
+      "nifty_range_pct": 0.601,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 0,
+      "rejected_signals": 110,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 8,
+      "date_str": "2026-08-12",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.149,
+      "nifty_range_pct": 0.847,
+      "nifty_regime": "VOLATILE_CHOP",
+      "eligible_signals": 0,
+      "rejected_signals": 108,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 9,
+      "date_str": "2026-08-13",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.146,
+      "nifty_range_pct": 0.492,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 102,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 10,
+      "date_str": "2026-08-14",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.017,
+      "nifty_range_pct": 0.445,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 6,
+      "rejected_signals": 92,
+      "paper_trades_count": 6,
+      "wins_count": 5,
+      "losses_count": 1,
+      "session_pnl_r": 6.0424,
+      "session_pnl_inr": 60423.09,
+      "turnover_inr": 6129612.18,
+      "brokerage_inr": 1838.88,
+      "slippage_inr": 3064.81,
+      "hdfc_summary": {
+        "signals": 1
+      },
+      "bharti_summary": {
+        "signals": 5
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 11,
+      "date_str": "2026-08-17",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.229,
+      "nifty_range_pct": 0.547,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 4,
+      "rejected_signals": 100,
+      "paper_trades_count": 4,
+      "wins_count": 3,
+      "losses_count": 1,
+      "session_pnl_r": 0.2793,
+      "session_pnl_inr": 2793.12,
+      "turnover_inr": 5423354.81,
+      "brokerage_inr": 1627.01,
+      "slippage_inr": 2711.68,
+      "hdfc_summary": {
+        "signals": 4
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 12,
+      "date_str": "2026-08-18",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.285,
+      "nifty_range_pct": 0.474,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 100,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 13,
+      "date_str": "2026-08-19",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.305,
+      "nifty_range_pct": 0.609,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 1,
+      "rejected_signals": 101,
+      "paper_trades_count": 1,
+      "wins_count": 1,
+      "losses_count": 0,
+      "session_pnl_r": 0.135,
+      "session_pnl_inr": 1350.27,
+      "turnover_inr": 1109585.77,
+      "brokerage_inr": 332.88,
+      "slippage_inr": 554.79,
+      "hdfc_summary": {
+        "signals": 1
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 14,
+      "date_str": "2026-08-20",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.026,
+      "nifty_range_pct": 0.333,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 108,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 15,
+      "date_str": "2026-08-21",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.132,
+      "nifty_range_pct": 0.318,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 106,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 16,
+      "date_str": "2026-08-24",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.272,
+      "nifty_range_pct": 0.695,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 111,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 17,
+      "date_str": "2026-08-25",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.657,
+      "nifty_range_pct": 0.906,
+      "nifty_regime": "BULL_TREND",
+      "eligible_signals": 1,
+      "rejected_signals": 107,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.6102,
+      "session_pnl_inr": -6102.47,
+      "turnover_inr": 1277846.5,
+      "brokerage_inr": 383.35,
+      "slippage_inr": 638.92,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 1
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 18,
+      "date_str": "2026-08-26",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.551,
+      "nifty_range_pct": 0.702,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 4,
+      "rejected_signals": 100,
+      "paper_trades_count": 4,
+      "wins_count": 2,
+      "losses_count": 2,
+      "session_pnl_r": -0.2208,
+      "session_pnl_inr": -2208.63,
+      "turnover_inr": 5305965.4,
+      "brokerage_inr": 1591.79,
+      "slippage_inr": 2652.98,
+      "hdfc_summary": {
+        "signals": 3
+      },
+      "bharti_summary": {
+        "signals": 1
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 19,
+      "date_str": "2026-08-27",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.769,
+      "nifty_range_pct": 0.851,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 9,
+      "rejected_signals": 101,
+      "paper_trades_count": 9,
+      "wins_count": 3,
+      "losses_count": 6,
+      "session_pnl_r": -2.5571,
+      "session_pnl_inr": -25569.59,
+      "turnover_inr": 10678036.76,
+      "brokerage_inr": 3203.43,
+      "slippage_inr": 5339.01,
+      "hdfc_summary": {
+        "signals": 7
+      },
+      "bharti_summary": {
+        "signals": 2
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 20,
+      "date_str": "2026-08-28",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.22,
+      "nifty_range_pct": 0.462,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 5,
+      "rejected_signals": 113,
+      "paper_trades_count": 5,
+      "wins_count": 4,
+      "losses_count": 1,
+      "session_pnl_r": 0.2589,
+      "session_pnl_inr": 2588.0,
+      "turnover_inr": 5103916.98,
+      "brokerage_inr": 1531.17,
+      "slippage_inr": 2551.96,
+      "hdfc_summary": {
+        "signals": 3
+      },
+      "bharti_summary": {
+        "signals": 2
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 21,
+      "date_str": "2026-08-31",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.154,
+      "nifty_range_pct": 0.56,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 5,
+      "rejected_signals": 108,
+      "paper_trades_count": 5,
+      "wins_count": 2,
+      "losses_count": 3,
+      "session_pnl_r": -0.7207,
+      "session_pnl_inr": -7206.29,
+      "turnover_inr": 5307930.8,
+      "brokerage_inr": 1592.38,
+      "slippage_inr": 2653.96,
+      "hdfc_summary": {
+        "signals": 5
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 22,
+      "date_str": "2026-09-01",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.09,
+      "nifty_range_pct": 0.792,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 0,
+      "rejected_signals": 100,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 23,
+      "date_str": "2026-09-02",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.237,
+      "nifty_range_pct": 0.535,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 1,
+      "rejected_signals": 111,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.21,
+      "session_pnl_inr": -2099.71,
+      "turnover_inr": 1033584.53,
+      "brokerage_inr": 310.08,
+      "slippage_inr": 516.79,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 1
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 24,
+      "date_str": "2026-09-03",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.519,
+      "nifty_range_pct": 0.633,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 1,
+      "rejected_signals": 94,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.613,
+      "session_pnl_inr": -6129.6,
+      "turnover_inr": 1008561.63,
+      "brokerage_inr": 302.57,
+      "slippage_inr": 504.28,
+      "hdfc_summary": {
+        "signals": 1
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 25,
+      "date_str": "2026-09-04",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.055,
+      "nifty_range_pct": 0.46,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 2,
+      "rejected_signals": 120,
+      "paper_trades_count": 2,
+      "wins_count": 2,
+      "losses_count": 0,
+      "session_pnl_r": 0.1545,
+      "session_pnl_inr": 1545.02,
+      "turnover_inr": 2320002.13,
+      "brokerage_inr": 696.0,
+      "slippage_inr": 1160.0,
+      "hdfc_summary": {
+        "signals": 2
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 26,
+      "date_str": "2026-09-07",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.435,
+      "nifty_range_pct": 0.637,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 2,
+      "rejected_signals": 100,
+      "paper_trades_count": 2,
+      "wins_count": 0,
+      "losses_count": 2,
+      "session_pnl_r": -0.2605,
+      "session_pnl_inr": -2604.91,
+      "turnover_inr": 1875429.75,
+      "brokerage_inr": 562.63,
+      "slippage_inr": 937.71,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 2
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 27,
+      "date_str": "2026-09-08",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.455,
+      "nifty_range_pct": 0.572,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 0,
+      "rejected_signals": 111,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 28,
+      "date_str": "2026-09-09",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -0.385,
+      "nifty_range_pct": 0.595,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 1,
+      "rejected_signals": 99,
+      "paper_trades_count": 1,
+      "wins_count": 0,
+      "losses_count": 1,
+      "session_pnl_r": -0.6216,
+      "session_pnl_inr": -6216.17,
+      "turnover_inr": 912750.7,
+      "brokerage_inr": 273.83,
+      "slippage_inr": 456.38,
+      "hdfc_summary": {
+        "signals": 1
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 29,
+      "date_str": "2026-09-10",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.133,
+      "nifty_range_pct": 0.49,
+      "nifty_regime": "COMPRESSED_RANGE",
+      "eligible_signals": 7,
+      "rejected_signals": 99,
+      "paper_trades_count": 7,
+      "wins_count": 3,
+      "losses_count": 4,
+      "session_pnl_r": -0.7321,
+      "session_pnl_inr": -7320.79,
+      "turnover_inr": 6761602.95,
+      "brokerage_inr": 2028.49,
+      "slippage_inr": 3380.81,
+      "hdfc_summary": {
+        "signals": 3
+      },
+      "bharti_summary": {
+        "signals": 4
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 30,
+      "date_str": "2026-09-11",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": 0.549,
+      "nifty_range_pct": 0.931,
+      "nifty_regime": "BULL_TREND",
+      "eligible_signals": 5,
+      "rejected_signals": 105,
+      "paper_trades_count": 5,
+      "wins_count": 4,
+      "losses_count": 1,
+      "session_pnl_r": 5.1304,
+      "session_pnl_inr": 51303.28,
+      "turnover_inr": 4696814.98,
+      "brokerage_inr": 1409.05,
+      "slippage_inr": 2348.4,
+      "hdfc_summary": {
+        "signals": 5
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 31,
+      "date_str": "2026-09-15",
+      "status": "COMPLETED_VERIFIED",
+      "data_health": "HEALTHY_OHLCV_VERIFIED",
+      "nifty_return_pct": -1.941,
+      "nifty_range_pct": 2.012,
+      "nifty_regime": "BEAR_TREND",
+      "eligible_signals": 0,
+      "rejected_signals": 89,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0,
+      "session_pnl_inr": 0,
+      "turnover_inr": 0,
+      "brokerage_inr": 0,
+      "slippage_inr": 0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": []
+    },
+    {
+      "session_index": 32,
+      "date_str": "SCHEDULED_FORWARD_SESSION_32",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 33,
+      "date_str": "SCHEDULED_FORWARD_SESSION_33",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 34,
+      "date_str": "SCHEDULED_FORWARD_SESSION_34",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 35,
+      "date_str": "SCHEDULED_FORWARD_SESSION_35",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 36,
+      "date_str": "SCHEDULED_FORWARD_SESSION_36",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 37,
+      "date_str": "SCHEDULED_FORWARD_SESSION_37",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 38,
+      "date_str": "SCHEDULED_FORWARD_SESSION_38",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 39,
+      "date_str": "SCHEDULED_FORWARD_SESSION_39",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 40,
+      "date_str": "SCHEDULED_FORWARD_SESSION_40",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 41,
+      "date_str": "SCHEDULED_FORWARD_SESSION_41",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 42,
+      "date_str": "SCHEDULED_FORWARD_SESSION_42",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 43,
+      "date_str": "SCHEDULED_FORWARD_SESSION_43",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 44,
+      "date_str": "SCHEDULED_FORWARD_SESSION_44",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 45,
+      "date_str": "SCHEDULED_FORWARD_SESSION_45",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 46,
+      "date_str": "SCHEDULED_FORWARD_SESSION_46",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 47,
+      "date_str": "SCHEDULED_FORWARD_SESSION_47",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 48,
+      "date_str": "SCHEDULED_FORWARD_SESSION_48",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 49,
+      "date_str": "SCHEDULED_FORWARD_SESSION_49",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    },
+    {
+      "session_index": 50,
+      "date_str": "SCHEDULED_FORWARD_SESSION_50",
+      "status": "SCHEDULED_FORWARD_OBSERVATION",
+      "data_health": "AWAITING_SCHEDULED_LIVE_FEED",
+      "nifty_return_pct": 0.0,
+      "nifty_range_pct": 0.0,
+      "nifty_regime": "PENDING_SESSION_OPEN",
+      "eligible_signals": 0,
+      "rejected_signals": 0,
+      "paper_trades_count": 0,
+      "wins_count": 0,
+      "losses_count": 0,
+      "session_pnl_r": 0.0,
+      "session_pnl_inr": 0.0,
+      "turnover_inr": 0.0,
+      "brokerage_inr": 0.0,
+      "slippage_inr": 0.0,
+      "hdfc_summary": {
+        "signals": 0
+      },
+      "bharti_summary": {
+        "signals": 0
+      },
+      "operational_incidents": [
+        "Awaiting live market soak progression to fulfill 50-session milestone."
+      ]
+    }
+  ],
+  "generated_at": "2026-11-12T16:46:50.572502+00:00",
+  "frozen_spec": {
+    "strategy_id": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+    "parent_strategy": "Strategy B (Market-Structure-Gated)",
+    "symbols": [
+      "HDFCBANK",
+      "BHARTIARTL"
+    ],
+    "session_window": "10:00:00 IST to 14:30:00 IST strictly",
+    "entry_rule": "MarketStructureStage3Confirmed + RVOL >= 1.0 + no opposing obstacle within 1.5R",
+    "exit_rule": "Target 2.0R or Stop Loss 1.5 ATR / structural swing or Expired at Bar 12",
+    "max_holding_bars": 12,
+    "commission_rate": 0.0003,
+    "slippage_rate": 0.0005,
+    "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+    "reproduced_metrics": {
+      "name": "Candidate C5 Frozen",
+      "trade_count": 62,
+      "win_rate_pct": 53.23,
+      "expectancy_r": 0.066,
+      "profit_factor": 1.37,
+      "total_return_r": 4.09,
+      "avg_win_r": 0.46,
+      "avg_loss_r": -0.38,
+      "max_drawdown_r": 6.17
+    },
+    "frozen_timestamp": "2026-11-12T16:30:46.290122+00:00",
+    "live_broker_locked": true,
+    "spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df"
+  },
+  "governance": {
+    "classification": "FORWARD_VALIDATION_IN_PROGRESS",
+    "milestone_progress": "31 / 50 sessions verified (Paper Validation Passed on completed sessions; active observation queue progressing to 50 sessions)",
+    "live_broker_locked": true,
+    "promotion_decision": "DEFERRED_PENDING_50_SESSION_SOAK",
+    "active_production_weights_modified": false
+  }
+}

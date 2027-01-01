@@ -16,9 +16,14 @@ import hashlib
 import json
 from datetime import timedelta
 from pathlib import Path
+import sys
 from typing import Iterable
 
 import pandas as pd
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.validate_virtual_session import validate_session
 

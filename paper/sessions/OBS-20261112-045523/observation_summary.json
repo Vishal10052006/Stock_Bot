@@ -1,0 +1,82 @@
+{
+  "session_id": "OBS-20261112-045523",
+  "session_start": "2026-11-12T04:55:23.762511+00:00",
+  "session_end": "2026-11-12T04:55:26.252265+00:00",
+  "duration_seconds": 2.489754,
+  "symbols_observed": [
+    "RELIANCE",
+    "TCS",
+    "HDFCBANK",
+    "INFY",
+    "ICICIBANK",
+    "ITC",
+    "SBIN",
+    "BHARTIARTL",
+    "LT",
+    "EICHERMOT",
+    "AXISBANK",
+    "KOTAKBANK"
+  ],
+  "total_predictions": 12,
+  "buy_recommendations": 7,
+  "short_recommendations": 0,
+  "no_trade_decisions": 5,
+  "data_rejections": 0,
+  "entries_reached": 7,
+  "entries_unreached": 5,
+  "target_1_hits": 0,
+  "target_2_hits": 0,
+  "target_3_hits": 0,
+  "sl_hits": 7,
+  "dual_touch_ambiguities": 0,
+  "expired_count": 5,
+  "invalidated_count": 0,
+  "long_trades_filled": 7,
+  "long_wins": 0,
+  "long_losses": 7,
+  "long_win_rate": 0.0,
+  "short_trades_filled": 0,
+  "short_wins": 0,
+  "short_losses": 0,
+  "short_win_rate": 0.0,
+  "overall_trades_filled": 7,
+  "overall_wins": 0,
+  "overall_losses": 7,
+  "overall_win_rate": 0.0,
+  "gross_profit_pct": 0,
+  "gross_loss_pct": 0.035,
+  "net_expectancy_pct": -0.0068,
+  "profit_factor": 0.0,
+  "max_drawdown_pct": 0.0466,
+  "avg_reward_to_risk": 1.5,
+  "regime_performance": {
+    "TRENDING_BULLISH": {
+      "trades": 7,
+      "wins": 0,
+      "losses": 7,
+      "net_pnl_sum": -0.047599999999999996,
+      "win_rate": 0.0,
+      "avg_net_pnl_pct": -0.0068
+    }
+  },
+  "calibration_metrics": {
+    "0.50-0.60": {
+      "sample_size": 0,
+      "observed_win_rate": 0.0
+    },
+    "0.60-0.70": {
+      "sample_size": 7,
+      "observed_win_rate": 0.0
+    },
+    "0.70-0.80": {
+      "sample_size": 0,
+      "observed_win_rate": 0.0
+    },
+    "0.80-1.00": {
+      "sample_size": 0,
+      "observed_win_rate": 0.0
+    }
+  },
+  "live_broker_locked": true,
+  "broker_orders_dispatched": 0
+}

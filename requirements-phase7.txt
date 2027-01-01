@@ -1,0 +1,6 @@
+# Phase 7 Monitoring UI (FastAPI + Lightweight Charts v5) & Self-Learning (river ADWIN)
+# Installed & verified on Python 3.14.4
+fastapi==0.168.4
+river==0.27.0
+starlette==1.11.2
+uvicorn==0.38.0

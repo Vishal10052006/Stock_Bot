@@ -24,6 +24,7 @@ def build_screen_analysis_context(
     decision_timestamp: pd.Timestamp,
     max_age_seconds: float = 30.0,
     minimum_confidence: float = 0.55,
+    market_price: float | None = None,
 ) -> ScreenAnalysisContext:
     from .context import build_visual_context
 
@@ -34,6 +35,7 @@ def build_screen_analysis_context(
         market_timeframe=market_timeframe,
         decision_timestamp=decision_timestamp,
         max_age_seconds=max_age_seconds,
+        market_price=market_price,
     )
 
     validation = validate_screen_observation(
@@ -83,4 +85,6 @@ def build_screen_analysis_context(
             "module": "screen_aware_analysis",
             "market_authority": "MARKET_FEED",
         },
+        trade_fields=observation.trade_fields,
+        order_form=observation.order_form,
     )

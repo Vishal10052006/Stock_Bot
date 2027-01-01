@@ -1,8 +1,7 @@
-"""Canonical real-market manual decision integration boundary.
+"""Canonical real-market manual decision integration boundary (MANUAL REVIEW ONLY).
 
-Connects completed market candles to the existing Market Bot -> Analysis ->
-Prediction chain. A downstream Strategy/Risk/manual-decision callback is injectable so
-this layer coordinates existing authorities without duplicating them.
+DEPRECATED FOR LIVE DISPATCH: Legacy blocking loop. Live broker execution is
+blocked; all live execution must use the decoupled 5-stage `engine/` pipeline.
 """
 
 from __future__ import annotations

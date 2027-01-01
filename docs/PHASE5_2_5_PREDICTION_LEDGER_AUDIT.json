@@ -1,0 +1,228 @@
+{
+  "audit_timestamp_utc": "2026-11-15T06:06:44Z",
+  "session_date": "2026-10-16",
+  "ledger_status": "HEALTHY",
+  "total_jsonl_records": 20,
+  "total_parquet_records": 20,
+  "unique_prediction_ids": 20,
+  "duplicate_records": 0,
+  "corrupted_records": 0,
+  "predictions_by_model": {
+    "Candidate_1_Ridge_5d": 4,
+    "Candidate_2_Logistic_5d": 4,
+    "Candidate_3_HistGBM_5d": 4,
+    "Candidate_4_Family_E_Rel_Strength": 4,
+    "Candidate_5_Downside_Risk_Logistic": 4
+  },
+  "predictions_by_symbol": {
+    "HDFCBANK": 5,
+    "ITC": 5,
+    "RELIANCE": 5,
+    "TCS": 5
+  },
+  "pending_outcomes_count": 20,
+  "premature_settlements_count": 0,
+  "cryptographic_hash_integrity_verified": true,
+  "records_summary": [
+    {
+      "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate1_Ridge_5d",
+      "symbol": "HDFCBANK",
+      "model_name": "Candidate_1_Ridge_5d",
+      "predicted_direction": -1,
+      "predicted_return": -0.003924,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "60cfa097d905a937342eb0c5ad731f397a131d75807102f6f568fb8f7e7b1d7c"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate2_Logistic_5d",
+      "symbol": "HDFCBANK",
+      "model_name": "Candidate_2_Logistic_5d",
+      "predicted_direction": 0,
+      "predicted_return": -0.001288,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "4559f787f4f1a5ff0dd37bfb8615784dd00ae383a1c55079a9c486e3e73ad948"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate3_HistGBM_5d",
+      "symbol": "HDFCBANK",
+      "model_name": "Candidate_3_HistGBM_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.0042,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "ee485e7fc52d7bcb5407bc741c23a3d5e5fc1457170b5fec5792b2c9017809bf"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate4_Family_E_Rel_Strength",
+      "symbol": "HDFCBANK",
+      "model_name": "Candidate_4_Family_E_Rel_Strength",
+      "predicted_direction": 1,
+      "predicted_return": 0.016186,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "4e940b8e3812a385abc5e84ad8b17ea342ad69a4813e883c1747d61a5d40db3a"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-HDFCBANK-Candidate5_Downside_Risk_Logistic",
+      "symbol": "HDFCBANK",
+      "model_name": "Candidate_5_Downside_Risk_Logistic",
+      "predicted_direction": 0,
+      "predicted_return": 0.0,
+      "predicted_downside_probability": 0.5474,
+      "forecast_horizon": "5d",
+      "immutable_hash": "46a3f4192c1ecf83b531dc35b9f8954dd98a1f8a05945017b8837ba32a42aa59"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-ITC-Candidate1_Ridge_5d",
+      "symbol": "ITC",
+      "model_name": "Candidate_1_Ridge_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.003688,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "a3fac0232134f67a25f06ab9afc04ff9e794fd883a3536ef756d214876e30c84"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-ITC-Candidate2_Logistic_5d",
+      "symbol": "ITC",
+      "model_name": "Candidate_2_Logistic_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.002394,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "7dad05c4f20f3e27d8e9a10ae920690e2f61af81890446724643062dd6968398"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-ITC-Candidate3_HistGBM_5d",
+      "symbol": "ITC",
+      "model_name": "Candidate_3_HistGBM_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.00259,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "6fb3b0f7133ae4d253ae9f6fa773e6686c54a441c32e3753c4e0022c997d1017"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-ITC-Candidate4_Family_E_Rel_Strength",
+      "symbol": "ITC",
+      "model_name": "Candidate_4_Family_E_Rel_Strength",
+      "predicted_direction": -1,
+      "predicted_return": -0.016186,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "189fc4467cdf1b757a33dee644490706fac15ad0686a434798191c2007bdb739"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-ITC-Candidate5_Downside_Risk_Logistic",
+      "symbol": "ITC",
+      "model_name": "Candidate_5_Downside_Risk_Logistic",
+      "predicted_direction": 0,
+      "predicted_return": 0.0,
+      "predicted_downside_probability": 0.5399,
+      "forecast_horizon": "5d",
+      "immutable_hash": "a71d4344f8916347fbdd4d8c30e5f30fd39d85b1d7f63599e0cd6c20698c298c"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate1_Ridge_5d",
+      "symbol": "RELIANCE",
+      "model_name": "Candidate_1_Ridge_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.004303,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "ea2c15cd1f1409da7098696368fc8f20ae319448f81f05bb35ae4253997fa3ef"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate2_Logistic_5d",
+      "symbol": "RELIANCE",
+      "model_name": "Candidate_2_Logistic_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.00246,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "e91d98c6152e99906dc15e3221a85771803aba76bc3146f326a723ba5511ae33"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate3_HistGBM_5d",
+      "symbol": "RELIANCE",
+      "model_name": "Candidate_3_HistGBM_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.001283,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "c24b7df733649bf1ecb46c5f5d94f0cfa6d0f9e9920f44ef68a21d6e45f7ad53"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate4_Family_E_Rel_Strength",
+      "symbol": "RELIANCE",
+      "model_name": "Candidate_4_Family_E_Rel_Strength",
+      "predicted_direction": -1,
+      "predicted_return": -0.032332,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "bebf2d5955755649852a42bd4686b20a18f4e47076b0894623c22b0a5333a5ca"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-RELIANCE-Candidate5_Downside_Risk_Logistic",
+      "symbol": "RELIANCE",
+      "model_name": "Candidate_5_Downside_Risk_Logistic",
+      "predicted_direction": 0,
+      "predicted_return": 0.0,
+      "predicted_downside_probability": 0.4941,
+      "forecast_horizon": "5d",
+      "immutable_hash": "0da03d363f070d9c177581c319d7bbe757f573550c82261cb5a3a548e371c914"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-TCS-Candidate1_Ridge_5d",
+      "symbol": "TCS",
+      "model_name": "Candidate_1_Ridge_5d",
+      "predicted_direction": -1,
+      "predicted_return": -0.009867,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "3bf9ba46bfe46fecae034d990a143f289fbd399861cf5ce3cd611dc9b6ff5e89"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-TCS-Candidate2_Logistic_5d",
+      "symbol": "TCS",
+      "model_name": "Candidate_2_Logistic_5d",
+      "predicted_direction": 0,
+      "predicted_return": -0.002234,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "9ee3632837e7a6fbc43374b2a6238e2bf5f3d5c6e65e064622ef74cceac0420c"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-TCS-Candidate3_HistGBM_5d",
+      "symbol": "TCS",
+      "model_name": "Candidate_3_HistGBM_5d",
+      "predicted_direction": 1,
+      "predicted_return": 0.000742,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "78cabbc25c3627f5f379d4374e48018b22a83d115425d65293ef23cbaa20a8b8"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-TCS-Candidate4_Family_E_Rel_Strength",
+      "symbol": "TCS",
+      "model_name": "Candidate_4_Family_E_Rel_Strength",
+      "predicted_direction": 1,
+      "predicted_return": 0.119527,
+      "predicted_downside_probability": 0.0,
+      "forecast_horizon": "5d",
+      "immutable_hash": "8e188b23b15ff171f38504f8b99a5856b83435e98b897306bc2326dce164e66e"
+    },
+    {
+      "prediction_id": "PRED-2026-10-16-TCS-Candidate5_Downside_Risk_Logistic",
+      "symbol": "TCS",
+      "model_name": "Candidate_5_Downside_Risk_Logistic",
+      "predicted_direction": 0,
+      "predicted_return": 0.0,
+      "predicted_downside_probability": 0.8276,
+      "forecast_horizon": "5d",
+      "immutable_hash": "76fd17fbf4a2f5165f6f1d497aef8966baa38b1e0f8b51bf51993162c4e1dc6f"
+    }
+  ]
+}

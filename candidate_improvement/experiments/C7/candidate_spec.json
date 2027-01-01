@@ -1,0 +1,14 @@
+{
+  "experiment_id": "EXP-C7-OBSTACLE-CLEARANCE-V1",
+  "parent_benchmark": "STRAT-C5-COMPOSITE-CHAMPION-V3",
+  "parent_spec_sha256": "ea1ed09a75446ab7ec93225984cc24e0a578bb4f0edc3d4019de8d2eaf5d63df",
+  "strategy_name": "Candidate C7: Structural Obstacle Clearance Gated Dual Leaders",
+  "filter_type": "OBSTACLE_CLEARANCE",
+  "filter_rule": "Reject entries if distance to nearest opposing zone / swing pivot < 2.0R",
+  "c5_baseline_parameters_preserved": true,
+  "config_fingerprint": "fe477cf7d5e6ae2771ddca35836fdd422415beb1602c46bf08c688db22dade23",
+  "dataset_sha256": "6a8eb54ead3ef8aaa49846114dbcd1b99bd98deebac7bba58851b6853aeb614e",
+  "nifty_sha256": "1231ee769bd8da6d1e8ee06522082448dd83ee036a769fe8b39a139675a553c7",
+  "generated_at": "2026-11-12T17:24:23.833636+00:00",
+  "live_broker_locked": true
+}

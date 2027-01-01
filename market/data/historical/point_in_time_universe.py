@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
-from pathlib import Path
 import gzip
+import importlib.util
 import json
+from pathlib import Path
+import sys
+from typing import Any
 
 from market.data.historical.adapters.nse_bhavcopy import (
     NSEBhavcopyAdapter,
@@ -346,3 +349,195 @@ def build_point_in_time_universe(
             )
         ),
     )
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_VENDORED_PIT_ROOT = (
+    _REPO_ROOT / "data" / "reference" / "nse" / "india_index_pit_universe"
+)
+_DEFAULT_UPSTOX_MASTER_PATH = (
+    _REPO_ROOT / "data" / "reference" / "upstox" / "NSE.json.gz"
+)
+_PIT_MODULE_CACHE: Any = None
+
+
+def _load_vendored_pit_module() -> Any:
+    """Safely load vendored ``pit_universe.py`` without importing network updaters."""
+    global _PIT_MODULE_CACHE
+    if _PIT_MODULE_CACHE is not None:
+        return _PIT_MODULE_CACHE
+
+    pit_path = _VENDORED_PIT_ROOT / "pit_universe.py"
+    if not pit_path.is_file():
+        raise FileNotFoundError(
+            f"Vendored PIT dataset module not found: {pit_path}"
+        )
+
+    root_str = str(_VENDORED_PIT_ROOT)
+    inserted = False
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+        inserted = True
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "_vendored_india_index_pit_universe",
+            pit_path,
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Could not create module spec for {pit_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        if inserted and sys.path and sys.path[0] == root_str:
+            sys.path.pop(0)
+
+    _PIT_MODULE_CACHE = module
+    return module
+
+
+def vendored_indices(group: str | None = None) -> list[str]:
+    """Return index keys covered by the vendored PIT dataset."""
+    pit = _load_vendored_pit_module()
+    return list(pit.indices(group=group))
+
+
+def universe_coverage(index_name: str) -> tuple[date, date]:
+    """Return (start_date, end_date) coverage of ``index_name`` in the vendored PIT dataset."""
+    pit = _load_vendored_pit_module()
+    return pit.coverage(index_name)
+
+
+def resolve_symbol_rename(
+    symbol: str,
+    as_of_date: date | str | None = None,
+    *,
+    to_current: bool = True,
+) -> str:
+    """Resolve an NSE equity ticker across renames using vendored ``symbol_renames.csv``.
+
+    When ``to_current=True`` (default), follows forward renames (e.g.
+    ``TATAMOTORS -> TMPV``, ``ZOMATO -> ETERNAL``). When ``to_current=False``,
+    returns the historical ticker traded on ``as_of_date`` via ``pit_universe.symbol_on``.
+    """
+    pit = _load_vendored_pit_module()
+    sym = str(symbol).strip().upper()
+    if not to_current:
+        if as_of_date is None:
+            raise ValueError("as_of_date is required when to_current=False")
+        d_str = as_of_date.isoformat() if isinstance(as_of_date, date) else str(as_of_date)
+        return str(pit.symbol_on(sym, d_str)).strip().upper()
+
+    ren_df = pit._renames()
+    bound = None
+    if as_of_date is not None:
+        d_str = as_of_date.isoformat() if isinstance(as_of_date, date) else str(as_of_date)
+        bound = date.fromisoformat(d_str[:10])
+
+    current = sym
+    for _ in range(20):
+        matches = ren_df[ren_df["old_symbol"].astype(str).str.upper() == current]
+        if bound is not None and not matches.empty:
+            matches = matches[matches["effective_date"].dt.date <= bound]
+        if matches.empty:
+            return current
+        row = matches.sort_values("effective_date").iloc[0]
+        next_sym = str(row["new_symbol"]).strip().upper()
+        if not next_sym or next_sym == current:
+            return current
+        current = next_sym
+    return current
+
+
+def resolve_symbol_isin(
+    symbol: str,
+    as_of_date: date | str | None = None,
+) -> str | None:
+    """Resolve canonical NSE ISIN for ``symbol`` (pre- or post-rename) from ``symbol_map.csv``."""
+    import pandas as pd
+
+    sym_map_path = _VENDORED_PIT_ROOT / "symbol_map.csv"
+    if not sym_map_path.is_file():
+        return None
+    df = pd.read_csv(sym_map_path)
+    cur = resolve_symbol_rename(symbol, as_of_date=as_of_date, to_current=True)
+    raw = str(symbol).strip().upper()
+
+    cand = df[
+        (df["current_or_last_symbol"].astype(str).str.upper() == cur)
+        | (df["symbol"].astype(str).str.upper() == raw)
+        | (df["symbol"].astype(str).str.upper() == cur)
+    ]
+    cand = cand[cand["isin"].notna() & (cand["isin"].astype(str).str.strip() != "")]
+    if cand.empty:
+        return None
+    # Prefer row matching latest trading spell or current ticker
+    exact = cand[cand["symbol"].astype(str).str.upper() == cur]
+    chosen = exact.iloc[-1] if not exact.empty else cand.iloc[-1]
+    return str(chosen["isin"]).strip().upper()
+
+
+def universe_as_of(
+    index_name: str,
+    as_of_date: date | str,
+    *,
+    symbols: str = "current",
+) -> list[str]:
+    """Wrap vendored ``pit_universe.members`` as ``universe_as_of(index_name, date)``.
+
+    Args:
+        index_name: Index key or alias (e.g. ``"Nifty 100"``, ``"NIFTY100"``, ``"NIFTY50"``).
+        as_of_date: Target point-in-time date (``date`` or ``YYYY-MM-DD``).
+        symbols: ``"current"`` (default, maps historical tickers through
+            ``symbol_renames.csv`` to current NSE symbols like ``TMPV`` and ``ETERNAL``)
+            or ``"asof"`` (tickers as traded on ``as_of_date``).
+    """
+    pit = _load_vendored_pit_module()
+    d_str = as_of_date.isoformat() if isinstance(as_of_date, date) else str(as_of_date).strip()[:10]
+    return [str(s).strip().upper() for s in pit.members(index_name, d_str, symbols=symbols)]
+
+
+def universe_members_with_metadata(
+    index_name: str,
+    as_of_date: date | str,
+    *,
+    upstox_master_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Return PIT members along with ``asof_symbol``, ``current_symbol``, ``isin``, and Upstox key."""
+    import pandas as pd
+
+    pit = _load_vendored_pit_module()
+    key = pit._key(index_name)
+    d_str = as_of_date.isoformat() if isinstance(as_of_date, date) else str(as_of_date).strip()[:10]
+    current_members = universe_as_of(key, d_str, symbols="current")
+
+    hist = pit.history(key, kind="monthly")
+    isin_by_cur: dict[str, str] = {}
+    if not hist.empty and "isin" in hist.columns and "current_symbol" in hist.columns:
+        valid = hist[hist["isin"].notna() & (hist["isin"].astype(str).str.strip() != "")]
+        valid = valid.sort_values("date")
+        for row in valid.itertuples(index=False):
+            cs = str(row.current_symbol).strip().upper()
+            isin_val = str(row.isin).strip().upper()
+            if cs and isin_val and isin_val != "NAN":
+                isin_by_cur[cs] = isin_val
+
+    master_p = upstox_master_path or _DEFAULT_UPSTOX_MASTER_PATH
+    upstox_by_isin = _load_upstox_identity_map(master_p) if master_p.is_file() else {}
+
+    out: list[dict[str, Any]] = []
+    for cur_sym in current_members:
+        asof_sym = str(pit.symbol_on(cur_sym, d_str)).strip().upper()
+        isin = isin_by_cur.get(cur_sym) or resolve_symbol_isin(cur_sym, as_of_date=d_str)
+        upstox_key = upstox_by_isin.get(isin) if isin else None
+        out.append(
+            {
+                "index_key": key,
+                "as_of_date": d_str,
+                "current_symbol": cur_sym,
+                "asof_symbol": asof_sym,
+                "isin": isin,
+                "upstox_instrument_key": upstox_key,
+            }
+        )
+    return out
+

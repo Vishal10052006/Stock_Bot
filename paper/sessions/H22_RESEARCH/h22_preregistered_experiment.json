@@ -1,0 +1,108 @@
+{
+  "milestone": "H22",
+  "hypothesis_id": "H-R2_DYNAMIC_VOLATILITY_TRAILING_STOP",
+  "title": "Volatility-Normalized Dynamic Trailing Stop & Extended Holding Horizon Research",
+  "pre_registration_timestamp": "2026-10-24T19:30:00+05:30",
+  "status": "PRE_REGISTERED_FROZEN",
+  "governance_invariants": {
+    "live_broker_enabled": false,
+    "operational_mode": "OBSERVATION_ONLY",
+    "production_baseline": "RiskConfig(allow_resize=False)",
+    "permitted_partition": "P1_IN_SAMPLE_DISCOVERY",
+    "p1_date_range": {
+      "start": "2025-10-24",
+      "end": "2026-05-29",
+      "sessions": 146
+    },
+    "holdout_protection": {
+      "partition_id": "P4_PRISTINE_HOLDOUT",
+      "start": "2026-09-16",
+      "end": "2026-10-24",
+      "status": "SEALED_PRISTINE"
+    }
+  },
+  "rationale": "Baseline trade duration averages < 60 minutes with winners prematurely truncated at fixed 1.5R target and high turnover compounding friction. Replacing fixed profit targets with an ATR-based dynamic trailing stop (2.5x ATR trailing from peak) and extending the holding horizon to full intraday aims to allow winning trades to ride momentum runs, increasing trade duration >= 50% and improving payoff characteristics to achieve net profitability under 14.0 bps RT friction.",
+  "baseline_benchmarks": {
+    "frozen_baseline": {
+      "config_id": "FROZEN_BASELINE",
+      "allow_resize": false,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 13,
+      "gross_pnl_inr": 2717.89,
+      "friction_inr": 5072.43,
+      "net_pnl_inr": -2354.53,
+      "net_profit_factor": 0.8100,
+      "average_duration_minutes": 52.3
+    },
+    "resized_control": {
+      "config_id": "RESIZED_CONTROL",
+      "allow_resize": true,
+      "max_holding_minutes": 60.0,
+      "target_reward_risk": 1.5,
+      "executed_trades": 481,
+      "gross_pnl_inr": 28316.34,
+      "friction_inr": 126770.93,
+      "net_pnl_inr": -98454.59,
+      "net_profit_factor": 0.4616,
+      "average_duration_minutes": 44.27,
+      "duration_50pct_increase_target_minutes": 66.41
+    }
+  },
+  "primary_candidate": {
+    "config_id": "H22_V1_TRAIL_2_5_ATR",
+    "atr_multiplier": 2.5,
+    "target_reward_risk": null,
+    "max_holding_minutes": 375.0,
+    "allow_resize": true,
+    "description": "Primary pre-registered candidate: 2.5x ATR dynamic trailing stop from peak, no fixed target, extended intraday holding horizon."
+  },
+  "sensitivity_and_ablation_variants": [
+    {
+      "config_id": "H22_V2_TRAIL_2_0_ATR",
+      "atr_multiplier": 2.0,
+      "target_reward_risk": null,
+      "max_holding_minutes": 375.0,
+      "allow_resize": true,
+      "description": "Tighter trailing stop variant: 2.0x ATR trail from peak."
+    },
+    {
+      "config_id": "H22_V3_TRAIL_3_0_ATR",
+      "atr_multiplier": 3.0,
+      "target_reward_risk": null,
+      "max_holding_minutes": 375.0,
+      "allow_resize": true,
+      "description": "Looser trailing stop variant: 3.0x ATR trail from peak."
+    },
+    {
+      "config_id": "H22_V4_TRAIL_2_5_ATR_FIXED_60M",
+      "atr_multiplier": 2.5,
+      "target_reward_risk": null,
+      "max_holding_minutes": 60.0,
+      "allow_resize": true,
+      "description": "Holding horizon ablation: 2.5x ATR trail with legacy 60-minute holding cap."
+    }
+  ],
+  "decision_criteria": {
+    "promising_in_sample": {
+      "net_profit_factor_min": 1.35,
+      "net_pnl_min_inr": 0.0,
+      "min_trades": 40,
+      "min_average_duration_minutes": 66.41
+    },
+    "falsification_threshold": {
+      "net_profit_factor_max": 1.15,
+      "or_average_duration_max_minutes": 66.41,
+      "or_net_pnl_negative": true
+    },
+    "inconclusive_zone": {
+      "net_profit_factor_range": [1.15, 1.35]
+    }
+  },
+  "cost_assumptions": {
+    "brokerage_fee_bps_side": 2.0,
+    "slippage_bps_side": 5.0,
+    "total_round_trip_friction_bps": 14.0
+  }
+}
+

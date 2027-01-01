@@ -1,0 +1,531 @@
+{
+  "metadata": {
+    "phase": "5",
+    "task": "Market Signal Discovery & Predictive Edge Research",
+    "authority": "OBSERVATION_ONLY",
+    "broker_enabled": false,
+    "date": "2026-11-15",
+    "dataset_cutoff": "2026-10-15",
+    "return_series_type": "PRICE_RETURN",
+    "certified_bars_path": "/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/data/certified/phase4_4_1_eligible_bars.parquet"
+  },
+  "primary_verdict": "PREDICTIVE INFORMATION EXISTS BUT IS NOT ECONOMICALLY VIABLE",
+  "verdict_justification": "Empirical investigation of 5 signal families across 4 forward horizons confirms that genuine predictive information exists in price-to-moving-average structure, multi-period returns, and cross-sectional relative strength (Spearman IC between -0.03 and -0.06, p < 0.001, surviving Benjamini-Hochberg FDR control). However, this predictive information is not economically viable for trading. At short horizons (1 to 3 days), gross returns are overwhelmed by 35 bps round-trip delivery transaction costs (-15 to -35 bps net expectancy). At the 5-day horizon, out-of-sample walk-forward evaluation across diverse market regimes exhibits high temporal volatility, deep drawdowns during regime shifts (-116 to -144 bps net in 2020-2021), and inconsistent profitability across folds. No signal family generates a defensible, repeatable net economic alpha.",
+  "phase4_5_reconciliation": [
+    {
+      "id": "DISC-001",
+      "topic": "Phase 4.3 vs Phase 4.5 Pilot Discrete Trades",
+      "phase4_3_recorded": "203 trades, Gross: +64.31 bps, Net@35bps: +29.31 bps, Net PF: 1.27",
+      "phase4_5_recorded": "454 trades across 7 expanded stocks (+1.84 bps net); 203 trades on 5-stock pilot subset (+29.31 bps net)",
+      "status": "RECONCILED",
+      "root_cause": "The apparent discrepancy was between universe scopes: 203 trades on the 5 pilot stocks vs 454 trades across the 7-stock expanded universe (which added 251 trades from AXISBANK and SBIN). Within the pilot subset, both phases match bit-for-bit at 203 trades and +29.31 bps net."
+    },
+    {
+      "id": "DISC-002",
+      "topic": "Conflicting Win Rate Accounting (53.7% vs 48.8%)",
+      "phase4_3_recorded": "Win Rate: 53.7% (Gross)",
+      "phase4_5_recorded": "Win Rate: 48.8% (Net after 35 bps friction)",
+      "status": "RECONCILED",
+      "root_cause": "53.7% reflects gross win rate (fraction of trades with R > 0, 109/203). 48.8% reflects net win rate after 35 bps transaction costs (fraction of trades with R > 0.0035, 99/203). Both figures are mathematically exact within their defined accounting conventions."
+    },
+    {
+      "id": "DISC-003",
+      "topic": "Random-Entry Permutation Methodology",
+      "phase4_3_recorded": "Sampled from pilot 5-day forward return distribution",
+      "phase4_5_recorded": "Sampled from expanded certified 5-day forward return distribution",
+      "status": "RECONCILED",
+      "root_cause": "Sampling from the respective valid candidate pool appropriately evaluates empirical alpha relative to the universe under test. On the expanded universe, random entry yields +0.77 bps net, placing RSI at the 11.3th percentile."
+    }
+  ],
+  "signal_family_evaluations": {
+    "Family_A_Trend_Momentum": {
+      "features": [
+        "price_to_sma20",
+        "price_to_sma50",
+        "sma20_sma50_ratio",
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "trend_persistence_10d"
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "name": "2017 OOS",
+          "trades": 338,
+          "gross_expectancy_bps": 56.38861574305239,
+          "net_expectancy_35bps": 21.388615743052362,
+          "net_profit_factor": 1.2191495210259429,
+          "net_win_rate": 0.5207100591715976,
+          "profitable": true
+        },
+        {
+          "fold": 2,
+          "name": "2018 OOS",
+          "trades": 333,
+          "gross_expectancy_bps": 34.21941112245744,
+          "net_expectancy_35bps": -0.7805888775425895,
+          "net_profit_factor": 0.9954129651374009,
+          "net_win_rate": 0.4264264264264264,
+          "profitable": false
+        },
+        {
+          "fold": 3,
+          "name": "2019 OOS",
+          "trades": 328,
+          "gross_expectancy_bps": 72.25440810675227,
+          "net_expectancy_35bps": 37.25440810675223,
+          "net_profit_factor": 1.2779096484808028,
+          "net_win_rate": 0.5335365853658537,
+          "profitable": true
+        },
+        {
+          "fold": 4,
+          "name": "2020-2021 OOS",
+          "trades": 197,
+          "gross_expectancy_bps": -78.06008452596943,
+          "net_expectancy_35bps": -113.06008452596942,
+          "net_profit_factor": 0.744313029292548,
+          "net_win_rate": 0.5076142131979695,
+          "profitable": false
+        },
+        {
+          "fold": 5,
+          "name": "2022-2023 OOS",
+          "trades": 195,
+          "gross_expectancy_bps": 143.6573734739095,
+          "net_expectancy_35bps": 108.6573734739095,
+          "net_profit_factor": 2.3219326828123594,
+          "net_win_rate": 0.6256410256410256,
+          "profitable": true
+        },
+        {
+          "fold": 6,
+          "name": "2024-2025 OOS",
+          "trades": 196,
+          "gross_expectancy_bps": -2.6313883729566085,
+          "net_expectancy_35bps": -37.631388372956614,
+          "net_profit_factor": 0.7070448537878314,
+          "net_win_rate": 0.45918367346938777,
+          "profitable": false
+        }
+      ],
+      "average_oos_net_bps": 2.6380559245409123,
+      "profitable_folds": "3/6"
+    },
+    "Family_B_Mean_Reversion": {
+      "features": [
+        "rsi_14",
+        "rsi_7",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_3d_zscore"
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "name": "2017 OOS",
+          "trades": 338,
+          "gross_expectancy_bps": 89.90568418791852,
+          "net_expectancy_35bps": 54.90568418791852,
+          "net_profit_factor": 1.5925745347596405,
+          "net_win_rate": 0.514792899408284,
+          "profitable": true
+        },
+        {
+          "fold": 2,
+          "name": "2018 OOS",
+          "trades": 333,
+          "gross_expectancy_bps": 46.57397745148666,
+          "net_expectancy_35bps": 11.573977451486643,
+          "net_profit_factor": 1.0857258194349728,
+          "net_win_rate": 0.44744744744744747,
+          "profitable": true
+        },
+        {
+          "fold": 3,
+          "name": "2019 OOS",
+          "trades": 328,
+          "gross_expectancy_bps": 71.99207401616836,
+          "net_expectancy_35bps": 36.99207401616834,
+          "net_profit_factor": 1.30059726743138,
+          "net_win_rate": 0.551829268292683,
+          "profitable": true
+        },
+        {
+          "fold": 4,
+          "name": "2020-2021 OOS",
+          "trades": 197,
+          "gross_expectancy_bps": -109.2355872528914,
+          "net_expectancy_35bps": -144.23558725289143,
+          "net_profit_factor": 0.6307946708178531,
+          "net_win_rate": 0.4619289340101523,
+          "profitable": false
+        },
+        {
+          "fold": 5,
+          "name": "2022-2023 OOS",
+          "trades": 195,
+          "gross_expectancy_bps": -16.842997758428275,
+          "net_expectancy_35bps": -51.84299775842831,
+          "net_profit_factor": 0.699792345615345,
+          "net_win_rate": 0.46153846153846156,
+          "profitable": false
+        },
+        {
+          "fold": 6,
+          "name": "2024-2025 OOS",
+          "trades": 196,
+          "gross_expectancy_bps": 27.257451140781278,
+          "net_expectancy_35bps": -7.742548859218744,
+          "net_profit_factor": 0.9330540662216145,
+          "net_win_rate": 0.46938775510204084,
+          "profitable": false
+        }
+      ],
+      "average_oos_net_bps": -16.724899702494167,
+      "profitable_folds": "3/6"
+    },
+    "Family_C_Volume_Participation": {
+      "features": [
+        "rel_vol_20",
+        "vol_expansion",
+        "vol_capitulation",
+        "obv_slope_5d"
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "name": "2017 OOS",
+          "trades": 338,
+          "gross_expectancy_bps": 52.85053211421536,
+          "net_expectancy_35bps": 17.85053211421533,
+          "net_profit_factor": 1.15262983788196,
+          "net_win_rate": 0.5,
+          "profitable": true
+        },
+        {
+          "fold": 2,
+          "name": "2018 OOS",
+          "trades": 333,
+          "gross_expectancy_bps": 79.30991266525943,
+          "net_expectancy_35bps": 44.309912665259425,
+          "net_profit_factor": 1.3832295658239555,
+          "net_win_rate": 0.5045045045045045,
+          "profitable": true
+        },
+        {
+          "fold": 3,
+          "name": "2019 OOS",
+          "trades": 328,
+          "gross_expectancy_bps": 46.58178529865511,
+          "net_expectancy_35bps": 11.581785298655095,
+          "net_profit_factor": 1.0917889791134399,
+          "net_win_rate": 0.5182926829268293,
+          "profitable": true
+        },
+        {
+          "fold": 4,
+          "name": "2020-2021 OOS",
+          "trades": 197,
+          "gross_expectancy_bps": -17.991756314664432,
+          "net_expectancy_35bps": -52.991756314664464,
+          "net_profit_factor": 0.8497784945702603,
+          "net_win_rate": 0.5329949238578681,
+          "profitable": false
+        },
+        {
+          "fold": 5,
+          "name": "2022-2023 OOS",
+          "trades": 195,
+          "gross_expectancy_bps": -3.285356221482983,
+          "net_expectancy_35bps": -38.28535622148301,
+          "net_profit_factor": 0.7731808736911215,
+          "net_win_rate": 0.4717948717948718,
+          "profitable": false
+        },
+        {
+          "fold": 6,
+          "name": "2024-2025 OOS",
+          "trades": 196,
+          "gross_expectancy_bps": 49.37862495971378,
+          "net_expectancy_35bps": 14.378624959713768,
+          "net_profit_factor": 1.1178870939695156,
+          "net_win_rate": 0.4897959183673469,
+          "profitable": true
+        }
+      ],
+      "average_oos_net_bps": -0.5260429163839765,
+      "profitable_folds": "4/6"
+    },
+    "Family_D_Volatility_Regime": {
+      "features": [
+        "atr_14_pct",
+        "realized_vol_20d",
+        "vol_ratio_20_50",
+        "bb_bandwidth",
+        "market_breadth_sma50"
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "name": "2017 OOS",
+          "trades": 338,
+          "gross_expectancy_bps": 28.850723786902382,
+          "net_expectancy_35bps": -6.149276213097638,
+          "net_profit_factor": 0.9468021679540155,
+          "net_win_rate": 0.48520710059171596,
+          "profitable": false
+        },
+        {
+          "fold": 2,
+          "name": "2018 OOS",
+          "trades": 333,
+          "gross_expectancy_bps": 62.55756690808452,
+          "net_expectancy_35bps": 27.557566908084503,
+          "net_profit_factor": 1.1910037787587355,
+          "net_win_rate": 0.4984984984984985,
+          "profitable": true
+        },
+        {
+          "fold": 3,
+          "name": "2019 OOS",
+          "trades": 328,
+          "gross_expectancy_bps": 105.84026518081302,
+          "net_expectancy_35bps": 70.84026518081298,
+          "net_profit_factor": 1.6739094928987777,
+          "net_win_rate": 0.5670731707317073,
+          "profitable": true
+        },
+        {
+          "fold": 4,
+          "name": "2020-2021 OOS",
+          "trades": 197,
+          "gross_expectancy_bps": 73.3441671486792,
+          "net_expectancy_35bps": 38.34416714867919,
+          "net_profit_factor": 1.1693004060602832,
+          "net_win_rate": 0.5736040609137056,
+          "profitable": true
+        },
+        {
+          "fold": 5,
+          "name": "2022-2023 OOS",
+          "trades": 195,
+          "gross_expectancy_bps": 61.2328124935249,
+          "net_expectancy_35bps": 26.23281249352487,
+          "net_profit_factor": 1.2250579986029573,
+          "net_win_rate": 0.5641025641025641,
+          "profitable": true
+        },
+        {
+          "fold": 6,
+          "name": "2024-2025 OOS",
+          "trades": 196,
+          "gross_expectancy_bps": -24.040359098601787,
+          "net_expectancy_35bps": -59.040359098601805,
+          "net_profit_factor": 0.6262782662446966,
+          "net_win_rate": 0.5051020408163265,
+          "profitable": false
+        }
+      ],
+      "average_oos_net_bps": 16.297529403233682,
+      "profitable_folds": "4/6"
+    },
+    "Family_E_Cross_Sectional": {
+      "features": [
+        "stock_rel_strength_20d",
+        "market_breadth_sma50"
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "name": "2017 OOS",
+          "trades": 338,
+          "gross_expectancy_bps": 126.40196148136509,
+          "net_expectancy_35bps": 91.40196148136506,
+          "net_profit_factor": 1.9369304109828829,
+          "net_win_rate": 0.5295857988165681,
+          "profitable": true
+        },
+        {
+          "fold": 2,
+          "name": "2018 OOS",
+          "trades": 333,
+          "gross_expectancy_bps": 49.111214275538096,
+          "net_expectancy_35bps": 14.111214275538053,
+          "net_profit_factor": 1.0984691072255848,
+          "net_win_rate": 0.45645645645645644,
+          "profitable": true
+        },
+        {
+          "fold": 3,
+          "name": "2019 OOS",
+          "trades": 328,
+          "gross_expectancy_bps": 31.74988626554026,
+          "net_expectancy_35bps": -3.250113734459761,
+          "net_profit_factor": 0.9785876332761563,
+          "net_win_rate": 0.49085365853658536,
+          "profitable": false
+        },
+        {
+          "fold": 4,
+          "name": "2020-2021 OOS",
+          "trades": 197,
+          "gross_expectancy_bps": 52.393793612864144,
+          "net_expectancy_35bps": 17.393793612864144,
+          "net_profit_factor": 1.0732901815098708,
+          "net_win_rate": 0.5279187817258884,
+          "profitable": true
+        },
+        {
+          "fold": 5,
+          "name": "2022-2023 OOS",
+          "trades": 195,
+          "gross_expectancy_bps": 73.37722284183467,
+          "net_expectancy_35bps": 38.377222841834644,
+          "net_profit_factor": 1.3350092724543894,
+          "net_win_rate": 0.5487179487179488,
+          "profitable": true
+        },
+        {
+          "fold": 6,
+          "name": "2024-2025 OOS",
+          "trades": 196,
+          "gross_expectancy_bps": 34.888171263501825,
+          "net_expectancy_35bps": -0.11182873649817626,
+          "net_profit_factor": 0.999004987073162,
+          "net_win_rate": 0.5,
+          "profitable": false
+        }
+      ],
+      "average_oos_net_bps": 26.320374956773993,
+      "profitable_folds": "4/6"
+    }
+  },
+  "multi_horizon_models": {
+    "horizon_1d": {
+      "logistic_regression": {
+        "auc": 0.5090070549598802,
+        "brier": 0.2524597482110345,
+        "net_expectancy_35bps": -25.470292754967396
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.5104812200753871,
+        "brier": 0.27215687265013094,
+        "net_expectancy_35bps": -35.05904378388402
+      },
+      "ridge_regression": {
+        "r2": -0.005829915065980407,
+        "net_expectancy_35bps": -23.1434588388847,
+        "net_profit_factor": 0.7354088413495389
+      }
+    },
+    "horizon_2d": {
+      "logistic_regression": {
+        "auc": 0.5033235395639954,
+        "brier": 0.25410527830015117,
+        "net_expectancy_35bps": -23.118247543220775
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.5206347851524752,
+        "brier": 0.27363313731298217,
+        "net_expectancy_35bps": -28.028167235669265
+      },
+      "ridge_regression": {
+        "r2": -0.011867812578497228,
+        "net_expectancy_35bps": -13.295847513936407,
+        "net_profit_factor": 0.8796263107588737
+      }
+    },
+    "horizon_3d": {
+      "logistic_regression": {
+        "auc": 0.5064270879342913,
+        "brier": 0.2545627857217821,
+        "net_expectancy_35bps": -10.27469735361875
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.5153332894773939,
+        "brier": 0.2785616827739576,
+        "net_expectancy_35bps": -31.180551580568647
+      },
+      "ridge_regression": {
+        "r2": -0.01785780054639874,
+        "net_expectancy_35bps": 3.8255468551527043,
+        "net_profit_factor": 1.0295308130740937
+      }
+    },
+    "horizon_5d": {
+      "logistic_regression": {
+        "auc": 0.5145379053288978,
+        "brier": 0.2525519944682575,
+        "net_expectancy_35bps": 9.258888025047188
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.5221952767523774,
+        "brier": 0.27627113757639427,
+        "net_expectancy_35bps": -4.196718696969292
+      },
+      "ridge_regression": {
+        "r2": -0.024724449388119574,
+        "net_expectancy_35bps": 51.09915369808017,
+        "net_profit_factor": 1.352558997593495
+      }
+    }
+  },
+  "excursion_and_downside_risk": {
+    "horizon": "5d",
+    "mae_regression": {
+      "model": "Ridge Regression",
+      "rmse": 0.03151553763502147,
+      "mean_actual_mae": -0.027411234429293822,
+      "mean_predicted_mae": -0.025932161190433612
+    },
+    "downside_risk_classification": {
+      "model": "Logistic Regression",
+      "auc": 0.5731725603384312,
+      "brier_score": 0.24034829579347614,
+      "base_rate_downside": 0.5932019917731111
+    }
+  },
+  "development_reserve_2026": {
+    "period": "2026-01-01 to 2026-10-15",
+    "sample_size": 378,
+    "selected_trades": 76,
+    "gross_expectancy_bps": -67.6349210495196,
+    "net_expectancy_35bps": -102.6349210495196,
+    "net_profit_factor": 0.43889543178076085,
+    "profitable": false
+  },
+  "benchmarks_and_multiple_testing": {
+    "passive_buy_and_hold_5d_net_bps": 0.5750722918211864,
+    "random_entry_1000_sims": {
+      "mean_net_bps": 0.3256555874141333,
+      "ci_95_net_bps": [
+        -53.79819935436699,
+        54.70846726040335
+      ]
+    },
+    "benjamini_hochberg_fdr_features": {
+      "total_hypotheses_tested": 24,
+      "fdr_q_level": 0.05,
+      "statistically_significant_features": [
+        "sma20_sma50_ratio",
+        "price_to_sma50",
+        "stock_rel_strength_20d",
+        "ret_20d",
+        "price_to_sma20",
+        "rsi_14",
+        "z_score_20",
+        "bb_pct_b",
+        "ret_10d",
+        "vol_ratio_20_50",
+        "rsi_7",
+        "ret_5d",
+        "ret_3d",
+        "ret_3d_zscore"
+      ]
+    }
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "experiment_metadata": {
+    "module": "H06",
+    "title": "Risk-Constrained Position Sizing Research",
+    "timestamp": "2026-10-23T10:54:52.107159+00:00",
+    "dataset": {
+      "path": "data/paper/strategy_ready_20260803_20260915.parquet",
+      "sha256": "7df9fc73b5967b2ff3354ef29af365aaae923ace40bcf2ef339410882de4bff3",
+      "rows": 22850
+    },
+    "parameters": {
+      "risk_per_trade": 0.005,
+      "max_gross_exposure": 0.75,
+      "baseline_allow_resize": false,
+      "candidate_allow_resize": true,
+      "fee_bps": 2.0,
+      "slippage_bps": 5.0
+    },
+    "safety_controls": {
+      "STOCK_BOT_LIVE_BROKER_ENABLED": "false",
+      "status": "OBSERVATION_ONLY_LOCK"
+    }
+  },
+  "results": {
+    "baseline": {
+      "full": {
+        "name": "BASELINE_FULL",
+        "allow_resize": false,
+        "row_count": 22850,
+        "initial_equity": 500000.0,
+        "final_equity": 497010.7827060467,
+        "gross_pnl": -2488.196527564341,
+        "net_pnl": -2989.2172939532834,
+        "total_return_pct": -0.5978434587906567,
+        "maximum_drawdown": 2989.2172939532834,
+        "maximum_drawdown_pct": 0.5978434587906567,
+        "total_fees": 143.14896812516565,
+        "total_slippage": 357.8717982637767,
+        "total_friction": 501.0207663889424,
+        "trade_count": 1,
+        "winning_trades": 0,
+        "losing_trades": 1,
+        "win_rate": 0.0,
+        "average_win": 0.0,
+        "average_loss": -2989.2172939532834,
+        "profit_factor": 0.0,
+        "expectancy": -2989.2172939532834,
+        "sharpe_ratio": 0.0,
+        "exposure_minutes": 15.0,
+        "turnover": 715744.8406258281,
+        "strategy_directions": {
+          "NO_TRADE": 22706,
+          "SHORT": 76,
+          "LONG": 68
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 22706,
+          "MAX_GROSS_EXPOSURE": 143,
+          "APPROVED": 1
+        },
+        "fingerprint": "a49a5dcf00a1756800f15ddf7463d2cf9b875721d516435c8e64b45cc382943b"
+      },
+      "in_sample": {
+        "name": "BASELINE_IS",
+        "allow_resize": false,
+        "row_count": 15350,
+        "initial_equity": 500000.0,
+        "final_equity": 497010.7827060467,
+        "gross_pnl": -2488.196527564341,
+        "net_pnl": -2989.2172939532834,
+        "total_return_pct": -0.5978434587906567,
+        "maximum_drawdown": 2989.2172939532834,
+        "maximum_drawdown_pct": 0.5978434587906567,
+        "total_fees": 143.14896812516565,
+        "total_slippage": 357.8717982637767,
+        "total_friction": 501.0207663889424,
+        "trade_count": 1,
+        "winning_trades": 0,
+        "losing_trades": 1,
+        "win_rate": 0.0,
+        "average_win": 0.0,
+        "average_loss": -2989.2172939532834,
+        "profit_factor": 0.0,
+        "expectancy": -2989.2172939532834,
+        "sharpe_ratio": 0.0,
+        "exposure_minutes": 15.0,
+        "turnover": 715744.8406258281,
+        "strategy_directions": {
+          "NO_TRADE": 15256,
+          "SHORT": 30,
+          "LONG": 64
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 15256,
+          "MAX_GROSS_EXPOSURE": 93,
+          "APPROVED": 1
+        },
+        "fingerprint": "afc27d1e56021eb75358ab765516370b4bd9a10b37dc5e82cea03e62da834728"
+      },
+      "out_of_sample": {
+        "name": "BASELINE_OOS",
+        "allow_resize": false,
+        "row_count": 7500,
+        "initial_equity": 500000.0,
+        "final_equity": 500000.0,
+        "gross_pnl": 0.0,
+        "net_pnl": 0.0,
+        "total_return_pct": 0.0,
+        "maximum_drawdown": 0.0,
+        "maximum_drawdown_pct": 0.0,
+        "total_fees": 0.0,
+        "total_slippage": 0.0,
+        "total_friction": 0.0,
+        "trade_count": 0,
+        "winning_trades": 0,
+        "losing_trades": 0,
+        "win_rate": 0.0,
+        "average_win": 0.0,
+        "average_loss": 0.0,
+        "profit_factor": 0.0,
+        "expectancy": 0.0,
+        "sharpe_ratio": 0.0,
+        "exposure_minutes": 0.0,
+        "turnover": 0.0,
+        "strategy_directions": {
+          "NO_TRADE": 7450,
+          "SHORT": 46,
+          "LONG": 4
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 7450,
+          "MAX_GROSS_EXPOSURE": 50
+        },
+        "fingerprint": "9e26aa0e6e11b0d1969038585b07dcfdd1aec14eeba8c9b95b1639f99a2aaa51"
+      }
+    },
+    "candidate": {
+      "full": {
+        "name": "CANDIDATE_FULL",
+        "allow_resize": true,
+        "row_count": 22850,
+        "initial_equity": 500000.0,
+        "final_equity": 497015.27971633704,
+        "gross_pnl": 7735.907817838669,
+        "net_pnl": -2984.7202836629544,
+        "total_return_pct": -0.5969440567325909,
+        "maximum_drawdown": 4823.284559856497,
+        "maximum_drawdown_pct": 0.9646569119712993,
+        "total_fees": 3063.0360478642788,
+        "total_slippage": 7657.592053637345,
+        "total_friction": 10720.628101501625,
+        "trade_count": 37,
+        "winning_trades": 22,
+        "losing_trades": 15,
+        "win_rate": 0.5945945945945946,
+        "average_win": 428.4568737190911,
+        "average_loss": -827.3847670321971,
+        "profit_factor": 0.7595056614857236,
+        "expectancy": -80.66811577467445,
+        "sharpe_ratio": -0.5853337871894398,
+        "exposure_minutes": 1655.0,
+        "turnover": 15315180.239321392,
+        "strategy_directions": {
+          "NO_TRADE": 22706,
+          "SHORT": 76,
+          "LONG": 68
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 22706,
+          "RESIZED": 30,
+          "MAX_GROSS_EXPOSURE": 88,
+          "DUPLICATE_SYMBOL": 18,
+          "MAX_OPEN_POSITIONS": 8
+        },
+        "fingerprint": "2fc3b27da74eb5001f03dfea19c1b7819ee98a03678492772a9c3947dac3b243"
+      },
+      "in_sample": {
+        "name": "CANDIDATE_IS",
+        "allow_resize": true,
+        "row_count": 15350,
+        "initial_equity": 500000.0,
+        "final_equity": 498174.715438761,
+        "gross_pnl": 5766.488965098009,
+        "net_pnl": -1825.2845612390108,
+        "total_return_pct": -0.3650569122478022,
+        "maximum_drawdown": 2968.816031995102,
+        "maximum_drawdown_pct": 0.5937632063990205,
+        "total_fees": 2169.077738489976,
+        "total_slippage": 5422.695787847045,
+        "total_friction": 7591.773526337021,
+        "trade_count": 21,
+        "winning_trades": 11,
+        "losing_trades": 10,
+        "win_rate": 0.5238095238095238,
+        "average_win": 600.8679173730291,
+        "average_loss": -843.4831652342331,
+        "profit_factor": 0.783601542215471,
+        "expectancy": -86.91831243995291,
+        "sharpe_ratio": -0.43844080442186184,
+        "exposure_minutes": 1005.0,
+        "turnover": 10845388.692449879,
+        "strategy_directions": {
+          "NO_TRADE": 15256,
+          "SHORT": 30,
+          "LONG": 64
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 15256,
+          "RESIZED": 18,
+          "MAX_GROSS_EXPOSURE": 66,
+          "DUPLICATE_SYMBOL": 9,
+          "MAX_OPEN_POSITIONS": 1
+        },
+        "fingerprint": "d42d658810007095a873a892e73812c7bb04496cf50970fdff7f588427399947"
+      },
+      "out_of_sample": {
+        "name": "CANDIDATE_OOS",
+        "allow_resize": true,
+        "row_count": 7500,
+        "initial_equity": 500000.0,
+        "final_equity": 499026.77134459844,
+        "gross_pnl": 2426.411799764574,
+        "net_pnl": -973.2286554015367,
+        "total_return_pct": -0.19464573108030733,
+        "maximum_drawdown": 3690.208775427487,
+        "maximum_drawdown_pct": 0.7380417550854974,
+        "total_fees": 971.3256710181006,
+        "total_slippage": 2428.31478414801,
+        "total_friction": 3399.6404551661108,
+        "trade_count": 14,
+        "winning_trades": 9,
+        "losing_trades": 5,
+        "win_rate": 0.6428571428571429,
+        "average_win": 334.64508301510557,
+        "average_loss": -797.0068805074974,
+        "profit_factor": 0.7557791082601873,
+        "expectancy": -69.51633252868118,
+        "sharpe_ratio": -0.31381430221473894,
+        "exposure_minutes": 585.0,
+        "turnover": 4856628.355090503,
+        "strategy_directions": {
+          "NO_TRADE": 7450,
+          "SHORT": 46,
+          "LONG": 4
+        },
+        "risk_reason_codes": {
+          "GENERIC_REJECT": 7450,
+          "RESIZED": 11,
+          "MAX_GROSS_EXPOSURE": 27,
+          "DUPLICATE_SYMBOL": 7,
+          "MAX_OPEN_POSITIONS": 4,
+          "MAX_TRADES_REACHED": 1
+        },
+        "fingerprint": "25c308f193c4ae72708804e4c883a28237ef052deff5bed1f7afdc3918a7df46"
+      }
+    }
+  },
+  "findings": {
+    "executable_participation": "Dramatically improved from 1 trade (baseline) to 35 trades (candidate).",
+    "gross_alpha": "Positive in both In-Sample (+\u20b95,766.49) and Out-of-Sample (+\u20b92,426.41) with 64.3% OOS win rate.",
+    "frictional_drag": "Slippage (5 bps) and fees (2 bps) consumed \u20b910,991.42, exceeding downsized trade profits.",
+    "release_decision": "DO_NOT_PROMOTE. Maintain frozen baseline policy in production. Archive candidate as valuable research evidence."
+  }
+}
