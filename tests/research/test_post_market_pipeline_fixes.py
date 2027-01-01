@@ -7,18 +7,25 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 import json
+from pathlib import Path
+import time
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
+from edge_validation.runner import apply_playbook_target_rr_override
 from llm.client import LLMClient, LLMConfig
 from research.hypothesis.store import HypothesisStore
 from research.hypothesis.variant_queue import BoundedVariantQueue
 from scripts import run_alpha_rd_cycle
-from scripts.run_phase2_backtest_scheduler import main as phase2_main
+from scripts.run_phase2_backtest_scheduler import (
+    main as phase2_main,
+    run_variant_queue_cycle,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -192,3 +199,165 @@ def test_phase2_process_variant_queue_v2_transitions_pending_to_completed(tmp_pa
     assert jobs[0]["decision"] == "PROMOTED_DEV"
     assert jobs[0]["trial_id"] == "TRIAL-VQ-TEST-001"
     assert jobs[0]["completed_at_ist"]
+
+
+def test_cached_phase4_target_rr_override_and_per_job_timestamps(tmp_path, monkeypatch) -> None:
+    ts_idx = pd.date_range("2026-07-01 09:15:00+05:30", periods=6, freq="5min")
+    sl_vals = np.array([60.0, 80.0, 50.0, 100.0, 70.0, np.nan], dtype=np.float64)
+    stale_tp_vals = np.array([200.0, 200.0, 200.0, 200.0, 200.0, np.nan], dtype=np.float64)
+    base_df = pd.DataFrame(
+        {
+            "timestamp": ts_idx,
+            "symbol": ["INFY"] * len(ts_idx),
+            "open": np.linspace(1500.0, 1505.0, len(ts_idx)),
+            "high": np.linspace(1501.0, 1506.0, len(ts_idx)),
+            "low": np.linspace(1499.0, 1504.0, len(ts_idx)),
+            "close": np.linspace(1500.5, 1505.5, len(ts_idx)),
+            "volume": [10_000] * len(ts_idx),
+            "m1_gap_and_go_dir": np.array([0, 1, 0, -1, 0, 0], dtype=np.int32),
+            "m1_gap_and_go_sl_bps": sl_vals,
+            "m1_gap_and_go_tp_bps": stale_tp_vals,
+        }
+    )
+
+    src_path = tmp_path / "pit_nifty50_synth.parquet"
+    base_df[["timestamp", "symbol", "open", "high", "low", "close", "volume"]].to_parquet(src_path, index=False)
+    ds_sha = hashlib.sha256(src_path.read_bytes()).hexdigest()
+
+    cache_dir = tmp_path / "phase4_cache"
+    cache_dir.mkdir()
+    cache_pq = cache_dir / f"phase4_dev_playbooks_{ds_sha[:12]}_20220101_20260731.parquet"
+    base_df.to_parquet(cache_pq, index=False)
+
+    holdout_path = tmp_path / "holdout_split.json"
+    holdout_path.write_text(json.dumps({"dev_end": "2026-07-31"}), encoding="utf-8")
+
+    hstore_path = tmp_path / "hypothesis_registry.jsonl"
+    vq_path = tmp_path / "variant_queue.json"
+    hstore = HypothesisStore(hstore_path)
+    vq = BoundedVariantQueue(vq_path, hypothesis_store=hstore)
+    job_1 = vq.enqueue_variant(
+        "M1_GAP_AND_GO",
+        params={"target_reward_risk": 2.5, "max_holding_minutes": 120.0},
+        source="auto_queue",
+        now_ist=datetime(2026, 12, 31, 15, 45, 0, tzinfo=IST),
+    )
+    job_2 = vq.enqueue_variant(
+        "M1_GAP_AND_GO",
+        params={"target_reward_risk": 1.5, "max_holding_minutes": 120.0},
+        source="auto_queue",
+        now_ist=datetime(2026, 12, 31, 15, 45, 1, tzinfo=IST),
+    )
+
+    captured: list[dict] = []
+
+    def fake_run_phase2(df, *, hypothesis_id, **kwargs):
+        time.sleep(0.01)
+        captured.append(
+            {
+                "hypothesis_id": hypothesis_id,
+                "tp_bps": df["m1_gap_and_go_tp_bps"].to_numpy(dtype=np.float64).copy(),
+                "sl_bps": df["m1_gap_and_go_sl_bps"].to_numpy(dtype=np.float64).copy(),
+            }
+        )
+        return (
+            SimpleNamespace(
+                run_id=f"TRIAL-CACHE-{len(captured)}",
+                hypothesis_id=hypothesis_id,
+                entries=100,
+                days=20,
+                net_expectancy_per_entry=5.0,
+                net_expectancy_bps=6.0,
+                ci_lower_bps=-1.0,
+                profit_factor=1.2,
+                wfe_pct=40.0,
+                cpcv_pbo=0.30,
+                dsr=0.40,
+                beats_null=False,
+                beats_shifted_placebo=False,
+                ambiguous_bar_count=0,
+                ambiguous_bar_rate=0.0,
+                fill_mode_expectancy_gap_bps=0.0,
+            ),
+            SimpleNamespace(
+                state=SimpleNamespace(value="REJECTED"),
+                decision="REJECTED",
+                reason="TEST_ONLY",
+            ),
+        )
+
+    monkeypatch.setattr("scripts.run_phase2_backtest_scheduler.run_phase2_validation", fake_run_phase2)
+
+    summary = run_variant_queue_cycle(
+        ignore_market_guard=True,
+        offline_test=True,
+        variant_queue_path=vq_path,
+        hypothesis_store_path=hstore_path,
+        edge_store_dir=tmp_path / "edge_store",
+        trial_ledger_path=tmp_path / "trial_ledger.jsonl",
+        health_dir=tmp_path / "health",
+        dataset_path=src_path,
+        holdout_split_path=holdout_path,
+        phase4_cache_dir=cache_dir,
+        rules_profile="v2",
+        max_jobs=2,
+        headroom_checker=lambda **_: SimpleNamespace(
+            ok=True,
+            reason="OK",
+            to_dict=lambda: {"ok": True, "available_ram_gb": 8.0, "load_per_cpu": 0.1},
+        ),
+    )
+    assert summary["status"] == "COMPLETED"
+    assert len(captured) == 2
+
+    # Job 1 (RR=2.5) and Job 2 (RR=1.5) must recompute TP from SL * RR instead of stale 200.0
+    np.testing.assert_allclose(captured[0]["tp_bps"], sl_vals * 2.5, equal_nan=True)
+    np.testing.assert_allclose(captured[1]["tp_bps"], sl_vals * 1.5, equal_nan=True)
+    assert not np.allclose(captured[0]["tp_bps"][:5], captured[1]["tp_bps"][:5])
+    assert not np.allclose(captured[0]["tp_bps"][:5], stale_tp_vals[:5])
+
+    # Cached parquet file on disk remains unmutated
+    reloaded = pd.read_parquet(cache_pq)
+    np.testing.assert_allclose(reloaded["m1_gap_and_go_tp_bps"].to_numpy(), stale_tp_vals, equal_nan=True)
+
+    # Per-job timestamps must reflect each job's actual start and completion
+    jobs = json.loads(vq_path.read_text(encoding="utf-8"))["jobs"]
+    by_id = {j["job_id"]: j for j in jobs}
+    j1_start = datetime.fromisoformat(by_id[job_1["job_id"]]["started_at_ist"])
+    j1_end = datetime.fromisoformat(by_id[job_1["job_id"]]["completed_at_ist"])
+    j2_start = datetime.fromisoformat(by_id[job_2["job_id"]]["started_at_ist"])
+    j2_end = datetime.fromisoformat(by_id[job_2["job_id"]]["completed_at_ist"])
+    assert j1_end > j1_start
+    assert j2_end > j2_start
+    assert j2_start >= j1_end
+
+
+def test_apply_playbook_target_rr_override_shallow_and_phase4_routed() -> None:
+    df = pd.DataFrame(
+        {
+            "close": np.array([100.0, 101.0, 102.0], dtype=np.float32),
+            "playbook_stop_bps": np.array([50.0, 80.0, np.nan], dtype=np.float32),
+            "playbook_target_bps": np.array([200.0, 200.0, np.nan], dtype=np.float32),
+        }
+    )
+    out = apply_playbook_target_rr_override(df, playbook_id="PHASE4_ROUTED", target_reward_risk=2.4)
+    assert out["playbook_target_bps"].dtype == np.float32
+    np.testing.assert_allclose(
+        out["playbook_target_bps"].to_numpy(),
+        np.array([120.0, 192.0, np.nan], dtype=np.float32),
+        equal_nan=True,
+    )
+    # Input DataFrame unmutated and untouched columns share memory (shallow replacement)
+    np.testing.assert_allclose(
+        df["playbook_target_bps"].to_numpy(),
+        np.array([200.0, 200.0, np.nan], dtype=np.float32),
+        equal_nan=True,
+    )
+    assert np.shares_memory(out["close"].to_numpy(), df["close"].to_numpy())
+
+
+def test_alpha_rd_timer_scheduled_at_1715_ist() -> None:
+    timer_path = Path(__file__).resolve().parents[2] / "systemd" / "stock-bot-alpha-rd.timer"
+    content = timer_path.read_text(encoding="utf-8")
+    assert "OnCalendar=Mon..Fri *-*-* 17:15:00 Asia/Kolkata" in content
+    assert "16:30:00" not in content
