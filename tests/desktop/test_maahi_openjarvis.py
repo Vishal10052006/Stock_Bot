@@ -871,7 +871,208 @@ def test_focus_mode_suppresses_other_alerts_and_fires_milestones(tmp_path: Path)
         "/api/maahi/focus/take",
         "/api/maahi/focus/breakeven",
         "/api/maahi/focus/exit",
+        "/api/maahi/scalp_alert/ack",
+        "serverAudioActive",
     ):
         assert marker in html, f"Missing Focus HUD UI marker: {marker}"
+
+
+def test_autonomous_scalp_watcher_repeats_acks_and_handles_focus_mode(tmp_path: Path) -> None:
+    from maahi.openjarvis.watcher import AutonomousScalpWatcher
+
+    spoken: list[str] = []
+    notified: list[tuple[str, str]] = []
+    telegram_msgs: list[tuple[str, str]] = []
+    cancelled: list[bool] = []
+    clock = [100.0]
+
+    class _FakeAlertAgent:
+        def __init__(self) -> None:
+            self.payload: dict[str, object] = {
+                "mode": "SNIPER_SCAN",
+                "has_opportunity": False,
+                "actionable_count": 0,
+                "alert_id": "",
+                "opportunities": [],
+                "spoken_alert": "",
+            }
+
+        def build_scalp_alert(self) -> dict[str, object]:
+            return dict(self.payload)
+
+    fake_agent = _FakeAlertAgent()
+    watcher = AutonomousScalpWatcher(
+        fake_agent,
+        poll_interval_sec=5.0,
+        repeat_interval_sec=4.0,
+        max_repeats=12,
+        speaker_enabled=True,
+        speaker_fn=lambda t: spoken.append(t),
+        cancel_fn=lambda: cancelled.append(True),
+        notify_fn=lambda title, body: notified.append((title, body)),
+        telegram_fn=lambda title, body: telegram_msgs.append((title, body)),
+        clock_fn=lambda: clock[0],
+    )
+
+    # 1) No opportunity -> 100% silent
+    watcher.run_once(force_poll=True)
+    assert spoken == []
+    assert notified == []
+    assert telegram_msgs == []
+    assert watcher.server_audio_active is True
+
+    # 2) Actionable opportunity -> speaks immediately, sends 1-time notify + telegram, repeats every 4s
+    fake_agent.payload = {
+        "mode": "SNIPER_SCAN",
+        "has_opportunity": True,
+        "actionable_count": 1,
+        "alert_id": "ALERT-ADANIENT-1",
+        "opportunities": [{"symbol": "ADANIENT", "signal": "BUY", "ltp": 2232.0}],
+        "spoken_alert": "Scalp found! Scalp found! ADANIENT BUY at rupees 2232.00.",
+    }
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 1
+    assert "ADANIENT BUY" in spoken[0]
+    assert len(notified) == 1
+    assert len(telegram_msgs) == 1
+
+    # Before repeat interval (t=102s) -> no duplicate repeat yet
+    clock[0] = 102.0
+    watcher.run_once(force_poll=False)
+    assert len(spoken) == 1
+
+    # At t=104s -> repeats, still 1-time notify/telegram
+    clock[0] = 104.0
+    watcher.run_once(force_poll=False)
+    assert len(spoken) == 2
+    assert len(notified) == 1
+    assert len(telegram_msgs) == 1
+
+    # Acknowledge stops repeating alarm immediately and cancels speaker output
+    ack = watcher.acknowledge("ALERT-ADANIENT-1")
+    assert ack["ok"] is True and ack["stopped"] is True
+    assert len(cancelled) == 1
+    clock[0] = 110.0
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 2  # silent after ack!
+
+    # 3) FOCUS_MODE milestones: MOVE_SL_BREAKEVEN speaks once, EXIT_TARGET_HIT repeats until ack
+    fake_agent.payload = {
+        "mode": "FOCUS_MODE",
+        "has_opportunity": False,
+        "active_trade": {
+            "symbol": "ADANIENT",
+            "suggested_action": "MOVE_SL_BREAKEVEN",
+            "alert_event_id": "SCALP-1:MOVE_SL_BREAKEVEN",
+            "focus_spoken_alert": "Up 22 bps on ADANIENT. Move stop loss to breakeven at rupees 2232.00.",
+        },
+        "focus_spoken_alert": "Up 22 bps on ADANIENT. Move stop loss to breakeven at rupees 2232.00.",
+    }
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 3 and "breakeven" in spoken[-1].lower()
+    clock[0] = 120.0
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 3  # BE milestone spoken once only!
+
+    fake_agent.payload = {
+        "mode": "FOCUS_MODE",
+        "has_opportunity": False,
+        "active_trade": {
+            "symbol": "ADANIENT",
+            "suggested_action": "EXIT_TARGET_HIT",
+            "alert_event_id": "SCALP-1:EXIT_TARGET_HIT",
+            "focus_spoken_alert": "Target hit on ADANIENT! Book profit now.",
+        },
+        "focus_spoken_alert": "Target hit on ADANIENT! Book profit now.",
+    }
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 4 and "target hit" in spoken[-1].lower()
+    clock[0] = 124.0
+    watcher.run_once(force_poll=False)
+    assert len(spoken) == 5
+    watcher.acknowledge("SCALP-1:EXIT_TARGET_HIT")
+    clock[0] = 130.0
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 5
+
+
+def test_scalp_alert_ack_endpoint_and_systemd_unit(tmp_path: Path) -> None:
+    from maahi.openjarvis.watcher import AutonomousScalpWatcher
+
+    spoken: list[str] = []
+    agent, _a, _q, _m = _make_test_agent(tmp_path, with_lob=False)
+    valid_ist = datetime(2026, 12, 30, 10, 0, 0, tzinfo=IST)
+    valid_ms = int(valid_ist.timestamp() * 1000)
+    agent.tools._now_ist_provider = lambda: valid_ist
+    agent.tools._microstructure_registry_provider = lambda: _FakeMicroRegistry(
+        {"RELIANCE": _make_live_micro_snap("RELIANCE", ts_ms=valid_ms - 1_000, ltp=1220.0, spread=0.2, signal="BUY")}
+    )
+
+    watcher = AutonomousScalpWatcher(
+        agent,
+        poll_interval_sec=5.0,
+        repeat_interval_sec=4.0,
+        speaker_enabled=True,
+        speaker_fn=lambda t: spoken.append(t),
+        notify_fn=lambda _t, _b: None,
+        telegram_fn=lambda _t, _b: None,
+    )
+    watcher.run_once(force_poll=True)
+    assert len(spoken) == 1
+    active_aid = watcher.status()["active_alarm_id"]
+    assert active_aid
+
+    srv = create_desktop_server(
+        desktop_app=DesktopApplication(),
+        host="127.0.0.1",
+        port=0,
+        snapshot_path=tmp_path / "operator_snapshot.json",
+    )
+    srv.RequestHandlerClass.maahi_agent = agent
+    srv.RequestHandlerClass.scalp_watcher = watcher
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        port = srv.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        with urlopen(base + "/api/maahi/scalp_alert", timeout=5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        assert payload["server_audio_active"] is True
+        assert payload["has_opportunity"] is True
+
+        req = Request(
+            base + "/api/maahi/scalp_alert/ack",
+            data=json.dumps({"alert_id": active_aid}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(req, timeout=5) as resp:
+            ack = json.loads(resp.read().decode("utf-8"))
+        assert resp.status == 200
+        assert ack["ok"] is True and ack["stopped"] is True
+        assert watcher.status()["active_alarm_id"] is None
+    finally:
+        srv.RequestHandlerClass.maahi_agent = None
+        srv.RequestHandlerClass.scalp_watcher = None
+        srv.shutdown()
+        srv.server_close()
+
+    unit_text = Path("systemd/stock-bot-maahi.service").read_text(encoding="utf-8")
+    for expected in (
+        "ExecStart=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot/.venv/bin/python desktop/server.py",
+        "WorkingDirectory=/home/vishal-rajbans/STOCK_MODEL/Stock_Bot",
+        "Environment=PYTHONPATH=.",
+        "Environment=OMP_NUM_THREADS=1",
+        "Environment=STOCK_BOT_LIVE_BROKER_ENABLED=false",
+        "Environment=MAAHI_SERVER_SPEAKER_ALARM=true",
+        "Restart=always",
+        "RestartSec=5",
+        "MemoryMax=1G",
+        "WantedBy=default.target",
+    ):
+        assert expected in unit_text, f"Missing systemd directive: {expected}"
+
+    start_sh = Path("start_all.sh").read_text(encoding="utf-8")
+    assert "stock-bot-maahi.service" in start_sh
 
 

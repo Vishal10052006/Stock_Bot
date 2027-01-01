@@ -856,7 +856,10 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 return
 
             if route == "/api/maahi/scalp_alert":
-                self._send_json(200, self._get_maahi_agent().build_scalp_alert())
+                alert_out = self._get_maahi_agent().build_scalp_alert()
+                watcher = getattr(self, "scalp_watcher", None)
+                alert_out["server_audio_active"] = bool(watcher is not None and watcher.server_audio_active)
+                self._send_json(200, alert_out)
                 return
 
             if route == "/api/maahi/tools":
@@ -3327,6 +3330,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self._send_json(code, out)
                 return
 
+            if route == "/api/maahi/scalp_alert/ack":
+                payload = self._request_json() or {}
+                aid = str(payload.get("alert_id") or "").strip() or None
+                watcher = getattr(self, "scalp_watcher", None)
+                if watcher is not None:
+                    out = watcher.acknowledge(aid)
+                else:
+                    out = {"ok": True, "acknowledged_id": aid, "stopped": False, "server_audio_active": False}
+                self._send_json(200, out)
+                return
+
             if route == "/api/maahi/focus/take":
                 payload = self._request_json() or {}
                 sym = str(payload.get("symbol") or "").strip().upper()
@@ -3335,6 +3349,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 if not sym or entry is None:
                     self._send_json(400, {"ok": False, "error": "symbol and entry_price are required"})
                     return
+                watcher = getattr(self, "scalp_watcher", None)
+                if watcher is not None:
+                    watcher.acknowledge()
                 out = self._get_maahi_agent().lock_focus_trade(
                     symbol=sym,
                     side=side,
@@ -3357,6 +3374,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 payload = self._request_json() or {}
                 ex_px = float(payload["exit_price"]) if payload.get("exit_price") is not None else None
                 reason = str(payload.get("reason") or "MANUAL_EXIT").strip() or "MANUAL_EXIT"
+                watcher = getattr(self, "scalp_watcher", None)
+                if watcher is not None:
+                    watcher.acknowledge()
                 out = self._get_maahi_agent().exit_focus_trade(exit_price=ex_px, reason=reason)
                 code = int(out.pop("status_code", 200 if out.get("ok") else 400))
                 self._send_json(code, out)
@@ -5641,6 +5661,30 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"Upstox V3 Scalping Feed failed to start: {exc}")
 
+    scalp_watcher: Any | None = None
+    try:
+        from maahi.openjarvis import AutonomousScalpWatcher, build_default_maahi_agent
+
+        def _watcher_live_snap() -> dict[str, Any]:
+            sd, _ = bridge.read_snapshot()
+            return sd if isinstance(sd, dict) else {}
+
+        maahi_agent = build_default_maahi_agent(
+            snapshot_path=target_snapshot_path,
+            live_snapshot_provider=_watcher_live_snap,
+        )
+        scalp_watcher = AutonomousScalpWatcher(maahi_agent)
+        server.RequestHandlerClass.maahi_agent = maahi_agent
+        server.RequestHandlerClass.scalp_watcher = scalp_watcher
+        scalp_watcher.start()
+        print(
+            "Autonomous Scalp Watcher: ENABLED "
+            f"(every 5.0s, tts={scalp_watcher.tts_binary or 'none'}, "
+            f"server_audio_active={scalp_watcher.server_audio_active})"
+        )
+    except Exception as exc:
+        print(f"Autonomous Scalp Watcher failed to start: {exc}")
+
     print(f"Maahi Desktop Server running at http://{args.host}:{args.port}/")
     try:
         server.serve_forever()
@@ -5648,6 +5692,11 @@ if __name__ == "__main__":
         print("\nShutting down server...")
     finally:
         stop_accept_watcher.set()
+        if scalp_watcher is not None:
+            try:
+                scalp_watcher.stop(timeout=2.0)
+            except Exception:
+                pass
         try:
             from trading.live_upstox_scalping_feed import _GLOBAL_SCALPING_FEED
             if _GLOBAL_SCALPING_FEED is not None:

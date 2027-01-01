@@ -10035,6 +10035,7 @@ const maahiHudState = {
  scalpsTakenToday: 0,
  maxScalpsPerDay: 2,
  sniperCapReached: false,
+ serverAudioActive: false,
  spokenFocusEventIds: {},
  focusUrgentTimer: null,
  focusUrgentRepeats: 0,
@@ -10761,8 +10762,11 @@ function startScalpAlarmLoop(alertObj) {
    return;
   }
   maahiHudState.scalpAlarmRepeats++;
-  playScalpChime();
-  speakScalpAlertOnce(alertObj.spoken_alert || "Scalp found! Scalp found!");
+  // Avoid double-voice echo when the Ubuntu server speaker loop is active.
+  if (alertObj.isTest || !maahiHudState.serverAudioActive) {
+   playScalpChime();
+   speakScalpAlertOnce(alertObj.spoken_alert || "Scalp found! Scalp found!");
+  }
   rerenderMaahiHudIfActive();
  };
  fireOnce();
@@ -10787,7 +10791,17 @@ function stopScalpAlarmLoop(acknowledge) {
 }
 
 function acknowledgeScalpAlarm() {
+ const aid = (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest)
+  ? (maahiHudState.activeScalpAlert.alert_id || "")
+  : "";
  stopScalpAlarmLoop(true);
+ if (aid || maahiHudState.serverAudioActive) {
+  fetch("/api/maahi/scalp_alert/ack", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ alert_id: aid })
+  }).catch(() => {});
+ }
 }
 
 function toggleScalpAlarm() {
@@ -10812,7 +10826,8 @@ function triggerTestScalpAlarm() {
  });
 }
 
-function stopFocusUrgentLoop() {
+function stopFocusUrgentLoop(ackServer) {
+ const evId = maahiHudState.focusUrgentEventId || "";
  if (maahiHudState.focusUrgentTimer) {
   clearInterval(maahiHudState.focusUrgentTimer);
   maahiHudState.focusUrgentTimer = null;
@@ -10822,23 +10837,32 @@ function stopFocusUrgentLoop() {
  if ("speechSynthesis" in window) {
   try { window.speechSynthesis.cancel(); } catch (e) {}
  }
+ if (ackServer !== false && (evId || maahiHudState.serverAudioActive)) {
+  fetch("/api/maahi/scalp_alert/ack", {
+   method: "POST",
+   headers: { "Content-Type": "application/json" },
+   body: JSON.stringify({ alert_id: evId })
+  }).catch(() => {});
+ }
  rerenderMaahiHudIfActive();
 }
 
 function startFocusUrgentLoop(eventId, text) {
  if (!eventId || !text) return;
  if (maahiHudState.focusUrgentEventId === eventId && maahiHudState.focusUrgentTimer) return;
- stopFocusUrgentLoop();
+ stopFocusUrgentLoop(false);
  maahiHudState.focusUrgentEventId = eventId;
  maahiHudState.focusUrgentRepeats = 0;
  const tickSpeak = function() {
   if (maahiHudState.focusUrgentRepeats >= 12 || maahiHudState.focusMode !== "FOCUS_MODE") {
-   stopFocusUrgentLoop();
+   stopFocusUrgentLoop(false);
    return;
   }
   maahiHudState.focusUrgentRepeats++;
-  playScalpChime();
-  speakScalpAlertOnce(text);
+  if (!maahiHudState.serverAudioActive) {
+   playScalpChime();
+   speakScalpAlertOnce(text);
+  }
  };
  tickSpeak();
  maahiHudState.focusUrgentTimer = setInterval(tickSpeak, 3500);
@@ -10846,7 +10870,15 @@ function startFocusUrgentLoop(eventId, text) {
 
 async function takeScalpSetup(symbol, side, entryPrice, hardSl, targetPrice) {
  maahiHudState.audioUnlocked = true;
+ const prevAid = (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest)
+  ? (maahiHudState.activeScalpAlert.alert_id || "")
+  : "";
  stopScalpAlarmLoop(true);
+ fetch("/api/maahi/scalp_alert/ack", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ alert_id: prevAid })
+ }).catch(() => {});
  try {
   const res = await fetch("/api/maahi/focus/take", {
    method: "POST",
@@ -10929,6 +10961,7 @@ async function pollScalpAlert() {
   if (data.scalps_taken_today != null) maahiHudState.scalpsTakenToday = Number(data.scalps_taken_today);
   if (data.max_scalps_per_day != null) maahiHudState.maxScalpsPerDay = Number(data.max_scalps_per_day);
   maahiHudState.sniperCapReached = !!data.sniper_cap_reached;
+  maahiHudState.serverAudioActive = !!data.server_audio_active;
   maahiHudState.focusMode = String(data.mode || "SNIPER_SCAN");
 
   if (data.mode === "FOCUS_MODE" && data.active_trade) {
@@ -10947,8 +10980,10 @@ async function pollScalpAlert() {
      }
     } else if (!maahiHudState.spokenFocusEventIds[evId]) {
      maahiHudState.spokenFocusEventIds[evId] = true;
-     playScalpChime();
-     speakScalpAlertOnce(spoken);
+     if (!maahiHudState.serverAudioActive) {
+      playScalpChime();
+      speakScalpAlertOnce(spoken);
+     }
     }
    }
    rerenderMaahiHudIfActive();
@@ -10957,7 +10992,7 @@ async function pollScalpAlert() {
 
   // Not in FOCUS_MODE
   maahiHudState.activeFocusTrade = null;
-  if (maahiHudState.focusUrgentTimer) stopFocusUrgentLoop();
+  if (maahiHudState.focusUrgentTimer) stopFocusUrgentLoop(false);
 
   if (data.mode === "DAILY_CAP_REACHED") {
    if (maahiHudState.activeScalpAlert && !maahiHudState.activeScalpAlert.isTest) {

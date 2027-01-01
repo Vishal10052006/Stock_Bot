@@ -34,8 +34,16 @@ echo "Daily Controlled Observation Schedule:"
 "$PYTHON_BIN" scripts/run_daily_observation_scheduler.py || true
 
 echo ""
-echo "Stopping any existing processes on port $PORT..."
-fuser -k "${PORT}/tcp" 2>/dev/null || pkill -f "desktop/server.py" 2>/dev/null || true
+REUSING_MAAHI_SERVICE=0
+if command -v systemctl >/dev/null 2>&1 \
+    && systemctl --user is-active --quiet stock-bot-maahi.service 2>/dev/null \
+    && "$PYTHON_BIN" -c "import socket, sys; s = socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=0.5); s.close()" "$PORT" 2>/dev/null; then
+    REUSING_MAAHI_SERVICE=1
+    echo "stock-bot-maahi.service already active on http://127.0.0.1:$PORT (reusing existing instance)"
+else
+    echo "Stopping any existing processes on port $PORT..."
+    fuser -k "${PORT}/tcp" 2>/dev/null || pkill -f "desktop/server.py" 2>/dev/null || true
+fi
 pkill -f "scripts/publish_live_review_snapshot.py" 2>/dev/null || true
 sleep 1
 
@@ -51,10 +59,12 @@ cleanup() {
     if [ -n "$MONITOR_PID" ] && kill -0 "$MONITOR_PID" 2>/dev/null; then
         kill "$MONITOR_PID" 2>/dev/null || true
     fi
-    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-        kill "$SERVER_PID" 2>/dev/null || true
+    if [ "$REUSING_MAAHI_SERVICE" != "1" ]; then
+        if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+            kill "$SERVER_PID" 2>/dev/null || true
+        fi
+        fuser -k "${PORT}/tcp" 2>/dev/null || true
     fi
-    fuser -k "${PORT}/tcp" 2>/dev/null || true
     echo "All services stopped cleanly."
     exit 0
 }
@@ -80,10 +90,15 @@ PUB_PID=$!
 
 sleep 1
 
-# 3. Start Desktop Server
-echo "Launching Maahi Desktop Server on http://127.0.0.1:$PORT..."
-"$PYTHON_BIN" desktop/server.py --port "$PORT" &
-SERVER_PID=$!
+# 4. Start or Reuse Desktop Server
+SERVER_PID=""
+if [ "$REUSING_MAAHI_SERVICE" = "1" ]; then
+    echo "Maahi Desktop Server managed by stock-bot-maahi.service on http://127.0.0.1:$PORT"
+else
+    echo "Launching Maahi Desktop Server on http://127.0.0.1:$PORT..."
+    "$PYTHON_BIN" desktop/server.py --port "$PORT" &
+    SERVER_PID=$!
+fi
 
 # Auto-open desktop browser if running inside a GUI desktop environment
 if [ -n "$DISPLAY" ] || [ -n "$WAYLAND_DISPLAY" ]; then
@@ -98,5 +113,9 @@ echo " Quant Monitor: http://127.0.0.1:$PORT/#quant-monitor (via :$MONITOR_PORT)
 echo " Press Ctrl+C to cleanly stop all services."
 echo "=========================================================="
 
-wait "$SERVER_PID"
+if [ -n "$SERVER_PID" ]; then
+    wait "$SERVER_PID"
+else
+    wait "$PUB_PID"
+fi
 

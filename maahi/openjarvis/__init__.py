@@ -14,9 +14,11 @@ from maahi.openjarvis.spec import (
     ToolsMemorySpec,
 )
 from maahi.openjarvis.tools import MaahiToolRegistry, ToolDefinition
+from maahi.openjarvis.watcher import AutonomousScalpWatcher, detect_tts_binary
 
 __all__ = [
     "AgentSpec",
+    "AutonomousScalpWatcher",
     "EngineSpec",
     "IntelligenceSpec",
     "LearningSpec",
@@ -31,6 +33,7 @@ __all__ = [
     "ToolPlan",
     "ToolsMemorySpec",
     "build_default_maahi_agent",
+    "detect_tts_binary",
     "get_max_scalps_per_day",
     "plan_deterministic",
 ]
